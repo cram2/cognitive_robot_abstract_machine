@@ -26,8 +26,12 @@ def mixture(x) -> ProbabilisticCircuit:
     """
     circuit = ProbabilisticCircuit()
     root = SumUnit(probabilistic_circuit=circuit)
-    root.add_subcircuit(uniform_leaf(x, 0, 1, circuit), np.log(0.6))
-    root.add_subcircuit(uniform_leaf(x, 3, 4, circuit), np.log(0.4))
+    root.add_subcircuit(
+        subcircuit=uniform_leaf(x, 0, 1, circuit), log_weight=np.log(0.6)
+    )
+    root.add_subcircuit(
+        subcircuit=uniform_leaf(x, 3, 4, circuit), log_weight=np.log(0.4)
+    )
     return circuit
 
 
@@ -73,8 +77,12 @@ def test_mixture_of_disjoint_supports_is_deterministic(mixture):
 def test_normalize(x):
     circuit = ProbabilisticCircuit()
     root = SumUnit(probabilistic_circuit=circuit)
-    root.add_subcircuit(uniform_leaf(x, 0, 1, circuit), np.log(0.5))
-    root.add_subcircuit(uniform_leaf(x, 3, 4, circuit), np.log(0.3))
+    root.add_subcircuit(
+        subcircuit=uniform_leaf(x, 0, 1, circuit), log_weight=np.log(0.5)
+    )
+    root.add_subcircuit(
+        subcircuit=uniform_leaf(x, 3, 4, circuit), log_weight=np.log(0.3)
+    )
     root.normalize()
     assert root.log_weights[1] == pytest.approx(np.log(0.5 / 0.8))
     assert root.log_weights[0] == pytest.approx(np.log(0.3 / 0.8))
@@ -89,9 +97,9 @@ def test_mounting_a_circuit_brings_all_its_nodes(x):
     top = SumUnit(probabilistic_circuit=circuit)
     middle = SumUnit(probabilistic_circuit=circuit)
     bottom = uniform_leaf(x, 0, 1, circuit)
-    circuit.add_edges_from([(top, middle, 1.0), (middle, bottom, 1.0)])
+    circuit.add_edges_from(edges=[(top, middle, 1.0), (middle, bottom, 1.0)])
     target = SumUnit(probabilistic_circuit=ProbabilisticCircuit())
-    target.probabilistic_circuit.mount(top)
+    target.probabilistic_circuit.mount(other=top)
     assert len(list(target.probabilistic_circuit.nodes())) == 4
 
 
@@ -99,26 +107,26 @@ def test_mounting_a_circuit_brings_all_its_nodes(x):
 
 
 def test_likelihood(mixture):
-    assert mixture.likelihood(np.array([[0.5]])) == 0.6
+    assert mixture.likelihood(events=np.array([[0.5]])) == 0.6
 
 
 def test_probability(mixture, x):
     event = SimpleEvent.from_data({x: closed(0, 3.5)}).as_composite_set()
-    assert mixture.probability(event) == 0.8
+    assert mixture.probability(event=event) == 0.8
 
 
 def test_distinct_samples_lie_in_the_support(mixture):
-    samples = mixture.sample(100)
-    assert np.all(mixture.likelihood(samples) > 0)
+    samples = mixture.sample(amount=100)
+    assert np.all(mixture.likelihood(events=samples) > 0)
     assert len(np.unique(samples, axis=0)) == len(samples)
 
 
 def test_expectation(mixture, x):
-    assert mixture.expectation(mixture.variables)[x] == 0.5 * 0.6 + 0.4 * 3.5
+    assert mixture.expectation(variables=mixture.variables)[x] == 0.5 * 0.6 + 0.4 * 3.5
 
 
 def test_marginal_over_all_variables_keeps_the_circuit(mixture, x):
-    marginal = mixture.marginal([x])
+    marginal = mixture.marginal(variables=[x])
     assert len(marginal.edges()) == len(mixture.edges())
     assert len(marginal.nodes()) == len(mixture.nodes())
 
@@ -132,16 +140,19 @@ def test_mode_is_the_support_of_the_heavier_component(mixture, x):
 def test_truncation_to_one_component_leaves_its_leaf(
     mixture, lower_half_of_the_first_component
 ):
-    truncation = mixture.truncated(lower_half_of_the_first_component)
+    truncation = mixture.truncated(event=lower_half_of_the_first_component)
     assert truncation.probability == pytest.approx(0.3)
     assert len(list(truncation.distribution.nodes())) == 1
     assert isinstance(truncation.distribution.root, LeafUnit)
-    assert truncation.distribution.probability(lower_half_of_the_first_component) == 1
+    assert (
+        truncation.distribution.probability(event=lower_half_of_the_first_component)
+        == 1
+    )
 
 
 def test_truncation_to_an_impossible_event(mixture, x):
     event = SimpleEvent.from_data({x: closed(5, 6)}).as_composite_set()
-    truncation = mixture.truncated(event)
+    truncation = mixture.truncated(event=event)
     assert truncation.probability == 0.0
     assert truncation.distribution is None
 
@@ -151,5 +162,5 @@ def test_serialization_keeps_the_probability(
 ):
     deserialized = from_json(to_json(mixture))
     assert deserialized.probability(
-        lower_half_of_the_first_component
-    ) == mixture.probability(lower_half_of_the_first_component)
+        event=lower_half_of_the_first_component
+    ) == mixture.probability(event=lower_half_of_the_first_component)

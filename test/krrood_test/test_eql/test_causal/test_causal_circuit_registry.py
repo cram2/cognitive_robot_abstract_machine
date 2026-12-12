@@ -35,22 +35,24 @@ def _build_pick_causal_circuit() -> CausalCircuit:
     circuit = ProbabilisticCircuit()
     root = ProductUnit(probabilistic_circuit=circuit)
     root.add_subcircuit(
-        leaf(
+        subcircuit=leaf(
             UniformDistribution(variable=arm, interval=closed(0, 1).simple_sets[0]),
             circuit,
         )
     )
     root.add_subcircuit(
-        leaf(
+        subcircuit=leaf(
             UniformDistribution(variable=success, interval=closed(0, 1).simple_sets[0]),
             circuit,
         )
     )
     return CausalCircuit.from_probabilistic_circuit(
-        circuit,
-        MarginalDeterminismTreeNode.from_variable_order([arm]),
-        [arm],
-        [success],
+        circuit=circuit,
+        marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+            causal_variables=[arm]
+        ),
+        causal_variables=[arm],
+        effect_variables=[success],
     )
 
 

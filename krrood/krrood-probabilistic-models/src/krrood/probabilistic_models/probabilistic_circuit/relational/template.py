@@ -10,14 +10,14 @@ from dataclasses import dataclass
 from krrood.entity_query_language.query.match import AbstractMatchExpression, Match
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RelationalDistributionTemplate(ABC):
     """
     A fitted distribution template of one relation, grounded once per query part.
     """
 
     @staticmethod
-    def _prefix_for_part(part: Match, index: int) -> str:
+    def _prefix_for_part(*, part: Match, index: int) -> str:
         """
         The namespace prefix a grounded part's variables are renamed under.
 

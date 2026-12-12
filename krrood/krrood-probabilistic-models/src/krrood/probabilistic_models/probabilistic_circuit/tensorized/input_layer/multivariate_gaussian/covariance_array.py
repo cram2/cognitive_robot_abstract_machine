@@ -22,7 +22,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CovarianceArray:
     """
     The covariance matrices of the nodes of a layer, one per node and all over the same
@@ -49,14 +49,18 @@ class CovarianceArray:
             square matrix per row.
         """
         if self.lower_triangles.ndim != 2:
-            raise ShapeMismatchError(self.lower_triangles.shape, (None, None))
+            raise ShapeMismatchError(
+                received_shape=self.lower_triangles.shape, expected_shape=(None, None)
+            )
         entries = self.dimension * (self.dimension + 1) // 2
         expected = (self.number_of_matrices, entries)
         if self.lower_triangles.shape != expected:
-            raise ShapeMismatchError(self.lower_triangles.shape, expected)
+            raise ShapeMismatchError(
+                received_shape=self.lower_triangles.shape, expected_shape=expected
+            )
 
     @classmethod
-    def from_matrices(cls, matrices: NodeScopeMatrices) -> Self:
+    def from_matrices(cls, *, matrices: NodeScopeMatrices) -> Self:
         """
         :param matrices: One covariance matrix per node, of which only the entries on
             and below the diagonal are read.
@@ -67,17 +71,23 @@ class CovarianceArray:
         dimension = matrices.shape[-1]
         expected = (len(matrices), dimension, dimension)
         if matrices.shape != expected:
-            raise ShapeMismatchError(matrices.shape, expected)
+            raise ShapeMismatchError(
+                received_shape=matrices.shape, expected_shape=expected
+            )
         rows, columns = np.tril_indices(dimension)
-        return cls(matrices[:, rows, columns])
+        return cls(lower_triangles=matrices[:, rows, columns])
 
     @classmethod
-    def from_covariances(cls, covariances: Sequence[Covariance]) -> Self:
+    def from_covariances(cls, *, covariances: Sequence[Covariance]) -> Self:
         """
         :param covariances: Covariances of the same dimension.
         :return: The covariances, stacked in that order.
         """
-        return cls(np.array([covariance.lower_triangle for covariance in covariances]))
+        return cls(
+            lower_triangles=np.array(
+                [covariance.lower_triangle for covariance in covariances]
+            )
+        )
 
     @property
     def number_of_matrices(self) -> int:
@@ -112,14 +122,14 @@ class CovarianceArray:
         indices = np.arange(self.dimension)
         return self.lower_triangles[:, indices * (indices + 1) // 2 + indices]
 
-    def covariance_at(self, index: int) -> Covariance:
+    def covariance_at(self, *, index: int) -> Covariance:
         """
         :param index: The index of a matrix.
         :return: That covariance on its own.
         """
-        return Covariance(self.lower_triangles[index].copy())
+        return Covariance(lower_triangle=self.lower_triangles[index].copy())
 
-    def between(self, rows: NodeIndices, columns: NodeIndices) -> np.ndarray:
+    def between(self, *, rows: NodeIndices, columns: NodeIndices) -> np.ndarray:
         """
         :param rows: Indices of rows.
         :param columns: Indices of columns.
@@ -128,39 +138,43 @@ class CovarianceArray:
         """
         return self.matrices[:, rows][:, :, columns]
 
-    def marginal(self, indices: NodeIndices) -> Self:
+    def marginal(self, *, indices: NodeIndices) -> Self:
         """
         :param indices: The rows and columns to keep, in the order to keep them in.
         :return: The covariances of only those.
         """
-        return self.from_matrices(self.between(indices, indices))
+        return self.from_matrices(matrices=self.between(rows=indices, columns=indices))
 
-    def scaled(self, factors: np.ndarray) -> Self:
+    def scaled(self, *, factors: np.ndarray) -> Self:
         """
         :param factors: What to multiply each index by.
         :return: The covariances after every index is multiplied by its factor, which
             scales each entry once per index it relates.
         """
         rows, columns = np.tril_indices(self.dimension)
-        return type(self)(self.lower_triangles * factors[rows] * factors[columns])
+        return type(self)(
+            lower_triangles=self.lower_triangles * factors[rows] * factors[columns]
+        )
 
-    def select(self, indices: NodeSelection) -> Self:
+    def select(self, *, indices: NodeSelection) -> Self:
         """
         :param indices: A mask or index array over the matrices.
         :return: The covariances of only those matrices.
         """
-        return type(self)(self.lower_triangles[indices])
+        return type(self)(lower_triangles=self.lower_triangles[indices])
 
     @classmethod
-    def concatenate(cls, arrays: list[Self]) -> Self:
+    def concatenate(cls, *, arrays: list[Self]) -> Self:
         """
         :param arrays: Covariances of the same dimension.
         :return: All of their matrices, in order.
         """
-        return cls(np.concatenate([array.lower_triangles for array in arrays]))
+        return cls(
+            lower_triangles=np.concatenate([array.lower_triangles for array in arrays])
+        )
 
     def copy(self) -> Self:
         """
         :return: The same covariances, sharing no array with these.
         """
-        return type(self)(self.lower_triangles.copy())
+        return type(self)(lower_triangles=self.lower_triangles.copy())

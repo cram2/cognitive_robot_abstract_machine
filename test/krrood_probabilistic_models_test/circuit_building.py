@@ -85,7 +85,8 @@ def mixture_of_intervals(
     mixture = SumUnit(probabilistic_circuit=circuit)
     for weight, lower, upper in weighted_intervals:
         mixture.add_subcircuit(
-            uniform_leaf(variable, lower, upper, circuit), math.log(weight)
+            subcircuit=uniform_leaf(variable, lower, upper, circuit),
+            log_weight=math.log(weight),
         )
     return mixture
 
@@ -110,12 +111,14 @@ def mixture_of_products_of_mixtures(
     root = SumUnit(probabilistic_circuit=circuit)
     for weights_of_mixtures in weights_per_product:
         product = ProductUnit(probabilistic_circuit=circuit)
-        root.add_subcircuit(product, np.log(1 / len(weights_per_product)))
+        root.add_subcircuit(
+            subcircuit=product, log_weight=np.log(1 / len(weights_per_product))
+        )
         for leaves, weights in zip((first_leaves, second_leaves), weights_of_mixtures):
             mixture = SumUnit(probabilistic_circuit=circuit)
-            product.add_subcircuit(mixture)
+            product.add_subcircuit(subcircuit=mixture)
             for mixed_leaf, weight in zip(leaves, weights):
-                mixture.add_subcircuit(mixed_leaf, np.log(weight))
+                mixture.add_subcircuit(subcircuit=mixed_leaf, log_weight=np.log(weight))
     return circuit
 
 
@@ -155,4 +158,4 @@ def fit_joint_probability_tree(
     )
     return JointProbabilityTree(
         annotated_variables=variables, minimum_samples_per_leaf=0.1
-    ).fit(data)
+    ).fit(data=data)

@@ -59,7 +59,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.utils import (
 )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class ProductLayer(InnerLayer):
     """
     A layer of product units.
@@ -70,7 +70,7 @@ class ProductLayer(InnerLayer):
     """
 
     @classmethod
-    def product_of(cls, child_layers: list[Layer]) -> Self:
+    def product_of(cls, *, child_layers: list[Layer]) -> Self:
         """
         :param child_layers: The child layers, each contributing its first node.
         :return: A product layer with a single node that multiplies the first node of
@@ -78,14 +78,14 @@ class ProductLayer(InnerLayer):
         """
         number_of_child_layers = len(child_layers)
         edges = InnerLayerEdges(
-            np.zeros(number_of_child_layers, dtype=np.int64),
-            np.arange(number_of_child_layers),
-            np.zeros(number_of_child_layers, dtype=np.int64),
+            nodes=np.zeros(number_of_child_layers, dtype=np.int64),
+            child_layer_indices=np.arange(number_of_child_layers),
+            child_nodes=np.zeros(number_of_child_layers, dtype=np.int64),
         )
-        return cls.from_edges(child_layers, edges, 1)
+        return cls.from_edges(child_layers=child_layers, edges=edges, number_of_nodes=1)
 
     @classmethod
-    def node_wise_product_of(cls, child_layers: list[Layer]) -> Self:
+    def node_wise_product_of(cls, *, child_layers: list[Layer]) -> Self:
         """
         :param child_layers: The child layers, all with the same number of nodes.
         :return: A product layer whose node ``i`` multiplies node ``i`` of every child
@@ -95,9 +95,15 @@ class ProductLayer(InnerLayer):
         number_of_child_layers = len(child_layers)
         nodes = np.tile(np.arange(number_of_nodes), number_of_child_layers)
         edges = InnerLayerEdges(
-            nodes, np.repeat(np.arange(number_of_child_layers), number_of_nodes), nodes
+            nodes=nodes,
+            child_layer_indices=np.repeat(
+                np.arange(number_of_child_layers), number_of_nodes
+            ),
+            child_nodes=nodes,
         )
-        return cls.from_edges(child_layers, edges, number_of_nodes)
+        return cls.from_edges(
+            child_layers=child_layers, edges=edges, number_of_nodes=number_of_nodes
+        )
 
     @classmethod
     def cross_product(cls, *, child_layers: list[Layer]) -> Self:
@@ -111,15 +117,20 @@ class ProductLayer(InnerLayer):
         ).reshape(len(child_layers), -1)
         number_of_nodes = combinations.shape[1]
         edges = InnerLayerEdges(
-            np.tile(np.arange(number_of_nodes), len(child_layers)),
-            np.repeat(np.arange(len(child_layers)), number_of_nodes),
-            combinations.reshape(-1),
+            nodes=np.tile(np.arange(number_of_nodes), len(child_layers)),
+            child_layer_indices=np.repeat(
+                np.arange(len(child_layers)), number_of_nodes
+            ),
+            child_nodes=combinations.reshape(-1),
         )
-        return cls.from_edges(child_layers, edges, number_of_nodes)
+        return cls.from_edges(
+            child_layers=child_layers, edges=edges, number_of_nodes=number_of_nodes
+        )
 
     @classmethod
     def from_edges(
         cls,
+        *,
         child_layers: list[Layer],
         edges: InnerLayerEdges,
         number_of_nodes: int,
@@ -137,8 +148,8 @@ class ProductLayer(InnerLayer):
             [0] + [child_layer.number_of_nodes for child_layer in child_layers]
         ).astype(np.int64)
         return cls(
-            child_layers,
-            edge_matrix_type.from_edge_positions(
+            child_layers=child_layers,
+            edges=edge_matrix_type.from_edge_positions(
                 rows=np.asarray(edges.nodes, dtype=np.int64),
                 columns=offsets[np.asarray(edges.child_layer_indices, dtype=np.int64)]
                 + np.asarray(edges.child_nodes, dtype=np.int64),
@@ -148,15 +159,18 @@ class ProductLayer(InnerLayer):
             ),
         )
 
-    def with_edges(
-        self, child_layers: list[Layer], edges: InnerLayerEdges, copies: list[Self]
+    def join_copies(
+        self, *, child_layers: list[Layer], edges: InnerLayerEdges, copies: list[Self]
     ) -> Self:
         return self.from_edges(
-            child_layers, edges, len(copies) * self.number_of_nodes, type(self.edges)
+            child_layers=child_layers,
+            edges=edges,
+            number_of_nodes=len(copies) * self.number_of_nodes,
+            edge_matrix_type=type(self.edges),
         )
 
     def attach_child_layer(
-        self, child_layer: Layer, nodes: NodeIndices, child_nodes: NodeIndices
+        self, *, child_layer: Layer, nodes: NodeIndices, child_nodes: NodeIndices
     ):
         """
         Make some nodes of this layer multiply a node of another layer as well, in
@@ -169,21 +183,21 @@ class ProductLayer(InnerLayer):
         """
         edges = self.inner_layer_edges
         attached = self.from_edges(
-            self.child_layers + [child_layer],
-            InnerLayerEdges(
-                np.concatenate([edges.nodes, np.asarray(nodes, dtype=np.int64)]),
-                np.concatenate(
+            child_layers=self.child_layers + [child_layer],
+            edges=InnerLayerEdges(
+                nodes=np.concatenate([edges.nodes, np.asarray(nodes, dtype=np.int64)]),
+                child_layer_indices=np.concatenate(
                     [
                         edges.child_layer_indices,
                         np.full(len(nodes), len(self.child_layers), dtype=np.int64),
                     ]
                 ),
-                np.concatenate(
+                child_nodes=np.concatenate(
                     [edges.child_nodes, np.asarray(child_nodes, dtype=np.int64)]
                 ),
             ),
-            self.number_of_nodes,
-            type(self.edges),
+            number_of_nodes=self.number_of_nodes,
+            edge_matrix_type=type(self.edges),
         )
         self.child_layers = attached.child_layers
         self.edges = attached.edges
@@ -234,7 +248,7 @@ class ProductLayer(InnerLayer):
         )
         return occurrences.max(axis=1, initial=0) <= 1
 
-    def products_over(self, variables: VariableIndices) -> NodeMask:
+    def products_over(self, *, variables: VariableIndices) -> NodeMask:
         """
         Find the products over all of the variables, see :meth:`Layer.products_over`.
 
@@ -314,10 +328,10 @@ class ProductLayer(InnerLayer):
 
     @memoized
     def support_of_nodes(
-        self, variables: SortedSet, cache: QueryCache | None = None
+        self, *, variables: SortedSet, cache: QueryCache | None = None
     ) -> list[Event]:
         child_supports = [
-            child_layer.support_of_nodes(variables, cache=cache)
+            child_layer.support_of_nodes(variables=variables, cache=cache)
             for child_layer in self.child_layers
         ]
 
@@ -337,10 +351,10 @@ class ProductLayer(InnerLayer):
 
     @memoized
     def log_mode_of_nodes(
-        self, variables: SortedSet, cache: QueryCache | None = None
+        self, *, variables: SortedSet, cache: QueryCache | None = None
     ) -> tuple[list[Event], NodeValues]:
         child_modes = [
-            child_layer.log_mode_of_nodes(variables, cache=cache)
+            child_layer.log_mode_of_nodes(variables=variables, cache=cache)
             for child_layer in self.child_layers
         ]
 
@@ -365,12 +379,13 @@ class ProductLayer(InnerLayer):
     @memoized
     def moment_of_nodes(
         self,
+        *,
         query: MomentQuery,
         variables: SortedSet,
         cache: QueryCache | None = None,
     ) -> NodeVariableValues:
         child_results = [
-            child_layer.moment_of_nodes(query, variables, cache=cache)
+            child_layer.moment_of_nodes(query=query, variables=variables, cache=cache)
             for child_layer in self.child_layers
         ]
         # the moments of a decomposable product are the moments of the factor that owns
@@ -382,25 +397,27 @@ class ProductLayer(InnerLayer):
 
     def sample_forward(
         self,
+        *,
         assignment: ForwardSampleAssignment,
         samples: SampleArray,
         variables: SortedSet,
     ):
-        rows_per_node = assignment.rows_of(self)
+        rows_per_node = assignment.rows_of(layer=self)
         for edge in self.iterate_edges():
             rows_of_node = rows_per_node[edge.node]
             if rows_of_node.is_empty:
                 continue
             assignment.assign(
-                self.child_layers[edge.child_layer_index],
-                edge.child_node,
-                rows_of_node.rows,
+                layer=self.child_layers[edge.child_layer_index],
+                node=edge.child_node,
+                rows=rows_of_node.rows,
             )
 
     # %% structural
 
     def _structural_pass(
         self,
+        *,
         child_results: list[LayerWithLogProbabilities],
         query: StructuralQuery,
     ) -> LayerWithLogProbabilities:
@@ -413,17 +430,21 @@ class ProductLayer(InnerLayer):
         :return: The new layer and the log-probabilities of its nodes.
         """
         result = self.__class__(
-            [child_result.layer for child_result in child_results], self.edges
+            child_layers=[child_result.layer for child_result in child_results],
+            edges=self.edges,
         )
 
         return query.log_probabilities.record(
-            LayerWithLogProbabilities(
-                result, result.sum_of_factor_log_probabilities(child_results)
+            result=LayerWithLogProbabilities(
+                layer=result,
+                log_probabilities=result.sum_of_factor_log_probabilities(
+                    child_results=child_results
+                ),
             )
         )
 
     def sum_of_factor_log_probabilities(
-        self, child_results: list[LayerWithLogProbabilities]
+        self, *, child_results: list[LayerWithLogProbabilities]
     ) -> NodeValues:
         """
         :param child_results: The log-probabilities of the nodes of every child layer.
@@ -439,19 +460,23 @@ class ProductLayer(InnerLayer):
     @memoized
     def log_truncated_of_simple_event(
         self,
+        *,
         event: SimpleEvent,
         query: StructuralQuery,
         cache: QueryCache | None = None,
     ) -> LayerWithLogProbabilities:
         child_results = [
-            child_layer.log_truncated_of_simple_event(event, query, cache=cache)
+            child_layer.log_truncated_of_simple_event(
+                event=event, query=query, cache=cache
+            )
             for child_layer in self.child_layers
         ]
-        return self._structural_pass(child_results, query)
+        return self._structural_pass(child_results=child_results, query=query)
 
     @memoized
     def log_truncated_of_simple_events(
         self,
+        *,
         events: list[SimpleEvent],
         query: StructuralQuery,
         cache: QueryCache | None = None,
@@ -461,7 +486,9 @@ class ProductLayer(InnerLayer):
         blocks = np.repeat(np.arange(number_of_events), len(edges))
 
         child_results = [
-            child_layer.log_truncated_of_simple_events(events, query, cache=cache)
+            child_layer.log_truncated_of_simple_events(
+                events=events, query=query, cache=cache
+            )
             for child_layer in self.child_layers
         ]
 
@@ -471,41 +498,51 @@ class ProductLayer(InnerLayer):
             [child_layer.number_of_nodes for child_layer in self.child_layers]
         )
         repeated_edges = InnerLayerEdges(
-            np.tile(edges.nodes, number_of_events) + blocks * self.number_of_nodes,
-            np.tile(edges.child_layer_indices, number_of_events),
-            np.tile(edges.child_nodes, number_of_events)
+            nodes=np.tile(edges.nodes, number_of_events)
+            + blocks * self.number_of_nodes,
+            child_layer_indices=np.tile(edges.child_layer_indices, number_of_events),
+            child_nodes=np.tile(edges.child_nodes, number_of_events)
             + blocks
             * np.tile(node_counts[edges.child_layer_indices], number_of_events),
         )
         result = self.from_edges(
-            [child_result.layer for child_result in child_results],
-            repeated_edges,
-            number_of_events * self.number_of_nodes,
-            type(self.edges),
+            child_layers=[child_result.layer for child_result in child_results],
+            edges=repeated_edges,
+            number_of_nodes=number_of_events * self.number_of_nodes,
+            edge_matrix_type=type(self.edges),
         )
 
         return query.log_probabilities.record(
-            LayerWithLogProbabilities(
-                result, result.sum_of_factor_log_probabilities(child_results)
+            result=LayerWithLogProbabilities(
+                layer=result,
+                log_probabilities=result.sum_of_factor_log_probabilities(
+                    child_results=child_results
+                ),
             )
         )
 
     @memoized
     def log_conditional_of_point(
         self,
+        *,
         point: PartialPointType,
         query: StructuralQuery,
         cache: QueryCache | None = None,
     ) -> LayerWithLogProbabilities:
         child_results = [
-            child_layer.log_conditional_of_point(point, query, cache=cache)
+            child_layer.log_conditional_of_point(point=point, query=query, cache=cache)
             for child_layer in self.child_layers
         ]
-        return self._structural_pass(child_results, query)
+        return self._structural_pass(child_results=child_results, query=query)
 
     def required_child_nodes(
-        self, alive: NodeMask, log_probabilities: LogProbabilitiesOfLayers
+        self, *, alive: NodeMask, log_probabilities: LogProbabilitiesOfLayers
     ) -> list[tuple[Layer, NodeMask]]:
+        """
+        See :meth:`Layer.required_child_nodes`.
+
+        A child node is required if an edge from a live node reaches it.
+        """
         edges = self.inner_layer_edges
         kept_edges = alive[edges.nodes]
         result = []
@@ -518,6 +555,7 @@ class ProductLayer(InnerLayer):
 
     def rebuild(
         self,
+        *,
         needed: dict[int, NodeMask],
         rebuilt: dict[int, Layer | None],
     ) -> Layer | None:
@@ -546,9 +584,11 @@ class ProductLayer(InnerLayer):
             child_remap, _ = remap_indices(needed[id(child_layer)])
             new_edges.append(
                 InnerLayerEdges(
-                    node_remap[edges.nodes[mask]],
-                    np.full(mask.sum(), len(new_child_layers), dtype=np.int64),
-                    child_remap[edges.child_nodes[mask]],
+                    nodes=node_remap[edges.nodes[mask]],
+                    child_layer_indices=np.full(
+                        mask.sum(), len(new_child_layers), dtype=np.int64
+                    ),
+                    child_nodes=child_remap[edges.child_nodes[mask]],
                 )
             )
             new_child_layers.append(pruned_child)
@@ -557,22 +597,22 @@ class ProductLayer(InnerLayer):
             return None
 
         return self.from_edges(
-            new_child_layers,
-            InnerLayerEdges.concatenate(new_edges),
-            number_of_nodes,
-            type(self.edges),
+            child_layers=new_child_layers,
+            edges=InnerLayerEdges.concatenate(parts=new_edges),
+            number_of_nodes=number_of_nodes,
+            edge_matrix_type=type(self.edges),
         )
 
     @memoized
     def marginal(
-        self, kept: VariableMask, cache: QueryCache | None = None
+        self, *, kept: VariableMask, cache: QueryCache | None = None
     ) -> Layer | None:
         edges = self.inner_layer_edges
         new_child_layers = []
         new_edges = []
 
         for child_layer_index, child_layer in enumerate(self.child_layers):
-            marginal_child = child_layer.marginal(kept, cache=cache)
+            marginal_child = child_layer.marginal(kept=kept, cache=cache)
             if marginal_child is None:
                 continue
             kept_child_nodes = child_layer.nodes_over(kept=kept, cache=cache)
@@ -580,9 +620,13 @@ class ProductLayer(InnerLayer):
             of_child[of_child] = kept_child_nodes[edges.child_nodes[of_child]]
             new_edges.append(
                 InnerLayerEdges(
-                    edges.nodes[of_child],
-                    np.full(of_child.sum(), len(new_child_layers), dtype=np.int64),
-                    (np.cumsum(kept_child_nodes) - 1)[edges.child_nodes[of_child]],
+                    nodes=edges.nodes[of_child],
+                    child_layer_indices=np.full(
+                        of_child.sum(), len(new_child_layers), dtype=np.int64
+                    ),
+                    child_nodes=(np.cumsum(kept_child_nodes) - 1)[
+                        edges.child_nodes[of_child]
+                    ],
                 )
             )
             new_child_layers.append(marginal_child)
@@ -590,24 +634,29 @@ class ProductLayer(InnerLayer):
         kept_nodes = self.nodes_over(kept=kept, cache=cache)
         if not new_child_layers or not kept_nodes.any():
             return None
-        joined = InnerLayerEdges.concatenate(new_edges)
+        joined = InnerLayerEdges.concatenate(parts=new_edges)
         return self.from_edges(
-            new_child_layers,
-            InnerLayerEdges(
-                (np.cumsum(kept_nodes) - 1)[joined.nodes],
-                joined.child_layer_indices,
-                joined.child_nodes,
+            child_layers=new_child_layers,
+            edges=InnerLayerEdges(
+                nodes=(np.cumsum(kept_nodes) - 1)[joined.nodes],
+                child_layer_indices=joined.child_layer_indices,
+                child_nodes=joined.child_nodes,
             ),
-            int(kept_nodes.sum()),
-            type(self.edges),
+            number_of_nodes=int(kept_nodes.sum()),
+            edge_matrix_type=type(self.edges),
         )
 
     @memoized
-    def simplify(self, cache: QueryCache | None = None) -> Layer:
+    def simplify(self, *, cache: QueryCache | None = None) -> Layer:
+        """
+        See :meth:`Layer.simplify`.
+
+        An identity layer is replaced by its only child.
+        """
         simplified_children = [
             child_layer.simplify(cache=cache) for child_layer in self.child_layers
         ]
-        result = self.__class__(simplified_children, self.edges)
+        result = self.__class__(child_layers=simplified_children, edges=self.edges)
 
         if result.is_identity():
             return simplified_children[0]

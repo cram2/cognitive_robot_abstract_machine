@@ -201,7 +201,7 @@ class RunExecution:
             ),
         ).run()
         self.circuits.write(
-            training_run=self.run, circuit=measured.circuit.to_namespace(np)
+            training_run=self.run, circuit=measured.circuit.to_namespace(namespace=np)
         )
         self.database.store(records=[measured.result])
 

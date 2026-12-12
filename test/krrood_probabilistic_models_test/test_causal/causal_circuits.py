@@ -77,8 +77,12 @@ def independent_circuit() -> tuple[ProbabilisticCircuit, Continuous, Continuous]
     x, y = Continuous(name="x"), Continuous(name="y")
     circuit = ProbabilisticCircuit()
     root = ProductUnit(probabilistic_circuit=circuit)
-    root.add_subcircuit(mixture_of_intervals(circuit, x, [(0.6, 0, 1), (0.4, 1, 2)]))
-    root.add_subcircuit(mixture_of_intervals(circuit, y, [(0.5, 0, 1), (0.5, 1, 2)]))
+    root.add_subcircuit(
+        subcircuit=mixture_of_intervals(circuit, x, [(0.6, 0, 1), (0.4, 1, 2)])
+    )
+    root.add_subcircuit(
+        subcircuit=mixture_of_intervals(circuit, y, [(0.5, 0, 1), (0.5, 1, 2)])
+    )
     return circuit, x, y
 
 
@@ -101,7 +105,7 @@ def three_variable_circuit() -> tuple[
     root = ProductUnit(probabilistic_circuit=circuit)
     for variable, first_weight in [(x, 0.7), (y, 0.4), (z, 0.8)]:
         root.add_subcircuit(
-            mixture_of_intervals(
+            subcircuit=mixture_of_intervals(
                 circuit, variable, [(first_weight, 0, 1), (1 - first_weight, 1, 2)]
             )
         )
@@ -127,10 +131,10 @@ def correlated_circuit() -> tuple[
     root = SumUnit(probabilistic_circuit=circuit)
     for x_range, y_range in [((0, 1), (0, 0.4)), ((1, 2), (9.6, 10))]:
         component = ProductUnit(probabilistic_circuit=circuit)
-        component.add_subcircuit(uniform_leaf(x, *x_range, circuit))
-        component.add_subcircuit(uniform_leaf(w, 0, 1, circuit))
-        component.add_subcircuit(uniform_leaf(y, *y_range, circuit))
-        root.add_subcircuit(component, math.log(0.5))
+        component.add_subcircuit(subcircuit=uniform_leaf(x, *x_range, circuit))
+        component.add_subcircuit(subcircuit=uniform_leaf(w, 0, 1, circuit))
+        component.add_subcircuit(subcircuit=uniform_leaf(y, *y_range, circuit))
+        root.add_subcircuit(subcircuit=component, log_weight=math.log(0.5))
     return circuit, x, w, y
 
 
@@ -154,9 +158,9 @@ def nested_overlap_circuit() -> tuple[ProbabilisticCircuit, Continuous, Continuo
     root = SumUnit(probabilistic_circuit=circuit)
     for x_range, y_range in [((0, 3), (0, 1)), ((0, 1), (1, 2)), ((1, 3), (0, 2))]:
         component = ProductUnit(probabilistic_circuit=circuit)
-        component.add_subcircuit(uniform_leaf(x, *x_range, circuit))
-        component.add_subcircuit(uniform_leaf(y, *y_range, circuit))
-        root.add_subcircuit(component, math.log(1 / 3))
+        component.add_subcircuit(subcircuit=uniform_leaf(x, *x_range, circuit))
+        component.add_subcircuit(subcircuit=uniform_leaf(y, *y_range, circuit))
+        root.add_subcircuit(subcircuit=component, log_weight=math.log(1 / 3))
     return circuit, x, y
 
 
@@ -180,8 +184,10 @@ def confounded_circuit() -> tuple[
     for lower, upper in [(0, 1), (1, 2)]:
         component = ProductUnit(probabilistic_circuit=circuit)
         for variable in (x, y, z):
-            component.add_subcircuit(uniform_leaf(variable, lower, upper, circuit))
-        root.add_subcircuit(component, math.log(0.5))
+            component.add_subcircuit(
+                subcircuit=uniform_leaf(variable, lower, upper, circuit)
+            )
+        root.add_subcircuit(subcircuit=component, log_weight=math.log(0.5))
     return circuit, x, y, z
 
 
@@ -192,8 +198,12 @@ def unnormalized_circuit() -> tuple[ProbabilisticCircuit, Continuous, Continuous
     x, y = Continuous(name="x"), Continuous(name="y")
     circuit = ProbabilisticCircuit()
     root = ProductUnit(probabilistic_circuit=circuit)
-    root.add_subcircuit(mixture_of_intervals(circuit, x, [(0.8, 0, 1), (0.8, 1, 2)]))
-    root.add_subcircuit(mixture_of_intervals(circuit, y, [(0.5, 0, 1), (0.5, 1, 2)]))
+    root.add_subcircuit(
+        subcircuit=mixture_of_intervals(circuit, x, [(0.8, 0, 1), (0.8, 1, 2)])
+    )
+    root.add_subcircuit(
+        subcircuit=mixture_of_intervals(circuit, y, [(0.5, 0, 1), (0.5, 1, 2)])
+    )
     return circuit, x, y
 
 
@@ -220,9 +230,9 @@ def shared_cause_subcircuit_circuit() -> tuple[
     shared_sum_x = mixture_of_intervals(circuit, x, [(0.6, 0, 1), (0.4, 1, 2)])
     for y_range in [(0, 1), (2, 3)]:
         product = ProductUnit(probabilistic_circuit=circuit)
-        product.add_subcircuit(shared_sum_x)
-        product.add_subcircuit(uniform_leaf(y, *y_range, circuit))
-        root.add_subcircuit(product, math.log(0.5))
+        product.add_subcircuit(subcircuit=shared_sum_x)
+        product.add_subcircuit(subcircuit=uniform_leaf(y, *y_range, circuit))
+        root.add_subcircuit(subcircuit=product, log_weight=math.log(0.5))
     return circuit, x, y
 
 
@@ -243,11 +253,13 @@ def circuit_with_a_rounded_cause_region() -> tuple[
     for x_location, y_range in [(0.2, (0, 1)), (1.0, (1, 2))]:
         component = ProductUnit(probabilistic_circuit=circuit)
         component.add_subcircuit(
-            leaf(DiracDeltaDistribution(variable=x, location=x_location), circuit)
+            subcircuit=leaf(
+                DiracDeltaDistribution(variable=x, location=x_location), circuit
+            )
         )
-        component.add_subcircuit(uniform_leaf(y, *y_range, circuit))
-        component.add_subcircuit(uniform_leaf(z, 0, 1, circuit))
-        root.add_subcircuit(component, math.log(0.5))
+        component.add_subcircuit(subcircuit=uniform_leaf(y, *y_range, circuit))
+        component.add_subcircuit(subcircuit=uniform_leaf(z, 0, 1, circuit))
+        root.add_subcircuit(subcircuit=component, log_weight=math.log(0.5))
     return circuit, x, y, z
 
 
@@ -293,19 +305,19 @@ def discrete_confounded_circuit() -> tuple[
         (Season.COLD, 0.3, 0.4, Outcome.BAD),
     ]:
         component = ProductUnit(probabilistic_circuit=circuit)
-        component.add_subcircuit(point_mass(season, season_value, circuit))
+        component.add_subcircuit(subcircuit=point_mass(season, season_value, circuit))
         treatment_distribution = SumUnit(probabilistic_circuit=circuit)
         treatment_distribution.add_subcircuit(
-            point_mass(treatment, Treatment.HIGH, circuit),
-            math.log(treatment_high_probability),
+            subcircuit=point_mass(treatment, Treatment.HIGH, circuit),
+            log_weight=math.log(treatment_high_probability),
         )
         treatment_distribution.add_subcircuit(
-            point_mass(treatment, Treatment.LOW, circuit),
-            math.log(1 - treatment_high_probability),
+            subcircuit=point_mass(treatment, Treatment.LOW, circuit),
+            log_weight=math.log(1 - treatment_high_probability),
         )
-        component.add_subcircuit(treatment_distribution)
-        component.add_subcircuit(point_mass(outcome, outcome_value, circuit))
-        root.add_subcircuit(component, math.log(stratum_weight))
+        component.add_subcircuit(subcircuit=treatment_distribution)
+        component.add_subcircuit(subcircuit=point_mass(outcome, outcome_value, circuit))
+        root.add_subcircuit(subcircuit=component, log_weight=math.log(stratum_weight))
     return circuit, treatment, season, outcome
 
 
@@ -336,16 +348,22 @@ def cause_specific_effect_circuit() -> tuple[
         (Season.COLD, 0.3, 0.4),
     ]:
         component = ProductUnit(probabilistic_circuit=circuit)
-        component.add_subcircuit(point_mass(season, season_value, circuit))
+        component.add_subcircuit(subcircuit=point_mass(season, season_value, circuit))
         treatment_outcome = SumUnit(probabilistic_circuit=circuit)
         for treatment_value, outcome_value, branch_weight in [
             (Treatment.HIGH, Outcome.GOOD, treatment_high_probability),
             (Treatment.LOW, Outcome.BAD, 1 - treatment_high_probability),
         ]:
             branch = ProductUnit(probabilistic_circuit=circuit)
-            branch.add_subcircuit(point_mass(treatment, treatment_value, circuit))
-            branch.add_subcircuit(point_mass(outcome, outcome_value, circuit))
-            treatment_outcome.add_subcircuit(branch, math.log(branch_weight))
-        component.add_subcircuit(treatment_outcome)
-        root.add_subcircuit(component, math.log(stratum_weight))
+            branch.add_subcircuit(
+                subcircuit=point_mass(treatment, treatment_value, circuit)
+            )
+            branch.add_subcircuit(
+                subcircuit=point_mass(outcome, outcome_value, circuit)
+            )
+            treatment_outcome.add_subcircuit(
+                subcircuit=branch, log_weight=math.log(branch_weight)
+            )
+        component.add_subcircuit(subcircuit=treatment_outcome)
+        root.add_subcircuit(subcircuit=component, log_weight=math.log(stratum_weight))
     return circuit, treatment, season, outcome

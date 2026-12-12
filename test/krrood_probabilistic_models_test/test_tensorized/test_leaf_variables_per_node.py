@@ -67,10 +67,14 @@ class MixtureOverFourVariables:
         """
         return [
             GaussianLayer(
-                np.zeros(2, dtype=np.int64), np.array([-1.0, 2.0]), np.log([0.5, 1.5])
+                node_variables=np.zeros(2, dtype=np.int64),
+                location=np.array([-1.0, 2.0]),
+                log_scale=np.log([0.5, 1.5]),
             ),
             GaussianLayer(
-                np.ones(2, dtype=np.int64), np.array([0.0, 1.0]), np.log([1.0, 2.0])
+                node_variables=np.ones(2, dtype=np.int64),
+                location=np.array([0.0, 1.0]),
+                log_scale=np.log([1.0, 2.0]),
             ),
         ]
 
@@ -81,14 +85,18 @@ class MixtureOverFourVariables:
         """
         return [
             SymbolicLayer(
-                np.full(2, 2, dtype=np.int64),
-                np.arange(3),
-                DenseProbabilityTable(np.log([[0.2, 0.3, 0.5], [0.6, 0.3, 0.1]])),
+                node_variables=np.full(2, 2, dtype=np.int64),
+                states=np.arange(3),
+                table=DenseProbabilityTable(
+                    log_probabilities=np.log([[0.2, 0.3, 0.5], [0.6, 0.3, 0.1]])
+                ),
             ),
             SymbolicLayer(
-                np.full(2, 3, dtype=np.int64),
-                np.arange(2),
-                DenseProbabilityTable(np.log([[0.9, 0.1], [0.4, 0.6]])),
+                node_variables=np.full(2, 3, dtype=np.int64),
+                states=np.arange(2),
+                table=DenseProbabilityTable(
+                    log_probabilities=np.log([[0.9, 0.1], [0.4, 0.6]])
+                ),
             ),
         ]
 
@@ -100,11 +108,15 @@ class MixtureOverFourVariables:
         :return: The circuit that mixes them with weights 0.3 and 0.7.
         """
         root = SumLayer.from_entries(
-            [products],
-            SparseEntries(np.log([0.3, 0.7]), np.zeros(2, dtype=int), np.arange(2)),
-            1,
+            child_layers=[products],
+            log_weights=SparseEntries(
+                data=np.log([0.3, 0.7]),
+                rows=np.zeros(2, dtype=int),
+                columns=np.arange(2),
+            ),
+            number_of_nodes=1,
         )
-        return LayeredProbabilisticCircuit(self.variables, root)
+        return LayeredProbabilisticCircuit(variables=self.variables, root=root)
 
     @property
     def separate(self) -> LayeredProbabilisticCircuit:
@@ -113,7 +125,7 @@ class MixtureOverFourVariables:
         """
         return self.circuit_with_root_over(
             products=ProductLayer.node_wise_product_of(
-                self.gaussian_layers + self.symbolic_layers
+                child_layers=self.gaussian_layers + self.symbolic_layers
             )
         )
 
@@ -128,12 +140,14 @@ class MixtureOverFourVariables:
         ]
         # product i multiplies node i and node 2 + i of both leaf layers
         edges = InnerLayerEdges(
-            np.tile([0, 1], 4),
-            np.repeat([0, 1], 4),
-            np.tile([0, 1, 2, 3], 2),
+            nodes=np.tile([0, 1], 4),
+            child_layer_indices=np.repeat([0, 1], 4),
+            child_nodes=np.tile([0, 1, 2, 3], 2),
         )
         return self.circuit_with_root_over(
-            products=ProductLayer.from_edges(leaves, edges, 2)
+            products=ProductLayer.from_edges(
+                child_layers=leaves, edges=edges, number_of_nodes=2
+            )
         )
 
 
@@ -164,7 +178,7 @@ def samples(mixture: MixtureOverFourVariables) -> np.ndarray:
     :return: Samples of the mixture, symbolic values as hashes of domain elements.
     """
     np.random.seed(0)
-    return mixture.separate.sample(200)
+    return mixture.separate.sample(amount=200)
 
 
 @pytest.fixture
@@ -201,7 +215,9 @@ def test_a_layer_with_unsorted_node_variables_is_invalid():
     """
     A leaf layer whose nodes are not sorted by variable fails validation.
     """
-    layer = GaussianLayer(np.array([1, 0]), np.zeros(2), np.zeros(2))
+    layer = GaussianLayer(
+        node_variables=np.array([1, 0]), location=np.zeros(2), log_scale=np.zeros(2)
+    )
     with pytest.raises(UnsortedNodeVariablesError):
         layer.validate()
 
@@ -235,8 +251,8 @@ def test_probability_of_an_event_of_mixed_leaves(mixture, event):
     """
     The mixed circuit gives a box the probability of the separate circuit.
     """
-    assert mixture.mixed.probability_of_simple_event(event) == pytest.approx(
-        mixture.separate.probability_of_simple_event(event)
+    assert mixture.mixed.probability_of_simple_event(event=event) == pytest.approx(
+        mixture.separate.probability_of_simple_event(event=event)
     )
 
 
@@ -245,8 +261,8 @@ def test_truncation_of_mixed_leaves(mixture, event, samples):
     Truncating the mixed circuit gives the probability and the truncated distribution of
     the separate circuit.
     """
-    mixed = mixture.mixed.log_truncated(event.as_composite_set())
-    separate = mixture.separate.log_truncated(event.as_composite_set())
+    mixed = mixture.mixed.log_truncated(event=event.as_composite_set())
+    separate = mixture.separate.log_truncated(event=event.as_composite_set())
     assert mixed.log_probability == pytest.approx(separate.log_probability)
     np.testing.assert_allclose(
         mixed.distribution.log_likelihood(events=samples),
@@ -261,8 +277,8 @@ def test_conditioning_of_mixed_leaves(mixture, samples):
     """
     x, y, _, _ = mixture.variables
     point = {x: 0.3, y: -0.2}
-    mixed = mixture.mixed.log_conditional(point)
-    separate = mixture.separate.log_conditional(point)
+    mixed = mixture.mixed.log_conditional(point=point)
+    separate = mixture.separate.log_conditional(point=point)
     assert mixed.log_likelihood == pytest.approx(separate.log_likelihood)
     conditioned_samples = samples.copy()
     conditioned_samples[:, 0] = 0.3
@@ -280,8 +296,8 @@ def test_moment_of_mixed_leaves(mixture):
     x, y, _, _ = mixture.variables
     order = VariableMap({x: 1, y: 1})
     center = VariableMap({x: 0.0, y: 0.0})
-    mixed = mixture.mixed.moment(order, center)
-    separate = mixture.separate.moment(order, center)
+    mixed = mixture.mixed.moment(order=order, center=center)
+    separate = mixture.separate.moment(order=order, center=center)
     assert [mixed[x], mixed[y]] == pytest.approx([separate[x], separate[y]])
 
 
@@ -298,9 +314,9 @@ def test_samples_of_mixed_leaves_follow_the_circuit(mixture):
     """
     x, y, _, _ = mixture.variables
     np.random.seed(1)
-    samples = mixture.mixed.sample(20000)
+    samples = mixture.mixed.sample(amount=20000)
     means = mixture.separate.moment(
-        VariableMap({x: 1, y: 1}), VariableMap({x: 0.0, y: 0.0})
+        order=VariableMap({x: 1, y: 1}), center=VariableMap({x: 0.0, y: 0.0})
     )
     np.testing.assert_allclose(
         samples[:, :2].mean(axis=0), [means[x], means[y]], atol=0.05
@@ -313,8 +329,8 @@ def test_a_marginal_that_splits_mixed_leaf_layers(mixture, samples):
     the separate circuit.
     """
     _, y, letter, _ = mixture.variables
-    mixed = mixture.mixed.marginal([y, letter])
-    separate = mixture.separate.marginal([y, letter])
+    mixed = mixture.mixed.marginal(variables=[y, letter])
+    separate = mixture.separate.marginal(variables=[y, letter])
     np.testing.assert_allclose(
         mixed.log_likelihood(events=samples[:, [1, 2]]),
         separate.log_likelihood(events=samples[:, [1, 2]]),
@@ -328,8 +344,8 @@ def test_conditioning_on_some_variables_of_mixed_leaf_layers(mixture, samples):
     """
     x, _, letter, _ = mixture.variables
     point = {x: 0.3, letter: "b"}
-    mixed = mixture.mixed.log_conditional(point)
-    separate = mixture.separate.log_conditional(point)
+    mixed = mixture.mixed.log_conditional(point=point)
+    separate = mixture.separate.log_conditional(point=point)
     assert mixed.log_likelihood == pytest.approx(separate.log_likelihood)
     conditioned_samples = samples.copy()
     conditioned_samples[:, 0] = 0.3

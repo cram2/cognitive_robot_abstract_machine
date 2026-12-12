@@ -62,25 +62,40 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
     """
 
     def __post_init__(self):
+        """
+        :raises ShapeMismatchError: If the transition model is not over two variables with
+            the domain of the starting distribution.
+        """
         state_domain = self.starting_distribution.variable.domain
         transition_domains = tuple(
             variable.domain for variable in self.transition_model.variables
         )
         expected_domains = (state_domain, state_domain)
         if transition_domains != expected_domains:
-            raise ShapeMismatchError(transition_domains, expected_domains)
+            raise ShapeMismatchError(
+                received_shape=transition_domains, expected_shape=expected_domains
+            )
 
     @property
     def _state_count(self) -> int:
         return len(self.starting_distribution.variable.domain.simple_sets)
 
-    def _starting_probability(self, state: int) -> float:
+    def _starting_probability(self, *, state: int) -> float:
+        """
+        :param state: A state of the chain.
+        :return: The probability that the chain starts in the state.
+        """
         return self.starting_distribution.probabilities[hash(state)]
 
-    def _transition_probability(self, state: int, next_state: int) -> float:
+    def _transition_probability(self, *, state: int, next_state: int) -> float:
+        """
+        :param state: The state the chain is in.
+        :param next_state: A state of the chain.
+        :return: The probability of moving from the state to the next state.
+        """
         return self.transition_model.probabilities[state, next_state]
 
-    def ground(self, parts_to_ground: list[Match]) -> ProbabilisticCircuit:
+    def ground(self, *, parts_to_ground: list[Match]) -> ProbabilisticCircuit:
         """
         Ground one copy of the template per part and chain them into a hidden Markov
         model.
@@ -95,12 +110,15 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
 
         result = ProbabilisticCircuit()
         roots = [
-            self._ground_and_mount_part(result, index, part)
+            self._ground_and_mount_part(result=result, index=index, part=part)
             for index, part in enumerate(parts_to_ground)
         ]
 
         if len(roots[0].subcircuits) != self._state_count:
-            raise ShapeMismatchError((len(roots[0].subcircuits),), (self._state_count,))
+            raise ShapeMismatchError(
+                received_shape=(len(roots[0].subcircuits),),
+                expected_shape=(self._state_count,),
+            )
 
         # Read every position's emission branches once, up front, since the chain
         # built below mutates the circuit -- if it re-read a position's branches
@@ -108,14 +126,19 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
         # at every position.
         emission_given_state = [list(root.subcircuits) for root in roots]
 
-        self._point_root_at_hidden_markov_chain(result, roots[0], emission_given_state)
+        self._point_root_at_hidden_markov_chain(
+            result=result,
+            first_root=roots[0],
+            emission_given_state=emission_given_state,
+        )
 
-        result.remove_unreachable_nodes(roots[0])
+        result.remove_unreachable_nodes(root=roots[0])
         result.simplify()
         return result
 
     @staticmethod
     def _ground_and_rename_part(
+        *,
         template_distribution: RelationalProbabilisticCircuit,
         part: Match,
         index: int,
@@ -132,14 +155,18 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
             shared with a parent circuit.
         :return: A self-contained circuit ready to be mounted into a parent circuit.
         """
-        part_circuit = template_distribution.ground(part)
-        prefix = MarkovChainDistributionTemplate._prefix_for_part(part, index)
-        part_circuit.rename_variables_with_prefix(prefix, excluded_variables)
+        part_circuit = template_distribution.ground(query=part)
+        prefix = MarkovChainDistributionTemplate._prefix_for_part(
+            part=part, index=index
+        )
+        part_circuit.rename_variables_with_prefix(
+            prefix=prefix, excluded_variables=excluded_variables
+        )
         return part_circuit
 
     @staticmethod
     def _mount_part(
-        result: ProbabilisticCircuit, part_circuit: ProbabilisticCircuit
+        *, result: ProbabilisticCircuit, part_circuit: ProbabilisticCircuit
     ) -> Unit:
         """
         Mount an already-grounded, already-renamed part circuit into ``result``.
@@ -149,11 +176,11 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
         :return: The root of the mounted part, owned by ``result``.
         """
         part_root_index = part_circuit.root.index
-        node_index_map = result.mount(part_circuit.root)
+        node_index_map = result.mount(other=part_circuit.root)
         return node_index_map[part_root_index]
 
     def _ground_and_mount_part(
-        self, result: ProbabilisticCircuit, index: int, part: Match
+        self, *, result: ProbabilisticCircuit, index: int, part: Match
     ):
         """
         Ground one part of the sequence and mount it into ``result``.
@@ -165,12 +192,16 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
         :return: The root of the mounted part, owned by ``result``.
         """
         part_circuit = self._ground_and_rename_part(
-            self.template_distribution, part, index, []
+            template_distribution=self.template_distribution,
+            part=part,
+            index=index,
+            excluded_variables=[],
         )
-        return self._mount_part(result, part_circuit)
+        return self._mount_part(result=result, part_circuit=part_circuit)
 
     def _point_root_at_hidden_markov_chain(
         self,
+        *,
         result: ProbabilisticCircuit,
         first_root: SumUnit,
         emission_given_state: list,
@@ -190,18 +221,22 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
         continuation_given_state = emission_given_state[-1]
         for position in reversed(range(len(emission_given_state) - 1)):
             continuation_given_state = self._continuation_given_state_at(
-                result, position, continuation_given_state, emission_given_state
+                result=result,
+                position=position,
+                next_continuation_given_state=continuation_given_state,
+                emission_given_state=emission_given_state,
             )
 
         for state, own_subcircuit in enumerate(emission_given_state[0]):
-            result.remove_edge(first_root, own_subcircuit)
+            result.remove_edge(parent=first_root, child=own_subcircuit)
             first_root.add_subcircuit(
-                continuation_given_state[state],
-                np.log(self._starting_probability(state)),
+                subcircuit=continuation_given_state[state],
+                log_weight=np.log(self._starting_probability(state=state)),
             )
 
     def _continuation_given_state_at(
         self,
+        *,
         result: ProbabilisticCircuit,
         position: int,
         next_continuation_given_state: list,
@@ -221,17 +256,18 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
         """
         return [
             self._joint_of_emission_and_transition(
-                result,
-                position,
-                state,
-                next_continuation_given_state,
-                emission_given_state,
+                result=result,
+                position=position,
+                state=state,
+                next_continuation_given_state=next_continuation_given_state,
+                emission_given_state=emission_given_state,
             )
             for state in range(self._state_count)
         ]
 
     def _joint_of_emission_and_transition(
         self,
+        *,
         result: ProbabilisticCircuit,
         position: int,
         state: int,
@@ -255,10 +291,12 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
         transition = SumUnit(probabilistic_circuit=result)
         for next_state in range(self._state_count):
             transition.add_subcircuit(
-                next_continuation_given_state[next_state],
-                np.log(self._transition_probability(state, next_state)),
+                subcircuit=next_continuation_given_state[next_state],
+                log_weight=np.log(
+                    self._transition_probability(state=state, next_state=next_state)
+                ),
             )
         joint = ProductUnit(probabilistic_circuit=result)
-        joint.add_subcircuit(emission_given_state[position][state])
-        joint.add_subcircuit(transition)
+        joint.add_subcircuit(subcircuit=emission_given_state[position][state])
+        joint.add_subcircuit(subcircuit=transition)
         return joint

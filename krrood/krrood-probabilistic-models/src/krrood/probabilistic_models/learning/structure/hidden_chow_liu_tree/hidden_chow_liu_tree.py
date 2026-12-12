@@ -319,7 +319,7 @@ class CountedParameters(InitialParameters):
     def symbolic_probabilities(self, *, variable_index: int) -> npt.NDArray[np.float64]:
         variable = self.variables[variable_index]
         states = SymbolicEncoding(variable=variable).indices_of_hashes(
-            self.data[:, variable_index]
+            values=self.data[:, variable_index]
         )
         counts = np.full(
             (self.hidden_states, len(variable.domain.simple_sets)), self.pseudocount
@@ -452,7 +452,7 @@ class HiddenChowLiuTree(DependsOnSeedSequence):
             units = (
                 factors[0]
                 if len(factors) == 1
-                else ProductLayer.node_wise_product_of(factors)
+                else ProductLayer.node_wise_product_of(child_layers=factors)
             )
             parent = int(tree.parents[variable_index])
             weights = parameters.transition_weights(
@@ -460,11 +460,13 @@ class HiddenChowLiuTree(DependsOnSeedSequence):
             )
             rows, columns = np.nonzero(np.ones_like(weights))
             mixtures[variable_index] = SumLayer.from_entries(
-                [units],
-                SparseEntries(np.log(weights[rows, columns]), rows, columns),
-                weights.shape[0],
-                DenseEdgeMatrix,
+                child_layers=[units],
+                log_weights=SparseEntries(
+                    data=np.log(weights[rows, columns]), rows=rows, columns=columns
+                ),
+                number_of_nodes=weights.shape[0],
+                edge_matrix_type=DenseEdgeMatrix,
             )
         return LayeredProbabilisticCircuit(
-            SortedSet(self.variables), mixtures[int(tree.order[0])]
+            variables=SortedSet(self.variables), root=mixtures[int(tree.order[0])]
         )

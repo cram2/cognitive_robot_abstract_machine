@@ -64,9 +64,9 @@ def test_copies_of_an_input_layer_share_its_structure_array_copies():
     """
     torch = pytest.importorskip("torch")
     layer = GaussianLayer(
-        np.array([0, 0, 1]),
-        torch.zeros(3, dtype=torch.float64),
-        torch.zeros(3, dtype=torch.float64),
+        node_variables=np.array([0, 0, 1]),
+        location=torch.zeros(3, dtype=torch.float64),
+        log_scale=torch.zeros(3, dtype=torch.float64),
     )
 
     copy = layer.copy_with_parameters(parameters=[torch.ones(3), torch.zeros(3)])
@@ -85,9 +85,9 @@ def layer_queried_with_torch() -> GaussianLayer:
     """
     torch = pytest.importorskip("torch")
     layer = GaussianLayer(
-        np.array([0, 0, 1]),
-        torch.zeros(3, dtype=torch.float64),
-        torch.zeros(3, dtype=torch.float64),
+        node_variables=np.array([0, 0, 1]),
+        location=torch.zeros(3, dtype=torch.float64),
+        log_scale=torch.zeros(3, dtype=torch.float64),
     )
     layer.column_of(events=torch.zeros((4, 2), dtype=torch.float64))
     return layer

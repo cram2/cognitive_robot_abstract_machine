@@ -110,9 +110,9 @@ def relational_probabilistic_circuit(scenario):
 @pytest.fixture
 def layered_relational_probabilistic_circuit(scenario):
     return RelationalProbabilisticCircuit(
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=list(scenario))
 
@@ -135,7 +135,9 @@ def room_query_4():
 def test_groundable_circuits_return_nodes_of_their_node_type(fitted_circuit, request):
     circuit = request.getfixturevalue(fitted_circuit).class_probabilistic_circuit
     (node_type,) = get_args(type(circuit).__orig_bases__[0])
-    nodes = circuit.lowest_product_nodes_over(SortedSet(circuit.variables[:1]))
+    nodes = circuit.lowest_product_nodes_over(
+        variables=SortedSet(circuit.variables[:1])
+    )
     assert nodes
     assert all(isinstance(node, node_type) for node in nodes)
 
@@ -171,7 +173,7 @@ def test_fit_raises_without_a_common_superclass(scenario):
 def test_ground_before_fit_raises(room_query_4):
     model = RelationalProbabilisticCircuit()
     with pytest.raises(CircuitNotFittedError):
-        model.ground(room_query_4)
+        model.ground(query=room_query_4)
 
 
 def test_fit_class_circuit_is_valid(relational_probabilistic_circuit):
@@ -234,14 +236,14 @@ def test_fit_exchangeable_template_models_object_type(relational_probabilistic_c
 
 
 def test_ground_circuit_is_valid(relational_probabilistic_circuit, room_query_4):
-    model = relational_probabilistic_circuit.ground(room_query_4)
+    model = relational_probabilistic_circuit.ground(query=room_query_4)
     assert model.is_valid()
 
 
 def test_ground_has_per_object_type_variables(
     relational_probabilistic_circuit, room_query_4
 ):
-    model = relational_probabilistic_circuit.ground(room_query_4)
+    model = relational_probabilistic_circuit.ground(query=room_query_4)
     names = {variable.name for variable in model.variables}
     for i in range(4):
         assert f"SceneRoom.objects[{i}].type" in names
@@ -250,7 +252,7 @@ def test_ground_has_per_object_type_variables(
 def test_ground_preserves_room_scalar_variables(
     relational_probabilistic_circuit, room_query_4
 ):
-    model = relational_probabilistic_circuit.ground(room_query_4)
+    model = relational_probabilistic_circuit.ground(query=room_query_4)
     names = {variable.name for variable in model.variables}
     assert "SceneRoom.position.x" in names
     assert "SceneRoom.orientation.w" in names
@@ -264,7 +266,7 @@ def test_ground_integrates_out_unavailable_aggregates(
     query, so the Monte-Carlo path must retain them as variables (grounding never
     integrates undetermined latents out), alongside the object-type variables.
     """
-    model = relational_probabilistic_circuit.ground(room_query_4)
+    model = relational_probabilistic_circuit.ground(query=room_query_4)
     names = {variable.name for variable in model.variables}
     assert "SceneRoomAggregations.chair_count()" in names
     assert "SceneRoomAggregations.table_count()" in names
@@ -276,7 +278,7 @@ def test_ground_with_unavailable_aggregate_is_valid(
     relational_probabilistic_circuit, room_query_4
 ):
     np.random.seed(0)
-    assert relational_probabilistic_circuit.ground(room_query_4).is_valid()
+    assert relational_probabilistic_circuit.ground(query=room_query_4).is_valid()
 
 
 def test_non_positive_sample_count_raises_when_integration_needed(
@@ -288,7 +290,7 @@ def test_non_positive_sample_count_raises_when_integration_needed(
     """
     relational_probabilistic_circuit.monte_carlo_sample_count = 0
     with pytest.raises(InvalidMonteCarloSampleCountError):
-        relational_probabilistic_circuit.ground(room_query_4)
+        relational_probabilistic_circuit.ground(query=room_query_4)
 
 
 def _rooms_with_ambiguous_total_count_4() -> list[SceneRoom]:
@@ -343,10 +345,10 @@ def relational_probabilistic_circuit_with_ambiguous_total_count_4():
 def layered_relational_probabilistic_circuit_with_ambiguous_total_count_4():
     return RelationalProbabilisticCircuit(
         learning_method=LayeredLearning(
-            JointProbabilityTree(minimum_samples_per_leaf=2)
+            method=JointProbabilityTree(minimum_samples_per_leaf=2)
         ),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=_rooms_with_ambiguous_total_count_4())
 
@@ -362,14 +364,14 @@ def test_monte_carlo_sample_count_controls_mixture_size(
     relational_probabilistic_circuit_with_ambiguous_total_count_4.monte_carlo_sample_count = 1
     single = len(
         relational_probabilistic_circuit_with_ambiguous_total_count_4.ground(
-            room_query_4
+            query=room_query_4
         ).nodes()
     )
     np.random.seed(0)
     relational_probabilistic_circuit_with_ambiguous_total_count_4.monte_carlo_sample_count = 50
     many = len(
         relational_probabilistic_circuit_with_ambiguous_total_count_4.ground(
-            room_query_4
+            query=room_query_4
         ).nodes()
     )
     assert many > single
@@ -433,9 +435,9 @@ def test_deserialized_circuit_grounds_to_the_same_variables(
     room_query_4,
 ):
     np.random.seed(0)
-    original = relational_probabilistic_circuit.ground(room_query_4)
+    original = relational_probabilistic_circuit.ground(query=room_query_4)
     np.random.seed(0)
-    restored = deserialized_relational_probabilistic_circuit.ground(room_query_4)
+    restored = deserialized_relational_probabilistic_circuit.ground(query=room_query_4)
     assert restored.is_valid()
     assert {variable.name for variable in restored.variables} == {
         variable.name for variable in original.variables
@@ -448,7 +450,9 @@ def test_deserialized_circuit_preserves_likelihoods(
     """
     The class distribution itself must be preserved numerically, not only structurally.
     """
-    samples = relational_probabilistic_circuit.class_probabilistic_circuit.sample(10)
+    samples = relational_probabilistic_circuit.class_probabilistic_circuit.sample(
+        amount=10
+    )
     assert np.allclose(
         relational_probabilistic_circuit.class_probabilistic_circuit.log_likelihood(
             events=samples
@@ -512,7 +516,7 @@ def test_a_circuit_from_the_database_has_the_same_likelihoods(
 ):
     original = stored_circuit.class_probabilistic_circuit
     loaded = relational_probabilistic_circuit_from_database.class_probabilistic_circuit
-    samples = original.sample(10)
+    samples = original.sample(amount=10)
     assert np.allclose(
         loaded.log_likelihood(events=samples), original.log_likelihood(events=samples)
     )
@@ -524,9 +528,9 @@ def test_a_circuit_from_the_database_grounds_to_the_same_variables(
     room_query_4,
 ):
     np.random.seed(0)
-    original = stored_circuit.ground(room_query_4)
+    original = stored_circuit.ground(query=room_query_4)
     np.random.seed(0)
-    loaded = relational_probabilistic_circuit_from_database.ground(room_query_4)
+    loaded = relational_probabilistic_circuit_from_database.ground(query=room_query_4)
     assert {variable.name for variable in loaded.variables} == {
         variable.name for variable in original.variables
     }
@@ -545,8 +549,8 @@ def test_ground_variable_count_scales_with_query_size(relational_probabilistic_c
         objects=[a(SceneObject)(type=...) for _ in range(4)],
     )
     query_4.resolve()
-    assert len(relational_probabilistic_circuit.ground(query_4).variables) > len(
-        relational_probabilistic_circuit.ground(query_2).variables
+    assert len(relational_probabilistic_circuit.ground(query=query_4).variables) > len(
+        relational_probabilistic_circuit.ground(query=query_2).variables
     )
 
 
@@ -558,7 +562,7 @@ def test_sampled_grounding_retains_undetermined_latents_as_variables(
 ):
     np.random.seed(0)
     model = relational_probabilistic_circuit.ground(
-        room_query_4, grounding_mode=GroundingMode.SAMPLED
+        query=room_query_4, grounding_mode=GroundingMode.SAMPLED
     )
     names = {variable.name for variable in model.variables}
     assert "SceneRoomAggregations.chair_count()" in names
@@ -570,7 +574,7 @@ def test_sampled_grounding_preserves_object_type_variables(
 ):
     np.random.seed(0)
     model = relational_probabilistic_circuit.ground(
-        room_query_4, grounding_mode=GroundingMode.SAMPLED
+        query=room_query_4, grounding_mode=GroundingMode.SAMPLED
     )
     names = {variable.name for variable in model.variables}
     for i in range(4):
@@ -580,7 +584,7 @@ def test_sampled_grounding_preserves_object_type_variables(
 def test_sampled_grounding_is_valid(relational_probabilistic_circuit, room_query_4):
     np.random.seed(0)
     model = relational_probabilistic_circuit.ground(
-        room_query_4, grounding_mode=GroundingMode.SAMPLED
+        query=room_query_4, grounding_mode=GroundingMode.SAMPLED
     )
     assert model.is_valid()
 
@@ -601,9 +605,14 @@ def _causal_circuit_for(model):
         for variable in model.variables
         if variable.name == "SceneRoom.objects[0].type"
     )
-    tree = MarginalDeterminismTreeNode.from_variable_order([chair_count_variable])
+    tree = MarginalDeterminismTreeNode.from_variable_order(
+        causal_variables=[chair_count_variable]
+    )
     return CausalCircuit.from_probabilistic_circuit(
-        model, tree, [chair_count_variable], [object_type_variable]
+        circuit=model,
+        marginal_determinism_tree=tree,
+        causal_variables=[chair_count_variable],
+        effect_variables=[object_type_variable],
     )
 
 
@@ -618,7 +627,7 @@ def test_sampled_grounding_supports_causal_circuit_registration(
     """
     np.random.seed(0)
     model = relational_probabilistic_circuit.ground(
-        room_query_4, grounding_mode=GroundingMode.SAMPLED
+        query=room_query_4, grounding_mode=GroundingMode.SAMPLED
     )
     causal_circuit = _causal_circuit_for(model)
 
@@ -638,7 +647,7 @@ def test_sampled_grounding_backdoor_adjustment_runs(
     """
     np.random.seed(0)
     model = relational_probabilistic_circuit.ground(
-        room_query_4, grounding_mode=GroundingMode.SAMPLED
+        query=room_query_4, grounding_mode=GroundingMode.SAMPLED
     )
     causal_circuit = _causal_circuit_for(model)
 
@@ -656,7 +665,7 @@ def test_exact_grounding_retains_undetermined_latents_as_variables(
     relational_probabilistic_circuit, room_query_4
 ):
     model = relational_probabilistic_circuit.ground(
-        room_query_4, grounding_mode=GroundingMode.EXACT
+        query=room_query_4, grounding_mode=GroundingMode.EXACT
     )
     names = {variable.name for variable in model.variables}
     assert "SceneRoomAggregations.chair_count()" in names
@@ -665,7 +674,7 @@ def test_exact_grounding_retains_undetermined_latents_as_variables(
 
 def test_exact_grounding_is_valid(relational_probabilistic_circuit, room_query_4):
     model = relational_probabilistic_circuit.ground(
-        room_query_4, grounding_mode=GroundingMode.EXACT
+        query=room_query_4, grounding_mode=GroundingMode.EXACT
     )
     assert model.is_valid()
 
@@ -681,14 +690,14 @@ def test_exact_grounding_is_reproducible_across_calls(
     first = {
         variable.name
         for variable in relational_probabilistic_circuit.ground(
-            room_query_4, grounding_mode=GroundingMode.EXACT
+            query=room_query_4, grounding_mode=GroundingMode.EXACT
         ).variables
     }
     np.random.seed(123)
     second = {
         variable.name
         for variable in relational_probabilistic_circuit.ground(
-            room_query_4, grounding_mode=GroundingMode.EXACT
+            query=room_query_4, grounding_mode=GroundingMode.EXACT
         ).variables
     }
     assert first == second
@@ -698,7 +707,7 @@ def test_exact_grounding_supports_causal_circuit_registration(
     relational_probabilistic_circuit, room_query_4
 ):
     model = relational_probabilistic_circuit.ground(
-        room_query_4, grounding_mode=GroundingMode.EXACT
+        query=room_query_4, grounding_mode=GroundingMode.EXACT
     )
     causal_circuit = _causal_circuit_for(model)
 
@@ -710,7 +719,7 @@ def test_exact_grounding_backdoor_adjustment_runs(
     relational_probabilistic_circuit, room_query_4
 ):
     model = relational_probabilistic_circuit.ground(
-        room_query_4, grounding_mode=GroundingMode.EXACT
+        query=room_query_4, grounding_mode=GroundingMode.EXACT
     )
     causal_circuit = _causal_circuit_for(model)
 
@@ -731,7 +740,7 @@ def test_exact_grounding_raises_when_partition_overlaps(
     ):
         with pytest.raises(UndeterminedLatentsNotPartitionedError):
             relational_probabilistic_circuit.ground(
-                room_query_4, grounding_mode=GroundingMode.EXACT
+                query=room_query_4, grounding_mode=GroundingMode.EXACT
             )
 
 
@@ -787,9 +796,9 @@ def layered_correlated_relational_probabilistic_circuit() -> (
     RelationalProbabilisticCircuit
 ):
     return RelationalProbabilisticCircuit(
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=_correlated_rooms())
 
@@ -823,7 +832,7 @@ def test_exact_grounding_preserves_correlation_with_the_retained_latent(
     """
     np.random.seed(0)
     grounded = correlated_relational_probabilistic_circuit.ground(
-        correlated_room_query, grounding_mode=GroundingMode.EXACT
+        query=correlated_room_query, grounding_mode=GroundingMode.EXACT
     )
     chair_count_variable = next(
         variable
@@ -836,9 +845,14 @@ def test_exact_grounding_preserves_correlation_with_the_retained_latent(
         if variable.name == "SceneRoom.objects[0].type"
     )
 
-    tree = MarginalDeterminismTreeNode.from_variable_order([chair_count_variable])
+    tree = MarginalDeterminismTreeNode.from_variable_order(
+        causal_variables=[chair_count_variable]
+    )
     causal_circuit = CausalCircuit.from_probabilistic_circuit(
-        grounded, tree, [chair_count_variable], [object_type_variable]
+        circuit=grounded,
+        marginal_determinism_tree=tree,
+        causal_variables=[chair_count_variable],
+        effect_variables=[object_type_variable],
     )
     interventional_circuit = causal_circuit.backdoor_adjustment(
         cause_variable=chair_count_variable, effect_variable=object_type_variable
@@ -855,10 +869,10 @@ def test_exact_grounding_preserves_correlation_with_the_retained_latent(
             .as_composite_set()
             .fill_missing_variables_pure(variables=interventional_circuit.variables)
         )
-        cause_probability = interventional_circuit.probability(cause_event)
+        cause_probability = interventional_circuit.probability(event=cause_event)
         assert cause_probability > 0
         return (
-            interventional_circuit.probability(cause_event & chair_event)
+            interventional_circuit.probability(event=cause_event & chair_event)
             / cause_probability
         )
 
@@ -880,11 +894,11 @@ def test_representative_value_returns_a_point_not_a_region():
     branch = _integer_leaf(variable, {2: 0.5, 3: 0.5}, circuit)
 
     representative_value = ExchangeablePartGrounder._representative_value(
-        circuit, SortedSet([variable])
+        branch=circuit, undetermined_latents=SortedSet([variable])
     )
 
     assert representative_value == {variable: 2.0}
-    conditioning = branch.distribution.log_conditional(representative_value)
+    conditioning = branch.distribution.log_conditional(point=representative_value)
     assert conditioning.distribution is not None
     assert conditioning.log_likelihood > -np.inf
 
@@ -901,44 +915,48 @@ def test_node_local_branch_log_probabilities_reflect_each_nodes_own_correlation(
     circuit = ProbabilisticCircuit()
     node_favoring_one = ProductUnit(probabilistic_circuit=circuit)
     node_favoring_one.add_subcircuit(
-        leaf(
+        subcircuit=leaf(
             UniformDistribution(
                 variable=other_variable, interval=closed(0, 1).simple_sets[0]
             ),
             circuit,
         )
     )
-    node_favoring_one.add_subcircuit(_integer_leaf(chair_count, {1: 1.0}, circuit))
+    node_favoring_one.add_subcircuit(
+        subcircuit=_integer_leaf(chair_count, {1: 1.0}, circuit)
+    )
 
     node_favoring_three = ProductUnit(probabilistic_circuit=circuit)
     node_favoring_three.add_subcircuit(
-        leaf(
+        subcircuit=leaf(
             UniformDistribution(
                 variable=other_variable, interval=closed(2, 3).simple_sets[0]
             ),
             circuit,
         )
     )
-    node_favoring_three.add_subcircuit(_integer_leaf(chair_count, {3: 1.0}, circuit))
+    node_favoring_three.add_subcircuit(
+        subcircuit=_integer_leaf(chair_count, {3: 1.0}, circuit)
+    )
 
     root = SumUnit(probabilistic_circuit=circuit)
-    root.add_subcircuit(node_favoring_one, 0.0)
-    root.add_subcircuit(node_favoring_three, 0.0)
+    root.add_subcircuit(subcircuit=node_favoring_one, log_weight=0.0)
+    root.add_subcircuit(subcircuit=node_favoring_three, log_weight=0.0)
     root.normalize()
 
     region_one = SimpleEvent.from_data({chair_count: 1}).as_composite_set()
     region_three = SimpleEvent.from_data({chair_count: 3}).as_composite_set()
 
     weights_for_node_favoring_one = ExchangeablePartGrounder._branch_log_probabilities(
-        _circuit_below(node_favoring_one),
-        SortedSet([chair_count]),
-        [region_one, region_three],
+        subcircuit=_circuit_below(node_favoring_one),
+        undetermined_latents=SortedSet([chair_count]),
+        branch_regions=[region_one, region_three],
     )
     weights_for_node_favoring_three = (
         ExchangeablePartGrounder._branch_log_probabilities(
-            _circuit_below(node_favoring_three),
-            SortedSet([chair_count]),
-            [region_one, region_three],
+            subcircuit=_circuit_below(node_favoring_three),
+            undetermined_latents=SortedSet([chair_count]),
+            branch_regions=[region_one, region_three],
         )
     )
 
@@ -951,13 +969,15 @@ def test_node_local_branch_log_probabilities_reflect_each_nodes_own_correlation(
 
 def _circuit_below(node: ProductUnit) -> ProbabilisticCircuit:
     result = ProbabilisticCircuit()
-    result.mount(node)
+    result.mount(other=node)
     return result
 
 
 def _partitions_disjointly(circuit: ProbabilisticCircuit) -> bool:
     return ExchangeablePartGrounder._undetermined_latents_partition_disjointly(
-        ExchangeablePartGrounder._distinct_component_regions(circuit)
+        branch_regions=ExchangeablePartGrounder._distinct_component_regions(
+            proposal=circuit
+        )
     )
 
 
@@ -1000,9 +1020,13 @@ def test_branches_with_the_same_region_are_one_branch():
     circuit = ProbabilisticCircuit()
     root = SumUnit(probabilistic_circuit=circuit)
     for value in [1, 1, 2]:
-        root.add_subcircuit(_integer_leaf(variable, {value: 1.0}, circuit), 0.0)
+        root.add_subcircuit(
+            subcircuit=_integer_leaf(variable, {value: 1.0}, circuit), log_weight=0.0
+        )
     root.normalize()
-    assert len(ExchangeablePartGrounder._distinct_component_regions(circuit)) == 2
+    assert (
+        len(ExchangeablePartGrounder._distinct_component_regions(proposal=circuit)) == 2
+    )
     assert _partitions_disjointly(circuit)
 
 
@@ -1010,8 +1034,12 @@ def test_partition_disjointly_true_for_disjoint_branches():
     variable = Integer(name="value")
     circuit = ProbabilisticCircuit()
     root = SumUnit(probabilistic_circuit=circuit)
-    root.add_subcircuit(_integer_leaf(variable, {1: 1.0}, circuit), 0.0)
-    root.add_subcircuit(_integer_leaf(variable, {2: 1.0}, circuit), 0.0)
+    root.add_subcircuit(
+        subcircuit=_integer_leaf(variable, {1: 1.0}, circuit), log_weight=0.0
+    )
+    root.add_subcircuit(
+        subcircuit=_integer_leaf(variable, {2: 1.0}, circuit), log_weight=0.0
+    )
     root.normalize()
     assert _partitions_disjointly(circuit)
 
@@ -1020,8 +1048,12 @@ def test_partition_disjointly_false_for_overlapping_branches():
     variable = Integer(name="value")
     circuit = ProbabilisticCircuit()
     root = SumUnit(probabilistic_circuit=circuit)
-    root.add_subcircuit(_integer_leaf(variable, {1: 0.5, 2: 0.5}, circuit), 0.0)
-    root.add_subcircuit(_integer_leaf(variable, {2: 0.5, 3: 0.5}, circuit), 0.0)
+    root.add_subcircuit(
+        subcircuit=_integer_leaf(variable, {1: 0.5, 2: 0.5}, circuit), log_weight=0.0
+    )
+    root.add_subcircuit(
+        subcircuit=_integer_leaf(variable, {2: 0.5, 3: 0.5}, circuit), log_weight=0.0
+    )
     root.normalize()
     assert not _partitions_disjointly(circuit)
 
@@ -1071,9 +1103,9 @@ def nested_relational_probabilistic_circuit() -> RelationalProbabilisticCircuit:
 @pytest.fixture
 def layered_nested_relational_probabilistic_circuit() -> RelationalProbabilisticCircuit:
     return RelationalProbabilisticCircuit(
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=_nested_scenes())
 
@@ -1166,7 +1198,7 @@ def test_ground_nested_relations_is_valid(
     nested_query_with_determined_room_statistics,
 ):
     grounded = nested_relational_probabilistic_circuit.ground(
-        nested_query_with_determined_room_statistics
+        query=nested_query_with_determined_room_statistics
     )
     assert grounded.is_valid()
 
@@ -1183,7 +1215,7 @@ def test_ground_keeps_a_relation_whose_successor_has_impossible_statistics(
     Grounding the rooms must still keep the grounded objects.
     """
     grounded = nested_relational_probabilistic_circuit.ground(
-        nested_query_with_determined_room_statistics
+        query=nested_query_with_determined_room_statistics
     )
     object_type_names = {
         f"{object_part._variable_}.type"
@@ -1199,7 +1231,7 @@ def test_ground_names_the_objects_of_every_room_by_their_query_path(
     nested_query_with_determined_room_statistics,
 ):
     grounded = nested_relational_probabilistic_circuit.ground(
-        nested_query_with_determined_room_statistics
+        query=nested_query_with_determined_room_statistics
     )
     object_type_names = {
         f"{object_part._variable_}.type"
@@ -1219,10 +1251,12 @@ def test_rooms_of_one_shape_share_their_grounding(
     )
     room_parts = nested_query_with_rooms_of_one_shape._kwargs_["rooms"]
     grounded = template.grounded_templates_of_parts(
-        parts=room_parts, ground=template.template_distribution.ground
+        parts=room_parts,
+        ground=lambda part: template.template_distribution.ground(query=part),
     )
     prefixes = [
-        template._prefix_for_part(part, index) for index, part in enumerate(room_parts)
+        template._prefix_for_part(part=part, index=index)
+        for index, part in enumerate(room_parts)
     ]
     assert grounded[0].circuit is grounded[1].circuit
     assert grounded[2].circuit is not grounded[0].circuit
@@ -1238,7 +1272,7 @@ def test_rooms_of_one_shape_name_their_objects_by_their_own_query_path(
     nested_relational_probabilistic_circuit, nested_query_with_rooms_of_one_shape
 ):
     grounded = nested_relational_probabilistic_circuit.ground(
-        nested_query_with_rooms_of_one_shape
+        query=nested_query_with_rooms_of_one_shape
     )
     object_type_names = {
         f"{object_part._variable_}.type"
@@ -1294,8 +1328,8 @@ def assert_same_distribution(
     assert list(layered.variables) == list(grounded.variables)
     events = events_over_discrete_variables(grounded.variables, 50)
     np.testing.assert_allclose(
-        [layered.probability(event) for event in events],
-        [grounded.probability(event) for event in events],
+        [layered.probability(event=event) for event in events],
+        [grounded.probability(event=event) for event in events],
         atol=1e-12,
     )
 
@@ -1315,20 +1349,20 @@ def ground_with_the_same_samples(
     sample = ExchangeablePartGrounder._sample_undetermined_latents
 
     def recording_sample(grounder, node=None):
-        drawn.append(sample(grounder, node))
+        drawn.append(sample(grounder, node=node))
         return drawn[-1]
 
     with patch.object(
         ExchangeablePartGrounder, "_sample_undetermined_latents", recording_sample
     ):
-        grounded = model.ground(query, grounding_mode=grounding_mode)
+        grounded = model.ground(query=query, grounding_mode=grounding_mode)
     replayed = iter(drawn)
     with patch.object(
         ExchangeablePartGrounder,
         "_sample_undetermined_latents",
         lambda grounder, node=None: next(replayed),
     ):
-        layered = layered_model.ground(query, grounding_mode=grounding_mode)
+        layered = layered_model.ground(query=query, grounding_mode=grounding_mode)
     assert next(replayed, None) is None
     return grounded, layered
 
@@ -1353,10 +1387,10 @@ def test_layered_grounding_over_the_exact_partition_is_the_grounding(
     correlated_room_query,
 ):
     grounded = correlated_relational_probabilistic_circuit.ground(
-        correlated_room_query, grounding_mode=GroundingMode.EXACT
+        query=correlated_room_query, grounding_mode=GroundingMode.EXACT
     )
     layered = layered_correlated_relational_probabilistic_circuit.ground(
-        correlated_room_query, grounding_mode=GroundingMode.EXACT
+        query=correlated_room_query, grounding_mode=GroundingMode.EXACT
     )
     assert_same_distribution(grounded, layered)
 
@@ -1374,8 +1408,8 @@ def test_layered_grounding_of_a_query_that_determines_every_statistic_is_the_gro
         ],
     )
     query.resolve()
-    grounded = relational_probabilistic_circuit.ground(query)
-    layered = layered_relational_probabilistic_circuit.ground(query)
+    grounded = relational_probabilistic_circuit.ground(query=query)
+    layered = layered_relational_probabilistic_circuit.ground(query=query)
     assert_same_distribution(grounded, layered)
 
 
@@ -1385,10 +1419,10 @@ def test_layered_grounding_of_nested_relations_is_the_grounding(
     nested_query_with_determined_room_statistics,
 ):
     grounded = nested_relational_probabilistic_circuit.ground(
-        nested_query_with_determined_room_statistics
+        query=nested_query_with_determined_room_statistics
     )
     layered = layered_nested_relational_probabilistic_circuit.ground(
-        nested_query_with_determined_room_statistics
+        query=nested_query_with_determined_room_statistics
     )
     assert_same_distribution(grounded, layered)
 
@@ -1428,10 +1462,10 @@ def test_layered_grounding_of_rooms_of_one_shape_is_the_grounding(
     nested_query_with_rooms_of_one_shape,
 ):
     grounded = nested_relational_probabilistic_circuit.ground(
-        nested_query_with_rooms_of_one_shape
+        query=nested_query_with_rooms_of_one_shape
     )
     layered = layered_nested_relational_probabilistic_circuit.ground(
-        nested_query_with_rooms_of_one_shape
+        query=nested_query_with_rooms_of_one_shape
     )
     assert_same_distribution(grounded, layered)
 
@@ -1464,20 +1498,20 @@ def test_layered_grounding_leaves_out_branches_a_later_relation_rules_out(
         rooms=[_room_query([chair, chair]), _room_query([table])],
     )
     query.resolve()
-    grounded = nested_relational_probabilistic_circuit.ground(query)
-    layered = layered_nested_relational_probabilistic_circuit.ground(query)
+    grounded = nested_relational_probabilistic_circuit.ground(query=query)
+    layered = layered_nested_relational_probabilistic_circuit.ground(query=query)
     assert_same_distribution(grounded, layered)
 
 
 def test_instance_mixture_gives_every_distinct_assignment_one_instance():
     variable = Integer(name="value")
     first, second, third = {variable: 1}, {variable: 2}, {variable: 3}
-    mixture = InstanceMixture.of_node_local_assignments(
-        [
-            WeightedAssignments([first, second], [-1.0, -2.0]),
-            WeightedAssignments([second, third], [-3.0, -4.0]),
+    mixture = InstanceMixture.from_node_local_assignments(
+        node_local_assignments=[
+            WeightedAssignments(assignments=[first, second], log_weights=[-1.0, -2.0]),
+            WeightedAssignments(assignments=[second, third], log_weights=[-3.0, -4.0]),
         ],
-        SortedSet([variable]),
+        latents=SortedSet([variable]),
     )
     assert mixture.assignments == [first, second, third]
     np.testing.assert_array_equal(
@@ -1511,27 +1545,29 @@ def test_a_relational_circuit_is_grounded_in_the_circuit_type_it_was_fitted_in(
 ):
     assert isinstance(
         nested_relational_probabilistic_circuit.ground(
-            nested_query_with_rooms_of_one_shape
+            query=nested_query_with_rooms_of_one_shape
         ),
         ProbabilisticCircuit,
     )
     assert isinstance(
         layered_nested_relational_probabilistic_circuit.ground(
-            nested_query_with_rooms_of_one_shape
+            query=nested_query_with_rooms_of_one_shape
         ),
         LayeredProbabilisticCircuit,
     )
 
 
 def test_part_learning_methods_are_keyed_by_the_path_of_an_attribute_access():
-    stratified = StratifiedLearning(["type"], JointProbabilityTree())
+    stratified = StratifiedLearning(variables=["type"], method=JointProbabilityTree())
     methods = PartLearningMethods.from_methods_and_default(
-        {variable(SceneBuilding).floors.rooms: stratified},
-        JointProbabilityTree(),
+        methods={variable(SceneBuilding).floors.rooms: stratified},
+        default=JointProbabilityTree(),
     )
     assert methods[variable(SceneBuilding).floors.rooms] is stratified
     assert variable(SceneBuilding).floors.rooms in methods
-    assert methods.of_part("floors").method_of_path("rooms") is stratified
+    assert (
+        methods.nested_methods(part="floors").method_of_path(path="rooms") is stratified
+    )
     assert methods[variable(SceneBuilding).floors] == JointProbabilityTree()
 
 
@@ -1542,22 +1578,22 @@ def test_part_learning_methods_are_only_keyed_by_attribute_accesses():
 
 def test_part_learning_methods_survive_a_json_round_trip():
     methods = PartLearningMethods.from_methods_and_default(
-        {variable(SceneBuilding).floors.rooms: JointProbabilityTree()},
-        LayeredLearning(JointProbabilityTree()),
+        methods={variable(SceneBuilding).floors.rooms: JointProbabilityTree()},
+        default=LayeredLearning(method=JointProbabilityTree()),
     )
     assert from_json(json.loads(json.dumps(to_json(methods)))) == methods
 
 
 def test_part_learning_methods_without_a_default_require_every_part():
     with pytest.raises(MissingPartLearningMethodError):
-        PartLearningMethods(None)[variable(SceneRoom).objects]
+        PartLearningMethods(default=None)[variable(SceneRoom).objects]
 
 
 def test_the_default_part_learning_method_reaches_nested_parts():
     model = RelationalProbabilisticCircuit(
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=_buildings())
     floors = model.exchangeable_distribution_templates["floors"].template_distribution
@@ -1568,8 +1604,8 @@ def test_the_default_part_learning_method_reaches_nested_parts():
 def test_a_learning_method_for_an_unknown_part_raises():
     model = RelationalProbabilisticCircuit(
         part_learning_methods=PartLearningMethods.from_methods_and_default(
-            {variable(SceneRoom).objekts: JointProbabilityTree()},
-            JointProbabilityTree(),
+            methods={variable(SceneRoom).objekts: JointProbabilityTree()},
+            default=JointProbabilityTree(),
         ),
     )
     with pytest.raises(UnknownExchangeablePartsError):
@@ -1578,10 +1614,12 @@ def test_a_learning_method_for_an_unknown_part_raises():
 
 def test_fitting_parts_in_another_circuit_type_raises():
     model = RelationalProbabilisticCircuit(
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods.from_methods_and_default(
-            {variable(SceneWithExchangeableParts).rooms: JointProbabilityTree()},
-            LayeredLearning(JointProbabilityTree()),
+            methods={
+                variable(SceneWithExchangeableParts).rooms: JointProbabilityTree()
+            },
+            default=LayeredLearning(method=JointProbabilityTree()),
         ),
     )
     with pytest.raises(MixedCircuitTypesError):
@@ -1601,11 +1639,11 @@ def test_nested_relations_are_grounded_in_the_grounding_mode_of_the_parent(
 
     def recording_ground(grounder, grounding_mode):
         grounding_modes.append(grounding_mode)
-        return ground_part(grounder, grounding_mode)
+        return ground_part(grounder, grounding_mode=grounding_mode)
 
     with patch.object(ExchangeablePartGrounder, "ground", recording_ground):
         nested_relational_probabilistic_circuit.ground(
-            nested_query_with_undetermined_room_statistics,
+            query=nested_query_with_undetermined_room_statistics,
             grounding_mode=GroundingMode.EXACT,
         )
     assert len(grounding_modes) > 2
@@ -1657,9 +1695,9 @@ def test_layered_grounding_of_three_levels_of_relations_is_the_grounding(
 ):
     model = RelationalProbabilisticCircuit().fit(instances=_buildings())
     layered_model = RelationalProbabilisticCircuit(
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=_buildings())
     assert_same_distribution(

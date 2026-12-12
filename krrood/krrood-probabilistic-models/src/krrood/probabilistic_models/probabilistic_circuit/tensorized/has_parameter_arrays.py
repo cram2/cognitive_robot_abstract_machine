@@ -83,7 +83,7 @@ class HasParameterArrays(
         return array_api_compat.device(self.parameters[0])
 
     @staticmethod
-    def host_copy(array: ArrayType) -> np.ndarray:
+    def host_copy(*, array: ArrayType) -> np.ndarray:
         """
         :param array: An array of any backend, on any device.
         :return: The values of the array as a numpy array.

@@ -148,10 +148,10 @@ class Layer(DataclassDeepcopyMixin, Interface):
             layer after all of its parents.
         """
         postorder: list[Layer] = []
-        self._append_in_postorder(postorder, set())
+        self._append_in_postorder(result=postorder, visited=set())
         return postorder[::-1]
 
-    def _append_in_postorder(self, result: list[Layer], visited: set):
+    def _append_in_postorder(self, *, result: list[Layer], visited: set) -> None:
         """
         Append the layers of the circuit rooted here to ``result``, every layer after
         all of its descendants and each exactly once.
@@ -167,18 +167,18 @@ class Layer(DataclassDeepcopyMixin, Interface):
             return
         visited.add(id(self))
         for child_layer in self.child_layers:
-            child_layer._append_in_postorder(result, visited)
+            child_layer._append_in_postorder(result=result, visited=visited)
         result.append(self)
 
-    def all_layers_with_depth(self, depth: int = 0) -> list[LayerWithDepth]:
+    def all_layers_with_depth(self, *, depth: int = 0) -> list[LayerWithDepth]:
         """
         :param depth: The depth to report for this layer.
         :return: Every layer of the circuit rooted here with its depth. Layers that are
             reachable along several paths appear once per path.
         """
-        result = [LayerWithDepth(depth, self)]
+        result = [LayerWithDepth(depth=depth, layer=self)]
         for child_layer in self.child_layers:
-            result.extend(child_layer.all_layers_with_depth(depth + 1))
+            result.extend(child_layer.all_layers_with_depth(depth=depth + 1))
         return result
 
     # %% parameters
@@ -211,7 +211,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
         return parameters
 
     @abstractmethod
-    def copy_with_child_layers(self, child_layers: list[Layer]) -> Self:
+    def copy_with_child_layers(self, *, child_layers: list[Layer]) -> Self:
         """
         :param child_layers: Layers in the place of :attr:`child_layers`, with the same
             nodes.
@@ -282,7 +282,9 @@ class Layer(DataclassDeepcopyMixin, Interface):
         copies: dict[int, Layer] = {}
         for layer in reversed(order):
             copy_of_layer = layer.copy_with_child_layers(
-                [copies[id(child_layer)] for child_layer in layer.child_layers]
+                child_layers=[
+                    copies[id(child_layer)] for child_layer in layer.child_layers
+                ]
             )
             copies[id(layer)] = copy_of_layer.copy_with_parameters(
                 parameters=parameters_of_layer[id(layer)]
@@ -309,7 +311,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
         return np.zeros(self.number_of_nodes, dtype=bool)
 
     def component_supports(
-        self, variables: SortedSet, cache: QueryCache | None = None
+        self, *, variables: SortedSet, cache: QueryCache | None = None
     ) -> list[NodeComponentSupports]:
         """
         :param variables: The variables of the circuit.
@@ -318,7 +320,10 @@ class Layer(DataclassDeepcopyMixin, Interface):
             mix has none to describe. A layer that mixes answers what every component of
             every node models.
         """
-        return [NodeComponentSupports(node, []) for node in range(self.number_of_nodes)]
+        return [
+            NodeComponentSupports(node=node, supports=[])
+            for node in range(self.number_of_nodes)
+        ]
 
     @abstractmethod
     def log_likelihood_of_nodes(
@@ -366,7 +371,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
 
     @abstractmethod
     def support_of_nodes(
-        self, variables: SortedSet, cache: QueryCache | None = None
+        self, *, variables: SortedSet, cache: QueryCache | None = None
     ) -> list[Event]:
         """
         Calculate the support of every node of this layer.
@@ -379,7 +384,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
 
     @abstractmethod
     def log_mode_of_nodes(
-        self, variables: SortedSet, cache: QueryCache | None = None
+        self, *, variables: SortedSet, cache: QueryCache | None = None
     ) -> tuple[list[Event], NodeValues]:
         """
         Calculate the mode of every node of this layer.
@@ -393,6 +398,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
     @abstractmethod
     def moment_of_nodes(
         self,
+        *,
         query: MomentQuery,
         variables: SortedSet,
         cache: QueryCache | None = None,
@@ -410,6 +416,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
     @abstractmethod
     def sample_forward(
         self,
+        *,
         assignment: ForwardSampleAssignment,
         samples: SampleArray,
         variables: SortedSet,
@@ -441,7 +448,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
         )
 
     def is_deterministic_of_nodes(
-        self, variables: SortedSet, cache: QueryCache
+        self, *, variables: SortedSet, cache: QueryCache
     ) -> NodeMask:
         """
         Only a sum node can violate determinism, so every other layer reports all of its
@@ -453,14 +460,14 @@ class Layer(DataclassDeepcopyMixin, Interface):
         """
         return np.ones(self.number_of_nodes, dtype=bool)
 
-    def is_deterministic(self, variables: SortedSet) -> bool:
+    def is_deterministic(self, *, variables: SortedSet) -> bool:
         """
         :param variables: The variables of the circuit.
         :return: Whether every node of the circuit rooted here is deterministic.
         """
         cache = QueryCache()
         return all(
-            layer.is_deterministic_of_nodes(variables, cache).all()
+            layer.is_deterministic_of_nodes(variables=variables, cache=cache).all()
             for layer in self.all_layers()
         )
 
@@ -469,6 +476,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
     @abstractmethod
     def log_truncated_of_simple_event(
         self,
+        *,
         event: SimpleEvent,
         query: StructuralQuery,
         cache: QueryCache | None = None,
@@ -490,7 +498,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
         raise NotImplementedError
 
     def can_truncate_in_one_batch(
-        self, events: list[SimpleEvent], query: StructuralQuery
+        self, *, events: list[SimpleEvent], query: StructuralQuery
     ) -> bool:
         """
         Only an input layer can change its type when it is truncated, so every other
@@ -506,6 +514,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
     @abstractmethod
     def log_truncated_of_simple_events(
         self,
+        *,
         events: list[SimpleEvent],
         query: StructuralQuery,
         cache: QueryCache | None = None,
@@ -533,6 +542,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
     @abstractmethod
     def log_conditional_of_point(
         self,
+        *,
         point: PartialPointType,
         query: StructuralQuery,
         cache: QueryCache | None = None,
@@ -551,7 +561,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
         raise NotImplementedError
 
     def required_child_nodes(
-        self, alive: NodeMask, log_probabilities: LogProbabilitiesOfLayers
+        self, *, alive: NodeMask, log_probabilities: LogProbabilitiesOfLayers
     ) -> list[tuple[Layer, NodeMask]]:
         """
         Determine which nodes of the direct children a set of live nodes still needs.
@@ -565,6 +575,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
     @abstractmethod
     def rebuild(
         self,
+        *,
         needed: dict[int, NodeMask],
         rebuilt: dict[int, Layer | None],
     ) -> Layer | None:
@@ -578,7 +589,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
         """
         raise NotImplementedError
 
-    def prune(self, log_probabilities: LogProbabilitiesOfLayers) -> Layer | None:
+    def prune(self, *, log_probabilities: LogProbabilitiesOfLayers) -> Layer | None:
         """
         Remove every impossible and every unreachable node of the circuit rooted here.
 
@@ -598,10 +609,10 @@ class Layer(DataclassDeepcopyMixin, Interface):
         for layer in order:
             alive = needed.get(
                 id(layer), np.zeros(layer.number_of_nodes, dtype=bool)
-            ) & log_probabilities.alive_nodes_of(layer)
+            ) & log_probabilities.alive_nodes_of(layer=layer)
             needed[id(layer)] = alive
             for child_layer, mask in layer.required_child_nodes(
-                alive, log_probabilities
+                alive=alive, log_probabilities=log_probabilities
             ):
                 if id(child_layer) in needed:
                     needed[id(child_layer)] = needed[id(child_layer)] | mask
@@ -610,7 +621,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
 
         rebuilt: dict[int, Layer | None] = {}
         for layer in reversed(order):
-            rebuilt[id(layer)] = layer.rebuild(needed, rebuilt)
+            rebuilt[id(layer)] = layer.rebuild(needed=needed, rebuilt=rebuilt)
 
         return rebuilt[id(self)]
 
@@ -638,7 +649,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
 
     @abstractmethod
     def marginal(
-        self, kept: VariableMask, cache: QueryCache | None = None
+        self, *, kept: VariableMask, cache: QueryCache | None = None
     ) -> Layer | None:
         """
         Restrict this layer to a subset of the variables.
@@ -654,7 +665,9 @@ class Layer(DataclassDeepcopyMixin, Interface):
         raise NotImplementedError
 
     @abstractmethod
-    def remap_variables(self, remap: VariableIndices, cache: QueryCache | None = None):
+    def remap_variables(
+        self, *, remap: VariableIndices, cache: QueryCache | None = None
+    ) -> None:
         """
         Rewrite the variable indices of this layer in-place.
 
@@ -663,7 +676,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
         """
         raise NotImplementedError
 
-    def simplify(self, cache: QueryCache | None = None) -> Layer:
+    def simplify(self, *, cache: QueryCache | None = None) -> Layer:
         """
         Remove layers that have no effect on the represented distribution.
 
@@ -719,7 +732,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
     # %% structure
 
     @abstractmethod
-    def nodes_with_child_in(self, nodes_of_layers: dict[int, NodeMask]) -> NodeMask:
+    def nodes_with_child_in(self, *, nodes_of_layers: dict[int, NodeMask]) -> NodeMask:
         """
         :param nodes_of_layers: Nodes of the layers below this layer, by the id of the
             layer. Every child layer must be a key.
@@ -727,7 +740,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
         """
         raise NotImplementedError
 
-    def products_over(self, variables: VariableIndices) -> NodeMask:
+    def products_over(self, *, variables: VariableIndices) -> NodeMask:
         """
         :param variables: Indices of variables.
         :return: The product nodes of this layer that model all of the variables.
@@ -751,7 +764,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
     @classmethod
     @abstractmethod
     def stacked(
-        cls, copies: list[Self], stacked_child_layers: list[StackedLayer]
+        cls, *, copies: list[Self], stacked_child_layers: list[StackedLayer]
     ) -> StackedLayer:
         """
         Join the copies of this layer from aligned copies of a layer graph into one
@@ -767,7 +780,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
         return f"{self.__class__.__name__}({self.number_of_nodes})"
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class InnerLayer(Layer, ABC):
     """
     Abstract base class for the layers that have child layers.
@@ -805,12 +818,14 @@ class InnerLayer(Layer, ABC):
             number_of_columns=self.column_offsets[-1],
         )
         if self.edges.shape != expected_shape:
-            raise ShapeMismatchError(expected_shape, self.edges.shape)
+            raise ShapeMismatchError(
+                received_shape=expected_shape, expected_shape=self.edges.shape
+            )
 
     def reset_variables(self):
         self._variables_cache = None
 
-    def copy_with_child_layers(self, child_layers: list[Layer]) -> Self:
+    def copy_with_child_layers(self, *, child_layers: list[Layer]) -> Self:
         return dataclasses.replace(self, child_layers=child_layers)
 
     @property
@@ -829,9 +844,11 @@ class InnerLayer(Layer, ABC):
         ).astype(np.int64)
 
     @memoized
-    def remap_variables(self, remap: VariableIndices, cache: QueryCache | None = None):
+    def remap_variables(
+        self, *, remap: VariableIndices, cache: QueryCache | None = None
+    ) -> None:
         for child_layer in self.child_layers:
-            child_layer.remap_variables(remap, cache=cache)
+            child_layer.remap_variables(remap=remap, cache=cache)
         self.reset_variables()
 
     def scopes_of_edges(
@@ -869,11 +886,13 @@ class InnerLayer(Layer, ABC):
 
     @classmethod
     def stacked(
-        cls, copies: list[Self], stacked_child_layers: list[StackedLayer]
+        cls, *, copies: list[Self], stacked_child_layers: list[StackedLayer]
     ) -> StackedLayer:
-        return StackedLayer.of_inner_layer_copies(copies, stacked_child_layers)
+        return StackedLayer.from_inner_layer_copies(
+            copies=copies, stacked_child_layers=stacked_child_layers
+        )
 
-    def has_equal_edges(self, other: Self) -> bool:
+    def has_equal_edges(self, *, other: Self) -> bool:
         """
         :param other: A layer of the same type and shape.
         :return: Whether both layers have the same edges, with the same weights.
@@ -885,7 +904,7 @@ class InnerLayer(Layer, ABC):
             and np.array_equal(own.child_nodes, others.child_nodes)
         )
 
-    def store_edges_as(self, edge_matrix_type: type[EdgeMatrix]):
+    def store_edges_as(self, *, edge_matrix_type: type[EdgeMatrix]) -> None:
         """
         Store the edges of this layer in a matrix of the given type, in place.
 
@@ -899,8 +918,8 @@ class InnerLayer(Layer, ABC):
         self.__dict__.pop(InnerLayer.inner_layer_edges.attrname, None)
 
     @abstractmethod
-    def with_edges(
-        self, child_layers: list[Layer], edges: InnerLayerEdges, copies: list[Self]
+    def join_copies(
+        self, *, child_layers: list[Layer], edges: InnerLayerEdges, copies: list[Self]
     ) -> Self:
         """
         :param child_layers: The child layers of the new layer.
@@ -922,7 +941,9 @@ class InnerLayer(Layer, ABC):
         columns = self.edges.columns
         child_layer_indices = np.searchsorted(offsets, columns, side="right") - 1
         return InnerLayerEdges(
-            self.edges.rows, child_layer_indices, columns - offsets[child_layer_indices]
+            nodes=self.edges.rows,
+            child_layer_indices=child_layer_indices,
+            child_nodes=columns - offsets[child_layer_indices],
         )
 
     def iterate_edges(self) -> Iterator[InnerLayerEdge]:
@@ -931,7 +952,7 @@ class InnerLayer(Layer, ABC):
         """
         return iter(self.inner_layer_edges)
 
-    def nodes_with_child_in(self, nodes_of_layers: dict[int, NodeMask]) -> NodeMask:
+    def nodes_with_child_in(self, *, nodes_of_layers: dict[int, NodeMask]) -> NodeMask:
         edges = self.inner_layer_edges
         child_in = np.zeros(len(edges.nodes), dtype=bool)
         for child_layer_index, child_layer in enumerate(self.child_layers):
@@ -944,7 +965,7 @@ class InnerLayer(Layer, ABC):
         return result
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class LeafLayer(Layer, ABC):
     """
     Abstract base class for the layers without child layers, which hold the input
@@ -958,16 +979,16 @@ class LeafLayer(Layer, ABC):
         """
         return []
 
-    def copy_with_child_layers(self, child_layers: list[Layer]) -> Self:
+    def copy_with_child_layers(self, *, child_layers: list[Layer]) -> Self:
         return self
 
     @classmethod
     def stacked(
-        cls, copies: list[Self], stacked_child_layers: list[StackedLayer]
+        cls, *, copies: list[Self], stacked_child_layers: list[StackedLayer]
     ) -> StackedLayer:
         return StackedLayer.from_leaf_layer_copies(copies=copies)
 
-    def nodes_with_child_in(self, nodes_of_layers: dict[int, NodeMask]) -> NodeMask:
+    def nodes_with_child_in(self, *, nodes_of_layers: dict[int, NodeMask]) -> NodeMask:
         return np.zeros(self.number_of_nodes, dtype=bool)
 
     @classmethod

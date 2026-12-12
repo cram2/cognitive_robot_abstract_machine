@@ -73,10 +73,10 @@ def test_fisher_z_with_tiers_recovers_the_linear_gaussian_fork():
         variable_type=Continuous,
     )
 
-    source = graph.node("S")
+    source = graph.node(name="S")
     assert set(graph.edges()) == {
-        GraphEdge.directed_edge(source, graph.node("X")),
-        GraphEdge.directed_edge(source, graph.node("Y")),
+        GraphEdge.directed_edge(parent=source, child=graph.node(name="X")),
+        GraphEdge.directed_edge(parent=source, child=graph.node(name="Y")),
     }
 
 
@@ -104,7 +104,7 @@ def test_fisher_z_fast_causal_inference_finds_the_linear_gaussian_collider():
         ),
         variable_type=Continuous,
     )
-    first, second, collider = (graph.node(name) for name in "ABC")
+    first, second, collider = (graph.node(name=name) for name in "ABC")
 
     assert marks_of(graph) == marks_of(
         AncestralGraph.from_edges(

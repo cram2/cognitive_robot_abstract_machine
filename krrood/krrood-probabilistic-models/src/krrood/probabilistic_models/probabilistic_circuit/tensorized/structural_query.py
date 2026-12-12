@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LayerWithLogProbabilities:
     """
     A layer that a structural query created, with the log-probability of the query under
@@ -39,7 +39,7 @@ class LayerWithLogProbabilities:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LogProbabilitiesOfLayers:
     """
     The log-probabilities that a structural query recorded for the layers it created.
@@ -55,7 +55,7 @@ class LogProbabilitiesOfLayers:
     of the layer.
     """
 
-    def record(self, result: LayerWithLogProbabilities) -> LayerWithLogProbabilities:
+    def record(self, *, result: LayerWithLogProbabilities) -> LayerWithLogProbabilities:
         """
         :param result: A layer created by the query and the log-probabilities of its
             nodes.
@@ -64,7 +64,7 @@ class LogProbabilitiesOfLayers:
         self.by_layer_id[id(result.layer)] = result.log_probabilities
         return result
 
-    def alive_nodes_of(self, layer: Layer) -> NodeMask:
+    def alive_nodes_of(self, *, layer: Layer) -> NodeMask:
         """
         :param layer: A layer of the circuit the query created.
         :return: Which nodes of the layer are still possible. A layer that nothing was
@@ -76,7 +76,7 @@ class LogProbabilitiesOfLayers:
         return log_probabilities > -np.inf
 
 
-@dataclass
+@dataclass(kw_only=True)
 class StructuralQuery:
     """
     The arguments that every layer of a structural query, a truncation or a

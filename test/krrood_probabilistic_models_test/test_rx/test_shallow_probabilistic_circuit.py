@@ -33,9 +33,11 @@ def shallow_uniform_mixture(
     for interval in intervals:
         product = ProductUnit(probabilistic_circuit=circuit)
         product.add_subcircuit(
-            leaf(UniformDistribution(variable=variable, interval=interval), circuit)
+            subcircuit=leaf(
+                UniformDistribution(variable=variable, interval=interval), circuit
+            )
         )
-        root.add_subcircuit(product, np.log(1 / len(intervals)))
+        root.add_subcircuit(subcircuit=product, log_weight=np.log(1 / len(intervals)))
     return circuit
 
 
@@ -51,7 +53,7 @@ def test_total_variation_distance_of_overlapping_models(variable: Continuous):
     )
 
     # Both densities are 1/2 and overlap on [1, 2), so half of the mass differs.
-    assert model.total_variation_distance(other) == pytest.approx(0.5)
+    assert model.total_variation_distance(other=other) == pytest.approx(0.5)
 
 
 def test_total_variation_distance_of_mixtures(variable: Continuous):
@@ -67,7 +69,7 @@ def test_total_variation_distance_of_mixtures(variable: Continuous):
     )
 
     # The model has density 1/2 on [0, 2), the other 1/4 on [0, 4).
-    assert model.total_variation_distance(other) == pytest.approx(0.5)
+    assert model.total_variation_distance(other=other) == pytest.approx(0.5)
 
 
 def test_total_variation_distance_of_disjoint_models_is_one(variable: Continuous):
@@ -78,7 +80,7 @@ def test_total_variation_distance_of_disjoint_models_is_one(variable: Continuous
         variable, [SimpleInterval.from_data(lower=2, upper=3)]
     )
 
-    assert model.total_variation_distance(other) == pytest.approx(1)
+    assert model.total_variation_distance(other=other) == pytest.approx(1)
 
 
 def test_total_variation_distance_of_identical_models_is_zero(variable: Continuous):
@@ -86,7 +88,7 @@ def test_total_variation_distance_of_identical_models_is_zero(variable: Continuo
         variable, [SimpleInterval.from_data(lower=0, upper=1)]
     )
 
-    assert model.total_variation_distance(model) == pytest.approx(0)
+    assert model.total_variation_distance(other=model) == pytest.approx(0)
 
 
 def test_total_variation_distance_where_a_component_boundary_splits_an_overlap(
@@ -104,4 +106,4 @@ def test_total_variation_distance_where_a_component_boundary_splits_an_overlap(
     )
 
     # The model has density 1/4, 1/2, 1/4 on [0, 1), [1, 2), [2, 3); the other has 1/3.
-    assert model.total_variation_distance(other) == pytest.approx(1 / 6)
+    assert model.total_variation_distance(other=other) == pytest.approx(1 / 6)

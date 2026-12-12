@@ -39,7 +39,7 @@ def test_probability_matches_direct_computation():
     result = probability_of(x.a < 0.5).first(backend=backend)
 
     expected = circuit.probability(
-        SimpleEvent.from_data({var_a: closed(0, 0.5)}).as_composite_set()
+        event=SimpleEvent.from_data({var_a: closed(0, 0.5)}).as_composite_set()
     )
     assert result == pytest.approx(expected)
     # a is independent of b/c and uniform on [0, 1], so P(a < 0.5) == 0.5 regardless
@@ -112,8 +112,8 @@ def test_probability_given_evidence_matches_direct_computation():
     query_and_evidence = SimpleEvent.from_data({var_a: closed(0, 0.5)})
     evidence = SimpleEvent.from_data({var_a: closed(0, 0.8)})
     expected = circuit.probability(
-        query_and_evidence.as_composite_set()
-    ) / circuit.probability(evidence.as_composite_set())
+        event=query_and_evidence.as_composite_set()
+    ) / circuit.probability(event=evidence.as_composite_set())
     assert result == pytest.approx(expected)
 
 

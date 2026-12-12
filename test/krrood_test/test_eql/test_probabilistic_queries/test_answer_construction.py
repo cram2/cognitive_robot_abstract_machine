@@ -76,7 +76,7 @@ def backend_of_dice() -> ProbabilisticBackend:
     circuit = ProbabilisticCircuit()
     root = ProductUnit(probabilistic_circuit=circuit)
     root.add_subcircuit(
-        leaf(
+        subcircuit=leaf(
             IntegerDistribution(
                 variable=face, probabilities=MissingDict(float, {1: 0.5, 6: 0.5})
             ),
@@ -84,7 +84,7 @@ def backend_of_dice() -> ProbabilisticBackend:
         )
     )
     root.add_subcircuit(
-        leaf(
+        subcircuit=leaf(
             SymbolicDistribution(
                 variable=color,
                 probabilities=MissingDict(

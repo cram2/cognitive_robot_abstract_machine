@@ -85,7 +85,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 from krrood.probabilistic_models.utils import MissingDict
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Variables:
     """
     The variables of the circuits and layers of these tests.
@@ -98,7 +98,9 @@ class Variables:
 
 @pytest.fixture
 def variables() -> Variables:
-    return Variables(Continuous(name="x"), Continuous(name="y"), Integer(name="count"))
+    return Variables(
+        x=Continuous(name="x"), y=Continuous(name="y"), count=Integer(name="count")
+    )
 
 
 # %% stacking conditioned copies
@@ -119,9 +121,9 @@ def mixture_of(
     root = SumUnit(probabilistic_circuit=circuit)
     for weight, (lower, upper), probabilities in components:
         product = ProductUnit(probabilistic_circuit=circuit)
-        root.add_subcircuit(product, np.log(weight))
+        root.add_subcircuit(subcircuit=product, log_weight=np.log(weight))
         product.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 UniformDistribution(
                     variable=variables.x, interval=closed(lower, upper).simple_sets[0]
                 ),
@@ -129,7 +131,7 @@ def mixture_of(
             )
         )
         product.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 IntegerDistribution(
                     variable=variables.count,
                     probabilities=MissingDict(float, probabilities),
@@ -137,7 +139,7 @@ def mixture_of(
                 circuit,
             )
         )
-    return RustworkxCircuitToLayeredCircuitConverter.convert(circuit)
+    return RustworkxCircuitToLayeredCircuitConverter.convert(data=circuit)
 
 
 @pytest.fixture
@@ -165,12 +167,12 @@ def conditioned_on(
     :return: The root layer of the circuit conditioned on the value, without ``count``.
     """
     conditioned = layered_circuit.root.log_conditional_of_point(
-        {variables.count: value},
-        StructuralQuery(layered_circuit.variables),
+        point={variables.count: value},
+        query=StructuralQuery(variables=layered_circuit.variables),
         cache=QueryCache(),
     )
     kept = np.array([variable == variables.x for variable in layered_circuit.variables])
-    return conditioned.layer.marginal(kept)
+    return conditioned.layer.marginal(kept=kept)
 
 
 class TestStackingConditionedCopies:
@@ -179,9 +181,9 @@ class TestStackingConditionedCopies:
     stack into one layer graph whose root holds one node per copy.
     """
 
-    def test_node_of_every_copy_is_that_copy(self, layered_circuit, variables):
+    def test_node_of_every_copy_is_that_copy(self, *, layered_circuit, variables):
         copies = [conditioned_on(layered_circuit, variables, value) for value in (0, 1)]
-        stacked = AlignedCopiesStacker().stack(copies)
+        stacked = AlignedCopiesStacker().stack(copies=copies)
         stacked.layer.normalize()
         events = np.array([[0.0, 0.5], [0.0, 2.5], [0.0, 1.5]])
         log_likelihoods = stacked.layer.log_likelihood_of_nodes(events=events)
@@ -193,10 +195,10 @@ class TestStackingConditionedCopies:
             )
 
     def test_layers_that_conditioning_leaves_unchanged_are_shared(
-        self, layered_circuit, variables
+        self, *, layered_circuit, variables
     ):
         copies = [conditioned_on(layered_circuit, variables, value) for value in (0, 1)]
-        stacked = AlignedCopiesStacker().stack(copies)
+        stacked = AlignedCopiesStacker().stack(copies=copies)
         assert not stacked.is_shared
         [uniform_layer] = [
             layer
@@ -208,9 +210,9 @@ class TestStackingConditionedCopies:
         ]
         assert uniform_layer.number_of_nodes == original_uniform_layer.number_of_nodes
 
-    def test_equal_copies_are_one_shared_copy(self, layered_circuit):
+    def test_equal_copies_are_one_shared_copy(self, *, layered_circuit):
         stacked = AlignedCopiesStacker().stack(
-            [layered_circuit.root, layered_circuit.root.__deepcopy__({})]
+            copies=[layered_circuit.root, layered_circuit.root.__deepcopy__({})]
         )
         assert stacked.is_shared
         assert stacked.layer.number_of_nodes == layered_circuit.root.number_of_nodes
@@ -222,16 +224,16 @@ class TestCopiesNotAligned:
     the path to them.
     """
 
-    def test_differing_roots_are_reported_at_the_empty_path(self, layered_circuit):
+    def test_differing_roots_are_reported_at_the_empty_path(self, *, layered_circuit):
         root = layered_circuit.root
         with pytest.raises(CopiesNotAlignedError) as error:
-            AlignedCopiesStacker().stack([root, root, root.child_layers[0]])
+            AlignedCopiesStacker().stack(copies=[root, root, root.child_layers[0]])
         assert error.value.path == ()
         assert error.value.misaligned_copies == (2,)
         assert error.value.copies == (root, root, root.child_layers[0])
 
     def test_differing_child_layers_are_reported_at_their_path(
-        self, layered_circuit, variables
+        self, *, layered_circuit, variables
     ):
         with_three_components = mixture_of(
             variables,
@@ -243,7 +245,7 @@ class TestCopiesNotAligned:
         )
         with pytest.raises(CopiesNotAlignedError) as error:
             AlignedCopiesStacker().stack(
-                [layered_circuit.root, with_three_components.root]
+                copies=[layered_circuit.root, with_three_components.root]
             )
         assert error.value.path == (0,)
         assert error.value.misaligned_copies == (1,)
@@ -283,7 +285,9 @@ def gaussian_layer_with_scale(variables: Variables, scale: float) -> GaussianLay
     :return: A layer of one Gaussian over ``x`` with mean zero.
     """
     return GaussianLayer(
-        np.zeros(1, dtype=np.int64), np.zeros(1), np.full(1, np.log(scale))
+        node_variables=np.zeros(1, dtype=np.int64),
+        location=np.zeros(1),
+        log_scale=np.full(1, np.log(scale)),
     )
 
 
@@ -297,11 +301,11 @@ def truncated_gaussian_layer_over(
         bound.
     """
     return TruncatedGaussianLayer(
-        np.zeros(1, dtype=np.int64),
-        np.array([[0.0, upper]]),
-        np.full((1, 2), int(Bound.CLOSED), dtype=np.int64),
-        np.zeros(1),
-        np.zeros(1),
+        node_variables=np.zeros(1, dtype=np.int64),
+        interval=np.array([[0.0, upper]]),
+        bounds=np.full((1, 2), int(Bound.CLOSED), dtype=np.int64),
+        location=np.zeros(1),
+        log_scale=np.zeros(1),
     )
 
 
@@ -365,8 +369,8 @@ def integer_point_mass_at(variables: Variables, value: float) -> IntegerLayer:
     :return: A layer of one point mass over ``count``, whose only state is the value.
     """
     return LayeredProbabilisticCircuit.point_masses_layer(
-        0,
-        [
+        variable_index=0,
+        distributions=[
             IntegerDistribution(
                 variable=variables.count,
                 probabilities=MissingDict(float, {int(value): 1.0}),
@@ -386,7 +390,7 @@ def gaussian_over_x_and_y(
     return MultivariateGaussianDistribution(
         variables=(variables.x, variables.y),
         mean=np.zeros(2),
-        covariance=Covariance.from_matrix([[variance_of_x, 0.5], [0.5, 1.0]]),
+        covariance=Covariance.from_matrix(matrix=[[variance_of_x, 0.5], [0.5, 1.0]]),
     )
 
 
@@ -464,6 +468,7 @@ class TestEqualParametersOfEveryLeafLayerType:
 
     def test_a_layer_has_the_parameters_of_its_copy(
         self,
+        *,
         variables: Variables,
         layer_of: LeafLayerOf,
         parameter: float,
@@ -474,6 +479,7 @@ class TestEqualParametersOfEveryLeafLayerType:
 
     def test_a_changed_parameter_is_unequal(
         self,
+        *,
         variables: Variables,
         layer_of: LeafLayerOf,
         parameter: float,
@@ -489,14 +495,14 @@ class TestStackingCopiesOfLeafLayers:
     Copies of a leaf layer are shared exactly when their parameters are equal.
     """
 
-    def test_tables_of_different_types_are_unequal(self, variables):
+    def test_tables_of_different_types_are_unequal(self, *, variables):
         assert not integer_layer_of(variables, 0.3).has_equal_parameters(
             other=integer_layer_with_sparse_table_of(variables, 0.3)
         )
 
-    def test_equal_copies_of_a_leaf_layer_are_shared(self, variables):
+    def test_equal_copies_of_a_leaf_layer_are_shared(self, *, variables):
         layer = uniform_layer_over(variables, 1.0)
-        stacked = AlignedCopiesStacker().stack([layer, layer.__deepcopy__()])
+        stacked = AlignedCopiesStacker().stack(copies=[layer, layer.__deepcopy__()])
         assert stacked.is_shared
         assert stacked.layer is layer
 
@@ -519,14 +525,16 @@ def test_only_the_given_nodes_multiply_the_attached_child_layer(variables):
             ),
         ],
     )
-    product_layer = ProductLayer.node_wise_product_of([uniform_layer])
+    product_layer = ProductLayer.node_wise_product_of(child_layers=[uniform_layer])
     point_mass = DiracDeltaLayer.from_distributions(
         variable_index=1,
         distributions=[
             DiracDeltaDistribution(variable=variables.y, location=3.0, density_cap=2.0)
         ],
     )
-    product_layer.attach_child_layer(point_mass, np.array([1]), np.array([0]))
+    product_layer.attach_child_layer(
+        child_layer=point_mass, nodes=np.array([1]), child_nodes=np.array([0])
+    )
 
     events = np.array([[0.5, 3.0]])
     np.testing.assert_allclose(
@@ -545,8 +553,8 @@ def test_every_point_mass_puts_its_mass_on_its_value(variables):
     """
     values = [0, 2]
     layer = LayeredProbabilisticCircuit.point_masses_layer(
-        0,
-        [
+        variable_index=0,
+        distributions=[
             IntegerDistribution(
                 variable=variables.count, probabilities=MissingDict(float, {value: 1.0})
             )

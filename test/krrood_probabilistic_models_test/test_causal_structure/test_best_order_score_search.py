@@ -42,7 +42,7 @@ def complete_graph_over(names: list[str]) -> GeneralGraph:
     return CausalGraph.from_edges(
         nodes=nodes,
         edges=[
-            GraphEdge.undirected_edge(first, second)
+            GraphEdge.undirected_edge(first=first, second=second)
             for first, second in itertools.combinations(nodes, 2)
         ],
     ).to_causal_learn_graph()
@@ -91,10 +91,10 @@ def test_the_backward_phase_only_removes_edges_and_never_worsens_the_score():
 def test_the_collider_is_recovered():
     graph = graph_of(collider(), BestOrderScoreSearchStructureLearner())
 
-    a, b, c = (graph.node(name) for name in "ABC")
+    a, b, c = (graph.node(name=name) for name in "ABC")
     assert set(graph.edges()) == {
-        GraphEdge.directed_edge(a, c),
-        GraphEdge.directed_edge(b, c),
+        GraphEdge.directed_edge(parent=a, child=c),
+        GraphEdge.directed_edge(parent=b, child=c),
     }
 
 

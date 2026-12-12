@@ -15,11 +15,12 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import FunctionTransformer, KBinsDiscretizer, OrdinalEncoder
 from sklearn.utils.validation import check_is_fitted
 from typing_extensions import Self
+from krrood.patterns.called_positionally import called_positionally
 
 # %% discretizing a table
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Discretizer(TransformerMixin, BaseEstimator):
     """
     A scikit-learn transformer that turns the columns of a table into a few integer
@@ -48,6 +49,7 @@ class Discretizer(TransformerMixin, BaseEstimator):
     def __sklearn_is_fitted__(self) -> bool:
         return self.column_encoder is not None
 
+    @called_positionally
     def fit(self, rows: pd.DataFrame, labels: None = None) -> Self:
         """
         Learn which columns to bin and where, and the values of every other column.
@@ -91,6 +93,7 @@ class Discretizer(TransformerMixin, BaseEstimator):
         )
         return self
 
+    @called_positionally
     def transform(self, rows: pd.DataFrame) -> pd.DataFrame:
         """
         :param rows: A table with the columns the discretizer was fitted on.

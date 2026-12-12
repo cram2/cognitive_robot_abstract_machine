@@ -40,7 +40,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RustworkxCircuitBuilder:
     """
     The state of converting the layers of one layered circuit into one rustworkx
@@ -62,14 +62,14 @@ class RustworkxCircuitBuilder:
     The units created for every layer converted so far, keyed by the id of the layer.
     """
 
-    def units_of(self, layer: Layer) -> list[Unit]:
+    def units_of(self, *, layer: Layer) -> list[Unit]:
         """
         :param layer: A layer of the circuit.
         :return: One unit per node of the layer, in the order of its nodes.
         """
         if id(layer) not in self.units_by_layer:
             self.units_by_layer[id(layer)] = TensorizedToRustworkxConverter.convert(
-                layer, self
+                data=layer, builder=self
             )
         return self.units_by_layer[id(layer)]
 
@@ -77,18 +77,30 @@ class RustworkxCircuitBuilder:
 class SumLayerToSumUnitsConverter(
     TensorizedToRustworkxConverter[SumLayer, List[SumUnit]]
 ):
+    """
+    Converts a sum layer into sum units.
+    """
+
     @classmethod
-    def convert(cls, data: SumLayer, builder: RustworkxCircuitBuilder) -> list[SumUnit]:
+    def convert(
+        cls, *, data: SumLayer, builder: RustworkxCircuitBuilder
+    ) -> list[SumUnit]:
+        """
+        :param data: The sum layer.
+        :param builder: Builds the circuit the units belong to.
+        :return: One sum unit per node of the layer.
+        """
         units = [
             SumUnit(probabilistic_circuit=builder.circuit)
             for _ in range(data.number_of_nodes)
         ]
         child_units = [
-            builder.units_of(child_layer) for child_layer in data.child_layers
+            builder.units_of(layer=child_layer) for child_layer in data.child_layers
         ]
         for edge, log_weight in zip(data.iterate_edges(), data.edge_log_weights):
             units[edge.node].add_subcircuit(
-                child_units[edge.child_layer_index][edge.child_node], float(log_weight)
+                subcircuit=child_units[edge.child_layer_index][edge.child_node],
+                log_weight=float(log_weight),
             )
         for unit in units:
             unit.normalize()
@@ -98,20 +110,29 @@ class SumLayerToSumUnitsConverter(
 class ProductLayerToProductUnitsConverter(
     TensorizedToRustworkxConverter[ProductLayer, List[ProductUnit]]
 ):
+    """
+    Converts a product layer into product units.
+    """
+
     @classmethod
     def convert(
-        cls, data: ProductLayer, builder: RustworkxCircuitBuilder
+        cls, *, data: ProductLayer, builder: RustworkxCircuitBuilder
     ) -> list[ProductUnit]:
+        """
+        :param data: The product layer.
+        :param builder: Builds the circuit the units belong to.
+        :return: One product unit per node of the layer.
+        """
         units = [
             ProductUnit(probabilistic_circuit=builder.circuit)
             for _ in range(data.number_of_nodes)
         ]
         child_units = [
-            builder.units_of(child_layer) for child_layer in data.child_layers
+            builder.units_of(layer=child_layer) for child_layer in data.child_layers
         ]
         for edge in data.iterate_edges():
             units[edge.node].add_subcircuit(
-                child_units[edge.child_layer_index][edge.child_node]
+                subcircuit=child_units[edge.child_layer_index][edge.child_node]
             )
         return units
 
@@ -125,12 +146,18 @@ class UnivariateInputLayerToLeavesConverter(
     """
 
     @classmethod
-    def can_convert(cls, data: Any) -> bool:
+    def can_convert(cls, *, data: Any) -> bool:
+        """
+        See :meth:`Converter.can_convert`.
+
+        :param data: Anything.
+        :return: Whether the data is a layer of distributions over one variable.
+        """
         return isinstance(data, UnivariateInputLayer)
 
     @classmethod
     def convert(
-        cls, data: UnivariateInputLayer, builder: RustworkxCircuitBuilder
+        cls, *, data: UnivariateInputLayer, builder: RustworkxCircuitBuilder
     ) -> list[Unit]:
         """
         Convert a layer into one leaf per node, see :meth:`Converter.convert`.
@@ -150,12 +177,21 @@ class MultivariateGaussianLayerToLeavesConverter(
     """
 
     @classmethod
-    def can_convert(cls, data: Any) -> bool:
+    def can_convert(cls, *, data: Any) -> bool:
+        """
+        See :meth:`Converter.can_convert`.
+
+        :param data: Anything.
+        :return: Whether the data is a layer of multivariate Gaussians.
+        """
         return isinstance(data, AbstractMultivariateGaussianLayer)
 
     @classmethod
     def convert(
-        cls, data: AbstractMultivariateGaussianLayer, builder: RustworkxCircuitBuilder
+        cls,
+        *,
+        data: AbstractMultivariateGaussianLayer,
+        builder: RustworkxCircuitBuilder,
     ) -> list[Unit]:
         """
         Convert a layer into one leaf per node, see :meth:`Converter.convert`.
@@ -169,8 +205,16 @@ class MultivariateGaussianLayerToLeavesConverter(
 class LayeredCircuitToRustworkxCircuitConverter(
     TensorizedToRustworkxConverter[LayeredProbabilisticCircuit, ProbabilisticCircuit]
 ):
+    """
+    Converts a layered circuit into a circuit of units.
+    """
+
     @classmethod
-    def convert(cls, data: LayeredProbabilisticCircuit) -> ProbabilisticCircuit:
-        builder = RustworkxCircuitBuilder(data.variables)
-        builder.units_of(data.root)
+    def convert(cls, *, data: LayeredProbabilisticCircuit) -> ProbabilisticCircuit:
+        """
+        :param data: The layered circuit.
+        :return: The circuit of the same distribution.
+        """
+        builder = RustworkxCircuitBuilder(variables=data.variables)
+        builder.units_of(layer=data.root)
         return builder.circuit

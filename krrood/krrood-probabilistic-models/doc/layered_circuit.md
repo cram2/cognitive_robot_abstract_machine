@@ -47,27 +47,27 @@ sum1, sum2, sum3 = SumUnit(probabilistic_circuit=model), SumUnit(probabilistic_c
 sum4, sum5 = SumUnit(probabilistic_circuit=model), SumUnit(probabilistic_circuit=model)
 prod1, prod2 = ProductUnit(probabilistic_circuit=model), ProductUnit(probabilistic_circuit=model)
 
-sum1.add_subcircuit(prod1, np.log(0.5))
-sum1.add_subcircuit(prod2, np.log(0.5))
-prod1.add_subcircuit(sum2)
-prod1.add_subcircuit(sum4)
-prod2.add_subcircuit(sum3)
-prod2.add_subcircuit(sum5)
+sum1.add_subcircuit(subcircuit=prod1, log_weight=np.log(0.5))
+sum1.add_subcircuit(subcircuit=prod2, log_weight=np.log(0.5))
+prod1.add_subcircuit(subcircuit=sum2)
+prod1.add_subcircuit(subcircuit=sum4)
+prod2.add_subcircuit(subcircuit=sum3)
+prod2.add_subcircuit(subcircuit=sum5)
 
 d_x1 = leaf(UniformDistribution(variable=x, interval=SimpleInterval.from_data(lower=0, upper=1)), probabilistic_circuit=model)
 d_x2 = leaf(UniformDistribution(variable=x, interval=SimpleInterval.from_data(lower=2, upper=3)), probabilistic_circuit=model)
 d_y1 = leaf(UniformDistribution(variable=y, interval=SimpleInterval.from_data(lower=0, upper=1)), probabilistic_circuit=model)
 d_y2 = leaf(UniformDistribution(variable=y, interval=SimpleInterval.from_data(lower=3, upper=4)), probabilistic_circuit=model)
 
-sum2.add_subcircuit(d_x1, np.log(0.8))
-sum2.add_subcircuit(d_x2, np.log(0.2))
-sum3.add_subcircuit(d_x1, np.log(0.7))
-sum3.add_subcircuit(d_x2, np.log(0.3))
+sum2.add_subcircuit(subcircuit=d_x1, log_weight=np.log(0.8))
+sum2.add_subcircuit(subcircuit=d_x2, log_weight=np.log(0.2))
+sum3.add_subcircuit(subcircuit=d_x1, log_weight=np.log(0.7))
+sum3.add_subcircuit(subcircuit=d_x2, log_weight=np.log(0.3))
 
-sum4.add_subcircuit(d_y1, np.log(0.5))
-sum4.add_subcircuit(d_y2, np.log(0.5))
-sum5.add_subcircuit(d_y1, np.log(0.1))
-sum5.add_subcircuit(d_y2, np.log(0.9))
+sum4.add_subcircuit(subcircuit=d_y1, log_weight=np.log(0.5))
+sum4.add_subcircuit(subcircuit=d_y2, log_weight=np.log(0.5))
+sum5.add_subcircuit(subcircuit=d_y1, log_weight=np.log(0.1))
+sum5.add_subcircuit(subcircuit=d_y2, log_weight=np.log(0.9))
 
 model.plot_structure()
 plt.show()
@@ -131,9 +131,9 @@ from krrood.random_events.interval import closed
 from krrood.random_events.product_algebra import SimpleEvent
 from krrood.probabilistic_models.adapters.rustworkx_tensorized.rustworkx_to_tensorized import RustworkxCircuitToLayeredCircuitConverter
 
-numpy_model = RustworkxCircuitToLayeredCircuitConverter.convert(model)
+numpy_model = RustworkxCircuitToLayeredCircuitConverter.convert(data=model)
 event = SimpleEvent.from_data({x: closed(0.25, 2.5)}).as_composite_set()
-truncation = numpy_model.truncated(event)
+truncation = numpy_model.truncated(event=event)
 print(truncation.probability)
 
 ```
@@ -149,7 +149,7 @@ point type; the queries then compute in that library and type.
 ```{code-cell} ipython3
 import jax.numpy as jnp
 
-jax_model = numpy_model.to_namespace(jnp)
+jax_model = numpy_model.to_namespace(namespace=jnp)
 print(jax_model.log_likelihood(events=jnp.asarray([[0.5], [1.5]])))
 ```
 

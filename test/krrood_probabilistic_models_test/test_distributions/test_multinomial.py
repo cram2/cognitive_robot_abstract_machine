@@ -68,7 +68,8 @@ def random_distribution(symbolic_x, symbolic_y, symbolic_z) -> MultinomialDistri
     An unnormalized distribution over all three variables with random masses.
     """
     return MultinomialDistribution(
-        (symbolic_x, symbolic_y, symbolic_z), np.random.rand(2, 3, 4)
+        distribution_variables=(symbolic_x, symbolic_y, symbolic_z),
+        probabilities=np.random.rand(2, 3, 4),
     )
 
 
@@ -87,21 +88,25 @@ def crafted_distribution(
     """
     An unnormalized distribution over *X* and *Y*.
     """
-    return MultinomialDistribution((symbolic_x, symbolic_y), crafted_probabilities)
+    return MultinomialDistribution(
+        distribution_variables=(symbolic_x, symbolic_y),
+        probabilities=crafted_probabilities,
+    )
 
 
 # %% construction
 
 
 def test_creation_without_probabilities_is_uniform(symbolic_x):
-    distribution = MultinomialDistribution([symbolic_x])
+    distribution = MultinomialDistribution(distribution_variables=[symbolic_x])
     assert np.allclose(distribution.probabilities, 1.0 / 2.0)
 
 
 def test_creation_with_probabilities_of_the_wrong_shape_raises(symbolic_x, symbolic_y):
     with pytest.raises(ShapeMismatchError):
         MultinomialDistribution(
-            [symbolic_x, symbolic_y], np.array([[0.1, 0.1], [0.2, 0.2]])
+            distribution_variables=[symbolic_x, symbolic_y],
+            probabilities=np.array([[0.1, 0.1], [0.2, 0.2]]),
         )
 
 
@@ -134,13 +139,13 @@ def test_normalize(random_distribution):
 
 
 def test_marginal_is_normalized(random_distribution, symbolic_x, symbolic_y):
-    marginal = random_distribution.marginal([symbolic_x, symbolic_y])
+    marginal = random_distribution.marginal(variables=[symbolic_x, symbolic_y])
     assert marginal.probabilities.sum() == pytest.approx(1)
     assert marginal.variables == (symbolic_x, symbolic_y)
 
 
 def test_marginal(crafted_distribution, crafted_probabilities, symbolic_x):
-    marginal = crafted_distribution.marginal([symbolic_x])
+    marginal = crafted_distribution.marginal(variables=[symbolic_x])
     expected = crafted_probabilities.sum(axis=1) / crafted_probabilities.sum()
     assert marginal.probabilities == pytest.approx(expected)
 
@@ -168,7 +173,8 @@ def test_mode_is_the_most_likely_assignment(
 
 def test_mode_holds_every_most_likely_assignment(symbolic_x, symbolic_y):
     distribution = MultinomialDistribution(
-        (symbolic_x, symbolic_y), np.array([[0.1, 0.7, 0.3], [0.7, 0.4, 0.1]])
+        distribution_variables=(symbolic_x, symbolic_y),
+        probabilities=np.array([[0.1, 0.7, 0.3], [0.7, 0.4, 0.1]]),
     )
     mode = distribution.mode()
     assert mode.likelihood == 0.7
@@ -190,7 +196,7 @@ def test_likelihood(crafted_distribution, crafted_probabilities):
             [TwoCategories.B, ThreeCategories.B],
         ]
     )
-    likelihood = crafted_distribution.likelihood(data)
+    likelihood = crafted_distribution.likelihood(events=data)
     mass = crafted_probabilities.sum()
     assert likelihood == pytest.approx([0.1 / mass, 0.4 / mass])
 
@@ -201,42 +207,44 @@ def test_probability(
     crafted_distribution.normalize()
     mass = crafted_probabilities.sum()
     event = SimpleEvent.from_data()
-    assert crafted_distribution.probability(event.as_composite_set()) == pytest.approx(
-        1
-    )
+    assert crafted_distribution.probability(
+        event=event.as_composite_set()
+    ) == pytest.approx(1)
 
     event[symbolic_x] = TwoCategories.A
     event._update_cpp_object()
-    assert crafted_distribution.probability(event.as_composite_set()) == pytest.approx(
-        crafted_probabilities[0].sum() / mass
-    )
+    assert crafted_distribution.probability(
+        event=event.as_composite_set()
+    ) == pytest.approx(crafted_probabilities[0].sum() / mass)
 
     event[symbolic_y] = (ThreeCategories.A, ThreeCategories.B)
-    assert crafted_distribution.probability(event.as_composite_set()) == pytest.approx(
-        crafted_probabilities[0, :2].sum() / mass
-    )
+    assert crafted_distribution.probability(
+        event=event.as_composite_set()
+    ) == pytest.approx(crafted_probabilities[0, :2].sum() / mass)
 
 
 def test_truncation(crafted_distribution, symbolic_y):
     event = SimpleEvent.from_data({symbolic_y: (ThreeCategories.A, ThreeCategories.B)})
-    conditional = crafted_distribution.truncated(event.as_composite_set()).distribution
-    assert conditional.probability(event.as_composite_set()) == pytest.approx(1)
+    conditional = crafted_distribution.truncated(
+        event=event.as_composite_set()
+    ).distribution
+    assert conditional.probability(event=event.as_composite_set()) == pytest.approx(1)
 
     excluded = SimpleEvent.from_data({symbolic_y: ThreeCategories.C})
     excluded.fill_missing_variables(variables=crafted_distribution.variables)
-    assert conditional.probability(excluded.as_composite_set()) == 0.0
+    assert conditional.probability(event=excluded.as_composite_set()) == 0.0
 
 
 def test_as_probabilistic_circuit_keeps_every_probability(
     random_distribution, symbolic_x, symbolic_y, symbolic_z
 ):
     random_distribution.normalize()
-    circuit = random_distribution.as_probabilistic_circuit().probabilistic_circuit
+    circuit = random_distribution.to_probabilistic_circuit().probabilistic_circuit
     variables = [symbolic_x, symbolic_y, symbolic_z]
     for assignment in itertools.product(
         *(variable.domain.simple_sets for variable in variables)
     ):
         event = SimpleEvent.from_data(zip(variables, assignment)).as_composite_set()
-        assert circuit.probability(event) == pytest.approx(
-            random_distribution.probability(event)
+        assert circuit.probability(event=event) == pytest.approx(
+            random_distribution.probability(event=event)
         )

@@ -1074,7 +1074,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         if surface_circuit is None:
             return []
 
-        samples = surface_circuit.sample(amount)
+        samples = surface_circuit.sample(amount=amount)
         samples = samples[
             np.argsort(surface_circuit.log_likelihood(events=samples))[::-1]
         ]
@@ -1172,7 +1172,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
             variance=variance,
         )
         sample_space.fill_missing_variables(variables=surface_circuit.variables)
-        surface_circuit.log_truncated_in_place(sample_space)
+        surface_circuit.log_truncated_in_place(event=sample_space)
 
         return surface_circuit
 
@@ -1204,7 +1204,9 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
             )
 
             p_object_root = ProductUnit(probabilistic_circuit=surface_circuit)
-            surface_circuit_root.add_subcircuit(p_object_root, 1.0)
+            surface_circuit_root.add_subcircuit(
+                subcircuit=p_object_root, log_weight=1.0
+            )
 
             object_of_interest_p = make_dirac(
                 objects_of_interest_variable, object_of_interest
@@ -1221,9 +1223,11 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
                 scale=variance,
             )
 
-            p_object_root.add_subcircuit(leaf(object_of_interest_p, surface_circuit))
-            p_object_root.add_subcircuit(leaf(x_p, surface_circuit))
-            p_object_root.add_subcircuit(leaf(y_p, surface_circuit))
+            p_object_root.add_subcircuit(
+                subcircuit=leaf(object_of_interest_p, surface_circuit)
+            )
+            p_object_root.add_subcircuit(subcircuit=leaf(x_p, surface_circuit))
+            p_object_root.add_subcircuit(subcircuit=leaf(y_p, surface_circuit))
 
         return surface_circuit
 

@@ -221,16 +221,16 @@ x = Continuous(name="X")
 
 model = ProbabilisticCircuit()
 s1 = SumUnit(probabilistic_circuit = model)
-s1.add_subcircuit(leaf(GaussianDistribution(variable=x, location=0, scale=0.5), model), np.log(0.1))
-s1.add_subcircuit(leaf(GaussianDistribution(variable=x, location=1, scale=2), model), np.log(0.9))
+s1.add_subcircuit(subcircuit=leaf(GaussianDistribution(variable=x, location=0, scale=0.5), model), log_weight=np.log(0.1))
+s1.add_subcircuit(subcircuit=leaf(GaussianDistribution(variable=x, location=1, scale=2), model), log_weight=np.log(0.9))
 
 wrong_mode = model.root.subcircuits[1].distribution.mode().event
-wrong_max_likelihood = model.likelihood(np.array([[wrong_mode.simple_sets[0][x].simple_sets[0].lower]]))[0]
-mode_trace = model.univariate_mode_traces(wrong_mode, wrong_max_likelihood)
+wrong_max_likelihood = model.likelihood(events=np.array([[wrong_mode.simple_sets[0][x].simple_sets[0].lower]]))[0]
+mode_trace = model.univariate_mode_traces(mode=wrong_mode, height=wrong_max_likelihood)
 
 wrong_mode = model.root.subcircuits[0].distribution.mode().event
-wrong_max_likelihood = model.likelihood(np.array([[wrong_mode.simple_sets[0][x].simple_sets[0].lower]]))[0]
-mode_trace += model.univariate_mode_traces(wrong_mode, wrong_max_likelihood)
+wrong_max_likelihood = model.likelihood(events=np.array([[wrong_mode.simple_sets[0][x].simple_sets[0].lower]]))[0]
+mode_trace += model.univariate_mode_traces(mode=wrong_mode, height=wrong_max_likelihood)
 
 fig = go.Figure(model.plot(), model.plotly_layout())
 fig.add_traces(mode_trace)
@@ -243,8 +243,8 @@ The next figure shows that if we truncated the children of the sum node to a dis
 
 model = ProbabilisticCircuit()
 s1 = SumUnit(probabilistic_circuit = model)
-s1.add_subcircuit(leaf(TruncatedGaussianDistribution(variable=x, interval=open_closed(-np.inf, 0.5).simple_sets[0], location=0, scale=0.5), model), np.log(0.1))
-s1.add_subcircuit(leaf(TruncatedGaussianDistribution(variable=x, interval=open(0.5, np.inf).simple_sets[0], location=1, scale=2), model), np.log(0.9))
+s1.add_subcircuit(subcircuit=leaf(TruncatedGaussianDistribution(variable=x, interval=open_closed(-np.inf, 0.5).simple_sets[0], location=0, scale=0.5), model), log_weight=np.log(0.1))
+s1.add_subcircuit(subcircuit=leaf(TruncatedGaussianDistribution(variable=x, interval=open(0.5, np.inf).simple_sets[0], location=1, scale=2), model), log_weight=np.log(0.9))
 
 fig = go.Figure(model.plot(), model.plotly_layout())
 fig.show()

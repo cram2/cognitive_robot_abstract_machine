@@ -125,7 +125,7 @@ def circuit(
         built = mixture_over_four_variables.separate
     else:
         built = mixture_over_four_variables.mixed
-    return built.store_discrete_probabilities_as(table_type)
+    return built.store_discrete_probabilities_as(table_type=table_type)
 
 
 @pytest.fixture
@@ -134,7 +134,7 @@ def samples(circuit: LayeredProbabilisticCircuit) -> np.ndarray:
     :return: Samples of the circuit.
     """
     np.random.seed(1)
-    return circuit.sample(100)
+    return circuit.sample(amount=100)
 
 
 @pytest.fixture
@@ -196,7 +196,7 @@ def test_folded_log_likelihood_in_jax(circuit, samples):
     circuit.
     """
     with jax.enable_x64(True):
-        folded = circuit.folded().to_namespace(jnp)
+        folded = circuit.folded().to_namespace(namespace=jnp)
         np.testing.assert_allclose(
             np.asarray(folded.log_likelihood(events=jnp.asarray(samples))),
             circuit.log_likelihood(events=samples),
@@ -207,8 +207,8 @@ def test_folded_probability_of_an_event(circuit, event):
     """
     The folded circuit gives a box the probability the circuit gives it.
     """
-    assert circuit.folded().probability_of_simple_event(event) == pytest.approx(
-        circuit.probability_of_simple_event(event)
+    assert circuit.folded().probability_of_simple_event(event=event) == pytest.approx(
+        circuit.probability_of_simple_event(event=event)
     )
 
 
@@ -217,8 +217,8 @@ def test_folded_truncation(circuit, event, samples):
     Truncating the folded circuit gives the probability and the distribution of the
     truncated circuit.
     """
-    folded = circuit.folded().log_truncated(event.as_composite_set())
-    truncated = circuit.log_truncated(event.as_composite_set())
+    folded = circuit.folded().log_truncated(event=event.as_composite_set())
+    truncated = circuit.log_truncated(event=event.as_composite_set())
     assert folded.log_probability == pytest.approx(truncated.log_probability)
     np.testing.assert_allclose(
         folded.distribution.log_likelihood(events=samples),
@@ -247,8 +247,8 @@ def test_folded_conditioning(circuit, samples):
         .domain.simple_sets[0]
         .element,
     }
-    folded = circuit.folded().log_conditional(point)
-    conditioned = circuit.log_conditional(point)
+    folded = circuit.folded().log_conditional(point=point)
+    conditioned = circuit.log_conditional(point=point)
     assert folded.log_likelihood == pytest.approx(conditioned.log_likelihood)
     conditioned_samples = samples.copy()
     conditioned_samples[:, continuous_column] = point[
@@ -271,8 +271,10 @@ def test_folded_marginal(circuit, samples):
     kept = list(circuit.variables)[1::2]
     columns = [circuit.variables.index(variable) for variable in kept]
     np.testing.assert_allclose(
-        circuit.folded().marginal(kept).log_likelihood(events=samples[:, columns]),
-        circuit.marginal(kept).log_likelihood(events=samples[:, columns]),
+        circuit.folded()
+        .marginal(variables=kept)
+        .log_likelihood(events=samples[:, columns]),
+        circuit.marginal(variables=kept).log_likelihood(events=samples[:, columns]),
     )
 
 
@@ -293,12 +295,16 @@ def test_folded_marginal_drops_the_layers_without_nodes_over_the_kept_variable(
         variables=bits.variables, hidden_states=3
     ).build_circuit(data=rows)
     folded = circuit.folded()
-    folded.store_edges_as(edge_matrix_type)
+    folded.store_edges_as(edge_matrix_type=edge_matrix_type)
 
     for column, variable in enumerate(bits.variables):
         np.testing.assert_allclose(
-            folded.marginal([variable]).log_likelihood(events=rows[:, [column]]),
-            circuit.marginal([variable]).log_likelihood(events=rows[:, [column]]),
+            folded.marginal(variables=[variable]).log_likelihood(
+                events=rows[:, [column]]
+            ),
+            circuit.marginal(variables=[variable]).log_likelihood(
+                events=rows[:, [column]]
+            ),
         )
 
 
@@ -309,8 +315,8 @@ def test_folded_moment(circuit):
     continuous = [v for v in circuit.variables if isinstance(v, Continuous)]
     order = VariableMap({variable: 1 for variable in continuous})
     center = VariableMap({variable: 0.0 for variable in continuous})
-    folded = circuit.folded().moment(order, center)
-    expected = circuit.moment(order, center)
+    folded = circuit.folded().moment(order=order, center=center)
+    expected = circuit.moment(order=order, center=center)
     assert [folded[v] for v in continuous] == pytest.approx(
         [expected[v] for v in continuous]
     )
@@ -323,10 +329,10 @@ def test_folded_samples_follow_the_circuit(circuit):
     continuous = [v for v in circuit.variables if isinstance(v, Continuous)]
     columns = [circuit.variables.index(v) for v in continuous]
     np.random.seed(2)
-    samples = circuit.folded().sample(20000)
+    samples = circuit.folded().sample(amount=20000)
     means = circuit.moment(
-        VariableMap({variable: 1 for variable in continuous}),
-        VariableMap({variable: 0.0 for variable in continuous}),
+        order=VariableMap({variable: 1 for variable in continuous}),
+        center=VariableMap({variable: 0.0 for variable in continuous}),
     )
     np.testing.assert_allclose(
         samples[:, columns].mean(axis=0), [means[v] for v in continuous], atol=0.1

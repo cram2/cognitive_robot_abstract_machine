@@ -48,9 +48,11 @@ def letter_layer(*, namespace: ModuleType, probabilities: np.ndarray) -> Symboli
     with np.errstate(divide="ignore"):
         log_probabilities = np.log(probabilities)
     return SymbolicLayer(
-        np.zeros(len(probabilities), dtype=np.int64),
-        np.arange(3),
-        DenseProbabilityTable(namespace.asarray(log_probabilities)),
+        node_variables=np.zeros(len(probabilities), dtype=np.int64),
+        states=np.arange(3),
+        table=DenseProbabilityTable(
+            log_probabilities=namespace.asarray(log_probabilities)
+        ),
     )
 
 
@@ -129,7 +131,7 @@ def test_a_layer_with_a_sparse_table_is_refused():
     """
     layer = letter_layer(
         namespace=np, probabilities=np.array([[0.2, 0.3, 0.5]])
-    ).stored_as(SparseProbabilityTable)
+    ).stored_as(table_type=SparseProbabilityTable)
     with pytest.raises(UnsupportedSofteningLayerError):
         DataSoftening(keep_probability=0.9).softened_root(root=layer)
 

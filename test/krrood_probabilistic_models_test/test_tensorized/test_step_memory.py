@@ -98,8 +98,8 @@ def test_a_jax_circuit_on_the_cpu_is_trained_in_host_memory(mixture_of_products_
     The memory of a trainer of a jax circuit on the CPU is the memory of the host.
     """
     with jax.enable_x64(True):
-        circuit = mixture_of_products_case.circuit(np).to_namespace(
-            jnp, device=jax.devices("cpu")[0]
+        circuit = mixture_of_products_case.circuit(namespace=np).to_namespace(
+            namespace=jnp, device=jax.devices("cpu")[0]
         )
         trainer = JaxGradientDescent(
             layer=circuit.root, loss=AverageNegativeLogLikelihood()
@@ -114,9 +114,9 @@ def test_a_compiled_jax_step_needs_memory_for_every_row(mixture_of_products_case
     """
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(np).sample(500)
+    data = case.circuit(namespace=np).sample(amount=500)
     with jax.enable_x64(True):
-        circuit = case.circuit(np).to_namespace(jnp)
+        circuit = case.circuit(namespace=np).to_namespace(namespace=jnp)
         step_memory = JaxGradientDescent(
             layer=circuit.root, loss=AverageNegativeLogLikelihood()
         ).step_memory(jnp.asarray(data))
@@ -156,7 +156,9 @@ def test_memory_that_shrinks_from_the_smallest_batches_is_probed_on_larger_ones(
     """
     step_bytes_by_rows = {64: 512728, 128: 462296, 256: 859608}
     with jax.enable_x64(True):
-        circuit = mixture_of_products_case.circuit(np).to_namespace(jnp)
+        circuit = mixture_of_products_case.circuit(namespace=np).to_namespace(
+            namespace=jnp
+        )
         trainer = StepBytesGivenPerBatchSize(
             layer=circuit.root,
             loss=AverageNegativeLogLikelihood(),
@@ -179,7 +181,9 @@ def test_memory_that_never_grows_up_to_all_rows_is_unmeasurable(
     no memory per row.
     """
     with jax.enable_x64(True):
-        circuit = mixture_of_products_case.circuit(np).to_namespace(jnp)
+        circuit = mixture_of_products_case.circuit(namespace=np).to_namespace(
+            namespace=jnp
+        )
         trainer = StepBytesGivenPerBatchSize(
             layer=circuit.root,
             loss=AverageNegativeLogLikelihood(),
@@ -215,11 +219,15 @@ def torch_trainer(mixture_of_products_case, request):
     case = mixture_of_products_case
     np.random.seed(0)
     namespace = array_namespace(torch.zeros(0))
-    circuit = case.circuit(np).to_namespace(namespace, device=device)
+    circuit = case.circuit(namespace=np).to_namespace(
+        namespace=namespace, device=device
+    )
     trainer = torch_gradient_descent.TorchGradientDescent(
         layer=circuit.root, loss=AverageNegativeLogLikelihood()
     )
-    return trainer, namespace.asarray(case.circuit(np).sample(20000), device=device)
+    return trainer, namespace.asarray(
+        case.circuit(namespace=np).sample(amount=20000), device=device
+    )
 
 
 @pytest.mark.parametrize("torch_trainer", ["cpu"], indirect=True)

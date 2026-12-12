@@ -57,8 +57,10 @@ def identification_in(graph: AncestralGraph) -> Identification:
     :param graph: An ancestral graph over X, Y and others.
     :return: What it says about the effect of X on Y, any node eligible.
     """
-    return AdjustmentSelector(graph).identify(
-        graph.node("X"), graph.node("Y"), set(graph.nodes())
+    return AdjustmentSelector(graph=graph).identify(
+        cause=graph.node(name="X"),
+        effect=graph.node(name="Y"),
+        eligible=set(graph.nodes()),
     )
 
 
@@ -68,7 +70,9 @@ def adjustment_of(*names: str) -> AdjustmentSet:
     :return: The adjustment set of those nodes.
     """
     return AdjustmentSet(
-        frozenset(DirectedGraphWithHiddenNodes.node_named(name=name) for name in names)
+        nodes=frozenset(
+            DirectedGraphWithHiddenNodes.node_named(name=name) for name in names
+        )
     )
 
 
@@ -80,13 +84,16 @@ def adjustment_of(*names: str) -> AdjustmentSet:
     [
         (
             lambda: measured_confounder().partial_ancestral_graph(),
-            IdentifiedEffect(adjustment_of("C")),
+            IdentifiedEffect(adjustment=adjustment_of("C")),
         ),
         (
             lambda: two_parents().partial_ancestral_graph(),
-            IdentifiedEffect(adjustment_of()),
+            IdentifiedEffect(adjustment=adjustment_of()),
         ),
-        (declared_confounder_of_covariates, IdentifiedEffect(adjustment_of("C"))),
+        (
+            declared_confounder_of_covariates,
+            IdentifiedEffect(adjustment=adjustment_of("C")),
+        ),
     ],
 )
 def test_an_amenable_graph_identifies_the_effect_by_its_best_valid_set(
@@ -131,8 +138,10 @@ def test_an_edge_that_is_not_visible_names_itself_as_the_one_to_settle():
     identification = identification_in(graph)
 
     assert identification == UnidentifiedEffect(
-        UnidentifiedReason.NOT_AMENABLE,
-        unsettled_edge=GraphEdge.directed_edge(graph.node("X"), graph.node("Y")),
+        reason=UnidentifiedReason.NOT_AMENABLE,
+        unsettled_edge=GraphEdge.directed_edge(
+            parent=graph.node(name="X"), child=graph.node(name="Y")
+        ),
     )
     assert str(identification.unsettled_edge) in identification.correction
 
@@ -143,7 +152,7 @@ def test_pure_hidden_confounding_has_no_valid_set():
     """
     assert identification_in(
         pure_hidden_confounding().partial_ancestral_graph()
-    ) == UnidentifiedEffect(UnidentifiedReason.NO_VALID_SET_AMONG_ELIGIBLE)
+    ) == UnidentifiedEffect(reason=UnidentifiedReason.NO_VALID_SET_AMONG_ELIGIBLE)
 
 
 def test_a_selection_bias_edge_leaves_the_effect_unidentified():
@@ -154,13 +163,18 @@ def test_a_selection_bias_edge_leaves_the_effect_unidentified():
     graph = AncestralGraph.from_edges(
         nodes=[x, y, z],
         edges=[
-            GraphEdge.directed_edge(x, y),
-            GraphEdge(z, x, EdgeMark.TAIL, EdgeMark.TAIL),
+            GraphEdge.directed_edge(parent=x, child=y),
+            GraphEdge(
+                first=z,
+                second=x,
+                mark_at_first=EdgeMark.TAIL,
+                mark_at_second=EdgeMark.TAIL,
+            ),
         ],
     )
 
     assert identification_in(graph) == UnidentifiedEffect(
-        UnidentifiedReason.SELECTION_BIAS_EDGE
+        reason=UnidentifiedReason.SELECTION_BIAS_EDGE
     )
 
 
@@ -180,7 +194,7 @@ def test_a_graph_without_a_representative_leaves_the_effect_unidentified():
     )
 
     assert identification_in(graph) == UnidentifiedEffect(
-        UnidentifiedReason.NOT_ANCESTRAL
+        reason=UnidentifiedReason.NOT_ANCESTRAL
     )
 
 
@@ -190,7 +204,9 @@ def test_a_cause_of_the_effect_only_through_a_hidden_confounder_is_no_possible_c
     """
     graph = pure_hidden_confounding().partial_ancestral_graph()
 
-    assert graph.node("X") not in graph.possible_ancestors(node=graph.node("Y"))
+    assert graph.node(name="X") not in graph.possible_ancestors(
+        node=graph.node(name="Y")
+    )
 
 
 # %% the criterion of each kind of graph
@@ -206,7 +222,7 @@ def test_each_kind_of_graph_is_checked_by_its_own_criterion():
     assert [
         type(
             AdjustmentCriterion.from_graph(
-                graph=graph, cause=graph.node("X"), effect=graph.node("Y")
+                graph=graph, cause=graph.node(name="X"), effect=graph.node(name="Y")
             )
         )
         for graph in (ancestral, causal)
@@ -234,11 +250,11 @@ def test_a_declared_set_that_fails_the_criterion_is_refused_with_its_reason(
 
     with pytest.raises(InvalidAdjustmentSet) as refusal:
         InvalidDeclaredAdjustmentRefusal().identify(
-            AdjustmentSelector(graph),
-            graph.node("X"),
-            graph.node("Y"),
-            adjustment_of(*names),
-            set(graph.nodes()),
+            selector=AdjustmentSelector(graph=graph),
+            cause=graph.node(name="X"),
+            effect=graph.node(name="Y"),
+            declared=adjustment_of(*names),
+            eligible=set(graph.nodes()),
         )
 
     assert (refusal.value.reason, refusal.value.member_index) == (reason, None)
@@ -251,9 +267,11 @@ def test_a_valid_declared_set_is_kept(names: tuple[str, ...]):
     """
     graph = measured_confounder().partial_ancestral_graph()
 
-    assert AdjustmentSelector(graph).check_declared(
-        graph.node("X"), graph.node("Y"), adjustment_of(*names)
-    ) == IdentifiedEffect(adjustment_of(*names))
+    assert AdjustmentSelector(graph=graph).check_declared(
+        cause=graph.node(name="X"),
+        effect=graph.node(name="Y"),
+        declared=adjustment_of(*names),
+    ) == IdentifiedEffect(adjustment=adjustment_of(*names))
 
 
 def test_repair_keeps_the_declared_nodes_and_adds_the_confounder():
@@ -263,12 +281,12 @@ def test_repair_keeps_the_declared_nodes_and_adds_the_confounder():
     graph = measured_confounder().partial_ancestral_graph()
 
     assert InvalidDeclaredAdjustmentRepair().identify(
-        AdjustmentSelector(graph),
-        graph.node("X"),
-        graph.node("Y"),
-        adjustment_of("V"),
-        set(graph.nodes()),
-    ) == IdentifiedEffect(adjustment_of("C", "V"))
+        selector=AdjustmentSelector(graph=graph),
+        cause=graph.node(name="X"),
+        effect=graph.node(name="Y"),
+        declared=adjustment_of("V"),
+        eligible=set(graph.nodes()),
+    ) == IdentifiedEffect(adjustment=adjustment_of("C", "V"))
 
 
 def test_a_declared_set_in_a_graph_that_identifies_nothing_is_refused_as_such():
@@ -278,8 +296,10 @@ def test_a_declared_set_in_a_graph_that_identifies_nothing_is_refused_as_such():
     graph = hidden_cause_and_effect_confounder().partial_ancestral_graph()
 
     with pytest.raises(InvalidAdjustmentSet) as refusal:
-        AdjustmentSelector(graph).check_declared(
-            graph.node("X"), graph.node("Y"), adjustment_of("W")
+        AdjustmentSelector(graph=graph).check_declared(
+            cause=graph.node(name="X"),
+            effect=graph.node(name="Y"),
+            declared=adjustment_of("W"),
         )
 
     assert refusal.value.reason is InvalidAdjustmentReason.NOT_AMENABLE
@@ -292,11 +312,11 @@ def test_repair_in_a_graph_that_identifies_nothing_refuses():
     graph = hidden_cause_and_effect_confounder().partial_ancestral_graph()
 
     identification = InvalidDeclaredAdjustmentRepair().identify(
-        AdjustmentSelector(graph),
-        graph.node("X"),
-        graph.node("Y"),
-        adjustment_of("W"),
-        set(graph.nodes()),
+        selector=AdjustmentSelector(graph=graph),
+        cause=graph.node(name="X"),
+        effect=graph.node(name="Y"),
+        declared=adjustment_of("W"),
+        eligible=set(graph.nodes()),
     )
 
     assert identification.reason is UnidentifiedReason.NOT_AMENABLE
@@ -331,15 +351,17 @@ def test_every_identified_set_is_valid_in_the_true_graph():
         [member] = true_graph.member_graphs()
         for graph in graphs_standing_for(truth):
             for cause, effect in itertools.permutations(graph.nodes(), 2):
-                identification = AdjustmentSelector(graph).identify(
-                    cause, effect, set(graph.nodes())
+                identification = AdjustmentSelector(graph=graph).identify(
+                    cause=cause, effect=effect, eligible=set(graph.nodes())
                 )
                 if not identification.is_identified:
                     continue
                 identified += 1
                 reason = AdjustmentCheck(
-                    member, true_graph.node(cause.name), true_graph.node(effect.name)
-                ).failure_reason(identification.adjustment)
+                    member_graph=member,
+                    cause=true_graph.node(name=cause.name),
+                    effect=true_graph.node(name=effect.name),
+                ).failure_reason(adjustment=identification.adjustment)
                 if reason is not None:
                     invalid.append((truth, cause.name, effect.name, reason))
 
@@ -365,7 +387,8 @@ def test_some_valid_set_exists_exactly_when_the_constructive_set_is_valid():
                 continue
             pool = sorted(set(graph.nodes()) - {cause, effect})
             some_set_is_valid = any(
-                criterion.failure_of(adjustment=AdjustmentSet(frozenset(nodes))) is None
+                criterion.failure_of(adjustment=AdjustmentSet(nodes=frozenset(nodes)))
+                is None
                 for size in range(len(pool) + 1)
                 for nodes in itertools.combinations(pool, size)
             )
@@ -379,6 +402,8 @@ def test_some_valid_set_exists_exactly_when_the_constructive_set_is_valid():
             )
 
             assert some_set_is_valid == (
-                criterion.failure_of(adjustment=AdjustmentSet(frozenset(constructive)))
+                criterion.failure_of(
+                    adjustment=AdjustmentSet(nodes=frozenset(constructive))
+                )
                 is None
             )

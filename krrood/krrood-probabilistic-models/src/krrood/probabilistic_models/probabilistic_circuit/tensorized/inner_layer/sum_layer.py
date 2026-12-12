@@ -73,7 +73,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.utils import (
 )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class SumLayer(HasParameterArrays, InnerLayer):
     """
     A layer of sum units.
@@ -92,6 +92,7 @@ class SumLayer(HasParameterArrays, InnerLayer):
     @classmethod
     def from_entries(
         cls,
+        *,
         child_layers: list[Layer],
         log_weights: SparseEntries,
         number_of_nodes: int,
@@ -114,14 +115,14 @@ class SumLayer(HasParameterArrays, InnerLayer):
             ),
         )
         return cls(
-            child_layers,
-            edges,
-            edges.stored_values(entries=log_weights, padding=-np.inf),
+            child_layers=child_layers,
+            edges=edges,
+            log_weights=edges.stored_values(entries=log_weights, padding=-np.inf),
         )
 
     @classmethod
     def mixture_of(
-        cls, child_layers: list[Layer], log_weights: Iterable[float]
+        cls, *, child_layers: list[Layer], log_weights: Iterable[float]
     ) -> Self:
         """
         :param child_layers: The child layers, each contributing its first node.
@@ -133,21 +134,26 @@ class SumLayer(HasParameterArrays, InnerLayer):
         """
         weights = np.array(list(log_weights), dtype=float)
         if len(weights) != len(child_layers):
-            raise NumberOfWeightsMismatchError(len(weights), len(child_layers))
+            raise NumberOfWeightsMismatchError(
+                number_of_weights=len(weights), number_of_components=len(child_layers)
+            )
         offsets = np.cumsum(
             [0] + [child_layer.number_of_nodes for child_layer in child_layers]
         )
         return cls.from_entries(
-            child_layers,
-            SparseEntries(
-                weights, np.zeros(len(child_layers), dtype=np.int64), offsets[:-1]
+            child_layers=child_layers,
+            log_weights=SparseEntries(
+                data=weights,
+                rows=np.zeros(len(child_layers), dtype=np.int64),
+                columns=offsets[:-1],
             ),
-            1,
+            number_of_nodes=1,
         )
 
     @classmethod
     def from_edges(
         cls,
+        *,
         child_layers: list[Layer],
         edges: InnerLayerEdges,
         log_weights: EdgeValues,
@@ -171,19 +177,19 @@ class SumLayer(HasParameterArrays, InnerLayer):
             ]
         ).astype(np.int64)
         return cls.from_entries(
-            child_layers,
-            SparseEntries(
-                log_weights,
-                edges.nodes,
-                offsets[edges.child_layer_indices] + edges.child_nodes,
+            child_layers=child_layers,
+            log_weights=SparseEntries(
+                data=log_weights,
+                rows=edges.nodes,
+                columns=offsets[edges.child_layer_indices] + edges.child_nodes,
             ),
-            number_of_nodes,
-            edge_matrix_type,
+            number_of_nodes=number_of_nodes,
+            edge_matrix_type=edge_matrix_type,
         )
 
     @classmethod
     def mixture_of_pieces(
-        cls, pieces: list[LayerWithLogProbabilities]
+        cls, *, pieces: list[LayerWithLogProbabilities]
     ) -> LayerWithLogProbabilities:
         """
         Mix the pieces a structural query splits every node of a layer into.
@@ -214,17 +220,21 @@ class SumLayer(HasParameterArrays, InnerLayer):
         # the pieces are the columns in order, and node i of every piece sits in row i
         number_of_pieces = len(pieces)
         log_weights = SparseEntries(
-            np.concatenate(log_probabilities_per_child_layer),
-            np.tile(np.arange(number_of_nodes), number_of_pieces),
-            np.arange(number_of_pieces * number_of_nodes),
+            data=np.concatenate(log_probabilities_per_child_layer),
+            rows=np.tile(np.arange(number_of_nodes), number_of_pieces),
+            columns=np.arange(number_of_pieces * number_of_nodes),
         )
 
         node_log_probabilities = np.logaddexp.reduce(
             [piece.log_probabilities for piece in pieces], axis=0
         )
         return LayerWithLogProbabilities(
-            cls.from_entries(child_layers, log_weights, number_of_nodes),
-            node_log_probabilities,
+            layer=cls.from_entries(
+                child_layers=child_layers,
+                log_weights=log_weights,
+                number_of_nodes=number_of_nodes,
+            ),
+            log_probabilities=node_log_probabilities,
         )
 
     @classmethod
@@ -250,20 +260,22 @@ class SumLayer(HasParameterArrays, InnerLayer):
         layer_type = next(iter(layer_types))
         if len(layer_types) == 1 and issubclass(layer_type, LeafLayer):
             return LayerWithLogProbabilities(
-                layer_type.concatenate(layers=[piece.layer for piece in pieces]),
-                log_probabilities,
+                layer=layer_type.concatenate(layers=[piece.layer for piece in pieces]),
+                log_probabilities=log_probabilities,
             )
         number_of_nodes = len(log_probabilities)
         log_weights = SparseEntries(
-            np.zeros(number_of_nodes),
-            np.arange(number_of_nodes),
-            np.arange(number_of_nodes),
+            data=np.zeros(number_of_nodes),
+            rows=np.arange(number_of_nodes),
+            columns=np.arange(number_of_nodes),
         )
         return LayerWithLogProbabilities(
-            cls.from_entries(
-                [piece.layer for piece in pieces], log_weights, number_of_nodes
+            layer=cls.from_entries(
+                child_layers=[piece.layer for piece in pieces],
+                log_weights=log_weights,
+                number_of_nodes=number_of_nodes,
             ),
-            log_probabilities,
+            log_probabilities=log_probabilities,
         )
 
     @property
@@ -296,10 +308,17 @@ class SumLayer(HasParameterArrays, InnerLayer):
         return dataclasses.replace(self, log_weights=log_weights)
 
     def validate_own(self):
+        """
+        Also require one log-weight for every stored edge.
+
+        :raises ShapeMismatchError: If the log-weights do not have the shape of the
+            edges.
+        """
         super().validate_own()
         if tuple(self.log_weights.shape) != self.edges.stored_shape:
             raise ShapeMismatchError(
-                self.edges.stored_shape, tuple(self.log_weights.shape)
+                received_shape=self.edges.stored_shape,
+                expected_shape=tuple(self.log_weights.shape),
             )
 
     # %% edges
@@ -310,14 +329,20 @@ class SumLayer(HasParameterArrays, InnerLayer):
         return result
 
     def component_supports(
-        self, variables: SortedSet, cache: QueryCache | None = None
+        self, *, variables: SortedSet, cache: QueryCache | None = None
     ) -> list[NodeComponentSupports]:
+        """
+        See :meth:`Layer.component_supports`.
+
+        The components of a node are the child nodes its edges lead to.
+        """
         child_supports = [
-            child_layer.support_of_nodes(variables, cache=cache)
+            child_layer.support_of_nodes(variables=variables, cache=cache)
             for child_layer in self.child_layers
         ]
         result = [
-            NodeComponentSupports(node, []) for node in range(self.number_of_nodes)
+            NodeComponentSupports(node=node, supports=[])
+            for node in range(self.number_of_nodes)
         ]
         for edge in self.iterate_edges():
             result[edge.node].supports.append(
@@ -336,7 +361,7 @@ class SumLayer(HasParameterArrays, InnerLayer):
             )
         ]
 
-    def values_of_edges(self, child_results: list[npt.NDArray]) -> npt.NDArray:
+    def values_of_edges(self, *, child_results: list[npt.NDArray]) -> npt.NDArray:
         """
         Take the value of the child node of every edge.
 
@@ -345,31 +370,36 @@ class SumLayer(HasParameterArrays, InnerLayer):
         """
         return np.concatenate(child_results, axis=-1)[..., self.edges.columns]
 
-    def has_equal_edges(self, other: Self) -> bool:
-        return super().has_equal_edges(other) and np.array_equal(
+    def has_equal_edges(self, *, other: Self) -> bool:
+        """
+        See :meth:`InnerLayer.has_equal_edges`.
+
+        The log-weights have to be equal too.
+        """
+        return super().has_equal_edges(other=other) and np.array_equal(
             self.edge_log_weights, other.edge_log_weights
         )
 
-    def with_edges(
-        self, child_layers: list[Layer], edges: InnerLayerEdges, copies: list[Self]
+    def join_copies(
+        self, *, child_layers: list[Layer], edges: InnerLayerEdges, copies: list[Self]
     ) -> Self:
         return self.from_edges(
-            child_layers,
-            edges,
-            np.concatenate([copy.edge_log_weights for copy in copies]),
-            len(copies) * self.number_of_nodes,
-            type(self.edges),
+            child_layers=child_layers,
+            edges=edges,
+            log_weights=np.concatenate([copy.edge_log_weights for copy in copies]),
+            number_of_nodes=len(copies) * self.number_of_nodes,
+            edge_matrix_type=type(self.edges),
         )
 
-    def store_edges_as(self, edge_matrix_type: type[EdgeMatrix]):
+    def store_edges_as(self, *, edge_matrix_type: type[EdgeMatrix]) -> None:
         """
         Store the log-weights in the new matrix too, see
         :meth:`InnerLayer.store_edges_as`.
         """
         log_weights = SparseEntries(
-            self.edge_log_weights, self.edges.rows, self.edges.columns
+            data=self.edge_log_weights, rows=self.edges.rows, columns=self.edges.columns
         )
-        super().store_edges_as(edge_matrix_type)
+        super().store_edges_as(edge_matrix_type=edge_matrix_type)
         self.log_weights = self.edges.stored_values(
             entries=log_weights, padding=-np.inf
         )
@@ -523,10 +553,10 @@ class SumLayer(HasParameterArrays, InnerLayer):
 
     @memoized
     def support_of_nodes(
-        self, variables: SortedSet, cache: QueryCache | None = None
+        self, *, variables: SortedSet, cache: QueryCache | None = None
     ) -> list[Event]:
         child_supports = [
-            child_layer.support_of_nodes(variables, cache=cache)
+            child_layer.support_of_nodes(variables=variables, cache=cache)
             for child_layer in self.child_layers
         ]
 
@@ -542,10 +572,10 @@ class SumLayer(HasParameterArrays, InnerLayer):
 
     @memoized
     def log_mode_of_nodes(
-        self, variables: SortedSet, cache: QueryCache | None = None
+        self, *, variables: SortedSet, cache: QueryCache | None = None
     ) -> tuple[list[Event], NodeValues]:
         child_modes = [
-            child_layer.log_mode_of_nodes(variables, cache=cache)
+            child_layer.log_mode_of_nodes(variables=variables, cache=cache)
             for child_layer in self.child_layers
         ]
 
@@ -579,32 +609,41 @@ class SumLayer(HasParameterArrays, InnerLayer):
     @memoized
     def moment_of_nodes(
         self,
+        *,
         query: MomentQuery,
         variables: SortedSet,
         cache: QueryCache | None = None,
     ) -> NodeVariableValues:
         child_results = [
-            child_layer.moment_of_nodes(query, variables, cache=cache)
+            child_layer.moment_of_nodes(query=query, variables=variables, cache=cache)
             for child_layer in self.child_layers
         ]
         return self._weighted_forward_over_nodes(child_results=child_results)
 
     def sample_forward(
         self,
+        *,
         assignment: ForwardSampleAssignment,
         samples: SampleArray,
         variables: SortedSet,
     ):
         # the padding slot gets a weight of zero, so it is never drawn
         weights = self.edges.pad(
-            np.asarray(self.edges.edge_values(stored=self.normalized_weights)), 0.0
+            values=np.asarray(self.edges.edge_values(stored=self.normalized_weights)),
+            padding=0.0,
         )
-        for node, rows_of_node in enumerate(assignment.rows_of(self)):
+        for node, rows_of_node in enumerate(assignment.rows_of(layer=self)):
             if not rows_of_node.is_empty:
-                self.route_rows_of_node(node, rows_of_node.rows, weights, assignment)
+                self.route_rows_of_node(
+                    node=node,
+                    rows=rows_of_node.rows,
+                    weights=weights,
+                    assignment=assignment,
+                )
 
     def route_rows_of_node(
         self,
+        *,
         node: int,
         rows: SampleRows,
         weights: EdgeValues,
@@ -638,19 +677,19 @@ class SumLayer(HasParameterArrays, InnerLayer):
         for index in np.flatnonzero(counts):
             position = positions[index]
             assignment.assign(
-                self.child_layers[edges.child_layer_indices[position]],
-                edges.child_nodes[position],
-                chunks[index],
+                layer=self.child_layers[edges.child_layer_indices[position]],
+                node=edges.child_nodes[position],
+                rows=chunks[index],
             )
 
     def is_deterministic_of_nodes(
-        self, variables: SortedSet, cache: QueryCache
+        self, *, variables: SortedSet, cache: QueryCache
     ) -> NodeMask:
         """
         A sum node is deterministic if its children have pairwise disjoint supports.
         """
         supports = [
-            child_layer.support_of_nodes(variables, cache=cache)
+            child_layer.support_of_nodes(variables=variables, cache=cache)
             for child_layer in self.child_layers
         ]
 
@@ -662,14 +701,14 @@ class SumLayer(HasParameterArrays, InnerLayer):
 
         return np.array(
             [
-                self.are_pairwise_disjoint(node_supports)
+                self.are_pairwise_disjoint(events=node_supports)
                 for node_supports in supports_per_node
             ],
             dtype=bool,
         )
 
     @staticmethod
-    def are_pairwise_disjoint(events: list[Event]) -> bool:
+    def are_pairwise_disjoint(*, events: list[Event]) -> bool:
         """
         :param events: The events to compare.
         :return: Whether no two of the events intersect.
@@ -684,6 +723,7 @@ class SumLayer(HasParameterArrays, InnerLayer):
 
     def _structural_pass(
         self,
+        *,
         child_results: list[LayerWithLogProbabilities],
         query: StructuralQuery,
     ) -> LayerWithLogProbabilities:
@@ -699,45 +739,55 @@ class SumLayer(HasParameterArrays, InnerLayer):
         :return: The new layer and the log-probabilities of its nodes.
         """
         child_log_probabilities = self.values_of_edges(
-            [child_result.log_probabilities for child_result in child_results]
+            child_results=[
+                child_result.log_probabilities for child_result in child_results
+            ]
         )
         log_weights = SparseEntries(
-            self.edge_log_weights + child_log_probabilities,
-            self.edges.rows,
-            self.edges.columns,
+            data=self.edge_log_weights + child_log_probabilities,
+            rows=self.edges.rows,
+            columns=self.edges.columns,
         )
         result = self.__class__(
-            [child_result.layer for child_result in child_results],
-            self.edges,
-            self.edges.stored_values(entries=log_weights, padding=-np.inf),
+            child_layers=[child_result.layer for child_result in child_results],
+            edges=self.edges,
+            log_weights=self.edges.stored_values(entries=log_weights, padding=-np.inf),
         )
         # the probability of a node is the sum of its updated weights
         return query.log_probabilities.record(
-            LayerWithLogProbabilities(result, result.log_normalization_constants)
+            result=LayerWithLogProbabilities(
+                layer=result, log_probabilities=result.log_normalization_constants
+            )
         )
 
     @memoized
     def log_truncated_of_simple_event(
         self,
+        *,
         event: SimpleEvent,
         query: StructuralQuery,
         cache: QueryCache | None = None,
     ) -> LayerWithLogProbabilities:
         child_results = [
-            child_layer.log_truncated_of_simple_event(event, query, cache=cache)
+            child_layer.log_truncated_of_simple_event(
+                event=event, query=query, cache=cache
+            )
             for child_layer in self.child_layers
         ]
-        return self._structural_pass(child_results, query)
+        return self._structural_pass(child_results=child_results, query=query)
 
     @memoized
     def log_truncated_of_simple_events(
         self,
+        *,
         events: list[SimpleEvent],
         query: StructuralQuery,
         cache: QueryCache | None = None,
     ) -> LayerWithLogProbabilities:
         child_results = [
-            child_layer.log_truncated_of_simple_events(events, query, cache=cache)
+            child_layer.log_truncated_of_simple_events(
+                events=events, query=query, cache=cache
+            )
             for child_layer in self.child_layers
         ]
 
@@ -771,30 +821,33 @@ class SumLayer(HasParameterArrays, InnerLayer):
         )
 
         result = self.from_entries(
-            [child_result.layer for child_result in child_results],
-            SparseEntries(data, rows, columns),
-            number_of_events * self.number_of_nodes,
-            type(self.edges),
+            child_layers=[child_result.layer for child_result in child_results],
+            log_weights=SparseEntries(data=data, rows=rows, columns=columns),
+            number_of_nodes=number_of_events * self.number_of_nodes,
+            edge_matrix_type=type(self.edges),
         )
         return query.log_probabilities.record(
-            LayerWithLogProbabilities(result, result.log_normalization_constants)
+            result=LayerWithLogProbabilities(
+                layer=result, log_probabilities=result.log_normalization_constants
+            )
         )
 
     @memoized
     def log_conditional_of_point(
         self,
+        *,
         point: PartialPointType,
         query: StructuralQuery,
         cache: QueryCache | None = None,
     ) -> LayerWithLogProbabilities:
         child_results = [
-            child_layer.log_conditional_of_point(point, query, cache=cache)
+            child_layer.log_conditional_of_point(point=point, query=query, cache=cache)
             for child_layer in self.child_layers
         ]
-        return self._structural_pass(child_results, query)
+        return self._structural_pass(child_results=child_results, query=query)
 
     def live_edges(
-        self, alive: NodeMask, log_probabilities: LogProbabilitiesOfLayers
+        self, *, alive: NodeMask, log_probabilities: LogProbabilitiesOfLayers
     ) -> EdgeMask:
         """
         Determine the edges that survive a prune.
@@ -804,19 +857,24 @@ class SumLayer(HasParameterArrays, InnerLayer):
         :return: Which edges survive.
         """
         child_alive = [
-            log_probabilities.alive_nodes_of(child_layer)
+            log_probabilities.alive_nodes_of(layer=child_layer)
             for child_layer in self.child_layers
         ]
         return (
             alive[self.edges.rows]
             & (self.edge_log_weights > -np.inf)
-            & self.values_of_edges(child_alive)
+            & self.values_of_edges(child_results=child_alive)
         )
 
     def required_child_nodes(
-        self, alive: NodeMask, log_probabilities: LogProbabilitiesOfLayers
+        self, *, alive: NodeMask, log_probabilities: LogProbabilitiesOfLayers
     ) -> list[tuple[Layer, NodeMask]]:
-        live = self.live_edges(alive, log_probabilities)
+        """
+        See :meth:`Layer.required_child_nodes`.
+
+        A child node is required if an edge that survives :meth:`live_edges` reaches it.
+        """
+        live = self.live_edges(alive=alive, log_probabilities=log_probabilities)
         edges = self.inner_layer_edges
         result = []
         for child_layer_index, child_layer in enumerate(self.child_layers):
@@ -831,6 +889,7 @@ class SumLayer(HasParameterArrays, InnerLayer):
 
     def rebuild(
         self,
+        *,
         needed: dict[int, NodeMask],
         rebuilt: dict[int, Layer | None],
     ) -> Layer | None:
@@ -864,19 +923,19 @@ class SumLayer(HasParameterArrays, InnerLayer):
 
         node_remap, number_of_nodes = remap_indices(alive)
         return self.from_entries(
-            new_child_layers,
-            SparseEntries(
-                edge_log_weights[kept],
-                node_remap[self.edges.rows[kept]],
-                new_columns[kept],
+            child_layers=new_child_layers,
+            log_weights=SparseEntries(
+                data=edge_log_weights[kept],
+                rows=node_remap[self.edges.rows[kept]],
+                columns=new_columns[kept],
             ),
-            number_of_nodes,
-            type(self.edges),
+            number_of_nodes=number_of_nodes,
+            edge_matrix_type=type(self.edges),
         )
 
     @memoized
     def marginal(
-        self, kept: VariableMask, cache: QueryCache | None = None
+        self, *, kept: VariableMask, cache: QueryCache | None = None
     ) -> Layer | None:
         edges = self.inner_layer_edges
 
@@ -884,7 +943,7 @@ class SumLayer(HasParameterArrays, InnerLayer):
         kept_edges = np.zeros(self.edges.number_of_edges, dtype=bool)
         new_columns = np.full(self.edges.number_of_edges, -1)
         for child_layer_index, child_layer in enumerate(self.child_layers):
-            marginal_child = child_layer.marginal(kept, cache=cache)
+            marginal_child = child_layer.marginal(kept=kept, cache=cache)
             if marginal_child is None:
                 continue
             kept_child_nodes = child_layer.nodes_over(kept=kept, cache=cache)
@@ -901,25 +960,30 @@ class SumLayer(HasParameterArrays, InnerLayer):
         if not new_child_layers or not kept_nodes.any():
             return None
         return self.from_entries(
-            new_child_layers,
-            SparseEntries(
-                self.edge_log_weights[kept_edges],
-                (np.cumsum(kept_nodes) - 1)[self.edges.rows[kept_edges]],
-                new_columns[kept_edges],
+            child_layers=new_child_layers,
+            log_weights=SparseEntries(
+                data=self.edge_log_weights[kept_edges],
+                rows=(np.cumsum(kept_nodes) - 1)[self.edges.rows[kept_edges]],
+                columns=new_columns[kept_edges],
             ),
-            int(kept_nodes.sum()),
-            type(self.edges),
+            number_of_nodes=int(kept_nodes.sum()),
+            edge_matrix_type=type(self.edges),
         )
 
     @memoized
-    def simplify(self, cache: QueryCache | None = None) -> Layer:
+    def simplify(self, *, cache: QueryCache | None = None) -> Layer:
+        """
+        See :meth:`Layer.simplify`.
+
+        An identity layer is replaced by its only child.
+        """
         simplified_children = [
             child_layer.simplify(cache=cache) for child_layer in self.child_layers
         ]
         result = self.__class__(
-            simplified_children,
-            self.edges,
-            self.namespace.asarray(self.log_weights, copy=True),
+            child_layers=simplified_children,
+            edges=self.edges,
+            log_weights=self.namespace.asarray(self.log_weights, copy=True),
         )
 
         if result.is_identity():

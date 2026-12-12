@@ -83,42 +83,42 @@ branches = [
 ]
 for season_value, ice_cream_range, drowning_value, weight in branches:
     branch = ProductUnit(probabilistic_circuit=circuit)
-    branch.add_subcircuit(leaf(
+    branch.add_subcircuit(subcircuit=leaf(
         SymbolicDistribution(variable=season, probabilities=MissingDict(float, {hash(season_value): 1.0})),
         circuit,
     ))
-    branch.add_subcircuit(leaf(
+    branch.add_subcircuit(subcircuit=leaf(
         UniformDistribution(variable=ice_cream_sales, interval=closed(*ice_cream_range).simple_sets[0]),
         circuit,
     ))
-    branch.add_subcircuit(leaf(
+    branch.add_subcircuit(subcircuit=leaf(
         SymbolicDistribution(variable=drowning_incidents, probabilities=MissingDict(float, {hash(drowning_value): 1.0})),
         circuit,
     ))
-    root.add_subcircuit(branch, math.log(weight))
+    root.add_subcircuit(subcircuit=branch, log_weight=math.log(weight))
 
 causal_circuit = CausalCircuit.from_probabilistic_circuit(
-    circuit,
-    MarginalDeterminismTreeNode.from_variable_order([ice_cream_sales]),
-    [ice_cream_sales],
-    [drowning_incidents],
+    circuit=circuit,
+    marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(causal_variables=[ice_cream_sales]),
+    causal_variables=[ice_cream_sales],
+    effect_variables=[drowning_incidents],
 )
 
 high_ice_cream = SimpleEvent.from_data({ice_cream_sales: closed(9, 10).simple_sets[0]}).as_composite_set()
 high_drowning = SimpleEvent.from_data({drowning_incidents: Set.from_iterable(iterable=[DrowningLevel.HIGH])}).as_composite_set()
 
 # Conditioning: observe high ice cream sales, ask about drowning incidents.
-conditioned = circuit.truncated(high_ice_cream.fill_missing_variables_pure(variables=circuit.variables)).distribution
+conditioned = circuit.truncated(event=high_ice_cream.fill_missing_variables_pure(variables=circuit.variables)).distribution
 
-conditioned.probability(high_drowning.fill_missing_variables_pure(variables=conditioned.variables))
+conditioned.probability(event=high_drowning.fill_missing_variables_pure(variables=conditioned.variables))
 # 0.7 -- conditioning picks up the confound: high sales lean warm, which leans toward
 # high drowning incidents.
 
 # do(): backdoor_adjustment reconstructs P(drowning | do(ice cream sales = v)) for
 # every v at once, as one joint circuit -- probability() over the whole thing (not
 # narrowed to any one v) reads off its average over every possible intervention.
-interventional = causal_circuit.backdoor_adjustment(ice_cream_sales, drowning_incidents)
-interventional.probability(high_drowning.fill_missing_variables_pure(variables=interventional.variables))
+interventional = causal_circuit.backdoor_adjustment(cause_variable=ice_cream_sales, effect_variable=drowning_incidents)
+interventional.probability(event=high_drowning.fill_missing_variables_pure(variables=interventional.variables))
 # 0.5 -- back to the unconfounded baseline: unlike conditioning, this number does not
 # shift toward "high" just because ice cream sales does.
 ```
@@ -254,16 +254,16 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_pro
 )
 
 circuit = RelationalProbabilisticCircuit(
-    SceneRoom,
+    class_=SceneRoom,
     learning_method=StratifiedLearning(
         variables=["SceneRoom.position.x"], method=JointProbabilityTree()
     ),
-).fit(rooms)
+).fit(instances=rooms)
 class_diagram = ClassDiagram([SceneRoom, SceneObject, KRROODPosition, KRROODOrientation])
-structure = RelationalCausalStructureLearner(class_diagram).learn(
-    circuit,
-    rooms,
-    DomainCausalKnowledge(
+structure = RelationalCausalStructureLearner(class_diagram=class_diagram).learn(
+    circuit=circuit,
+    instances=rooms,
+    domain_knowledge=DomainCausalKnowledge(
         tiers=[["SceneRoom.position.x"], ["SceneRoom.objects.type"]]
     ),
 )
@@ -413,10 +413,10 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_pro
 )
 
 model = RelationalProbabilisticCircuit(
-    SceneRoom,
-    learning_method=LayeredLearning(JointProbabilityTree()),
-    part_learning_methods=PartLearningMethods(LayeredLearning(JointProbabilityTree())),
-).fit(rooms)
+    class_=SceneRoom,
+    learning_method=LayeredLearning(method=JointProbabilityTree()),
+    part_learning_methods=PartLearningMethods(default=LayeredLearning(method=JointProbabilityTree())),
+).fit(instances=rooms)
 
 backend = ProbabilisticBackend(model_registry=RelationalCircuitRegistry(model))
 ```

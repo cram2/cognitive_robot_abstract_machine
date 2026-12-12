@@ -41,11 +41,11 @@ def graph_of(
     return CausalGraph.from_edges(
         nodes=node_of.values(),
         edges=[
-            GraphEdge.directed_edge(node_of[parent], node_of[child])
+            GraphEdge.directed_edge(parent=node_of[parent], child=node_of[child])
             for parent, child in directed
         ]
         + [
-            GraphEdge.undirected_edge(node_of[first], node_of[second])
+            GraphEdge.undirected_edge(first=node_of[first], second=node_of[second])
             for first, second in undirected
         ],
     )

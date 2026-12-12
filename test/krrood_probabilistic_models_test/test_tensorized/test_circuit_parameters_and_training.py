@@ -73,7 +73,7 @@ def test_circuit_parameters_hold_the_parameters_of_every_layer_once(
     The parameters of a circuit are those of its layers, a layer that several parents
     share counted once.
     """
-    circuit = mixture_of_products_case.circuit(np)
+    circuit = mixture_of_products_case.circuit(namespace=np)
     assert len(circuit.parameters) == sum(
         len(layer.parameters) for layer in circuit.layers
     )
@@ -86,7 +86,7 @@ def test_a_copy_with_other_parameters_keeps_shared_layers_shared(
     Copying a circuit with other parameters copies every layer once, so the product
     layer both sum layers point to stays one layer.
     """
-    circuit = mixture_of_products_case.circuit(np)
+    circuit = mixture_of_products_case.circuit(namespace=np)
     copy = circuit.copy_with_parameters(parameters=circuit.parameters)
     mixtures, products = copy.root.child_layers
     assert mixtures.child_layers[0] is products
@@ -102,19 +102,19 @@ def test_a_copy_with_scaled_weights_answers_with_the_new_weights(
     locations does not.
     """
     case = mixture_of_products_case
-    circuit = case.circuit(np)
+    circuit = case.circuit(namespace=np)
     np.testing.assert_allclose(
         circuit.copy_with_parameters(
             parameters=parameters_shifted(circuit, SumLayer, 2.0)
-        ).log_likelihood(events=case.events(np)),
-        circuit.log_likelihood(events=case.events(np)),
+        ).log_likelihood(events=case.events(namespace=np)),
+        circuit.log_likelihood(events=case.events(namespace=np)),
         rtol=1e-12,
     )
     assert not np.allclose(
         circuit.copy_with_parameters(
             parameters=parameters_shifted(circuit, GaussianLayer, 1.0)
-        ).log_likelihood(events=case.events(np)),
-        circuit.log_likelihood(events=case.events(np)),
+        ).log_likelihood(events=case.events(namespace=np)),
+        circuit.log_likelihood(events=case.events(namespace=np)),
     )
 
 
@@ -127,20 +127,20 @@ def test_converting_to_jax_and_back_keeps_the_log_likelihood(mixture_of_products
     numpy parameters again.
     """
     case = mixture_of_products_case
-    circuit = case.circuit(np)
+    circuit = case.circuit(namespace=np)
     with jax.enable_x64(True):
-        on_jax = circuit.to_namespace(jnp)
+        on_jax = circuit.to_namespace(namespace=jnp)
         assert all(isinstance(parameter, jax.Array) for parameter in on_jax.parameters)
         np.testing.assert_allclose(
-            np.asarray(on_jax.log_likelihood(events=case.events(jnp))),
-            circuit.log_likelihood(events=case.events(np)),
+            np.asarray(on_jax.log_likelihood(events=case.events(namespace=jnp))),
+            circuit.log_likelihood(events=case.events(namespace=np)),
             rtol=1e-12,
         )
-        back = on_jax.to_namespace(np)
+        back = on_jax.to_namespace(namespace=np)
     assert all(isinstance(parameter, np.ndarray) for parameter in back.parameters)
     np.testing.assert_allclose(
-        back.log_likelihood(events=case.events(np)),
-        circuit.log_likelihood(events=case.events(np)),
+        back.log_likelihood(events=case.events(namespace=np)),
+        circuit.log_likelihood(events=case.events(namespace=np)),
         rtol=1e-12,
     )
 
@@ -153,12 +153,12 @@ def test_a_circuit_in_single_precision_computes_in_single_precision(
     parameters.
     """
     case = mixture_of_products_case
-    circuit = case.circuit(np)
-    single = circuit.to_namespace(np, floating_point_type=np.float32)
-    result = single.log_likelihood(events=case.events(np))
+    circuit = case.circuit(namespace=np)
+    single = circuit.to_namespace(namespace=np, floating_point_type=np.float32)
+    result = single.log_likelihood(events=case.events(namespace=np))
     assert result.dtype == np.float32
     np.testing.assert_allclose(
-        result, circuit.log_likelihood(events=case.events(np)), rtol=1e-5
+        result, circuit.log_likelihood(events=case.events(namespace=np)), rtol=1e-5
     )
 
 
@@ -171,7 +171,9 @@ def test_projected_gaussian_scales_are_at_least_the_minimum_scale():
     to the minimum and leaves the locations alone.
     """
     layer = GaussianLayer(
-        np.zeros(2, dtype=np.int64), np.array([0.0, 1.0]), np.log([1.0, 2.0])
+        node_variables=np.zeros(2, dtype=np.int64),
+        location=np.array([0.0, 1.0]),
+        log_scale=np.log([1.0, 2.0]),
     )
     location, log_scale = layer.projected_parameters(
         parameters=[np.array([0.5, -0.5]), np.log([1e-6, 0.5])]
@@ -184,7 +186,9 @@ def test_projected_log_probabilities_are_normalized_per_node():
     """
     Projecting the log-probabilities of a dense table normalizes them per node.
     """
-    table = DenseProbabilityTable(np.log(np.array([[0.2, 0.8], [0.5, 0.5]])))
+    table = DenseProbabilityTable(
+        log_probabilities=np.log(np.array([[0.2, 0.8], [0.5, 0.5]]))
+    )
     (log_probabilities,) = table.projected_parameters(
         parameters=[np.log(np.array([[1.0, 3.0], [2.0, 2.0]]))]
     )
@@ -199,7 +203,9 @@ def test_projection_keeps_a_node_without_probability_mass_impossible():
     A node whose log-probabilities are all ``-inf`` stays impossible under projection
     instead of becoming nan, and the other nodes are still normalized.
     """
-    table = DenseProbabilityTable(np.log(np.array([[0.2, 0.8], [0.5, 0.5]])))
+    table = DenseProbabilityTable(
+        log_probabilities=np.log(np.array([[0.2, 0.8], [0.5, 0.5]]))
+    )
     with np.errstate(divide="ignore"):
         log_probabilities = np.log(np.array([[1.0, 3.0], [0.0, 0.0]]))
     (projected,) = table.projected_parameters(parameters=[log_probabilities])
@@ -228,11 +234,13 @@ def test_training_a_jax_circuit_raises_the_log_likelihood_of_its_data(
     """
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(np).sample(500)
-    start = case.circuit(np)
+    data = case.circuit(namespace=np).sample(amount=500)
+    start = case.circuit(namespace=np)
     moved = parameters_shifted(start, GaussianLayer, 1.5)
     with jax.enable_x64(True):
-        circuit = start.copy_with_parameters(parameters=moved).to_namespace(jnp)
+        circuit = start.copy_with_parameters(parameters=moved).to_namespace(
+            namespace=jnp
+        )
         before = float(jnp.mean(circuit.log_likelihood(events=jnp.asarray(data))))
         trained_root = JaxGradientDescent(
             layer=circuit.root,
@@ -262,12 +270,12 @@ def test_training_a_torch_circuit_raises_the_log_likelihood_of_its_data(
 
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(np).sample(500)
-    start = case.circuit(np)
+    data = case.circuit(namespace=np).sample(amount=500)
+    start = case.circuit(namespace=np)
     namespace = array_namespace(torch.zeros(0))
     circuit = start.copy_with_parameters(
         parameters=parameters_shifted(start, GaussianLayer, 1.5)
-    ).to_namespace(namespace)
+    ).to_namespace(namespace=namespace)
     events = namespace.asarray(data)
     before = float(circuit.log_likelihood(events=events).mean())
     trained_root = torch_gradient_descent.TorchGradientDescent(
@@ -291,9 +299,11 @@ def test_training_a_categorical_layer_learns_the_frequencies_of_its_data():
     data = np.repeat([[0.0], [1.0]], (frequencies * 100).astype(int), axis=0)
     with jax.enable_x64(True):
         layer = SymbolicLayer(
-            np.zeros(1, dtype=np.int64),
-            np.arange(2),
-            DenseProbabilityTable(jnp.log(jnp.full((1, 2), 0.5))),
+            node_variables=np.zeros(1, dtype=np.int64),
+            states=np.arange(2),
+            table=DenseProbabilityTable(
+                log_probabilities=jnp.log(jnp.full((1, 2), 0.5))
+            ),
         )
         trained = JaxGradientDescent(
             layer=layer, loss=AverageNegativeLogLikelihood(), optimizer=optax.adam(5e-2)
@@ -309,7 +319,11 @@ def test_training_a_gaussian_layer_learns_the_spread_of_its_data():
     """
     data = np.random.default_rng(0).normal(loc=0.0, scale=10.0, size=(1000, 1))
     with jax.enable_x64(True):
-        layer = GaussianLayer(np.zeros(1, dtype=np.int64), jnp.zeros(1), jnp.zeros(1))
+        layer = GaussianLayer(
+            node_variables=np.zeros(1, dtype=np.int64),
+            location=jnp.zeros(1),
+            log_scale=jnp.zeros(1),
+        )
         trained = JaxGradientDescent(
             layer=layer, loss=AverageNegativeLogLikelihood(), optimizer=optax.adam(5e-2)
         ).minimize(jnp.asarray(data), epochs=500)
@@ -326,8 +340,8 @@ def test_training_with_weight_decay_keeps_zero_probability_weights(
     """
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(np).sample(200)
-    start = case.circuit(np)
+    data = case.circuit(namespace=np).sample(amount=200)
+    start = case.circuit(namespace=np)
     parameters = [
         np.where(np.arange(len(parameter)) == 0, -np.inf, parameter)
         if isinstance(layer, SumLayer) and layer is start.root
@@ -336,7 +350,9 @@ def test_training_with_weight_decay_keeps_zero_probability_weights(
         for parameter in layer.parameters
     ]
     with jax.enable_x64(True):
-        circuit = start.copy_with_parameters(parameters=parameters).to_namespace(jnp)
+        circuit = start.copy_with_parameters(parameters=parameters).to_namespace(
+            namespace=jnp
+        )
         trained = JaxGradientDescent(
             layer=circuit.root,
             loss=AverageNegativeLogLikelihood(),

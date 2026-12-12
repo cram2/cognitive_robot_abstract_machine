@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 # %% how moments are integrated numerically
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(kw_only=True)
 class QuadraturePoints:
     """
     Where an integrand is evaluated and what each evaluation is weighted with.
@@ -63,7 +63,7 @@ class QuadraturePoints:
     """
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True, kw_only=True)
 class MomentIntegration:
     """
     How the moments of a Gaussian confined to a box are integrated numerically: by
@@ -86,7 +86,7 @@ class MomentIntegration:
     How many Gauss-Legendre nodes every panel is integrated with.
     """
 
-    def points_between(self, lower: float, upper: float) -> QuadraturePoints:
+    def points_between(self, *, lower: float, upper: float) -> QuadraturePoints:
         """
         :param lower: The lower end of the interval to integrate over.
         :param upper: The upper end of the interval to integrate over.
@@ -104,7 +104,7 @@ class MomentIntegration:
 # %% a Gaussian that has been confined to a box
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(kw_only=True)
 class TruncatedMultivariateGaussianDistribution(
     ProbabilisticModel, DataclassDeepcopyMixin
 ):
@@ -159,50 +159,52 @@ class TruncatedMultivariateGaussianDistribution(
             what every density here is scaled up by. It is a numerical integral, so it
             is computed once.
         """
-        return self.untruncated.probability_of_simple_event(self.box)
+        return self.untruncated.probability_of_simple_event(event=self.box)
 
-    def interval_of(self, variable: Variable) -> SimpleInterval:
+    def interval_of(self, *, variable: Variable) -> SimpleInterval:
         """
         :param variable: The variable to read.
         :return: The one simple interval the box leaves it.
         """
         return self.box[variable].simple_sets[0]
 
-    def box_contains(self, point: npt.NDArray) -> bool:
+    def box_contains(self, *, point: npt.NDArray) -> bool:
         """
         :param point: A point, laid out by the variables.
         :return: Whether the box allows the point.
         """
         return self.box.contains(
             item=tuple(
-                point[self.untruncated.index_of(variable)]
+                point[self.untruncated.index_of(variable=variable)]
                 for variable in self.box.variables
             )
         )
 
     def log_likelihood(self, *, events: npt.NDArray) -> npt.NDArray:
         return np.where(
-            [self.box_contains(event) for event in events],
+            [self.box_contains(point=event) for event in events],
             np.atleast_1d(self.untruncated.scipy_distribution.logpdf(events))
             - math.log(self.normalizing_constant),
             -np.inf,
         )
 
-    def cumulative_distribution_function(self, events: npt.NDArray) -> npt.NDArray:
+    def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
         """
         :param events: The points to evaluate at, one row per point.
         :return: For each point, how probable it is that every variable is at most its
             value there, through :mod:`scipy.stats.multivariate_normal`'s ``cdf``
             confined to the box.
         """
-        return np.array([self._cumulative_probability_at(event) for event in events])
+        return np.array(
+            [self._cumulative_probability_at(event=event) for event in events]
+        )
 
-    def _cumulative_probability_at(self, event: npt.NDArray) -> float:
+    def _cumulative_probability_at(self, *, event: npt.NDArray) -> float:
         """
         :param event: One point.
         :return: How probable it is that every variable is at most its value there.
         """
-        intervals = [self.interval_of(variable) for variable in self.variables]
+        intervals = [self.interval_of(variable=variable) for variable in self.variables]
         lower = np.array([interval.lower for interval in intervals])
         upper = np.array([interval.upper for interval in intervals])
         if np.any(event < lower):
@@ -212,14 +214,14 @@ class TruncatedMultivariateGaussianDistribution(
         )
         return max(float(probability), 0.0) / self.normalizing_constant
 
-    def probability_of_simple_event(self, event: SimpleEvent) -> float:
+    def probability_of_simple_event(self, *, event: SimpleEvent) -> float:
         surviving = event.intersection_with(other=self.box)
         if surviving.is_empty():
             return 0.0
         scipy_distribution = self.untruncated.scipy_distribution
         probability = sum(
             max(float(scipy_distribution.cdf(upper, lower_limit=lower)), 0.0)
-            for lower, upper in self.untruncated._bounds_of_boxes(surviving)
+            for lower, upper in self.untruncated._bounds_of_boxes(event=surviving)
         )
         return probability / self.normalizing_constant
 
@@ -234,7 +236,7 @@ class TruncatedMultivariateGaussianDistribution(
 
         :return: That point and its log-density.
         """
-        most_likely = self._most_likely_point(self.untruncated.precision)
+        most_likely = self._most_likely_point(precision=self.untruncated.precision)
         mode = SimpleEvent.from_data(
             {
                 variable: singleton(value)
@@ -242,10 +244,13 @@ class TruncatedMultivariateGaussianDistribution(
             }
         ).as_composite_set()
         return LogMode(
-            mode, float(self.log_likelihood(events=most_likely.reshape(1, -1))[0])
+            event=mode,
+            log_likelihood=float(
+                self.log_likelihood(events=most_likely.reshape(1, -1))[0]
+            ),
         )
 
-    def _most_likely_point(self, precision: npt.NDArray) -> npt.NDArray:
+    def _most_likely_point(self, *, precision: npt.NDArray) -> npt.NDArray:
         """
         The point of the box nearest to the mean in the distribution's own metric
         minimises :math:`\\lVert W (x - \\mu) \\rVert^2` over the box, where
@@ -257,9 +262,9 @@ class TruncatedMultivariateGaussianDistribution(
             interval that excludes its own end.
         """
         mean = self.untruncated.mean
-        if self.box_contains(mean):
+        if self.box_contains(point=mean):
             return mean
-        intervals = [self.interval_of(variable) for variable in self.variables]
+        intervals = [self.interval_of(variable=variable) for variable in self.variables]
         whitening = np.linalg.cholesky(precision).T
         found = lsq_linear(
             whitening,
@@ -280,7 +285,7 @@ class TruncatedMultivariateGaussianDistribution(
     # %% ruling out more, and fixing a variable
 
     def log_truncated(
-        self, event: Event, singleton_allowed: bool = False
+        self, *, event: Event, singleton_allowed: bool = False
     ) -> LogTruncation[Self]:
         """
         Rule out more of the space.
@@ -298,15 +303,15 @@ class TruncatedMultivariateGaussianDistribution(
             raise EventIsNotABoxError(model=self, event=event)
         [box] = event.simple_sets
         surviving = box.intersection_with(other=self.box)
-        probability = self.probability_of_simple_event(surviving)
+        probability = self.probability_of_simple_event(event=surviving)
         if probability == 0.0:
             return LogTruncation.impossible()
         return LogTruncation(
-            dataclasses.replace(self, box=surviving),
-            math.log(probability),
+            distribution=dataclasses.replace(self, box=surviving),
+            log_probability=math.log(probability),
         )
 
-    def log_conditional(self, point: dict[Variable, Any]) -> LogConditioning[Self]:
+    def log_conditional(self, *, point: dict[Variable, Any]) -> LogConditioning[Self]:
         """
         Fix some of the variables at the values given and answer with the distribution
         over the rest, which is the Gaussian conditional confined to the slice the box
@@ -320,12 +325,12 @@ class TruncatedMultivariateGaussianDistribution(
         :raises ProbabilisticCircuitRequiredError: If every variable is fixed, which
             leaves a product of Dirac impulses.
         """
-        conditioning = self.untruncated.log_conditional(point)
+        conditioning = self.untruncated.log_conditional(point=point)
         free = [variable for variable in self.variables if variable not in point]
         slice_of_the_box = SimpleEvent.from_data(
             {variable: self.box[variable] for variable in free}
         ).as_composite_set()
-        confinement = conditioning.distribution.log_truncated(slice_of_the_box)
+        confinement = conditioning.distribution.log_truncated(event=slice_of_the_box)
 
         inside = all(
             self.box[variable].contains(item=value) for variable, value in point.items()
@@ -341,15 +346,15 @@ class TruncatedMultivariateGaussianDistribution(
             return LogConditioning.impossible()
         confined = confinement.distribution
         return LogConditioning(
-            dataclasses.replace(
+            distribution=dataclasses.replace(
                 self, untruncated=confined.untruncated, box=confined.box
             ),
-            log_likelihood,
+            log_likelihood=log_likelihood,
         )
 
     # %% marginals and moments
 
-    def marginal(self, variables: Iterable[Variable]) -> Self | None:
+    def marginal(self, *, variables: Iterable[Variable]) -> Self | None:
         """
         :param variables: The variables to keep.
         :return: A copy of this distribution if all of its variables are kept, or
@@ -363,10 +368,10 @@ class TruncatedMultivariateGaussianDistribution(
         if number_of_kept_variables == 0:
             return None
         if number_of_kept_variables < len(self.variables):
-            raise NoClosedFormError(type(self), type(self).marginal)
+            raise NoClosedFormError(asked_type=type(self), query=type(self).marginal)
         return copy.deepcopy(self)
 
-    def moment(self, order: OrderType, center: CenterType) -> MomentType:
+    def moment(self, *, order: OrderType, center: CenterType) -> MomentType:
         """
         Every moment asked for here is of one variable on its own, and is answered by
         integrating the density of that variable numerically.
@@ -380,10 +385,11 @@ class TruncatedMultivariateGaussianDistribution(
         moments = VariableMap()
         for variable in order:
             if order[variable] < 0 or order[variable] != int(order[variable]):
-                raise InvalidMomentOrderError(order[variable])
+                raise InvalidMomentOrderError(order=order[variable])
             requested_order = int(order[variable])
             moments_about_zero = self.moments_about_zero_of(
-                self.untruncated.index_of(variable), requested_order
+                index=self.untruncated.index_of(variable=variable),
+                highest_order=requested_order,
             )
             # the binomial expansion of (x - center) ** order
             moments[variable] = float(
@@ -396,7 +402,7 @@ class TruncatedMultivariateGaussianDistribution(
             )
         return moments
 
-    def moments_about_zero_of(self, index: int, highest_order: int) -> npt.NDArray:
+    def moments_about_zero_of(self, *, index: int, highest_order: int) -> npt.NDArray:
         """
         The density of one variable on its own is its Gaussian density times the
         probability that the other variables stay inside the box given its value
@@ -408,18 +414,22 @@ class TruncatedMultivariateGaussianDistribution(
         :return: The moments of that variable about zero, the entry at ``k`` being the
             moment of order ``k``.
         """
-        interval = self.interval_of(self.variables[index])
+        interval = self.interval_of(variable=self.variables[index])
         mean = self.untruncated.mean[index]
-        deviation = math.sqrt(self.untruncated.covariance.between(index, index))
+        deviation = math.sqrt(
+            self.untruncated.covariance.between(first=index, second=index)
+        )
         reach = self.moment_integration.deviations_integrated_over * deviation
         points = self.moment_integration.points_between(
-            max(interval.lower, min(mean - reach, interval.upper - reach)),
-            min(interval.upper, max(mean + reach, interval.lower + reach)),
+            lower=max(interval.lower, min(mean - reach, interval.upper - reach)),
+            upper=min(interval.upper, max(mean + reach, interval.lower + reach)),
         )
         density = (
             points.weights
             * norm.pdf(points.values, loc=mean, scale=deviation)
-            * self.probability_of_the_other_variables_given(index, points.values)
+            * self.probability_of_the_other_variables_given(
+                index=index, values=points.values
+            )
         )
         return np.array(
             [
@@ -429,7 +439,7 @@ class TruncatedMultivariateGaussianDistribution(
         ) / np.sum(density)
 
     def probability_of_the_other_variables_given(
-        self, index: int, values: npt.NDArray
+        self, *, index: int, values: npt.NDArray
     ) -> npt.NDArray:
         """
         :param index: The index of a variable.
@@ -441,7 +451,9 @@ class TruncatedMultivariateGaussianDistribution(
         others = [other for other in range(len(self.variables)) if other != index]
         if not others:
             return np.ones(len(values))
-        intervals = [self.interval_of(self.variables[other]) for other in others]
+        intervals = [
+            self.interval_of(variable=self.variables[other]) for other in others
+        ]
         lower = np.array([interval.lower for interval in intervals])
         upper = np.array([interval.upper for interval in intervals])
 
@@ -465,7 +477,7 @@ class TruncatedMultivariateGaussianDistribution(
 
     # %% sampling
 
-    def sample(self, amount: int) -> npt.NDArray:
+    def sample(self, *, amount: int) -> npt.NDArray:
         """
         Draw by Gibbs sampling: every sweep draws each variable from
         :mod:`scipy.stats.truncnorm`, the Gaussian of that variable given the current
@@ -481,14 +493,14 @@ class TruncatedMultivariateGaussianDistribution(
         :param amount: How many samples to draw.
         :return: That many samples, all of them inside the box.
         """
-        intervals = [self.interval_of(variable) for variable in self.variables]
+        intervals = [self.interval_of(variable=variable) for variable in self.variables]
         lower = np.array([interval.lower for interval in intervals])
         upper = np.array([interval.upper for interval in intervals])
         mean = self.untruncated.mean
         precision = self.untruncated.precision
         conditional_deviation = 1 / np.sqrt(np.diag(precision))
 
-        samples = np.tile(self._most_likely_point(precision), (amount, 1))
+        samples = np.tile(self._most_likely_point(precision=precision), (amount, 1))
         for _ in range(self.burn_in_period_length):
             for index in range(len(self.variables)):
                 conditional_mean = (

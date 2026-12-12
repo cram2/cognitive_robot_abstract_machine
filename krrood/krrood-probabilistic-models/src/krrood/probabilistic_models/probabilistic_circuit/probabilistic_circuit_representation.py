@@ -37,7 +37,7 @@ The representation a circuit is read from and answered in.
 # %% what the mixtures of a circuit look like
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnnormalizedMixture(Generic[NodeType], SubClassSafeGeneric):
     """
     A mixture of a circuit whose component weights do not sum to one.
@@ -54,7 +54,7 @@ class UnnormalizedMixture(Generic[NodeType], SubClassSafeGeneric):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MixtureOverVariable(Generic[NodeType], SubClassSafeGeneric):
     """
     One mixture of a circuit, seen through one variable it models.
@@ -79,7 +79,7 @@ class MixtureOverVariable(Generic[NodeType], SubClassSafeGeneric):
 # %% the representation
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class ProbabilisticCircuitRepresentation(
     ProbabilisticModel, Generic[NodeType], SubClassSafeGeneric, ABC
 ):
@@ -94,6 +94,7 @@ class ProbabilisticCircuitRepresentation(
 
     @staticmethod
     def validate_mixture(
+        *,
         components: list[ProbabilisticCircuitRepresentation],
         log_weights: list[float],
     ) -> None:
@@ -108,9 +109,13 @@ class ProbabilisticCircuitRepresentation(
             same variables.
         """
         if not components:
-            raise EmptyCompositionError(ProbabilisticCircuitRepresentation.mixture_of)
+            raise EmptyCompositionError(
+                composition=ProbabilisticCircuitRepresentation.mixture_of
+            )
         if len(log_weights) != len(components):
-            raise NumberOfWeightsMismatchError(len(log_weights), len(components))
+            raise NumberOfWeightsMismatchError(
+                number_of_weights=len(log_weights), number_of_components=len(components)
+            )
         variables_per_component = [
             list(component.variables) for component in components
         ]
@@ -118,10 +123,13 @@ class ProbabilisticCircuitRepresentation(
             variables != variables_per_component[0]
             for variables in variables_per_component[1:]
         ):
-            raise MixtureOverDifferentVariablesError(variables_per_component)
+            raise MixtureOverDifferentVariablesError(
+                variables_per_component=variables_per_component
+            )
 
     @staticmethod
     def validate_product(
+        *,
         factors: list[ProbabilisticCircuitRepresentation],
     ) -> None:
         """
@@ -133,18 +141,22 @@ class ProbabilisticCircuitRepresentation(
             variable.
         """
         if not factors:
-            raise EmptyCompositionError(ProbabilisticCircuitRepresentation.product_of)
+            raise EmptyCompositionError(
+                composition=ProbabilisticCircuitRepresentation.product_of
+            )
         seen = SortedSet()
         shared = SortedSet()
         for factor in factors:
             shared |= seen & SortedSet(factor.variables)
             seen |= SortedSet(factor.variables)
         if shared:
-            raise ProductOverSharedVariablesError(list(shared))
+            raise ProductOverSharedVariablesError(shared_variables=list(shared))
 
     @classmethod
     @abstractmethod
-    def mixture_of(cls, components: list[Self], log_weights: Iterable[float]) -> Self:
+    def mixture_of(
+        cls, *, components: list[Self], log_weights: Iterable[float]
+    ) -> Self:
         """
         Mix copies of circuits over the same variables, normalized.
 
@@ -162,7 +174,7 @@ class ProbabilisticCircuitRepresentation(
 
     @classmethod
     @abstractmethod
-    def product_of(cls, factors: list[Self]) -> Self:
+    def product_of(cls, *, factors: list[Self]) -> Self:
         """
         Multiply copies of circuits over disjoint variables.
 
@@ -180,7 +192,7 @@ class ProbabilisticCircuitRepresentation(
 
     @abstractmethod
     def unnormalized_mixtures(
-        self, tolerance: float = 1e-6
+        self, *, tolerance: float = 1e-6
     ) -> list[UnnormalizedMixture[NodeType]]:
         """
         Find the mixtures whose component weights do not sum to one.
@@ -195,7 +207,7 @@ class ProbabilisticCircuitRepresentation(
 
     @abstractmethod
     def mixtures_over(
-        self, variables: SortedSet[Variable]
+        self, *, variables: SortedSet[Variable]
     ) -> list[MixtureOverVariable[NodeType]]:
         """
         Read what every component of every mixture models of some variables.

@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from scipy.stats.distributions import rv_frozen
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GaussianDistribution(ContinuousDistribution):
     """
     Class for Gaussian distributions.
@@ -62,22 +62,32 @@ class GaussianDistribution(ContinuousDistribution):
     def log_likelihood(self, *, events: npt.NDArray) -> npt.NDArray:
         return norm.logpdf(events[:, 0], loc=self.location, scale=self.scale)
 
-    def cumulative_distribution_function(self, x: npt.NDArray) -> npt.NDArray:
-        return norm.cdf(x[:, 0], loc=self.location, scale=self.scale)
+    def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
+        """
+        See :meth:`ContinuousDistribution.cumulative_distribution_function`.
+
+        :param events: The events, one per row.
+        :return: The cumulative probability of every event.
+        """
+        return norm.cdf(events[:, 0], loc=self.location, scale=self.scale)
 
     def univariate_log_mode(self) -> UnivariateLogMode:
         return UnivariateLogMode(
-            singleton(self.location),
-            self.log_likelihood(events=np.array([[self.location]]))[0],
+            assignment=singleton(self.location),
+            log_likelihood=self.log_likelihood(events=np.array([[self.location]]))[0],
         )
 
-    def sample(self, amount: int) -> npt.NDArray:
+    def sample(self, *, amount: int) -> npt.NDArray:
         return norm.rvs(loc=self.location, scale=self.scale, size=(amount, 1))
 
-    def probability_point(self, value):
+    def probability_point(self, *, value: float) -> float:
+        """
+        :param value: A probability.
+        :return: The point below which the distribution has that probability.
+        """
         return norm.ppf(value, loc=self.location, scale=self.scale)
 
-    def raw_moment(self, order: int) -> float:
+    def raw_moment(self, *, order: int) -> float:
         r"""
         Helper method to calculate the raw moment of a Gaussian distribution.
 
@@ -104,7 +114,7 @@ class GaussianDistribution(ContinuousDistribution):
 
         return raw_moment
 
-    def moment(self, order: OrderType, center: CenterType) -> MomentType:
+    def moment(self, *, order: OrderType, center: CenterType) -> MomentType:
         r"""
         Calculate the moment of the distribution using Alessandro's (made up) Equation:
 
@@ -116,7 +126,7 @@ class GaussianDistribution(ContinuousDistribution):
         center = center[self.variable]
 
         # get the raw moments from 0 to i
-        raw_moments = [self.raw_moment(i) for i in range(order + 1)]
+        raw_moments = [self.raw_moment(order=i) for i in range(order + 1)]
 
         moment = 0
 
@@ -131,10 +141,10 @@ class GaussianDistribution(ContinuousDistribution):
         return VariableMap({self.variable: moment})
 
     def log_conditional_from_simple_interval_if_not_singleton(
-        self, interval: SimpleInterval
+        self, *, interval: SimpleInterval
     ) -> LogTruncation[ContinuousDistribution]:
         cdf_values = self.cumulative_distribution_function(
-            simple_interval_as_array(interval).reshape(-1, 1)
+            events=simple_interval_as_array(interval).reshape(-1, 1)
         )
         probability: float = cdf_values[1] - cdf_values[0]
         if probability <= 0.0:
@@ -142,20 +152,20 @@ class GaussianDistribution(ContinuousDistribution):
 
         if interval.as_composite_set() == reals():
             return LogTruncation(
-                GaussianDistribution(
+                distribution=GaussianDistribution(
                     variable=self.variable, location=self.location, scale=self.scale
                 ),
-                np.log(probability),
+                log_probability=np.log(probability),
             )
 
         return LogTruncation(
-            TruncatedGaussianDistribution(
+            distribution=TruncatedGaussianDistribution(
                 variable=self.variable,
                 interval=interval,
                 location=self.location,
                 scale=self.scale,
             ),
-            np.log(probability),
+            log_probability=np.log(probability),
         )
 
     @property
@@ -184,7 +194,7 @@ class GaussianDistribution(ContinuousDistribution):
         self.scale *= scaling[self.variable]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TruncatedGaussianDistribution(
     ContinuousDistributionWithConstrainedSupport, GaussianDistribution
 ):
@@ -213,13 +223,23 @@ class TruncatedGaussianDistribution(
         lower, upper = self.standardized_bounds
         return truncnorm(lower, upper, loc=self.location, scale=self.scale)
 
-    def log_likelihood_without_bounds_check(self, x: npt.NDArray) -> npt.NDArray:
+    def log_likelihood_without_bounds_check(self, *, x: npt.NDArray) -> npt.NDArray:
         return self.truncated_normal.logpdf(x[:, 0])
 
-    def cumulative_distribution_function(self, x: npt.NDArray) -> npt.NDArray:
-        return self.truncated_normal.cdf(x[:, 0])
+    def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:
+        """
+        See :meth:`GaussianDistribution.cumulative_distribution_function`, here within
+        the truncation interval.
+
+        :param events: The events, one per row.
+        :return: The cumulative probability of every event.
+        """
+        return self.truncated_normal.cdf(events[:, 0])
 
     def univariate_log_mode(self) -> UnivariateLogMode:
+        """
+        :return: The point of the interval closest to the location, with its log-likelihood.
+        """
         if self.interval.contains(item=self.location):
             value = self.location
         elif self.location < self.lower:
@@ -231,14 +251,20 @@ class TruncatedGaussianDistribution(
             if self.interval.right == Bound.OPEN:
                 value = nextafter(value, -np.inf)
         return UnivariateLogMode(
-            singleton(value),
-            self.log_likelihood_without_bounds_check(np.array([[value]]))[0],
+            assignment=singleton(value),
+            log_likelihood=self.log_likelihood_without_bounds_check(
+                x=np.array([[value]])
+            )[0],
         )
 
-    def sample(self, amount: int) -> npt.NDArray:
+    def sample(self, *, amount: int) -> npt.NDArray:
+        """
+        :param amount: The number of samples.
+        :return: Samples within the truncation interval, one per row.
+        """
         return self.truncated_normal.rvs(size=(amount, 1))
 
-    def moment(self, order: OrderType, center: CenterType) -> MomentType:
+    def moment(self, *, order: OrderType, center: CenterType) -> MomentType:
         """
         Calculate the moment about the center as the raw moment of the distribution
         shifted by the center. This avoids expanding it into raw moments of the
@@ -259,7 +285,7 @@ class TruncatedGaussianDistribution(
         return VariableMap({self.variable: moment})
 
     def log_conditional_from_simple_interval_if_not_singleton(
-        self, interval: SimpleInterval
+        self, *, interval: SimpleInterval
     ) -> LogTruncation[ContinuousDistribution]:
         """
         Truncate this distribution to the intersection of its interval and the given
@@ -273,7 +299,7 @@ class TruncatedGaussianDistribution(
             return LogTruncation.impossible()
 
         return super().log_conditional_from_simple_interval_if_not_singleton(
-            intersection
+            interval=intersection
         )
 
     def __eq__(self, other):

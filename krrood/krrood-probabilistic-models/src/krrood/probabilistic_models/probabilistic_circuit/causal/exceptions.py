@@ -16,7 +16,7 @@ from krrood.probabilistic_models.probabilistic_circuit.probabilistic_circuit_rep
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SupportDeterminismViolation(ProbabilisticModelException):
     """
     Base class for all violations produced by verify_support_determinism().
@@ -27,7 +27,7 @@ class SupportDeterminismViolation(ProbabilisticModelException):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MissingQueryVariableViolation(SupportDeterminismViolation):
     """
     Violation raised when a Variable declared in a query_set is absent from the circuit.
@@ -36,7 +36,9 @@ class MissingQueryVariableViolation(SupportDeterminismViolation):
     """
 
     missing_variables: list[Variable]
-    """Variables present in the query_set but not in the circuit."""
+    """
+    Variables present in the query_set but not in the circuit.
+    """
 
     available_variables: list[Variable]
     """
@@ -55,7 +57,7 @@ class MissingQueryVariableViolation(SupportDeterminismViolation):
         return ""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnnormalizedMixtureViolation(
     SupportDeterminismViolation, Generic[NodeType], SubClassSafeGeneric
 ):
@@ -87,7 +89,7 @@ class UnnormalizedMixtureViolation(
         return ""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class OverlappingComponentsViolation(
     SupportDeterminismViolation, Generic[NodeType], SubClassSafeGeneric
 ):
@@ -120,7 +122,7 @@ class OverlappingComponentsViolation(
         return ""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SupportDeterminismVerificationResult(ProbabilisticModelException):
     """
     Result of verifying support determinism of a circuit against its Marginal
@@ -177,7 +179,7 @@ class SupportDeterminismVerificationResult(ProbabilisticModelException):
         return ""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnregisteredVariableError(ProbabilisticModelException):
     """
     Raised when a Variable passed to backdoor_adjustment or diagnose_failure is not
@@ -209,7 +211,7 @@ class UnregisteredVariableError(ProbabilisticModelException):
         return ""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class EmptyInterventionalCircuitError(ProbabilisticModelException):
     """
     Raised when backdoor_adjustment produces no ProductUnit components, meaning the
@@ -244,7 +246,7 @@ class EmptyInterventionalCircuitError(ProbabilisticModelException):
         return "ensure the circuit was trained on data covering this Variable's domain."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NoCauseVariablesError(ProbabilisticModelException):
     """
     Raised when diagnose_failure finds no numeric cause Variables in observed_values

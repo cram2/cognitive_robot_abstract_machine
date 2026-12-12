@@ -22,7 +22,7 @@ from PySide6.QtGui import QIcon
 from krrood.random_events.product_algebra import SimpleEvent, Event
 
 
-@dataclass
+@dataclass(kw_only=True)
 class QueryWidget(QWidget):
     """
     The Query page widget of the GUI.
@@ -69,13 +69,18 @@ class QueryWidget(QWidget):
         self.init_ui()
 
     def init_ui(self):
+        """
+        Lay out the query section, the evidence section and the result.
+        """
         main_layout = QVBoxLayout(self)
 
         # Content Area
         content_layout = QHBoxLayout()
 
         # Query Section
-        query_section = self.create_section("Query", self.query_widgets)
+        query_section = self.create_section(
+            title="Query", widgets_list=self.query_widgets
+        )
         content_layout.addWidget(query_section)
 
         # Vertical separator
@@ -85,7 +90,9 @@ class QueryWidget(QWidget):
         content_layout.addWidget(line)
 
         # Evidence Section
-        evidence_section = self.create_section("Evidence", self.evidence_widgets)
+        evidence_section = self.create_section(
+            title="Evidence", widgets_list=self.evidence_widgets
+        )
         content_layout.addWidget(evidence_section)
 
         main_layout.addLayout(content_layout)
@@ -103,8 +110,13 @@ class QueryWidget(QWidget):
         main_layout.addLayout(result_layout)
 
     def create_section(
-        self, title: str, widgets_list: list[VariableConstraintWidget]
+        self, *, title: str, widgets_list: list[VariableConstraintWidget]
     ) -> QWidget:
+        """
+        :param title: The heading of the section.
+        :param widgets_list: The list the constraints added in the section are kept in.
+        :return: A section with a button that adds a constraint row.
+        """
         section = QWidget()
         layout = QVBoxLayout(section)
 
@@ -117,7 +129,9 @@ class QueryWidget(QWidget):
         add_button.setIcon(QIcon("icon:/primary/checklist.svg"))
         add_button.setFixedWidth(30)
         add_button.clicked.connect(
-            lambda: self.add_variable_row(widgets_list, layout_container)
+            lambda: self.add_variable_row(
+                widgets_list=widgets_list, container=layout_container
+            )
         )
         header_layout.addWidget(add_button)
 
@@ -133,44 +147,64 @@ class QueryWidget(QWidget):
         layout.addWidget(scroll_area)
 
         # Add initial row
-        self.add_variable_row(widgets_list, layout_container)
+        self.add_variable_row(widgets_list=widgets_list, container=layout_container)
 
         return section
 
     def add_variable_row(
-        self, widgets_list: list[VariableConstraintWidget], container: QWidget
+        self, *, widgets_list: list[VariableConstraintWidget], container: QWidget
     ):
+        """
+        Add a constraint row to a section, if a model is loaded.
+
+        :param widgets_list: The constraints of the section.
+        :param container: The widget that holds the rows of the section.
+        """
         if not self.controller.model:
             return
 
         var_widget = VariableConstraintWidget(
-            self.controller.model.variables, self.controller.priors
+            variables=self.controller.model.variables, priors=self.controller.priors
         )
-        var_widget.changed.connect(lambda: self.update_variable_options(widgets_list))
+        var_widget.changed.connect(
+            lambda: self.update_variable_options(widgets_list=widgets_list)
+        )
         var_widget.changed.connect(
             self.on_calculate
         )  # Auto-calculate or at least clear result
         var_widget.removed.connect(
             lambda variable_widget=var_widget: self.remove_variable_row(
-                variable_widget, variable_widget, widgets_list
+                row_widget=variable_widget,
+                var_widget=variable_widget,
+                widgets_list=widgets_list,
             )
         )
         widgets_list.append(var_widget)
         container.layout().addWidget(var_widget)
-        self.update_variable_options(widgets_list)
+        self.update_variable_options(widgets_list=widgets_list)
 
     def remove_variable_row(
         self,
+        *,
         row_widget: QWidget,
         var_widget: VariableConstraintWidget,
         widgets_list: list[VariableConstraintWidget],
     ):
+        """
+        Remove a constraint row and recalculate.
+
+        :param row_widget: The widget of the row.
+        :param var_widget: The constraint of the row.
+        :param widgets_list: The constraints of the section.
+        """
         widgets_list.remove(var_widget)
         row_widget.deleteLater()
-        self.update_variable_options(widgets_list)
+        self.update_variable_options(widgets_list=widgets_list)
         self.on_calculate()
 
-    def update_variable_options(self, widgets_list: list[VariableConstraintWidget]):
+    def update_variable_options(
+        self, *, widgets_list: list[VariableConstraintWidget]
+    ) -> None:
         """
         Updates the available variables in all widgets of the list.
         """
@@ -180,24 +214,34 @@ class QueryWidget(QWidget):
             if w.variable_combo.currentData() is not None
         }
         for w in widgets_list:
-            w.update_available_variables(selected_vars)
+            w.update_available_variables(excluded_variables=selected_vars)
 
     def on_calculate(self):
+        """
+        Show the probability of the query given the evidence.
+        """
         if not self.controller.model:
             self.result_label.setText("No model loaded")
             return
 
-        query_event = self.build_event(self.query_widgets)
-        evidence_event = self.build_event(self.evidence_widgets)
+        query_event = self.build_event(widgets_list=self.query_widgets)
+        evidence_event = self.build_event(widgets_list=self.evidence_widgets)
 
         if not query_event.simple_sets:
             self.result_label.setText("P(Q | E) = ...")
             return
 
-        prob = self.controller.calculate_probability(query_event, evidence_event)
+        prob = self.controller.calculate_probability(
+            query=query_event, evidence=evidence_event
+        )
         self.result_label.setText(f"P(Q | E) = {prob:.5f}")
 
-    def build_event(self, widgets_list: list[VariableConstraintWidget]) -> Event:
+    def build_event(self, *, widgets_list: list[VariableConstraintWidget]) -> Event:
+        """
+        :param widgets_list: The constraints.
+        :return: The event of the constraints, uniting those on one variable. It is empty
+            without constraints.
+        """
         simple_event = SimpleEvent.from_data()
         for widget in widgets_list:
             constraint = widget.get_constraint()

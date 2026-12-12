@@ -69,7 +69,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.template impor
 from krrood.random_events.variable import Variable
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PartTrainingTable:
     """
     The rows the template of one exchangeable part is fitted on.
@@ -116,7 +116,7 @@ class PartTrainingTable:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RelationalTrainingTables:
     """
     The tables a relational circuit is fitted on.
@@ -238,7 +238,7 @@ class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
         groundings: dict[Hashable, tuple[CircuitType, str]] = {}
         result = []
         for index, part in enumerate(parts):
-            prefix = self._prefix_for_part(part, index)
+            prefix = self._prefix_for_part(part=part, index=index)
             shape = self.query_shape_of_part(part=part)
             if shape not in groundings:
                 groundings[shape] = (ground(part), prefix)
@@ -275,7 +275,7 @@ class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RelationalProbabilisticCircuit:
     """
     A probabilistic circuit that jointly models a class and its relational structure.
@@ -571,9 +571,11 @@ class RelationalProbabilisticCircuit:
         for part_table in part_tables:
             part_class_template = RelationalProbabilisticCircuit(
                 learning_method=copy.deepcopy(
-                    self.part_learning_methods.method_of_path(relation_name)
+                    self.part_learning_methods.method_of_path(path=relation_name)
                 ),
-                part_learning_methods=self.part_learning_methods.of_part(relation_name),
+                part_learning_methods=self.part_learning_methods.nested_methods(
+                    part=relation_name
+                ),
             )
             part_class_template.fit(
                 instances=part_table.part_instances,
@@ -582,10 +584,10 @@ class RelationalProbabilisticCircuit:
             part_circuit_type = type(part_class_template.class_probabilistic_circuit)
             if part_circuit_type is not type(self.class_probabilistic_circuit):
                 raise MixedCircuitTypesError(
-                    self.class_,
-                    relation_name,
-                    type(self.class_probabilistic_circuit),
-                    part_circuit_type,
+                    class_=self.class_,
+                    exchangeable_part=relation_name,
+                    class_circuit_type=type(self.class_probabilistic_circuit),
+                    part_circuit_type=part_circuit_type,
                 )
             part_class_templates.append(part_class_template)
         return ExchangeableDistributionTemplate(
@@ -595,7 +597,7 @@ class RelationalProbabilisticCircuit:
         )
 
     @staticmethod
-    def _class_of(instances: list[Any], class_: type | None) -> type:
+    def _class_of(*, instances: list[Any], class_: type | None) -> type:
         """
         :param instances: Training instances.
         :param class_: The class the circuit models, or ``None`` for the lowest common
@@ -606,11 +608,13 @@ class RelationalProbabilisticCircuit:
             class_ = common_base_class([type(instance) for instance in instances])
             if class_ is None:
                 raise NoCommonSuperclassError(
-                    sorted({type(instance) for instance in instances}, key=str)
+                    classes=sorted({type(instance) for instance in instances}, key=str)
                 )
         for instance in instances:
             if not isinstance(instance, class_):
-                raise InstanceNotOfClassError(class_, type(instance))
+                raise InstanceNotOfClassError(
+                    class_=class_, instance_class=type(instance)
+                )
         return class_
 
     def fit(
@@ -639,7 +643,7 @@ class RelationalProbabilisticCircuit:
             share no superclass but ``object``.
         :raises InstanceNotOfClassError: If an instance is not of ``class_``.
         """
-        self.class_ = self._class_of(instances, class_)
+        self.class_ = self._class_of(instances=instances, class_=class_)
         self.feature_extractor = FeatureExtractor.from_instances(instances=instances)
         relations = ExchangeableRelation.relations_holding_parts(
             owner_class=self.class_, instances=instances
@@ -652,7 +656,7 @@ class RelationalProbabilisticCircuit:
         )
         variables = infer_variables_from_dataframe(class_dataframe)
         self.class_probabilistic_circuit = self.learning_method.fit(
-            class_dataframe, variables
+            data=class_dataframe, variables=variables
         )
         self.schema_information = get_dao_schema(
             get_data_access_object_class(type(instances[0]))
@@ -661,7 +665,9 @@ class RelationalProbabilisticCircuit:
             path.split(".")[0] for path in self.part_learning_methods.methods_by_path
         } - {relation.wrapped_field.name for relation in relations}
         if unknown_parts:
-            raise UnknownExchangeablePartsError(self.class_, sorted(unknown_parts))
+            raise UnknownExchangeablePartsError(
+                class_=self.class_, parts=sorted(unknown_parts)
+            )
         for relation in relations:
             self.exchangeable_distribution_templates[relation.wrapped_field.name] = (
                 self._fit_exchangeable_part(relation=relation, instances=instances)
@@ -693,6 +699,7 @@ class RelationalProbabilisticCircuit:
 
     def ground(
         self,
+        *,
         query: Match,
         grounding_mode: GroundingMode = GroundingMode.SAMPLED,
     ) -> GroundableCircuit:
@@ -708,14 +715,16 @@ class RelationalProbabilisticCircuit:
         :return: A circuit over all variables implied by the query.
         :raises CircuitNotFittedError: If ``ground`` is called before ``fit``.
         """
-        return self.grounding(grounding_mode).ground(query)
+        return self.grounding(grounding_mode=grounding_mode).ground(query=query)
 
     def grounding(
-        self, grounding_mode: GroundingMode = GroundingMode.SAMPLED
+        self, *, grounding_mode: GroundingMode = GroundingMode.SAMPLED
     ) -> RelationalGrounding:
         """
         :param grounding_mode: How to treat aggregation latents a query leaves
             undetermined.
         :return: What grounds this circuit in the circuit type it was fitted in.
         """
-        return RelationalGrounding(self, grounding_mode)
+        return RelationalGrounding(
+            relational_circuit=self, grounding_mode=grounding_mode
+        )

@@ -53,7 +53,7 @@ def _branch_circuit(branch: SumUnit) -> ProbabilisticCircuit:
     :return: A circuit of its own holding a copy of the branch.
     """
     circuit = ProbabilisticCircuit()
-    circuit.mount(branch)
+    circuit.mount(other=branch)
     return circuit
 
 
@@ -63,14 +63,14 @@ def test_a_joint_probability_tree_fitted_with_given_variables_honours_the_leaf_m
     variables = infer_variables_from_dataframe(two_groups)
 
     circuit = JointProbabilityTree(minimum_samples_per_leaf=len(two_groups)).fit(
-        two_groups, variables
+        data=two_groups, variables=variables
     )
 
     assert _tree_leaf_count(circuit.root) == 1
 
 
 def test_a_tree_without_variables_infers_them_from_the_data(two_groups):
-    circuit = JointProbabilityTree().fit(two_groups)
+    circuit = JointProbabilityTree().fit(data=two_groups)
 
     assert {variable.name for variable in circuit.variables} == set(two_groups.columns)
 
@@ -78,7 +78,7 @@ def test_a_tree_without_variables_infers_them_from_the_data(two_groups):
 def test_stratified_learning_infers_the_variables_when_none_are_given(two_groups):
     circuit = StratifiedLearning(
         variables=["group"], method=JointProbabilityTree()
-    ).fit(two_groups)
+    ).fit(data=two_groups)
 
     assert {variable.name for variable in circuit.variables} == set(two_groups.columns)
     assert len(circuit.root.subcircuits) == 2
@@ -92,8 +92,8 @@ def test_a_joint_probability_tree_fits_each_call_into_a_circuit_of_its_own(two_g
     variables = infer_variables_from_dataframe(two_groups)
     tree = JointProbabilityTree()
 
-    first = tree.fit(two_groups, variables)
-    second = tree.fit(two_groups, variables)
+    first = tree.fit(data=two_groups, variables=variables)
+    second = tree.fit(data=two_groups, variables=variables)
 
     assert first is not second
     assert len(first.nodes()) == len(second.nodes())
@@ -106,7 +106,7 @@ def test_stratified_learning_fits_one_branch_per_value_weighted_by_frequency(
 
     circuit = StratifiedLearning(
         variables=["group"], method=JointProbabilityTree()
-    ).fit(two_groups, variables)
+    ).fit(data=two_groups, variables=variables)
 
     root = circuit.root
     assert isinstance(root, SumUnit)
@@ -120,7 +120,7 @@ def test_stratified_learning_keeps_each_value_under_exactly_one_branch(two_group
     variables = infer_variables_from_dataframe(two_groups)
     circuit = StratifiedLearning(
         variables=["group"], method=JointProbabilityTree()
-    ).fit(two_groups, variables)
+    ).fit(data=two_groups, variables=variables)
     group = next(variable for variable in circuit.variables if variable.name == "group")
 
     for value in (1, 3):
@@ -128,7 +128,7 @@ def test_stratified_learning_keeps_each_value_under_exactly_one_branch(two_group
         branches_with_value = [
             branch
             for branch in circuit.root.subcircuits
-            if _branch_circuit(branch).probability(event) > 0
+            if _branch_circuit(branch).probability(event=event) > 0
         ]
         assert len(branches_with_value) == 1
 
@@ -144,7 +144,7 @@ def test_stratified_learning_fits_every_partition_with_the_wrapped_method(two_gr
         method=JointProbabilityTree(minimum_samples_per_leaf=30),
     )
 
-    circuit = method.fit(two_groups, variables)
+    circuit = method.fit(data=two_groups, variables=variables)
 
     assert [_tree_leaf_count(partition) for partition in circuit.root.subcircuits] == [
         1,

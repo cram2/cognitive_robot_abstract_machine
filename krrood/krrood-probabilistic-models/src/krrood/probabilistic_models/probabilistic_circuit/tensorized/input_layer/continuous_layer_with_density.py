@@ -43,7 +43,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class ContinuousLayerWithDensity(AbstractContinuousLayer, ABC):
     """
     Abstract base class for the input layers of continuous distributions that have a
@@ -56,7 +56,7 @@ class ContinuousLayerWithDensity(AbstractContinuousLayer, ABC):
 
     @abstractmethod
     def log_truncated_of_non_singleton_interval(
-        self, interval: SimpleInterval
+        self, *, interval: SimpleInterval
     ) -> LayerWithLogProbabilities:
         """
         Truncate every node of this layer to a simple interval that is not a singleton.
@@ -67,7 +67,7 @@ class ContinuousLayerWithDensity(AbstractContinuousLayer, ABC):
         raise NotImplementedError
 
     def type_of_layer_truncated_to_interval(
-        self, interval: SimpleInterval
+        self, *, interval: SimpleInterval
     ) -> type[Layer]:
         """
         :param interval: A simple interval that is not a singleton.
@@ -86,25 +86,28 @@ class ContinuousLayerWithDensity(AbstractContinuousLayer, ABC):
         [interval] = assignment.simple_sets
         if singleton_allowed and interval.is_singleton():
             return DiracDeltaLayer
-        return self.type_of_layer_truncated_to_interval(interval)
+        return self.type_of_layer_truncated_to_interval(interval=interval)
 
     def log_truncated_of_assignment(
         self, *, assignment: Interval, variable: Variable, singleton_allowed: bool
     ) -> LayerWithLogProbabilities:
         pieces = [
-            self.log_truncated_of_simple_interval(interval, singleton_allowed)
+            self.log_truncated_of_simple_interval(
+                interval=interval, singleton_allowed=singleton_allowed
+            )
             for interval in assignment.simple_sets
         ]
         if not pieces:
             return LayerWithLogProbabilities(
-                copy.deepcopy(self), np.full(self.number_of_nodes, -np.inf)
+                layer=copy.deepcopy(self),
+                log_probabilities=np.full(self.number_of_nodes, -np.inf),
             )
         if len(pieces) == 1:
             return pieces[0]
-        return SumLayer.mixture_of_pieces(pieces)
+        return SumLayer.mixture_of_pieces(pieces=pieces)
 
     def log_truncated_of_simple_interval(
-        self, interval: SimpleInterval, singleton_allowed: bool
+        self, *, interval: SimpleInterval, singleton_allowed: bool
     ) -> LayerWithLogProbabilities:
         """
         Truncate every node of this layer to a simple interval.
@@ -115,28 +118,34 @@ class ContinuousLayerWithDensity(AbstractContinuousLayer, ABC):
         :return: The truncated layer and the log-probabilities of its nodes.
         """
         if not (singleton_allowed and interval.is_singleton()):
-            return self.log_truncated_of_non_singleton_interval(interval)
+            return self.log_truncated_of_non_singleton_interval(interval=interval)
         log_likelihood = self.log_likelihood_of_nodes_from_column(
-            np.array([interval.lower])
+            values=np.array([interval.lower])
         )[0]
         dirac_delta_layer = DiracDeltaLayer(
-            self.node_variables.copy(),
-            np.full(self.number_of_nodes, float(interval.lower)),
-            np.ones(self.number_of_nodes),
+            node_variables=self.node_variables.copy(),
+            location=np.full(self.number_of_nodes, float(interval.lower)),
+            density_cap=np.ones(self.number_of_nodes),
         )
-        return LayerWithLogProbabilities(dirac_delta_layer, log_likelihood)
+        return LayerWithLogProbabilities(
+            layer=dirac_delta_layer, log_probabilities=log_likelihood
+        )
 
     def log_conditional_of_value(self, *, value: float) -> LayerWithLogProbabilities:
-        log_likelihood = self.log_likelihood_of_nodes_from_column(np.array([value]))[0]
+        log_likelihood = self.log_likelihood_of_nodes_from_column(
+            values=np.array([value])
+        )[0]
         dirac_delta_layer = DiracDeltaLayer(
-            self.node_variables.copy(),
-            np.full(self.number_of_nodes, float(value)),
-            np.exp(log_likelihood),
+            node_variables=self.node_variables.copy(),
+            location=np.full(self.number_of_nodes, float(value)),
+            density_cap=np.exp(log_likelihood),
         )
-        return LayerWithLogProbabilities(dirac_delta_layer, log_likelihood)
+        return LayerWithLogProbabilities(
+            layer=dirac_delta_layer, log_probabilities=log_likelihood
+        )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
     """
     Abstract base class for continuous input layers whose nodes have a constrained
@@ -194,7 +203,7 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
     def number_of_nodes(self) -> int:
         return len(self.interval)
 
-    def simple_interval_of(self, index: int) -> SimpleInterval:
+    def simple_interval_of(self, *, index: int) -> SimpleInterval:
         """
         :param index: The index of a node.
         :return: The support of that node as simple interval.
@@ -213,9 +222,11 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
         """
         super().validate_own()
         if self.interval.shape != self.bounds.shape:
-            raise ShapeMismatchError(self.interval.shape, self.bounds.shape)
+            raise ShapeMismatchError(
+                received_shape=self.interval.shape, expected_shape=self.bounds.shape
+            )
 
-    def included_condition(self, values: SampleColumn) -> SampleNodeMask:
+    def included_condition(self, *, values: SampleColumn) -> SampleNodeMask:
         """
         Check whether values lie inside the support of every node.
 
@@ -253,8 +264,8 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
 
         return left & right
 
-    def with_supports(
-        self, interval: NodeIntervals, bounds: NodeIntervalBounds
+    def replace_supports(
+        self, *, interval: NodeIntervals, bounds: NodeIntervalBounds
     ) -> Self:
         """
         :param interval: The new lower and upper bound of every node.
@@ -265,7 +276,7 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
         return dataclasses.replace(self, interval=interval, bounds=bounds)
 
     def log_truncated_of_non_singleton_interval(
-        self, interval: SimpleInterval
+        self, *, interval: SimpleInterval
     ) -> LayerWithLogProbabilities:
         """
         Truncate every node to a simple interval.
@@ -280,7 +291,7 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
         left_bound, right_bound = int(interval.left), int(interval.right)
 
         cumulative = self.cumulative_distribution_of_nodes_from_column(
-            np.array([lower, upper])
+            values=np.array([lower, upper])
         )
         probability = cumulative[1] - cumulative[0]
         alive = probability > 0
@@ -316,8 +327,10 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
         )
 
         return LayerWithLogProbabilities(
-            self.with_supports(interval_of_nodes, bounds_of_nodes),
-            log_probabilities,
+            layer=self.replace_supports(
+                interval=interval_of_nodes, bounds=bounds_of_nodes
+            ),
+            log_probabilities=log_probabilities,
         )
 
     def select_nodes(self, *, mask: NodeMask) -> Self:
@@ -326,15 +339,17 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
         :meth:`UnivariateInputLayer.select_nodes`.
         """
         return self.__class__(
-            self.node_variables[mask], self.interval[mask], self.bounds[mask]
+            node_variables=self.node_variables[mask],
+            interval=self.interval[mask],
+            bounds=self.bounds[mask],
         )
 
     @classmethod
     def concatenate(cls, *, layers: list[Self]) -> Self:
         return cls(
-            np.concatenate([layer.node_variables for layer in layers]),
-            np.concatenate([layer.interval for layer in layers]),
-            np.concatenate([layer.bounds for layer in layers]),
+            node_variables=np.concatenate([layer.node_variables for layer in layers]),
+            interval=np.concatenate([layer.interval for layer in layers]),
+            bounds=np.concatenate([layer.bounds for layer in layers]),
         )
 
     def has_equal_parameters(self, *, other: Self) -> bool:

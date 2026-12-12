@@ -118,7 +118,7 @@ class GraphTruth:
         return (
             AdjustmentCheck(
                 member_graph=self.directed_acyclic_graph, cause=cause, effect=effect
-            ).failure_reason(adjustment)
+            ).failure_reason(adjustment=adjustment)
             is None
         )
 
@@ -133,7 +133,7 @@ class GraphTruth:
         identification = AdjustmentSelector(
             graph=self.graph.causal_graph(),
             maximum_adjustment_size=maximum_adjustment_size,
-        ).identify(cause, effect, set(self.observed_nodes))
+        ).identify(cause=cause, effect=effect, eligible=set(self.observed_nodes))
         if not isinstance(identification, IdentifiedEffect):
             return None
         return identification.adjustment
@@ -147,5 +147,5 @@ class GraphTruth:
             (cause, effect)
             for cause in self.observed_nodes
             for effect in self.observed_nodes
-            if cause in self.directed_acyclic_graph.ancestors(effect)
+            if cause in self.directed_acyclic_graph.ancestors(node=effect)
         ]

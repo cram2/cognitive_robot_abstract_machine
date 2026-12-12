@@ -54,7 +54,9 @@ def learned_graph(
         for name in rows.columns
     ]
     return FastCausalInferenceStructureLearner().learn(
-        rows, nodes, domain_knowledge or DomainCausalKnowledge()
+        rows=rows,
+        nodes=nodes,
+        domain_knowledge=domain_knowledge or DomainCausalKnowledge(),
     )
 
 
@@ -111,7 +113,7 @@ def test_pure_hidden_confounding_is_learned_with_circles_at_both_causes():
     Pure hidden confounding is learned with circles at both causes.
     """
     graph = learned_graph(structural_causal_models.pure_hidden_confounding())
-    w, x, y = (graph.node(name) for name in "WXY")
+    w, x, y = (graph.node(name=name) for name in "WXY")
 
     assert marks_of(graph) == marks_of(
         AncestralGraph.from_edges(
@@ -190,8 +192,10 @@ def test_a_required_edge_is_learned_directed():
         DomainCausalKnowledge(required_edges=[KnownEdge(parent="V", child="X")]),
     )
 
-    assert graph.edge_between(graph.node("V"), graph.node("X")) == (
-        GraphEdge.directed_edge(graph.node("V"), graph.node("X"))
+    assert graph.edge_between(
+        first=graph.node(name="V"), second=graph.node(name="X")
+    ) == (
+        GraphEdge.directed_edge(parent=graph.node(name="V"), child=graph.node(name="X"))
     )
 
 
@@ -209,5 +213,7 @@ def test_a_deterministic_copy_is_restored_as_a_directed_leaf():
         ),
     )
 
-    copy = graph.node("X_copy")
-    assert graph.edges_at(node=copy) == [GraphEdge.directed_edge(graph.node("X"), copy)]
+    copy = graph.node(name="X_copy")
+    assert graph.edges_at(node=copy) == [
+        GraphEdge.directed_edge(parent=graph.node(name="X"), child=copy)
+    ]

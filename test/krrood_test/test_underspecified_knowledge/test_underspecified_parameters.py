@@ -193,7 +193,7 @@ def test_model_sample_from_bindings_inverts_bindings_from_model_samples():
     model = parameters.resolve_conditioned_and_truncated_model(
         model=FullyFactorizedRegistry().get_model(parameters=parameters)
     )
-    samples = model.sample(1)
+    samples = model.sample(amount=1)
     [bindings] = parameters.bindings_from_model_samples(
         variables=model.variables, samples=samples
     )

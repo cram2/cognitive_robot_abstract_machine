@@ -73,7 +73,7 @@ class RowReduction(Enum):
                 return -np.inf
 
     def combine(
-        self, namespace: ModuleType, first: BackendArray, second: BackendArray
+        self, *, namespace: ModuleType, first: BackendArray, second: BackendArray
     ) -> BackendArray:
         """
         :param namespace: The array namespace of both arrays.
@@ -90,7 +90,7 @@ class RowReduction(Enum):
                 return namespace.logaddexp(first, second)
 
     def reduce_last_axis(
-        self, namespace: ModuleType, values: BackendArray
+        self, *, namespace: ModuleType, values: BackendArray
     ) -> BackendArray:
         """
         :param namespace: The array namespace of the values.
@@ -143,7 +143,7 @@ class RowReduction(Enum):
 # %% sparse entries
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SparseEntries:
     """
     Entries of a two dimensional matrix, as one array per coordinate.
@@ -167,15 +167,15 @@ class SparseEntries:
     """
 
     @classmethod
-    def concatenate(cls, parts: list[SparseEntries]) -> Self:
+    def concatenate(cls, *, parts: list[SparseEntries]) -> Self:
         """
         :param parts: The entries to join, in order.
         :return: All entries of the parts.
         """
         return cls(
-            np.concatenate([part.data for part in parts]),
-            np.concatenate([part.rows for part in parts]),
-            np.concatenate([part.columns for part in parts]),
+            data=np.concatenate([part.data for part in parts]),
+            rows=np.concatenate([part.rows for part in parts]),
+            columns=np.concatenate([part.columns for part in parts]),
         )
 
 
@@ -226,7 +226,7 @@ class EdgePositions:
 # %% edge matrices
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class EdgeMatrix(ABC):
     """
     Which entries of the matrix of shape (#nodes, total number of nodes of the child
@@ -357,7 +357,9 @@ class EdgeMatrix(ABC):
         edge_values = self.values_of_columns(values=values)
         if weighting is not None:
             edge_values = weighting.combination.combine(
-                array_namespace(values), edge_values, weighting.stored
+                namespace=array_namespace(values),
+                first=edge_values,
+                second=weighting.stored,
             )
         return self.reduce_by_row(values=edge_values, reduction=reduction)
 
@@ -368,9 +370,9 @@ class EdgeMatrix(ABC):
             edge of this matrix as its ``k``-th edge.
         """
         return SparseEdgeMatrix(
-            self.columns,
-            self.rows,
-            MatrixShape2D(
+            edge_rows=self.columns,
+            edge_columns=self.rows,
+            matrix_shape=MatrixShape2D(
                 number_of_rows=self.shape.number_of_columns,
                 number_of_columns=self.shape.number_of_rows,
             ),
@@ -429,7 +431,7 @@ class EdgeMatrix(ABC):
         return result
 
     @staticmethod
-    def pad(values: EdgeValues, padding: float) -> EdgeValues:
+    def pad(*, values: EdgeValues, padding: float) -> EdgeValues:
         """
         Append the slot that :attr:`gather` pads with.
 
@@ -440,7 +442,7 @@ class EdgeMatrix(ABC):
         return np.concatenate([values, [padding]])
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class SparseEdgeMatrix(EdgeMatrix):
     """
     An edge matrix that stores one value per edge.
@@ -543,7 +545,7 @@ class SparseEdgeMatrix(EdgeMatrix):
         columns: npt.NDArray[np.int64],
         shape: MatrixShape2D,
     ) -> Self:
-        return cls(rows, columns, shape)
+        return cls(edge_rows=rows, edge_columns=columns, matrix_shape=shape)
 
     def stored_values(self, *, entries: SparseEntries, padding: float) -> BackendArray:
         return entries.data
@@ -584,7 +586,9 @@ class SparseEdgeMatrix(EdgeMatrix):
             result = namespace.concat(
                 [
                     reduction.combine(
-                        namespace, entries[..., :number_of_reduced_rows], result
+                        namespace=namespace,
+                        first=entries[..., :number_of_reduced_rows],
+                        second=result,
                     ),
                     entries[..., number_of_reduced_rows:],
                 ],
@@ -602,7 +606,7 @@ class SparseEdgeMatrix(EdgeMatrix):
         )
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class DenseEdgeMatrix(EdgeMatrix):
     """
     An edge matrix that stores a value for every entry of the matrix, edge or not.
@@ -657,7 +661,7 @@ class DenseEdgeMatrix(EdgeMatrix):
         is_edge[
             np.asarray(rows, dtype=np.int64), np.asarray(columns, dtype=np.int64)
         ] = True
-        return cls(is_edge)
+        return cls(is_edge=is_edge)
 
     def stored_values(self, *, entries: SparseEntries, padding: float) -> BackendArray:
         result = np.full(self.shape.to_tuple(), padding)
@@ -685,7 +689,7 @@ class DenseEdgeMatrix(EdgeMatrix):
             values,
             reduction.identity,
         )
-        return reduction.reduce_last_axis(namespace, masked)
+        return reduction.reduce_last_axis(namespace=namespace, values=masked)
 
 
 @dataclass(kw_only=True)
@@ -846,9 +850,9 @@ class CrossProductRanges:
         for range_index in range(1, self.ranges_per_group):
             combined = namespace.reshape(
                 reduction.combine(
-                    namespace,
-                    namespace.expand_dims(combined, axis=-1),
-                    namespace.expand_dims(ranges[..., range_index, :], axis=-2),
+                    namespace=namespace,
+                    first=namespace.expand_dims(combined, axis=-1),
+                    second=namespace.expand_dims(ranges[..., range_index, :], axis=-2),
                 ),
                 batch_shape
                 + (
@@ -998,7 +1002,8 @@ class EdgeBlockStack:
         if weighting is None:
             combined = namespace.broadcast_to(
                 namespace.expand_dims(
-                    reduction.reduce_last_axis(namespace, children), axis=-1
+                    reduction.reduce_last_axis(namespace=namespace, values=children),
+                    axis=-1,
                 ),
                 batch_shape + (shape.number_of_blocks, shape.rows_per_block),
             )
@@ -1045,9 +1050,11 @@ class EdgeBlockStack:
                     children=children, log_weights=edge_values
                 )
         return reduction.reduce_last_axis(
-            namespace,
-            combination.combine(
-                namespace, namespace.expand_dims(children, axis=-2), edge_values
+            namespace=namespace,
+            values=combination.combine(
+                namespace=namespace,
+                first=namespace.expand_dims(children, axis=-2),
+                second=edge_values,
             ),
         )
 
@@ -1262,7 +1269,7 @@ class BlockEdgeMatrix(EdgeMatrix):
             )
             reduced.append(
                 namespace.reshape(
-                    reduction.reduce_last_axis(namespace, blocks),
+                    reduction.reduce_last_axis(namespace=namespace, values=blocks),
                     batch_shape
                     + (stack_shape.number_of_blocks * stack_shape.rows_per_block,),
                 )

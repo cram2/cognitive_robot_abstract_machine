@@ -39,7 +39,7 @@ data = np.concatenate(data, axis=0)
 variable = Continuous(name="x")
 
 rustworkx_model = NygaInduction(
-    variable, minimum_samples_per_quantile=minimum_samples_per_quantile
+    variable=variable, minimum_samples_per_quantile=minimum_samples_per_quantile
 )
 
 run = mlflow.start_run(run_name="Integration example with mlflow")
@@ -48,7 +48,7 @@ run = mlflow.start_run(run_name="Integration example with mlflow")
 mlflow.log_params(
     {"minimum_samples_per_quantile": rustworkx_model.minimum_samples_per_quantile}
 )
-rustworkx_model = rustworkx_model.fit(data)
+rustworkx_model = rustworkx_model.fit(data=data)
 mlflow.set_tag("Training Info", "Basic LR model for iris data")
 
 file = tempfile.NamedTemporaryFile()

@@ -58,9 +58,9 @@ def test_a_gaussian_node_has_its_differential_entropy(array_backend):
     """
     scales = np.array([0.5, 2.0])
     layer = GaussianLayer(
-        np.zeros(2, dtype=np.int64),
-        array_backend.asarray([0.0, 3.0]),
-        array_backend.asarray(np.log(scales)),
+        node_variables=np.zeros(2, dtype=np.int64),
+        location=array_backend.asarray([0.0, 3.0]),
+        log_scale=array_backend.asarray(np.log(scales)),
     )
     np.testing.assert_allclose(
         np.asarray(NodeEntropies.from_root(root=layer).by_layer[layer]),
@@ -74,7 +74,9 @@ def test_a_layer_without_a_closed_form_entropy_is_refused():
     A Dirac delta layer has no entropy.
     """
     layer = DiracDeltaLayer(
-        np.zeros(1, dtype=np.int64), np.array([0.0]), np.array([1.0])
+        node_variables=np.zeros(1, dtype=np.int64),
+        location=np.array([0.0]),
+        density_cap=np.array([1.0]),
     )
     with pytest.raises(UnsupportedEntropyLayerError):
         NodeEntropies.from_root(root=layer)

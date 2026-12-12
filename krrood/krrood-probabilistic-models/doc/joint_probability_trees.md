@@ -153,7 +153,7 @@ model = JointProbabilityTreeDrawingSplits(
     minimum_samples_per_leaf=500,
     figure=fig,
 )
-pc = model.fit(dataset)
+pc = model.fit(data=dataset)
 fig.show()
 ```
 
@@ -164,6 +164,6 @@ They are ordered in the same way as they are induced in the distribution.
 Finally, we plot resulting leaf distributions.
 
 ```{code-cell} ipython3
-figure = go.Figure(pc.plot(1000, surface=True))
+figure = go.Figure(pc.plot(number_of_samples=1000, surface=True))
 figure.show()
 ```

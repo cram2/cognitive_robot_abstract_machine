@@ -72,7 +72,10 @@ def test_one_reversed_edge_counts_once():
     scores = GraphScores.between(
         learned=CausalGraph.from_edges(
             nodes=truth.observed_nodes,
-            edges=[GraphEdge.directed_edge(a, c), GraphEdge.directed_edge(c, b)],
+            edges=[
+                GraphEdge.directed_edge(parent=a, child=c),
+                GraphEdge.directed_edge(parent=c, child=b),
+            ],
         ),
         truth=truth,
         knowledge=DomainCausalKnowledge(),
@@ -107,44 +110,50 @@ def adjustment_of(truth: GraphTruth, *names: str) -> AdjustmentSet:
     """
     :return: The set of the named nodes.
     """
-    return AdjustmentSet(frozenset(truth.graph.node_named(name=name) for name in names))
+    return AdjustmentSet(
+        nodes=frozenset(truth.graph.node_named(name=name) for name in names)
+    )
 
 
 @pytest.mark.parametrize(
     "identification_of, hidden, outcome",
     [
         (
-            lambda truth: IdentifiedEffect(adjustment_of(truth, "Z")),
+            lambda truth: IdentifiedEffect(adjustment=adjustment_of(truth, "Z")),
             [],
             IdentificationOutcome.IDENTIFIED_VALID,
         ),
         (
-            lambda truth: IdentifiedEffect(adjustment_of(truth)),
+            lambda truth: IdentifiedEffect(adjustment=adjustment_of(truth)),
             [],
             IdentificationOutcome.IDENTIFIED_INVALID,
         ),
         (
             lambda truth: PartiallyIdentifiedEffect(
-                [adjustment_of(truth), adjustment_of(truth, "Z")], False
+                parent_sets=[adjustment_of(truth), adjustment_of(truth, "Z")],
+                includes_member_without_causal_path=False,
             ),
             [],
             IdentificationOutcome.PARTIAL_COVERS_VALID,
         ),
         (
-            lambda truth: PartiallyIdentifiedEffect([adjustment_of(truth)], False),
+            lambda truth: PartiallyIdentifiedEffect(
+                parent_sets=[adjustment_of(truth)],
+                includes_member_without_causal_path=False,
+            ),
             [],
             IdentificationOutcome.PARTIAL_ALL_INVALID,
         ),
         (
             lambda truth: UnidentifiedEffect(
-                UnidentifiedReason.NO_VALID_SET_AMONG_ELIGIBLE
+                reason=UnidentifiedReason.NO_VALID_SET_AMONG_ELIGIBLE
             ),
             [],
             IdentificationOutcome.REFUSED_WHERE_VALID_SET_EXISTS,
         ),
         (
             lambda truth: UnidentifiedEffect(
-                UnidentifiedReason.NO_VALID_SET_AMONG_ELIGIBLE
+                reason=UnidentifiedReason.NO_VALID_SET_AMONG_ELIGIBLE
             ),
             ["Z"],
             IdentificationOutcome.REFUSED_CORRECTLY,

@@ -46,10 +46,10 @@ def ancestral_graph_of(*edges: tuple[str, EdgeMark, EdgeMark, str]) -> Ancestral
         nodes=[DirectedGraphWithHiddenNodes.node_named(name=name) for name in names],
         edges=[
             GraphEdge(
-                DirectedGraphWithHiddenNodes.node_named(name=first),
-                DirectedGraphWithHiddenNodes.node_named(name=second),
-                at_first,
-                at_second,
+                first=DirectedGraphWithHiddenNodes.node_named(name=first),
+                second=DirectedGraphWithHiddenNodes.node_named(name=second),
+                mark_at_first=at_first,
+                mark_at_second=at_second,
             )
             for first, at_first, at_second, second in edges
         ],
@@ -74,9 +74,9 @@ def test_possible_ancestors_follow_every_mark_but_an_arrow_at_the_earlier_node()
     graph = measured_confounder().partial_ancestral_graph()
 
     assert (
-        names_of(graph.possible_ancestors(node=graph.node("Y"))),
-        names_of(graph.possible_descendants(node=graph.node("X"))),
-        names_of(graph.possible_ancestors(node=graph.node("V"))),
+        names_of(graph.possible_ancestors(node=graph.node(name="Y"))),
+        names_of(graph.possible_descendants(node=graph.node(name="X"))),
+        names_of(graph.possible_ancestors(node=graph.node(name="V"))),
     ) == ({"C", "V", "X"}, {"Y"}, set())
 
 
@@ -87,8 +87,8 @@ def test_an_edge_into_the_cause_is_no_step_of_a_possibly_directed_path():
     graph = pure_hidden_confounding().partial_ancestral_graph()
 
     assert (
-        names_of(graph.possible_ancestors(node=graph.node("X"))),
-        names_of(graph.possible_descendants(node=graph.node("X"))),
+        names_of(graph.possible_ancestors(node=graph.node(name="X"))),
+        names_of(graph.possible_descendants(node=graph.node(name="X"))),
     ) == ({"W", "Y"}, set())
 
 
@@ -102,7 +102,7 @@ def test_a_path_whose_later_node_points_into_an_earlier_one_is_not_possibly_dire
         ("C", EdgeMark.CIRCLE, EdgeMark.ARROW, "A"),
     )
 
-    assert names_of(graph.possible_descendants(node=graph.node("A"))) == {"B"}
+    assert names_of(graph.possible_descendants(node=graph.node(name="A"))) == {"B"}
 
 
 def simple_possibly_directed_paths(
@@ -126,7 +126,7 @@ def simple_possibly_directed_paths(
                 for first, second in zip(path, path[1:])
             )
             if consecutive and not any(
-                (edge := graph.edge_between(earlier, later)) is not None
+                (edge := graph.edge_between(first=earlier, second=later)) is not None
                 and edge.mark_at(node=earlier) is EdgeMark.ARROW
                 for earlier, later in itertools.combinations(path, 2)
             ):
@@ -160,7 +160,9 @@ def test_an_edge_out_of_a_node_with_a_non_adjacent_parent_is_visible():
         two_parents().partial_ancestral_graph(),
     ):
         assert graph.is_visible(
-            edge=GraphEdge.directed_edge(graph.node("X"), graph.node("Y"))
+            edge=GraphEdge.directed_edge(
+                parent=graph.node(name="X"), child=graph.node(name="Y")
+            )
         )
 
 
@@ -171,7 +173,9 @@ def test_a_directed_edge_whose_every_other_parent_is_adjacent_is_not_visible():
     graph = bare_confounded()
 
     assert not graph.is_visible(
-        edge=GraphEdge.directed_edge(graph.node("X"), graph.node("Y"))
+        edge=GraphEdge.directed_edge(
+            parent=graph.node(name="X"), child=graph.node(name="Y")
+        )
     )
 
 
@@ -187,7 +191,9 @@ def test_a_collider_path_of_parents_of_the_child_makes_an_edge_visible():
     )
 
     assert graph.is_visible(
-        edge=GraphEdge.directed_edge(graph.node("X"), graph.node("W"))
+        edge=GraphEdge.directed_edge(
+            parent=graph.node(name="X"), child=graph.node(name="W")
+        )
     )
 
 
@@ -203,7 +209,9 @@ def test_a_collider_path_through_a_node_that_is_no_parent_of_the_child_does_not(
     )
 
     assert not graph.is_visible(
-        edge=GraphEdge.directed_edge(graph.node("X"), graph.node("W"))
+        edge=GraphEdge.directed_edge(
+            parent=graph.node(name="X"), child=graph.node(name="W")
+        )
     )
 
 
@@ -275,13 +283,13 @@ def test_the_representative_turns_circles_into_tails_without_new_colliders():
     The representative turns circles into tails without new colliders.
     """
     graph = measured_confounder().partial_ancestral_graph()
-    v, x, c, y = (graph.node(name) for name in "VXCY")
+    v, x, c, y = (graph.node(name=name) for name in "VXCY")
 
     assert set(graph.representative_maximal_ancestral_graph.edges()) == {
-        GraphEdge.directed_edge(v, x),
-        GraphEdge.directed_edge(c, x),
-        GraphEdge.directed_edge(c, y),
-        GraphEdge.directed_edge(x, y),
+        GraphEdge.directed_edge(parent=v, child=x),
+        GraphEdge.directed_edge(parent=c, child=x),
+        GraphEdge.directed_edge(parent=c, child=y),
+        GraphEdge.directed_edge(parent=x, child=y),
     }
 
 
@@ -330,11 +338,11 @@ def test_an_arrow_at_an_ancestor_of_the_other_end_becomes_a_circle():
         ("B", EdgeMark.TAIL, EdgeMark.ARROW, "C"),
         ("A", EdgeMark.ARROW, EdgeMark.ARROW, "C"),
     )
-    a, b, c = (graph.node(name) for name in "ABC")
+    a, b, c = (graph.node(name=name) for name in "ABC")
 
     assert set(graph.weaken_contradicted_arrows().edges()) == {
-        GraphEdge.directed_edge(a, b),
-        GraphEdge.directed_edge(b, c),
+        GraphEdge.directed_edge(parent=a, child=b),
+        GraphEdge.directed_edge(parent=b, child=c),
         GraphEdge.partially_directed_edge(circle_end=a, arrow_end=c),
     }
 
@@ -348,7 +356,7 @@ def test_a_path_through_a_partially_directed_edge_contradicts_an_arrow():
         ("B", EdgeMark.TAIL, EdgeMark.ARROW, "C"),
         ("A", EdgeMark.ARROW, EdgeMark.ARROW, "C"),
     )
-    a, c = graph.node("A"), graph.node("C")
+    a, c = graph.node(name="A"), graph.node(name="C")
 
     assert (
         GraphEdge.partially_directed_edge(circle_end=a, arrow_end=c)
@@ -450,7 +458,9 @@ def test_m_separation_blocks_at_given_non_colliders_and_unopened_colliders(
 
     assert (
         graph.directed_graph_with_hidden_causes.is_directionally_separated(
-            {graph.node("A")}, {graph.node("C")}, {graph.node(name) for name in given}
+            first={graph.node(name="A")},
+            second={graph.node(name="C")},
+            given={graph.node(name=name) for name in given},
         )
         == separated
     )
@@ -470,7 +480,9 @@ def test_m_separation_ends_on_a_diamond_beside_a_separate_edge():
     started = time.monotonic()
 
     separated = graph.directed_graph_with_hidden_causes.is_directionally_separated(
-        {graph.node("B")}, {graph.node("G")}, {graph.node("D")}
+        first={graph.node(name="B")},
+        second={graph.node(name="G")},
+        given={graph.node(name="D")},
     )
 
     assert (separated, time.monotonic() - started < 1.0) == (True, True)
@@ -481,11 +493,11 @@ def test_removing_the_causal_first_edges_leaves_the_other_edges():
     Removing the causal first edges leaves the other edges.
     """
     graph = declared_confounder_of_covariates()
-    x, y = graph.node("X"), graph.node("Y")
+    x, y = graph.node(name="X"), graph.node(name="Y")
 
     assert set(graph.without_causal_first_edges(cause=x, effect=y).edges()) == set(
         graph.edges()
-    ) - {GraphEdge.directed_edge(x, y)}
+    ) - {GraphEdge.directed_edge(parent=x, child=y)}
 
 
 # %% storing a graph

@@ -45,7 +45,7 @@ def criterion(rows: pd.DataFrame, graph: CausalGraph) -> float:
         bic_score_node(
             numbers,
             names.index(node.name),
-            [names.index(parent.name) for parent in member.predecessors(node)],
+            [names.index(parent.name) for parent in member.predecessors(node=node)],
         )
         for node in member.nodes()
     )

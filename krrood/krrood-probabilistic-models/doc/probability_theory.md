@@ -347,13 +347,13 @@ shape = Symbolic(name="shape", domain=Set.from_iterable(iterable=Shape))
 probabilities = np.array([[2 / 15, 1 / 15, 1 / 5],
                           [1 / 5, 1 / 10, 3 / 10]])
 
-distribution = MultinomialDistribution((color, shape), probabilities)
+distribution = MultinomialDistribution(distribution_variables=(color, shape), probabilities=probabilities)
 color_event = SimpleEvent.from_data({color: Color.BLUE}).as_composite_set()
 shape_event = SimpleEvent.from_data({shape: (Shape.CIRCLE, Shape.TRIANGLE)}).as_composite_set()
 joint_event = color_event & shape_event
-print(f"P({joint_event}) = {distribution.probability(joint_event)}")
+print(f"P({joint_event}) = {distribution.probability(event=joint_event)}")
 print(
-    f"P({color_event}) * P({shape_event}) = {distribution.probability(color_event) * distribution.probability(shape_event)}")
+    f"P({color_event}) * P({shape_event}) = {distribution.probability(event=color_event) * distribution.probability(event=shape_event)}")
 ```
 
 We can see that both events are independent as their joint probability can be decomposed to the product of the marginal
@@ -368,10 +368,10 @@ for color_value, shape_value in itertools.product(color.domain.simple_sets, shap
         joint_event = SimpleEvent.from_data({color: color_value, shape: shape_value}).as_composite_set()
         color_event = SimpleEvent.from_data({color: color_value}).as_composite_set()
         shape_event = SimpleEvent.from_data({shape: shape_value}).as_composite_set()
-        print(f"P({joint_event}) = {distribution.probability(joint_event)}")
-        print(f"P({color_event}) * P(shape={shape_event}) = {distribution.probability(color_event) * distribution.probability(shape_event)}")
-        print(np.allclose(distribution.probability(joint_event), 
-                          distribution.probability(color_event) * distribution.probability(shape_event)))
+        print(f"P({joint_event}) = {distribution.probability(event=joint_event)}")
+        print(f"P({color_event}) * P(shape={shape_event}) = {distribution.probability(event=color_event) * distribution.probability(event=shape_event)}")
+        print(np.allclose(distribution.probability(event=joint_event), 
+                          distribution.probability(event=color_event) * distribution.probability(event=shape_event)))
         print("-" * 80)
 ```
 
@@ -409,31 +409,31 @@ size = Symbolic(name="size", domain=Set.from_iterable(iterable=Size))
 
 probabilities = np.array([[[2 / 30, 1 / 30, 1 / 10], [0, 0.3, 0.05]],
                           [[1 / 10, 1 / 20, 3 / 20], [ 0.15, 0, 0.,]]])
-distribution = MultinomialDistribution((color, size, shape), probabilities)
+distribution = MultinomialDistribution(distribution_variables=(color, size, shape), probabilities=probabilities)
 
 small_event = SimpleEvent.from_data({size: Size.SMALL}).as_composite_set()
-p_small = distribution.probability(small_event)
+p_small = distribution.probability(event=small_event)
 
 large_event = ~small_event
-p_large = distribution.probability(large_event)
+p_large = distribution.probability(event=large_event)
 
 color_event = SimpleEvent.from_data({color: Color.BLUE}).as_composite_set()
 color_and_small = color_event & small_event
 color_and_large = color_event & large_event
-p_color_and_small = distribution.probability(color_and_small)
-p_color_and_large = distribution.probability(color_and_large)
+p_color_and_small = distribution.probability(event=color_and_small)
+p_color_and_large = distribution.probability(event=color_and_large)
 
 shape_event = SimpleEvent.from_data({shape: Shape.CIRCLE}).as_composite_set()
 shape_and_small = shape_event & small_event
 shape_and_large = shape_event & large_event
-p_shape_and_small = distribution.probability(shape_and_small)
-p_shape_and_large = distribution.probability(shape_and_large)
+p_shape_and_small = distribution.probability(event=shape_and_small)
+p_shape_and_large = distribution.probability(event=shape_and_large)
 
 shape_and_color_and_small = shape_event & color_event & small_event
-p_shape_and_color_and_small = distribution.probability(shape_and_color_and_small)
+p_shape_and_color_and_small = distribution.probability(event=shape_and_color_and_small)
 
 shape_and_color_and_large = shape_event & color_event & large_event
-p_shape_and_color_and_large = distribution.probability(shape_and_color_and_large)
+p_shape_and_color_and_large = distribution.probability(event=shape_and_color_and_large)
 
 p_shape_given_small = p_shape_and_small / p_small
 p_color_given_small = p_color_and_small / p_small

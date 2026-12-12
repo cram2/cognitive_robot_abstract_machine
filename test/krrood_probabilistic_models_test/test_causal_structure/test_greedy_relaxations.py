@@ -43,10 +43,10 @@ def test_the_collider_is_recovered():
         collider(), GreedyRelaxationsOfTheSparsestPermutationStructureLearner()
     )
 
-    a, b, c = (graph.node(name) for name in "ABC")
+    a, b, c = (graph.node(name=name) for name in "ABC")
     assert set(graph.edges()) == {
-        GraphEdge.directed_edge(a, c),
-        GraphEdge.directed_edge(b, c),
+        GraphEdge.directed_edge(parent=a, child=c),
+        GraphEdge.directed_edge(parent=b, child=c),
     }
 
 
@@ -59,10 +59,14 @@ def test_the_fork_with_tiers_is_recovered():
         ),
     )
 
-    season = graph.node("season")
+    season = graph.node(name="season")
     assert set(graph.edges()) == {
-        GraphEdge.directed_edge(season, graph.node("ice_cream_sales")),
-        GraphEdge.directed_edge(season, graph.node("drowning_incidents")),
+        GraphEdge.directed_edge(
+            parent=season, child=graph.node(name="ice_cream_sales")
+        ),
+        GraphEdge.directed_edge(
+            parent=season, child=graph.node(name="drowning_incidents")
+        ),
     }
 
 
@@ -93,7 +97,10 @@ def test_a_deterministic_copy_is_restored_as_a_child():
         ),
     )
 
-    assert GraphEdge.directed_edge(graph.node("B"), graph.node("D")) in graph.edges()
+    assert (
+        GraphEdge.directed_edge(parent=graph.node(name="B"), child=graph.node(name="D"))
+        in graph.edges()
+    )
 
 
 def test_the_learned_fork_supplies_the_confounder():
@@ -106,15 +113,15 @@ def test_the_learned_fork_supplies_the_confounder():
         ),
     )
 
-    identification = AdjustmentSelector(graph).identify(
-        graph.node("ice_cream_sales"),
-        graph.node("drowning_incidents"),
-        {graph.node("season")},
-        rows,
+    identification = AdjustmentSelector(graph=graph).identify(
+        cause=graph.node(name="ice_cream_sales"),
+        effect=graph.node(name="drowning_incidents"),
+        eligible={graph.node(name="season")},
+        training_rows=rows,
     )
 
     assert identification == IdentifiedEffect(
-        AdjustmentSet(frozenset({graph.node("season")}))
+        adjustment=AdjustmentSet(nodes=frozenset({graph.node(name="season")}))
     )
 
 

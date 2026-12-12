@@ -62,7 +62,7 @@ shape = Symbolic(name="shape", domain=Set.from_iterable(iterable=Shape))
 probabilities = np.array([[2 / 15, 1 / 15, 1 / 5],
                           [1 / 5, 1 / 10, 3 / 10]])
 
-distribution = MultinomialDistribution((color, shape), probabilities)
+distribution = MultinomialDistribution(distribution_variables=(color, shape), probabilities=probabilities)
 
 from sklearn.datasets import load_iris
 
@@ -79,7 +79,7 @@ dataframe["plant"] = target
 
 ```{code-cell} ipython3
 possible_world = np.array([[Color.BLUE, Shape.CIRCLE]])
-print(f"p({color.name}={possible_world[0, 0]}, {shape.name}={possible_world[0, 1]}) = {distribution.likelihood(possible_world)}")
+print(f"p({color.name}={possible_world[0, 0]}, {shape.name}={possible_world[0, 1]}) = {distribution.likelihood(events=possible_world)}")
 ```
 
 In the abstract interface to probabilistic models in this package, the likelihood query is implemented [here](https://cram2.github.io/cognitive_robot_abstract_machine/probabilistic_model/autoapi/probabilistic_model/probabilistic_model/index.html#krrood.probabilistic_models.probabilistic_model.ProbabilisticModel.likelihood).
@@ -171,7 +171,7 @@ In this scenario, we can get the probability by the following piece of code.
 
 ```{code-cell} ipython3
 event = SimpleEvent.from_data({sepal_length: closed(6, 7)}).as_composite_set()
-distribution.probability(event)
+distribution.probability(event=event)
 ```
 
 We can see that the probability of such an event is approximately $34\%$.
@@ -208,7 +208,7 @@ We can construct such a thing by invoking the `truncated` method with the corres
 
 ```{code-cell} ipython3
 event = SimpleEvent.from_data({sepal_length: closed(6, 7)}).as_composite_set()
-distribution = distribution.truncated(event).distribution
+distribution = distribution.truncated(event=event).distribution
 fig = go.Figure(distribution.plot(), distribution.plotly_layout())
 fig.show()
 ```
@@ -221,7 +221,7 @@ Since the truncated Gaussian is a much more complicated object than the ordinary
 ou can read more about it [here](https://cram2.github.io/cognitive_robot_abstract_machine/probabilistic_model/truncated_gaussian.html).
 
 ```{code-cell} ipython3
-distribution.probability(event)
+distribution.probability(event=event)
 ```
 
 (chapter:marginal_distributions)=
@@ -236,8 +236,8 @@ import tabulate
 probabilities = np.array([[2/15, 1/15, 1/5],
                           [1/5, 1/10, 3/10]])
 
-distribution = MultinomialDistribution((color, shape), probabilities)
-color_distribution = distribution.marginal([color])
+distribution = MultinomialDistribution(distribution_variables=(color, shape), probabilities=probabilities)
+color_distribution = distribution.marginal(variables=[color])
 print(tabulate.tabulate(color_distribution.to_tabulate(), tablefmt="fancy_grid"))
 ```
 
@@ -281,10 +281,10 @@ The interface to calculate moments is the `moment` method of the distribution ob
 ```{code-cell} ipython3
 from krrood.random_events.product_algebra import VariableMap
 distribution = GaussianDistribution(variable=sepal_length, location=mean, scale=variance)
-print("mean:", distribution.expectation(distribution.variables))
-print("variance:", distribution.moment(VariableMap({sepal_length: 2}), distribution.expectation(distribution.variables)))
-print("Raw variance:", distribution.moment(VariableMap({sepal_length: 2}), VariableMap({sepal_length: 0})))
-print("Third moment with center 3:", distribution.moment(VariableMap({sepal_length: 3}), VariableMap({sepal_length: 3})))
+print("mean:", distribution.expectation(variables=distribution.variables))
+print("variance:", distribution.moment(order=VariableMap({sepal_length: 2}), center=distribution.expectation(variables=distribution.variables)))
+print("Raw variance:", distribution.moment(order=VariableMap({sepal_length: 2}), center=VariableMap({sepal_length: 0})))
+print("Third moment with center 3:", distribution.moment(order=VariableMap({sepal_length: 3}), center=VariableMap({sepal_length: 3})))
 ```
 
 As we can see, the expectation and variance are shortcut by their names since they are so common. 
@@ -323,7 +323,7 @@ However, the mode is more accurately described as the set of points with the hig
 
 ```{code-cell} ipython3
 condition = closed(-float("inf"), -1) | closed(1, float("inf"))
-distribution = distribution.truncated(SimpleEvent.from_data({distribution.variables[0]: condition}).as_composite_set()).distribution
+distribution = distribution.truncated(event=SimpleEvent.from_data({distribution.variables[0]: condition}).as_composite_set()).distribution
 go.Figure(distribution.plot(), distribution.plotly_layout()).show()
 ```
 
@@ -350,7 +350,7 @@ Let's look at an example from the Gaussian distribution.
 
 ```{code-cell} ipython3
 distribution = GaussianDistribution(variable=Continuous(name="x"), location=0, scale=1)
-samples = distribution.sample(2)
+samples = distribution.sample(amount=2)
 print(samples)
 ```
 
@@ -418,13 +418,13 @@ model = ProbabilisticCircuit()
 prod = ProductUnit(probabilistic_circuit = model)
 p_x1 = leaf(GaussianDistribution(variable=x1, location=0, scale=1), model)
 p_x2 = leaf(GaussianDistribution(variable=x2, location=0, scale=1), model)
-prod.add_subcircuit(p_x1)
-prod.add_subcircuit(p_x2)
+prod.add_subcircuit(subcircuit=p_x1)
+prod.add_subcircuit(subcircuit=p_x2)
 
 fig = go.Figure(model.plot(), model.plotly_layout())
 fig.show()
 
-samples = model.sample(10000)
+samples = model.sample(amount=10000)
 ```
 We can now calculate the probability that $x_1 \in (0.5, 1.)
 \land x_2 \in (0.75, 1.) $ not only by using integration but also by a monte carlo estimate.
@@ -437,7 +437,7 @@ fig.add_traces(EventPlotter(event=event).plot())
 fig.show()
 
 print("Monte Carlo Probability:", monte_carlo_probability)
-print("Exact Probability:", model.probability(event))
+print("Exact Probability:", model.probability(event=event))
 ``` 
 As we can see, the Monte Carlo estimate is a good but rough approximation of the exact probability.
 
@@ -490,8 +490,8 @@ pc = ProbabilisticCircuit()
 p_x = leaf(GaussianDistribution(variable=x, location=5.5, scale=0.5), pc)
 p_y = leaf(GaussianDistribution(variable=y, location=6.65, scale=0.5), pc)
 p_xy = ProductUnit(probabilistic_circuit = pc)
-p_xy.add_subcircuit(p_x)
-p_xy.add_subcircuit(p_y)
+p_xy.add_subcircuit(subcircuit=p_x)
+p_xy.add_subcircuit(subcircuit=p_y)
 p_xy = p_xy.probabilistic_circuit
 fig = go.Figure(p_xy.plot(number_of_samples=500), p_xy.plotly_layout())
 fig.show()
@@ -502,7 +502,7 @@ Hence, we need to condition our probability distribution on the free space of th
 We can do this by invoking the `truncated` method of the distribution object.
 
 ```{code-cell} ipython3
-distribution = p_xy.truncated(free_space).distribution
+distribution = p_xy.truncated(event=free_space).distribution
 
 fig = go.Figure(distribution.plot(number_of_samples=500), distribution.plotly_layout())
 fig.show()

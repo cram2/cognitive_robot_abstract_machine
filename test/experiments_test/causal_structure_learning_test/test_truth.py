@@ -41,8 +41,8 @@ def test_the_equivalence_class_of_a_chain_is_undirected():
     graph = truth.equivalence_class(knowledge=DomainCausalKnowledge())
 
     assert set(graph.edges()) == {
-        GraphEdge.undirected_edge(a, b),
-        GraphEdge.undirected_edge(b, c),
+        GraphEdge.undirected_edge(first=a, second=b),
+        GraphEdge.undirected_edge(first=b, second=c),
     }
 
 
@@ -55,8 +55,8 @@ def test_tiers_orient_the_chain_and_what_they_imply():
     )
 
     assert set(graph.edges()) == {
-        GraphEdge.directed_edge(a, b),
-        GraphEdge.directed_edge(b, c),
+        GraphEdge.directed_edge(parent=a, child=b),
+        GraphEdge.directed_edge(parent=b, child=c),
     }
 
 
@@ -93,7 +93,7 @@ def test_the_confounder_is_the_smallest_valid_set_of_the_fork():
 
     assert truth.smallest_valid_adjustment(
         cause=x, effect=y, maximum_adjustment_size=3
-    ) == AdjustmentSet(frozenset({z}))
+    ) == AdjustmentSet(nodes=frozenset({z}))
 
 
 def test_a_hidden_confounder_leaves_no_valid_set():

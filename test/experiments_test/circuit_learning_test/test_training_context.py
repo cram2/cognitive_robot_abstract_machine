@@ -77,7 +77,7 @@ def context_fitting_rows(
     """
     placed = setting.placed(circuit=circuit)
     step_memory = builder.learner(root=placed.root, setting=setting).step_memory(
-        setting.asarray(rows=placed.encoded(rows))
+        setting.asarray(rows=placed.encoded(events=rows))
     )
     return TrainingContext(
         convergence=Convergence(),

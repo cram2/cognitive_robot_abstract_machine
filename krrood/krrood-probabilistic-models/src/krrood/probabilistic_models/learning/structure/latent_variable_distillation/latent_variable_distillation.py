@@ -320,7 +320,7 @@ class LatentVariableDistillation:
             if isinstance(variable, Symbolic):
                 values[:, index] = SymbolicEncoding(
                     variable=variable
-                ).indices_of_hashes(column)
+                ).indices_of_hashes(values=column)
             else:
                 values[:, index] = (column - column.mean()) / max(
                     float(column.std()), GaussianLayer.minimum_scale

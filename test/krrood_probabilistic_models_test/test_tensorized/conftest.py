@@ -55,7 +55,7 @@ def mixture_of_products_case() -> MixtureOfProductsCase:
     """
     The circuit whose queries are compared across backends.
     """
-    return MixtureOfProductsCase(Continuous(name="x"), Continuous(name="y"))
+    return MixtureOfProductsCase(x=Continuous(name="x"), y=Continuous(name="y"))
 
 
 # %% sparsity
@@ -67,9 +67,9 @@ def uneven_rows() -> SparseEdgeMatrix:
     Four rows holding two, one, three and no stored entries, stored out of row order.
     """
     return SparseEdgeMatrix(
-        np.array([2, 0, 2, 1, 2, 0]),
-        np.array([0, 1, 2, 3, 4, 5]),
-        MatrixShape2D(number_of_rows=4, number_of_columns=6),
+        edge_rows=np.array([2, 0, 2, 1, 2, 0]),
+        edge_columns=np.array([0, 1, 2, 3, 4, 5]),
+        matrix_shape=MatrixShape2D(number_of_rows=4, number_of_columns=6),
     )
 
 

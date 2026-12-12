@@ -44,7 +44,9 @@ class SubcircuitToLearn:
         :return: The unit, added as a child of :attr:`parent`.
         """
         if self.parent is not None:
-            self.parent.add_subcircuit(unit, self.logarithmic_weight)
+            self.parent.add_subcircuit(
+                subcircuit=unit, log_weight=self.logarithmic_weight
+            )
         return unit
 
 

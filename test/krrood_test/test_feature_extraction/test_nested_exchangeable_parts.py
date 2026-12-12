@@ -114,7 +114,7 @@ def test_grounding_a_nested_query_yields_a_single_rooted_circuit(
     which is the failure the part-prefix renaming exists to prevent.
     """
     np.random.seed(0)
-    grounded = nested_relational_probabilistic_circuit.ground(nested_query)
+    grounded = nested_relational_probabilistic_circuit.ground(query=nested_query)
     assert grounded.is_valid()
 
 
@@ -127,7 +127,7 @@ def test_grounded_nested_circuit_models_a_variable_per_inner_part(
     distribution collapses.
     """
     np.random.seed(0)
-    grounded = nested_relational_probabilistic_circuit.ground(nested_query)
+    grounded = nested_relational_probabilistic_circuit.ground(query=nested_query)
     names = {v.name for v in grounded.variables}
     for room_index in range(2):
         for object_index in range(2):
@@ -237,7 +237,9 @@ def test_three_level_query_grounds_to_a_variable_per_innermost_part(
     object of every room of every floor keeps its own variable.
     """
     np.random.seed(0)
-    grounded = three_level_relational_probabilistic_circuit.ground(three_level_query)
+    grounded = three_level_relational_probabilistic_circuit.ground(
+        query=three_level_query
+    )
     names = {variable.name for variable in grounded.variables}
     assert grounded.is_valid()
     for floor in range(2):
@@ -260,7 +262,7 @@ def test_three_level_query_with_uneven_part_counts_grounds(
     )
     query.resolve()
     np.random.seed(0)
-    assert three_level_relational_probabilistic_circuit.ground(query).is_valid()
+    assert three_level_relational_probabilistic_circuit.ground(query=query).is_valid()
 
 
 def test_three_level_query_samples_back_into_an_instance(

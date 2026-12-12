@@ -36,21 +36,21 @@ def uniform(x) -> UniformDistribution:
 
 def test_support_is_the_interval(uniform):
     assert uniform.univariate_support == uniform.interval.as_composite_set()
-    assert uniform.probability(uniform.support) == 1
+    assert uniform.probability(event=uniform.support) == 1
 
 
 def test_likelihood(uniform):
-    assert list(uniform.likelihood(np.array([[-1], [1], [2]]))) == [0, 0.5, 0]
+    assert list(uniform.likelihood(events=np.array([[-1], [1], [2]]))) == [0, 0.5, 0]
 
 
 def test_cumulative_distribution_function(uniform):
-    cdf = uniform.cumulative_distribution_function(np.array([[-1], [1], [2]]))
+    cdf = uniform.cumulative_distribution_function(events=np.array([[-1], [1], [2]]))
     assert list(cdf) == [0, 0.5, 1]
 
 
 def test_probability(uniform, x):
     event = SimpleEvent.from_data({x: closed(0, 1) | closed(1.5, 2)}).as_composite_set()
-    assert uniform.probability(event) == 0.75
+    assert uniform.probability(event=event) == 0.75
 
 
 def test_mode_is_the_support(uniform):
@@ -60,15 +60,15 @@ def test_mode_is_the_support(uniform):
 
 
 def test_samples_have_the_density(uniform):
-    samples = uniform.sample(100)
+    samples = uniform.sample(amount=100)
     assert len(samples) == 100
-    assert np.all(uniform.likelihood(samples) == 0.5)
+    assert np.all(uniform.likelihood(events=samples) == 0.5)
 
 
 def test_moments(uniform, x):
-    expectation = uniform.moment(VariableMap({x: 1}), VariableMap({x: 0}))
+    expectation = uniform.moment(order=VariableMap({x: 1}), center=VariableMap({x: 0}))
     assert expectation[x] == 1
-    assert uniform.moment(VariableMap({x: 2}), expectation)[x] == 1 / 3
+    assert uniform.moment(order=VariableMap({x: 2}), center=expectation)[x] == 1 / 3
 
 
 def test_plot_builds_a_figure(uniform):
@@ -80,14 +80,14 @@ def test_plot_builds_a_figure(uniform):
 
 def test_truncation_to_a_disjoint_event(uniform, x):
     event = SimpleEvent.from_data({x: closed(3, 4)}).as_composite_set()
-    truncation = uniform.truncated(event)
+    truncation = uniform.truncated(event=event)
     assert truncation.distribution is None
     assert truncation.probability == 0
 
 
 def test_truncation_to_an_interval(uniform, x):
     event = SimpleEvent.from_data({x: closed(1, 2)}).as_composite_set()
-    truncation = uniform.truncated(event)
+    truncation = uniform.truncated(event=event)
     assert truncation.distribution == UniformDistribution(
         variable=x,
         interval=SimpleInterval.from_data(
@@ -100,18 +100,18 @@ def test_truncation_to_an_interval(uniform, x):
 def test_truncation_to_a_singleton(uniform, x):
     event = SimpleEvent.from_data({x: singleton(1)}).as_composite_set()
 
-    truncation = uniform.truncated(event)
+    truncation = uniform.truncated(event=event)
     assert truncation.distribution is None
     assert truncation.probability == 0.0
 
-    truncation = uniform.truncated(event, singleton_allowed=True)
+    truncation = uniform.truncated(event=event, singleton_allowed=True)
     assert isinstance(truncation.distribution, DiracDeltaDistribution)
     assert truncation.distribution.location == 1.0
     assert truncation.probability == pytest.approx(0.5)
 
 
 def test_conditioning_on_a_point(uniform, x):
-    conditioning = uniform.conditional({x: 1.0})
+    conditioning = uniform.conditional(point={x: 1.0})
     assert isinstance(conditioning.distribution, DiracDeltaDistribution)
     assert conditioning.likelihood == 0.5
 

@@ -183,7 +183,7 @@ class ExpectationMaximizationSpeedComparison:
         )
 
         learning = ExpectationMaximizationLearning(
-            factorized_gaussian_mixture(
+            starting_circuit=factorized_gaussian_mixture(
                 [Continuous(name=name) for name in data.columns],
                 starting_parameters.means,
                 starting_parameters.scales,
@@ -206,7 +206,7 @@ class ExpectationMaximizationSpeedComparison:
             reg_covar=self.minimum_gaussian_variance,
         )
 
-        expectation_maximization_call = self.timed(fit=lambda: learning.fit(data))
+        expectation_maximization_call = self.timed(fit=lambda: learning.fit(data=data))
         scikit_learn_call = self.timed(
             fit=lambda: scikit_learn_mixture.fit(data.to_numpy())
         )

@@ -15,7 +15,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_pro
 # %% tables of instances with parts
 
 
-@dataclass
+@dataclass(kw_only=True)
 class WettablePart:
     """
     A part that is wet or dry.
@@ -45,7 +45,7 @@ def room_tables(
     for position in range(instance_count):
         wet_rate = 0.8 if attribute_drives_parts and warm[position] else 0.3
         for _ in range(part_count[position]):
-            parts.append(WettablePart(int(random_state.random() < wet_rate)))
+            parts.append(WettablePart(wet=int(random_state.random() < wet_rate)))
             example_positions.append(position)
     return RelationalTrainingTables(
         example_rows=pd.DataFrame({"Room.warm": warm, "Room.count()": part_count}),
@@ -90,7 +90,7 @@ def room_tables_with_noisy_copies(seed: int = 0) -> RelationalTrainingTables:
 
 def test_attribute_driving_parts_directly_is_a_dependence():
     [dependence] = ExampleToPartCheck().dependences(
-        room_tables(attribute_drives_parts=True)
+        tables=room_tables(attribute_drives_parts=True)
     )
 
     assert (
@@ -106,7 +106,9 @@ def test_attribute_driving_parts_directly_is_a_dependence():
 
 def test_attribute_independent_of_parts_is_no_dependence():
     assert (
-        ExampleToPartCheck().dependences(room_tables(attribute_drives_parts=False))
+        ExampleToPartCheck().dependences(
+            tables=room_tables(attribute_drives_parts=False)
+        )
         == []
     )
 
@@ -119,7 +121,7 @@ def test_noisy_copies_depend_on_the_parts_before_conditioning():
 
     assert {
         (dependence.example_attribute, dependence.part_attribute)
-        for dependence in ExampleToPartCheck().dependences(tables)
+        for dependence in ExampleToPartCheck().dependences(tables=tables)
     } == {
         ("Room.warm", "wet"),
         ("Room.warm", "dripping"),
@@ -132,10 +134,10 @@ def test_copy_of_the_driving_attribute_is_dropped_given_it():
     tables = room_tables_with_noisy_copies()
 
     dependences = ExampleToPartCheck().dependences_given_another_attribute(
-        tables.example_rows,
-        "parts",
-        tables.part_tables["parts"],
-        PartAttributeAdjacency(),
+        example_rows=tables.example_rows,
+        part_collection="parts",
+        table=tables.part_tables["parts"],
+        adjacency=PartAttributeAdjacency(),
     )
 
     assert {dependence.example_attribute for dependence in dependences} == {"Room.warm"}
@@ -145,10 +147,12 @@ def test_part_attribute_reached_through_an_adjacent_one_is_dropped_given_it():
     tables = room_tables_with_noisy_copies()
 
     dependences = ExampleToPartCheck().dependences_given_another_attribute(
-        tables.example_rows,
-        "parts",
-        tables.part_tables["parts"],
-        PartAttributeAdjacency({"wet": {"dripping"}, "dripping": {"wet"}}),
+        example_rows=tables.example_rows,
+        part_collection="parts",
+        table=tables.part_tables["parts"],
+        adjacency=PartAttributeAdjacency(
+            adjacent_attributes={"wet": {"dripping"}, "dripping": {"wet"}}
+        ),
     )
 
     assert [

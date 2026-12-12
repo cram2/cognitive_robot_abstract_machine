@@ -49,7 +49,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class HasLocationAndScale:
     """
     Base class for the layers whose nodes are described by a Gaussian with a location
@@ -115,11 +115,13 @@ class HasLocationAndScale:
         """
         super().validate_own()
         if self.location.shape != self.log_scale.shape:
-            raise ShapeMismatchError(self.location.shape, self.log_scale.shape)
+            raise ShapeMismatchError(
+                received_shape=self.location.shape, expected_shape=self.log_scale.shape
+            )
         # the negated comparison also catches a scale that is nan
         non_positive = ~(self.scale > 0)
         if non_positive.any():
-            raise NonPositiveScaleError(self.scale[non_positive])
+            raise NonPositiveScaleError(scale=self.scale[non_positive])
 
     def normal_log_density(self, *, column: BackendArray) -> SampleNodeValues:
         """
@@ -129,9 +131,9 @@ class HasLocationAndScale:
         """
         return NormalDistributionFunctions.from_arrays(
             self.location, self.scale
-        ).log_density(column, self.location, self.scale)
+        ).log_density(values=column, location=self.location, scale=self.scale)
 
-    def normal_cumulative_distribution(self, values: NodeValues) -> NodeValues:
+    def normal_cumulative_distribution(self, *, values: NodeValues) -> NodeValues:
         """
         :param values: Values that broadcast against the nodes, such as one per node or
             a column of shape (#events, 1).
@@ -140,7 +142,9 @@ class HasLocationAndScale:
         """
         return NormalDistributionFunctions.from_arrays(
             self.location, self.scale
-        ).cumulative_distribution(values, self.location, self.scale)
+        ).cumulative_distribution(
+            values=values, location=self.location, scale=self.scale
+        )
 
     def has_equal_parameters(self, *, other: Self) -> bool:
         """
@@ -152,7 +156,7 @@ class HasLocationAndScale:
         )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
     """
     A layer of Gaussian distributions over one continuous variable.
@@ -174,16 +178,18 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
         return True
 
     def log_likelihood_of_nodes_from_column(
-        self, values: SampleColumn
+        self, *, values: SampleColumn
     ) -> SampleNodeValues:
         return self.normal_log_density(column=self.float_column(values=values))
 
     def cumulative_distribution_of_nodes_from_column(
-        self, values: SampleColumn
+        self, *, values: SampleColumn
     ) -> SampleNodeValues:
-        return self.normal_cumulative_distribution(self.float_column(values=values))
+        return self.normal_cumulative_distribution(
+            values=self.float_column(values=values)
+        )
 
-    def raw_moments(self, order: int) -> list[NodeValues]:
+    def raw_moments(self, *, order: int) -> list[NodeValues]:
         r"""
         The raw moments of order ``0`` to ``order`` of every node.
 
@@ -217,7 +223,7 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
         layer.ba se.UnivariateInputLayer.moment_of_nodes_own`, in closed form from the
         raw moments of :meth:`raw_moments`.
         """
-        raw_moments = self.raw_moments(order)
+        raw_moments = self.raw_moments(order=order)
         result = self.namespace.zeros_like(self.location)
         for current_order in range(order + 1):
             result = result + (
@@ -241,22 +247,26 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
         cls, *, variable_index: int, distributions: list[GaussianDistribution]
     ) -> Self:
         return cls(
-            np.full(len(distributions), variable_index, dtype=np.int64),
-            np.array([distribution.location for distribution in distributions]),
-            np.log([distribution.scale for distribution in distributions]),
+            node_variables=np.full(len(distributions), variable_index, dtype=np.int64),
+            location=np.array(
+                [distribution.location for distribution in distributions]
+            ),
+            log_scale=np.log([distribution.scale for distribution in distributions]),
         )
 
     def select_nodes(self, *, mask: NodeMask) -> Self:
         return self.__class__(
-            self.node_variables[mask], self.location[mask], self.log_scale[mask]
+            node_variables=self.node_variables[mask],
+            location=self.location[mask],
+            log_scale=self.log_scale[mask],
         )
 
     @classmethod
     def concatenate(cls, *, layers: list[Self]) -> Self:
         return cls(
-            np.concatenate([layer.node_variables for layer in layers]),
-            np.concatenate([layer.location for layer in layers]),
-            np.concatenate([layer.log_scale for layer in layers]),
+            node_variables=np.concatenate([layer.node_variables for layer in layers]),
+            location=np.concatenate([layer.location for layer in layers]),
+            log_scale=np.concatenate([layer.log_scale for layer in layers]),
         )
 
     def sample_of_nodes(
@@ -284,14 +294,19 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
         self.log_scale = self.log_scale + self.namespace.log(node_scaling)
 
     def type_of_layer_truncated_to_interval(
-        self, interval: SimpleInterval
+        self, *, interval: SimpleInterval
     ) -> type[Layer]:
+        """
+        See :meth:`ContinuousLayerWithDensity.type_of_layer_truncated_to_interval`.
+
+        A truncation to all real numbers stays Gaussian.
+        """
         if interval.as_composite_set() == reals():
             return GaussianLayer
         return TruncatedGaussianLayer
 
     def log_truncated_of_non_singleton_interval(
-        self, interval: SimpleInterval
+        self, *, interval: SimpleInterval
     ) -> LayerWithLogProbabilities:
         """
         Truncate every node to a simple interval.
@@ -305,7 +320,7 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
         """
         lower, upper = float(interval.lower), float(interval.upper)
         cumulative = self.cumulative_distribution_of_nodes_from_column(
-            np.array([lower, upper])
+            values=np.array([lower, upper])
         )
         probability = cumulative[1] - cumulative[0]
         alive = probability > 0
@@ -313,8 +328,10 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
             alive, np.log(np.where(alive, probability, 1.0)), -np.inf
         )
 
-        if self.type_of_layer_truncated_to_interval(interval) is GaussianLayer:
-            return LayerWithLogProbabilities(copy.deepcopy(self), log_probabilities)
+        if self.type_of_layer_truncated_to_interval(interval=interval) is GaussianLayer:
+            return LayerWithLogProbabilities(
+                layer=copy.deepcopy(self), log_probabilities=log_probabilities
+            )
 
         interval_of_nodes = np.tile([lower, upper], (self.number_of_nodes, 1))
         bounds_of_nodes = np.tile(
@@ -322,18 +339,18 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
             (self.number_of_nodes, 1),
         )
         return LayerWithLogProbabilities(
-            TruncatedGaussianLayer(
-                self.node_variables.copy(),
-                interval_of_nodes,
-                bounds_of_nodes,
-                self.location.copy(),
-                self.log_scale.copy(),
+            layer=TruncatedGaussianLayer(
+                node_variables=self.node_variables.copy(),
+                interval=interval_of_nodes,
+                bounds=bounds_of_nodes,
+                location=self.location.copy(),
+                log_scale=self.log_scale.copy(),
             ),
-            log_probabilities,
+            log_probabilities=log_probabilities,
         )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class TruncatedGaussianLayer(
     HasLocationAndScale, ContinuousLayerWithConstrainedSupport
 ):
@@ -389,7 +406,7 @@ class TruncatedGaussianLayer(
         :return: The untruncated cumulative distribution at the lower bound of every
             node.
         """
-        return self.normal_cumulative_distribution(self.lower)
+        return self.normal_cumulative_distribution(values=self.lower)
 
     @property
     def normalizing_constant(self) -> NodeValues:
@@ -398,21 +415,23 @@ class TruncatedGaussianLayer(
             Gaussian.
         """
         return (
-            self.normal_cumulative_distribution(self.upper)
+            self.normal_cumulative_distribution(values=self.upper)
             - self.cumulative_distribution_to_lower
         )
 
     def log_likelihood_of_nodes_from_column(
-        self, values: SampleColumn
+        self, *, values: SampleColumn
     ) -> SampleNodeValues:
         with np.errstate(divide="ignore"):
             density = self.normal_log_density(
                 column=self.float_column(values=values)
             ) - self.namespace.log(self.normalizing_constant)
-        return self.namespace.where(self.included_condition(values), density, -np.inf)
+        return self.namespace.where(
+            self.included_condition(values=values), density, -np.inf
+        )
 
     def cumulative_distribution_of_nodes_from_column(
-        self, values: SampleColumn
+        self, *, values: SampleColumn
     ) -> SampleNodeValues:
         column = self.float_column(values=values)
         left_included = self.namespace.where(
@@ -420,7 +439,7 @@ class TruncatedGaussianLayer(
             self.lower <= column,
             self.lower < column,
         )
-        untruncated = self.normal_cumulative_distribution(column)
+        untruncated = self.normal_cumulative_distribution(values=column)
         result = (
             untruncated - self.cumulative_distribution_to_lower
         ) / self.normalizing_constant
@@ -450,7 +469,7 @@ class TruncatedGaussianLayer(
     ) -> TruncatedGaussianDistribution:
         return TruncatedGaussianDistribution(
             variable=variable,
-            interval=self.simple_interval_of(index),
+            interval=self.simple_interval_of(index=index),
             location=float(self.location[index]),
             scale=float(self.scale[index]),
         )
@@ -460,23 +479,25 @@ class TruncatedGaussianLayer(
         cls, *, variable_index: int, distributions: list[TruncatedGaussianDistribution]
     ) -> Self:
         return cls(
-            np.full(len(distributions), variable_index, dtype=np.int64),
-            np.array(
+            node_variables=np.full(len(distributions), variable_index, dtype=np.int64),
+            interval=np.array(
                 [
                     [distribution.interval.lower, distribution.interval.upper]
                     for distribution in distributions
                 ],
                 dtype=float,
             ),
-            np.array(
+            bounds=np.array(
                 [
                     [int(distribution.interval.left), int(distribution.interval.right)]
                     for distribution in distributions
                 ],
                 dtype=np.int64,
             ),
-            np.array([distribution.location for distribution in distributions]),
-            np.log([distribution.scale for distribution in distributions]),
+            location=np.array(
+                [distribution.location for distribution in distributions]
+            ),
+            log_scale=np.log([distribution.scale for distribution in distributions]),
         )
 
     def select_nodes(self, *, mask: NodeMask) -> Self:
@@ -485,11 +506,11 @@ class TruncatedGaussianLayer(
         :meth:`UnivariateInputLayer.select_nodes`.
         """
         return self.__class__(
-            self.node_variables[mask],
-            self.interval[mask],
-            self.bounds[mask],
-            self.location[mask],
-            self.log_scale[mask],
+            node_variables=self.node_variables[mask],
+            interval=self.interval[mask],
+            bounds=self.bounds[mask],
+            location=self.location[mask],
+            log_scale=self.log_scale[mask],
         )
 
     @classmethod
@@ -499,11 +520,11 @@ class TruncatedGaussianLayer(
         :meth:`LeafLayer.concatenate`.
         """
         return cls(
-            np.concatenate([layer.node_variables for layer in layers]),
-            np.concatenate([layer.interval for layer in layers]),
-            np.concatenate([layer.bounds for layer in layers]),
-            np.concatenate([layer.location for layer in layers]),
-            np.concatenate([layer.log_scale for layer in layers]),
+            node_variables=np.concatenate([layer.node_variables for layer in layers]),
+            interval=np.concatenate([layer.interval for layer in layers]),
+            bounds=np.concatenate([layer.bounds for layer in layers]),
+            location=np.concatenate([layer.location for layer in layers]),
+            log_scale=np.concatenate([layer.log_scale for layer in layers]),
         )
 
     def apply_translation_own(self, *, translation: VariableValues) -> None:
