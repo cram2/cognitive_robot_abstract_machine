@@ -27,11 +27,17 @@ from giskardpy.motion_statechart.mixins import (
 from krrood.patterns.mixin import ParameterMixin
 from giskardpy.motion_statechart.cruise_velocities import DefaultCruiseVelocity
 from giskardpy.motion_statechart.tasks.cartesian_tasks import CartesianPose
+from semantic_digital_twin.collision_checking.collision_matrix import CollisionRule
+from semantic_digital_twin.collision_checking.collision_rules import (
+    AllowCollisionBetweenGroups,
+    AllowCollisionForEndEffector,
+)
 from semantic_digital_twin.datastructures.definitions import TorsoState
 from semantic_digital_twin.datastructures.robots.gripper_configuration import (
     GripperConfiguration,
 )
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
+from semantic_digital_twin.robots.robot_part_mixins import HasFingers
 from semantic_digital_twin.robots.robot_parts import (
     AbstractRobot,
     Arm,
@@ -640,6 +646,52 @@ class OperatesGripper(Action, ABC):
     The kind of node bringing the gripper into the configurations this action asks for,
     as set by the plan transformations configuring the action.
     """
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class TouchesTheSupportOfItsGrasp(
+    Action, HasGraspCandidateParameter, HasArmParameter, ABC
+):
+    """
+    An action that brings the gripper of :attr:`arm` around the object of
+    :attr:`grasp_candidate`, where the gripper may touch the object, and its fingers the
+    body the object rests on once a plan transformation names it.
+    """
+
+    support_the_fingers_touch: Body | None = field(default=None, init=False)
+    """
+    The body the grasped object rests on, which the fingers may touch while the action
+    runs, as set by the plan transformations configuring the action; ``None`` lets the
+    whole gripper touch anything.
+    """
+
+    def create_hand_contact_rules(self) -> list[CollisionRule]:
+        """
+        :return: New rules allowing what the gripper and the grasped object may touch
+            while this action runs.
+        """
+        end_effector = self.arm.end_effector
+        support = self.support_the_fingers_touch
+        if support is None or not isinstance(end_effector, HasFingers):
+            return [AllowCollisionForEndEffector(end_effector=end_effector)]
+        object_bodies = self.grasp_candidate.graspable.bodies_with_collision
+        return [
+            AllowCollisionBetweenGroups(
+                body_group_a=[
+                    body
+                    for finger in end_effector.fingers
+                    for body in finger.bodies_with_collision
+                ],
+                body_group_b=[support],
+            ),
+            AllowCollisionBetweenGroups(
+                body_group_a=end_effector.bodies_with_collision,
+                body_group_b=object_bodies,
+            ),
+            AllowCollisionBetweenGroups(
+                body_group_a=object_bodies, body_group_b=[support]
+            ),
+        ]
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
