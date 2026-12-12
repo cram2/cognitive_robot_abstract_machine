@@ -18,6 +18,11 @@ class PytestEnvironmentVariable(StrEnum):
     Names the xdist worker a process is; absent in the controller.
     """
 
+    ROS_DOMAIN_ID = "ROS_DOMAIN_ID"
+    """
+    The ROS domain a process communicates in; ROS reads it when it starts.
+    """
+
     ORM_BUILD = "CRAM_ORM_BUILD"
     """
     Names when the run builds the ORM interfaces, for runs that state no ``--orm-build``
