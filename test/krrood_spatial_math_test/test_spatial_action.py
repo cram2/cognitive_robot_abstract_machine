@@ -194,9 +194,9 @@ def test_a_planar_transformation_refuses_a_point_on_another_plane(room, gripper_
     """
     A planar transformation only applies to a point on the plane of its child frame.
     """
-    table_frame = MountFrame("table", space=room)
+    table_frame = MountFrame(name="table", space=room)
     camera_frame = MountedFrame(
-        "camera",
+        name="camera",
         space=room,
         mount_T_self=HomogeneousTransformationMatrix3Dimensional(
             reference_frame=table_frame

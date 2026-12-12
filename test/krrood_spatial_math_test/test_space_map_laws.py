@@ -54,7 +54,7 @@ def space_map_case(request: pytest.FixtureRequest) -> SpaceMapCase:
     """
     Each space map implementation, onto the plane of one frame.
     """
-    frame = NamedFrame("plane", space=Room())
+    frame = NamedFrame(name="plane", space=Room())
     return SpaceMapCase(
         space_map=request.param(plane_frame=frame),
         target_point=Point2Dimensional(1.5, -2.0, reference_frame=frame),

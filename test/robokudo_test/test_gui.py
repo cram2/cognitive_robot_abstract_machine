@@ -33,7 +33,7 @@ class FakeVisualizer(Visualizer):
 
 
 class TestVisualizerObject(object):
-    def test_visualizer_instantiation_unique_objects(self, function_setup):
+    def test_visualizer_instantiation_unique_objects(self, *, function_setup):
         root = Pipeline("TestPipeline")
         root.add_child(robokudo.annotators.testing.SlowAnnotator())
         vis1 = Visualizer.new_visualizer_instance(pipeline=root)
@@ -41,7 +41,7 @@ class TestVisualizerObject(object):
 
         assert id(vis1) != id(vis2)
 
-    def test_visualizer_instantiation_bookkeeping(self, function_setup):
+    def test_visualizer_instantiation_bookkeeping(self, *, function_setup):
         root = Pipeline("TestPipeline")
         root.add_child(robokudo.annotators.testing.SlowAnnotator())
         Visualizer.new_visualizer_instance(pipeline=root)
@@ -49,7 +49,7 @@ class TestVisualizerObject(object):
 
         assert len(Visualizer.instances) == 2
 
-    def test_visualizer_instantiation_subtypes(self, function_setup):
+    def test_visualizer_instantiation_subtypes(self, *, function_setup):
         root = Pipeline("TestPipeline")
         root.add_child(robokudo.annotators.testing.SlowAnnotator())
         shared_state = Visualizer.SharedState()
@@ -60,7 +60,9 @@ class TestVisualizerObject(object):
 
         assert len(Visualizer.instances) == 2
 
-    def test_visualizer_instantiation_get_unique_visualizer_types(self, function_setup):
+    def test_visualizer_instantiation_get_unique_visualizer_types(
+        self, *, function_setup
+    ):
         root = Pipeline("TestPipeline")
         shared_state = Visualizer.SharedState()
         root.add_child(robokudo.annotators.testing.SlowAnnotator())
@@ -82,7 +84,7 @@ class TestVisualizerObject(object):
         assert AllAnnotatorROSVisualizer in types_of_visualizers
         assert FakeVisualizer in types_of_visualizers
 
-    def test_visualizer_instantiation_call_static_post_tick(self, function_setup):
+    def test_visualizer_instantiation_call_static_post_tick(self, *, function_setup):
         root = Pipeline("TestPipeline")
         root.add_child(robokudo.annotators.testing.SlowAnnotator())
         AllAnnotatorROSVisualizer.new_visualizer_instance(pipeline=root)

@@ -256,7 +256,7 @@ class TestUtilsAnnotationConversion(object):
         assert converter.can_convert(annotation=PoseAnnotation())
         assert not converter.can_convert(annotation=Annotation())
 
-    def test_pose_2_od_converter_convert_in_camera(self, cas_with_tf: CAS):
+    def test_pose_2_od_converter_convert_in_camera(self, *, cas_with_tf: CAS):
         cas_with_tf.camera_observation = replace(
             cas_with_tf.require_camera_observation(), world_T_camera=None
         )
@@ -292,7 +292,7 @@ class TestUtilsAnnotationConversion(object):
         assert pose.pose.orientation.z == pose_annotation.rotation[2]
         assert pose.pose.orientation.w == pose_annotation.rotation[3]
 
-    def test_pose_2_od_converter_convert_in_world(self, cas_with_tf: CAS):
+    def test_pose_2_od_converter_convert_in_world(self, *, cas_with_tf: CAS):
         camera_to_world_quat = (
             cas_with_tf.require_camera_observation()
             .world_T_camera_or_raise()
@@ -343,7 +343,7 @@ class TestUtilsAnnotationConversion(object):
         assert converter.can_convert(annotation=position_annotation)
         assert not converter.can_convert(annotation=other_ann)
 
-    def test_position_2_od_converter_convert(self, cas_with_tf: CAS):
+    def test_position_2_od_converter_convert(self, *, cas_with_tf: CAS):
         camera_to_world_quat = (
             cas_with_tf.require_camera_observation()
             .world_T_camera_or_raise()
@@ -382,7 +382,7 @@ class TestUtilsAnnotationConversion(object):
         assert converter.can_convert(annotation=StampedPositionAnnotation())
         assert not converter.can_convert(annotation=Annotation())
 
-    def test_stamped_position_2_od_converter_convert(self, cas_with_tf: CAS):
+    def test_stamped_position_2_od_converter_convert(self, *, cas_with_tf: CAS):
         camera_to_world_quat = (
             cas_with_tf.require_camera_observation()
             .world_T_camera_or_raise()

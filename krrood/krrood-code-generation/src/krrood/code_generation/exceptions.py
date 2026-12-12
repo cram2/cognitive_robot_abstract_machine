@@ -45,7 +45,7 @@ class FunctionMissingAnnotationsError(DataclassException):
         return "Add a type annotation to the reported callable."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ObjectNotSerializableError(DataclassException):
     """
     Raised when an object, or one of its field values, has no constructor-source form.

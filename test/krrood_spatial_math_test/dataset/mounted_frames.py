@@ -44,7 +44,7 @@ class MountFrame(NamedFrame):
 # %% frames fixed on another frame
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class MountedFrame(NamedFrame):
     """
     A Cartesian frame fixed on another frame, so it expresses values given in itself, in

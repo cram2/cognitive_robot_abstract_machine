@@ -58,7 +58,7 @@ class InstallValue(StrEnum):
     """Display only direct dependency relationships."""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DependencyInstallation:
     """Run the shared script with external installation commands replaced."""
 
@@ -69,7 +69,7 @@ class DependencyInstallation:
     process_environment: dict[str, str]
     """Environment selecting local command recorders."""
 
-    def run(self, mode: str, packages: str) -> subprocess.CompletedProcess[str]:
+    def run(self, *, mode: str, packages: str) -> subprocess.CompletedProcess[str]:
         """Execute dependency installation without modifying the machine."""
         return subprocess.run(
             [
@@ -111,9 +111,9 @@ def dependency_installation(tmp_path: Path) -> DependencyInstallation:
     command_log = tmp_path / FixturePath.COMMAND_LOG
     command_log.touch()
     return DependencyInstallation(
-        checkout,
-        command_log,
-        {
+        repository=checkout,
+        command_log=command_log,
+        process_environment={
             **os.environ,
             RecorderSetting.COMMAND_LOG: str(command_log),
             EnvironmentVariable.EXECUTABLE_PATH: os.pathsep.join(
@@ -132,7 +132,7 @@ def test_shared_installer_selects_torch_index_explicitly(
     dependency_installation: DependencyInstallation, mode: DependencySource
 ) -> None:
     """Request CPU wheels only when CPU mode is selected."""
-    dependency_installation.run(mode, OptionalPackage.ROBOKUDO).check_returncode()
+    dependency_installation.run(mode=mode, packages=OptionalPackage.ROBOKUDO).check_returncode()
     commands = dependency_installation.read_commands()
     vision = next(
         command for command in commands if InstallValue.VISION_PROJECT in command
@@ -157,7 +157,7 @@ def test_shared_installer_allows_common_dependencies_without_vision(
     dependency_installation: DependencyInstallation, mode: DependencySource
 ) -> None:
     """Install the workspace without enabling optional packages."""
-    dependency_installation.run(mode, "").check_returncode()
+    dependency_installation.run(mode=mode, packages="").check_returncode()
     assert [
         command
         for command in dependency_installation.read_commands()
@@ -184,7 +184,7 @@ def test_shared_installer_selects_drake(
 ) -> None:
     """Install Drake when the semantic digital twin dependencies are selected."""
     dependency_installation.run(
-        DependencySource.DEFAULT, OptionalPackage.SEMANTIC_DIGITAL_TWIN
+        mode=DependencySource.DEFAULT, packages=OptionalPackage.SEMANTIC_DIGITAL_TWIN
     ).check_returncode()
     assert dependency_installation.read_commands()[-1] == [
         Program.UV,
@@ -202,7 +202,7 @@ def test_shared_installer_rejects_invalid_selection_before_installing(
 ) -> None:
     """Leave the environment untouched when an installation option is invalid."""
     assert (
-        dependency_installation.run(mode, packages).returncode
+        dependency_installation.run(mode=mode, packages=packages).returncode
         == ExitStatus.INVALID_SELECTION
     )
     assert dependency_installation.read_commands() == []
@@ -216,7 +216,7 @@ def test_shared_installer_stops_on_system_installation_failure(
         InstallValue.SYSTEM_INSTALLER
     )
     assert (
-        dependency_installation.run(DependencySource.DEFAULT, "").returncode
+        dependency_installation.run(mode=DependencySource.DEFAULT, packages="").returncode
         == InstallationRecorder.failure_status
     )
     assert [command[0] for command in dependency_installation.read_commands()] == [

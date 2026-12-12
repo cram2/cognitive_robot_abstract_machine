@@ -36,7 +36,7 @@ class DummyAnnotator(BaseAnnotator):
         self.published = False
 
     @record_time
-    def compute(self, duration: float) -> None:
+    def compute(self, *, duration: float) -> None:
         time.sleep(duration)
 
     @publish_variables
@@ -97,14 +97,14 @@ class TestUtilsDecorators(object):
         duration = 0.1
         dummy = DummyAnnotator()
 
-        dummy.compute(duration)
+        dummy.compute(duration=duration)
 
         assert hasattr(dummy, "_times")
         assert dummy._times["compute"] == pytest.approx(duration, abs=0.01), (
             "Timing was not updated"
         )
 
-        dummy.compute(duration * 2)
+        dummy.compute(duration=duration * 2)
         assert hasattr(dummy, "_times")
         assert dummy._times["compute"] == pytest.approx(duration * 2, abs=0.01), (
             "Timing was not updated"

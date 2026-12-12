@@ -33,7 +33,7 @@ class RecorderStatus(IntEnum):
 
 
 # %% Installation recording
-@dataclass
+@dataclass(kw_only=True)
 class InstallationRecorder:
     """Record external installation requests and simulate a selected failure."""
 
@@ -44,7 +44,7 @@ class InstallationRecorder:
     failure_status: int = 23
     """Status returned by the selected failing executable."""
 
-    def run(self, executable: str, arguments: list[str]) -> int:
+    def run(self, *, executable: str, arguments: list[str]) -> int:
         """Record a command, forwarding privilege requests to the local mimics."""
         if executable == RecorderSetting.PRIVILEGE_COMMAND:
             return subprocess.run(arguments, check=False).returncode
@@ -61,7 +61,7 @@ class InstallationRecorder:
 if __name__ == "__main__":
     raise SystemExit(
         InstallationRecorder(
-            Path(os.environ[RecorderSetting.COMMAND_LOG]),
-            os.environ.get(RecorderSetting.FAILURE_COMMAND, ""),
-        ).run(Path(sys.argv[0]).name, sys.argv[1:])
+            command_log=Path(os.environ[RecorderSetting.COMMAND_LOG]),
+            failure_command=os.environ.get(RecorderSetting.FAILURE_COMMAND, ""),
+        ).run(executable=Path(sys.argv[0]).name, arguments=sys.argv[1:])
     )

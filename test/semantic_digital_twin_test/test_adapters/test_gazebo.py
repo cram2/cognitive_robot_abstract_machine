@@ -236,7 +236,7 @@ class TestSingleModelParsing:
             1.0,
         )
 
-    def test_a_material_color_without_opacity_is_opaque(self, gazebo_paths):
+    def test_a_material_color_without_opacity_is_opaque(self, *, gazebo_paths):
         world = GazeboParser.from_file(
             file_path=gazebo_paths.diffuse_without_opacity
         ).create_world()

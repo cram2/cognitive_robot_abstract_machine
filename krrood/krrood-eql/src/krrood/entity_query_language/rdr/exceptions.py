@@ -149,7 +149,7 @@ class UndeclaredInferenceTarget(DataclassException):
 # %% rule-tree serialization
 
 
-@dataclass
+@dataclass(kw_only=True)
 class EmptyRuleTreeError(DataclassException):
     """
     Raised when serializing an RDR that has no rules yet.

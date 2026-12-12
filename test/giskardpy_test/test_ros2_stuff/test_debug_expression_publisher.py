@@ -4,6 +4,8 @@ Tests visualizing the debug expressions of motion statechart nodes.
 
 from __future__ import annotations
 
+from krrood.patterns.called_positionally import called_positionally
+
 import builtins
 import importlib
 import sys
@@ -77,7 +79,7 @@ class NodeRegisteringDebugExpressions(EndedByOwner, MotionStatechartNode):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FakeMarkerPublisher:
     """
     Captures published marker arrays so tests can assert without a live RViz.
@@ -88,6 +90,7 @@ class FakeMarkerPublisher:
     The published marker arrays, oldest first.
     """
 
+    @called_positionally
     def publish(self, marker_array: MarkerArray) -> None:
         """
         Record `marker_array` instead of sending it.
@@ -131,7 +134,7 @@ def point_debug_expression(name: str, world: World) -> DebugExpression:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NodesStartingInTurn:
     """
     A statechart in which :attr:`first` runs from the start and :attr:`second` only
@@ -154,7 +157,7 @@ class NodesStartingInTurn:
     """
 
     @classmethod
-    def build(cls, context: StatechartContext) -> NodesStartingInTurn:
+    def build(cls, *, context: StatechartContext) -> NodesStartingInTurn:
         """
         :param context: The context the statechart is built in.
         :return: The statechart and its nodes.
@@ -385,7 +388,7 @@ def test_only_the_debug_expressions_of_running_nodes_are_published(
     Nodes that have not started yet show no markers.
     """
     executor = create_executor(cylinder_bot_world, publishing)
-    nodes = NodesStartingInTurn.build(executor.context)
+    nodes = NodesStartingInTurn.build(context=executor.context)
     executor.compile(statechart=nodes.statechart)
 
     executor.tick()
@@ -434,7 +437,7 @@ def test_ticking_compiles_no_debug_expressions(
     even one at which other nodes start running.
     """
     executor = create_executor(cylinder_bot_world, publishing)
-    nodes = NodesStartingInTurn.build(executor.context)
+    nodes = NodesStartingInTurn.build(context=executor.context)
     executor.compile(statechart=nodes.statechart)
 
     def fail_compiling(**kwargs) -> None:
@@ -463,7 +466,7 @@ def test_publishing_builds_no_markers_after_compiling(
     them, also for nodes that start running later.
     """
     executor = create_executor(cylinder_bot_world, publishing)
-    nodes = NodesStartingInTurn.build(executor.context)
+    nodes = NodesStartingInTurn.build(context=executor.context)
     executor.compile(statechart=nodes.statechart)
 
     def fail_building_markers(**kwargs) -> Marker:
@@ -489,7 +492,7 @@ def test_markers_are_published_at_the_publish_frequency(
     """
     executor = create_executor(cylinder_bot_world, publishing)
     publishing.publish_frequency = 1 / (3 * executor.context.require_tick_duration())
-    executor.compile(statechart=NodesStartingInTurn.build(executor.context).statechart)
+    executor.compile(statechart=NodesStartingInTurn.build(context=executor.context).statechart)
     published_ticks = []
     monkeypatch.setattr(
         publishing._marker_publisher,
@@ -510,7 +513,7 @@ def test_markers_show_the_current_values_without_recompiling(
     The published markers follow the world state through the compiled function.
     """
     executor = create_executor(cylinder_bot_world, publishing)
-    nodes = NodesStartingInTurn.build(executor.context)
+    nodes = NodesStartingInTurn.build(context=executor.context)
     executor.compile(statechart=nodes.statechart)
     executor.tick()
     fake = FakeMarkerPublisher()
@@ -542,7 +545,7 @@ def test_switched_off_publishing_neither_collects_nor_publishes(
     """
     publishing.publishes_markers = False
     executor = create_executor(cylinder_bot_world, publishing)
-    nodes = NodesStartingInTurn.build(executor.context)
+    nodes = NodesStartingInTurn.build(context=executor.context)
     monkeypatch.setattr(
         publishing._marker_publisher,
         "submit",
@@ -561,7 +564,7 @@ def test_the_end_of_a_run_deletes_the_markers(publishing, cylinder_bot_world):
     No marker stays shown once a run stopped.
     """
     executor = create_executor(cylinder_bot_world, publishing)
-    executor.compile(statechart=NodesStartingInTurn.build(executor.context).statechart)
+    executor.compile(statechart=NodesStartingInTurn.build(context=executor.context).statechart)
     executor.tick()
 
     executor.finish_run()
@@ -576,11 +579,11 @@ def test_compiling_again_forgets_the_nodes_of_the_previous_statechart(
     Only the nodes of the statechart compiled last are visualized.
     """
     executor = create_executor(cylinder_bot_world, publishing)
-    previous = NodesStartingInTurn.build(executor.context)
+    previous = NodesStartingInTurn.build(context=executor.context)
     executor.compile(statechart=previous.statechart)
     executor.tick()
 
-    current = NodesStartingInTurn.build(executor.context)
+    current = NodesStartingInTurn.build(context=executor.context)
     executor.compile(statechart=current.statechart)
 
     assert set(publishing._visualizations_per_node) == {current.first, current.second}
@@ -678,7 +681,7 @@ def test_finishing_a_run_after_publishing_raised_releases_the_visualizations(
     The end of a run forgets the visualizations even when the publishing thread ended.
     """
     executor = create_executor(cylinder_bot_world, publishing)
-    executor.compile(statechart=NodesStartingInTurn.build(executor.context).statechart)
+    executor.compile(statechart=NodesStartingInTurn.build(context=executor.context).statechart)
     marker_publisher = publishing._marker_publisher
 
     def raise_error(
@@ -736,7 +739,7 @@ def test_a_statechart_compiled_after_publishing_raised_publishes_again(
     statecharts compiled after it.
     """
     executor = create_executor(cylinder_bot_world, publishing)
-    executor.compile(statechart=NodesStartingInTurn.build(executor.context).statechart)
+    executor.compile(statechart=NodesStartingInTurn.build(context=executor.context).statechart)
     failed_marker_publisher = publishing._marker_publisher
 
     def raise_error(
@@ -753,7 +756,7 @@ def test_a_statechart_compiled_after_publishing_raised_publishes_again(
     executor.tick()
     failed_marker_publisher._thread.join()
     executor.finish_run()
-    nodes = NodesStartingInTurn.build(executor.context)
+    nodes = NodesStartingInTurn.build(context=executor.context)
 
     executor.compile(statechart=nodes.statechart)
     executor.tick()
@@ -772,7 +775,7 @@ def test_compiling_after_publishing_raised_removes_the_failed_publisher_from_the
     is compiled after it.
     """
     executor = create_executor(cylinder_bot_world, publishing)
-    executor.compile(statechart=NodesStartingInTurn.build(executor.context).statechart)
+    executor.compile(statechart=NodesStartingInTurn.build(context=executor.context).statechart)
     failed_marker_publisher = publishing._marker_publisher
 
     def raise_error(
@@ -790,7 +793,7 @@ def test_compiling_after_publishing_raised_removes_the_failed_publisher_from_the
     failed_marker_publisher._thread.join()
     executor.finish_run()
 
-    executor.compile(statechart=NodesStartingInTurn.build(executor.context).statechart)
+    executor.compile(statechart=NodesStartingInTurn.build(context=executor.context).statechart)
 
     assert failed_marker_publisher.marker_publisher.publisher not in list(
         rclpy_node.publishers
