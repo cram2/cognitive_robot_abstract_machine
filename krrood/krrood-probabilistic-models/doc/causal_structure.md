@@ -72,11 +72,26 @@ supplies or checks that set. Estimation stays in the circuit; nothing in
   orders of the variables with GRaSP (Lam, Andrews and Ramsey, 2022) and the same score.
   It assumes no hidden common cause and is pointwise consistent under assumptions
   weaker than faithfulness; causal-learn tucks any edge at the first level of its
-  search and only covered edges deeper, shuffling with a seeded `random`. Both
-  score-based learners apply tiers, required and forbidden edges after the search, giving
-  the maximally oriented graph, and raise `LearnedGraphViolatesEdgeConstraints` where
-  the found graph breaks them: a forbidden directed edge, a required edge missing or
-  reversed, or an adjacency forbidden both ways.
+  search and only covered edges deeper, shuffling with a seeded `random`.
+  `learning.BestOrderScoreSearchStructureLearner` runs BOSS (Andrews et al., 2023):
+  causal-learn's order search followed by `learning.BackwardEquivalenceSearch`, the
+  backward phase of greedy equivalence search, which the paper's proof of asymptotic
+  correctness needs and causal-learn leaves out. The three score-based learners apply
+  tiers, required and forbidden edges after the search, giving the maximally oriented
+  graph, and raise `LearnedGraphViolatesEdgeConstraints` where the found graph breaks
+  them: a forbidden directed edge, a required edge missing or reversed, or an adjacency
+  forbidden both ways.
+  On numbers, the constraint-based learners test with Fisher's z (linear Gaussian
+  columns), the kernel-based test or its randomized approximation (any dependence), and
+  the score-based ones score with the Bayesian information criterion, its penalty set
+  to Schwarz's 0.5 unless given; the columns are then scaled to unit variance instead of
+  discretized, and a column holding no numbers raises `NonNumericColumns`.
+  `learning.ExactScoreSearchStructureLearner` finds the graph of the globally best
+  Bayesian information criterion by A* (Yuan and Malone, 2013) or dynamic programming
+  (Silander and Myllymäki, 2006) on continuous columns, among the graphs obeying the
+  tiers and the required and forbidden edges, and returns its equivalence class
+  oriented by them. Its criterion always takes Schwarz's penalty. Its time and memory
+  grow exponentially, so it refuses more than 15 variables by default.
   `learning.FastCausalInferenceStructureLearner` allows hidden confounders, see
   {ref}`section:hidden-confounders`.
   `learning.RelationalCausalStructureLearner` does the same with any learner on a

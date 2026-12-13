@@ -52,6 +52,18 @@ def reading_building_on(
     return reading
 
 
+def release_every_ready_message(
+    *, held_back: HeldBackMessages
+) -> list[ReceivedMessage]:
+    """
+    :return: The messages `held_back` releases now, in the order it releases them.
+    """
+    released = []
+    while (message := held_back.release_next_ready_message()) is not None:
+        released.append(message)
+    return released
+
+
 # %% naming the required positions
 
 
@@ -130,7 +142,7 @@ def test_a_message_requiring_nothing_is_released_at_once(
 
     held_back.hold(received=message)
 
-    assert held_back.release_ready_messages() == [message]
+    assert release_every_ready_message(held_back=held_back) == [message]
 
 
 def test_a_message_is_held_back_until_what_it_requires_was_applied(
@@ -141,11 +153,11 @@ def test_a_message_is_held_back_until_what_it_requires_was_applied(
     message = received(reading=reading_building_on(sender=sender, required=required))
     held_back.hold(received=message)
 
-    released_before = held_back.release_ready_messages()
+    released_before = release_every_ready_message(held_back=held_back)
     receiver.record_applied(position=required.position)
 
     assert released_before == []
-    assert held_back.release_ready_messages() == [message]
+    assert release_every_ready_message(held_back=held_back) == [message]
 
 
 def test_a_message_behind_a_held_back_one_waits_for_it(
@@ -161,11 +173,11 @@ def test_a_message_behind_a_held_back_one_waits_for_it(
     held_back.hold(received=first)
     held_back.hold(received=second)
 
-    released_before = held_back.release_ready_messages()
+    released_before = release_every_ready_message(held_back=held_back)
     receiver.record_applied(position=required.position)
 
     assert released_before == []
-    assert held_back.release_ready_messages() == [first, second]
+    assert release_every_ready_message(held_back=held_back) == [first, second]
 
 
 def test_a_released_message_is_not_released_again(
@@ -173,9 +185,9 @@ def test_a_released_message_is_not_released_again(
 ) -> None:
     held_back = HeldBackMessages(participants=[receiver])
     held_back.hold(received=received(reading=sender.read_counter(reading=1)))
-    held_back.release_ready_messages()
+    release_every_ready_message(held_back=held_back)
 
-    assert held_back.release_ready_messages() == []
+    assert release_every_ready_message(held_back=held_back) == []
 
 
 def test_any_participant_may_have_caught_up_with_a_required_position(
@@ -191,4 +203,4 @@ def test_any_participant_may_have_caught_up_with_a_required_position(
 
     held_back.hold(received=message)
 
-    assert held_back.release_ready_messages() == [message]
+    assert release_every_ready_message(held_back=held_back) == [message]

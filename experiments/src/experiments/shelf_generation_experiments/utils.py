@@ -1,3 +1,7 @@
+"""
+Object categories of the Sage10k dataset and matching meshes to them.
+"""
+
 from __future__ import annotations
 
 import math
@@ -130,7 +134,7 @@ class ObjectType(StrEnum):
 
 
 # %% mesh candidate pool
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class MeshCandidate:
     """
     A mesh asset available for rendering a sampled object, together with the generalized
@@ -164,7 +168,7 @@ class MeshCandidate:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MeshTypeMatcher:
     """
     Selects, from a pool of candidate meshes, a random one captured from an object of
@@ -191,6 +195,7 @@ class MeshTypeMatcher:
 
     def random_match(
         self,
+        *,
         object_type: ObjectType,
         max_extents: Scale | None = None,
         target_extents: Scale | None = None,
@@ -222,13 +227,18 @@ class MeshTypeMatcher:
         ]
         if max_extents is not None:
             pool = [
-                candidate for candidate in pool if self._fits(candidate, max_extents)
+                candidate
+                for candidate in pool
+                if self._fits(candidate=candidate, max_extents=max_extents)
             ]
         if target_extents is None:
             return random.choice(pool) if pool else None
 
         scored = [
-            (self._size_mismatch(candidate, target_extents), candidate)
+            (
+                self._size_mismatch(candidate=candidate, target_extents=target_extents),
+                candidate,
+            )
             for candidate in pool
         ]
         eligible = [
@@ -241,7 +251,7 @@ class MeshTypeMatcher:
         return min(eligible, key=lambda scored_candidate: scored_candidate[0])[1]
 
     @staticmethod
-    def _size_mismatch(candidate: MeshCandidate, target_extents: Scale) -> float:
+    def _size_mismatch(*, candidate: MeshCandidate, target_extents: Scale) -> float:
         """
         How far *candidate*'s real size is from *target_extents*, as the largest
         absolute log-ratio across the three axes.
@@ -270,7 +280,7 @@ class MeshTypeMatcher:
         )
 
     @staticmethod
-    def _fits(candidate: MeshCandidate, max_extents: Scale) -> bool:
+    def _fits(*, candidate: MeshCandidate, max_extents: Scale) -> bool:
         """
         Whether *candidate*'s real-world size stays within *max_extents* on every axis.
         Candidates of unknown size are treated as fitting.

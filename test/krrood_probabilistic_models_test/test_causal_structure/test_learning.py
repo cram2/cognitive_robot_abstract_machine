@@ -22,6 +22,7 @@ from krrood.probabilistic_models.causal_structure.identification import (
     IdentifiedEffect,
 )
 from krrood.probabilistic_models.causal_structure.learning import (
+    BestOrderScoreSearchStructureLearner,
     DiscretizedTableStructureLearner,
     GreedyEquivalenceSearchStructureLearner,
     GreedyRelaxationsOfTheSparsestPermutationStructureLearner,
@@ -38,6 +39,7 @@ from .structural_causal_models import chain_with_a_copy, collider, season_fork
         PeterClarkStructureLearner,
         GreedyEquivalenceSearchStructureLearner,
         GreedyRelaxationsOfTheSparsestPermutationStructureLearner,
+        BestOrderScoreSearchStructureLearner,
     ]
 )
 def learner(request: pytest.FixtureRequest) -> DiscretizedTableStructureLearner:

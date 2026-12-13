@@ -47,6 +47,7 @@ from semantic_digital_twin.specifications.connections import (
     ScrewAxisConnectionSpecification,
 )
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+    Airplane,
     Door,
     EntryWay,
     Handle,
@@ -435,6 +436,45 @@ def test_a_moved_branch_stays_moved_through_a_round_trip(session, world_setup):
     np.testing.assert_allclose(
         moved.global_transform.to_np(), r2.global_transform.to_np()
     )
+
+
+# %% airplanes
+
+
+def test_an_airplane_keeps_its_attached_parts_through_an_orm_round_trip(
+    session: Session, assembled_airplane_world: World
+) -> None:
+    """
+    Every part attached to an airplane, one or several of its kind, comes back in the
+    field of its kind once the world is stored and loaded.
+    """
+    [airplane] = assembled_airplane_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=Airplane
+    )
+    [reconstructed_airplane] = load_after_storing(
+        assembled_airplane_world, session
+    ).get_semantic_annotations_by_type(semantic_annotation_type=Airplane)
+
+    assert [part.name for part in reconstructed_airplane.wings] == [
+        part.name for part in airplane.wings
+    ]
+    assert [part.name for part in reconstructed_airplane.rear_wings] == [
+        part.name for part in airplane.rear_wings
+    ]
+    assert [part.name for part in reconstructed_airplane.motor_grills] == [
+        part.name for part in airplane.motor_grills
+    ]
+    assert reconstructed_airplane.landing_gear.name == airplane.landing_gear.name
+    assert reconstructed_airplane.under_body.name == airplane.under_body.name
+    assert [part.name for part in reconstructed_airplane.wheels] == [
+        part.name for part in airplane.wheels
+    ]
+    assert [part.name for part in reconstructed_airplane.propellers] == [
+        part.name for part in airplane.propellers
+    ]
+    assert [part.name for part in reconstructed_airplane.cockpit_windows] == [
+        part.name for part in airplane.cockpit_windows
+    ]
 
 
 # %% screw axis connection

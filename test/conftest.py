@@ -1147,7 +1147,7 @@ def pr2_apartment_state_reset(pr2_apartment_world):
 ###############################
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RosPublishers:
     """
     Keeps the ros publishers a test started and stops them when the test ends.
@@ -1161,7 +1161,7 @@ class RosPublishers:
     The publishers started so far, in the order they were started.
     """
 
-    def adopt(self, publisher: CallbackT) -> CallbackT:
+    def adopt(self, *, publisher: CallbackT) -> CallbackT:
         """
         :param publisher: The publisher whose lifetime ends with the test.
         :return: the publisher itself, so it can be adopted where it is created.

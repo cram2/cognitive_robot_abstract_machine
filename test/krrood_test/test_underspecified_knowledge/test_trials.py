@@ -25,6 +25,7 @@ from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.parametrization.trials.campaigns import TrialCampaign
 from krrood.probabilistic_models.causal_structure.learning import (
+    BestOrderScoreSearchStructureLearner,
     GreedyRelaxationsOfTheSparsestPermutationStructureLearner,
 )
 from krrood.parametrization.trials.exceptions import (
@@ -583,6 +584,25 @@ def test_greedy_relaxations_find_the_same_causes_of_landing(throws_in_the_wind):
     model = ModelOfThrows(
         trials=throws_in_the_wind,
         structure_learner=GreedyRelaxationsOfTheSparsestPermutationStructureLearner(),
+    )
+
+    causes = model.causal_backend.rank_causes(expression=landing())
+
+    throw = variable(Throw, domain=[])
+    assert {found.cause_variable.name for found in causes} == {
+        throw.parameters.angle._name_,
+        throw.measurements.reached_angle._name_,
+    }
+
+
+def test_best_order_score_search_finds_the_same_causes_of_landing(throws_in_the_wind):
+    """
+    Learned with best order score search under the trials' tiers, the aimed and the
+    reached angle are the causes of landing.
+    """
+    model = ModelOfThrows(
+        trials=throws_in_the_wind,
+        structure_learner=BestOrderScoreSearchStructureLearner(),
     )
 
     causes = model.causal_backend.rank_causes(expression=landing())

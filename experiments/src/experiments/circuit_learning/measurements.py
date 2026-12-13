@@ -368,7 +368,7 @@ class QueryMeasurement(DependsOnSeedSequence):
                     configuration=self.configuration,
                     number_of_conditioned_variables=size,
                     conditioning_time=MeanAndStandardDeviation.from_measurements(
-                        milliseconds, Unit.MILLISECONDS
+                        measurements=milliseconds, unit=Unit.MILLISECONDS
                     ),
                 )
             )
@@ -395,7 +395,7 @@ class QueryMeasurement(DependsOnSeedSequence):
                     configuration=self.configuration,
                     number_of_simple_sets=size,
                     truncation_time=MeanAndStandardDeviation.from_measurements(
-                        milliseconds, Unit.MILLISECONDS
+                        measurements=milliseconds, unit=Unit.MILLISECONDS
                     ),
                 )
             )

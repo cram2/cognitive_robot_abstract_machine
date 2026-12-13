@@ -27,7 +27,7 @@ from experiments.causal_reasoning.mutagenesis.exceptions import (
 )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class MutagenesisDatabaseConnection:
     """
     Connection details for the CTU relational-dataset repository's Mutagenesis database.
@@ -110,7 +110,7 @@ def fetch_mutagenesis_molecules(
         atoms = pd.read_sql_table("atoms", engine)
         bonds = pd.read_sql_table("bonds", engine)
     except OperationalError as error:
-        raise MutagenesisDatasetUnavailableError(str(error)) from error
+        raise MutagenesisDatasetUnavailableError(reason=str(error)) from error
     finally:
         engine.dispose()
 
