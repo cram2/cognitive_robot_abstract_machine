@@ -88,7 +88,7 @@ from experiments.experiment_definitions import (
 # %% Self-contained domain types
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class Gadget(Symbol):
     """A small symbol with a few attributes used to exercise filters and aggregations."""
 
@@ -108,7 +108,7 @@ class Gadget(Symbol):
     """
 
 
-@dataclass(unsafe_hash=True)
+@dataclass(unsafe_hash=True, kw_only=True)
 class Owner(Symbol):
     """A symbol used as a second source to exercise multi-source (cross-product) queries."""
 
@@ -147,7 +147,7 @@ def _build_owners(count: int) -> list[Owner]:
 # %% Workloads
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Workload:
     """
     A single, self-contained unit of EQL work.
@@ -206,10 +206,10 @@ def build_workloads() -> list[Workload]:
         aggregation and generative inference.
     """
     return [
-        Workload("filter", _workload_filter),
-        Workload("multi_source", _workload_multi_source),
-        Workload("aggregation", _workload_aggregation),
-        Workload("inference", _workload_inference),
+        Workload(name="filter", run=_workload_filter),
+        Workload(name="multi_source", run=_workload_multi_source),
+        Workload(name="aggregation", run=_workload_aggregation),
+        Workload(name="inference", run=_workload_inference),
     ]
 
 
@@ -255,7 +255,7 @@ def apply_monitoring_level(level: MonitoringLevel) -> Iterator[None]:
 # %% A/B wall-clock measurement
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MonitoringLevelResult(ExperimentResult):
     """One row of the A/B comparison table: timing for a single monitoring level."""
 
@@ -317,8 +317,9 @@ def run_ab_comparison(
     ]
     stats = {
         level: MeanAndStandardDeviation.from_measurements(
-            measure_level(level, workloads, iterations, warmups), unit=Unit.SECONDS
-        ).to(Unit.MILLISECONDS)
+            measurements=measure_level(level, workloads, iterations, warmups),
+            unit=Unit.SECONDS,
+        ).to(unit=Unit.MILLISECONDS)
         for level in ordered_levels
     }
     baseline_ms = stats[MonitoringLevel.BOTH_OFF].mean
@@ -338,7 +339,7 @@ def run_ab_comparison(
                 overhead_vs_baseline_percent=overhead_percent,
             )
         )
-    return ExperimentsTable(rows)
+    return ExperimentsTable(experiments=rows)
 
 
 # %% Per-line profiling
@@ -523,7 +524,7 @@ def main() -> None:
     print("EQL monitoring overhead - milliseconds per pass over all workloads:\n")
     print(_markdown_ab_table(table))
     print("\nTypst table:\n")
-    print(TypstRenderer(table).render_table())
+    print(TypstRenderer(experiments_table=table).render_table())
     print(f"\nReport written to: {report_path}")
 
 

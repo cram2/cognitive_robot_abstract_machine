@@ -49,8 +49,12 @@ def mass_distributions():
     Familiar mass distributions for twenty cups and twenty pots.
     """
     return [
-        MassDistribution(Cup, mean=0.25, standard_deviation=0.03, number_of_samples=20),
-        MassDistribution(Pot, mean=2.50, standard_deviation=0.20, number_of_samples=20),
+        MassDistribution(
+            object_class=Cup, mean=0.25, standard_deviation=0.03, number_of_samples=20
+        ),
+        MassDistribution(
+            object_class=Pot, mean=2.50, standard_deviation=0.20, number_of_samples=20
+        ),
     ]
 
 
@@ -107,10 +111,10 @@ def test_generated_objects_flow_into_the_confidence_model_unchanged(mass_distrib
     """
     np.random.seed(0)
     generated = generate_familiar_objects(mass_distributions)
-    model = ConfidenceModel.fit_from_instances(generated)
+    model = ConfidenceModel.fit_from_instances(instances=generated)
 
     familiar_probe = Cup(root=Body(inertial=Inertial(mass=0.25)))
     outlier_probe = Cup(root=Body(inertial=Inertial(mass=50.0)))
 
-    assert model.is_familiar(familiar_probe)
-    assert not model.is_familiar(outlier_probe)
+    assert model.is_familiar(instance=familiar_probe)
+    assert not model.is_familiar(instance=outlier_probe)

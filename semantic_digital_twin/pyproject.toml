@@ -57,7 +57,7 @@ dependencies = [
     "plyfile",
     "huggingface-hub",
     "vhacdx",
-    "rerun-sdk[datafusion]",
+    "rerun-sdk[catalog]>=0.35",
     "imageio",
     "imageio-ffmpeg",
     "psutil~=5.9.0",

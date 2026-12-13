@@ -205,16 +205,16 @@ def _cases() -> list[NodeRoundTripCase]:
     """
     return [
         NodeRoundTripCase(
-            GripperMoveTask,
-            lambda world: [
+            node_type=GripperMoveTask,
+            build_nodes=lambda world: [
                 GripperMoveTask(
                     action_topic=GripperActionName.MOVE, width=0.04, speed=0.1
                 )
             ],
         ),
         NodeRoundTripCase(
-            GripperGraspTask,
-            lambda world: [
+            node_type=GripperGraspTask,
+            build_nodes=lambda world: [
                 GripperGraspTask(
                     action_topic=GripperActionName.GRASP,
                     width=0.02,
@@ -226,8 +226,10 @@ def _cases() -> list[NodeRoundTripCase]:
             ],
         ),
         NodeRoundTripCase(
-            GripperHomingTask,
-            lambda world: [GripperHomingTask(action_topic=GripperActionName.HOMING)],
+            node_type=GripperHomingTask,
+            build_nodes=lambda world: [
+                GripperHomingTask(action_topic=GripperActionName.HOMING)
+            ],
         ),
     ]
 

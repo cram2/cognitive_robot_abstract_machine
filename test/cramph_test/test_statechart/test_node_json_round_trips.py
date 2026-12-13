@@ -109,37 +109,57 @@ def _cases() -> list[NodeRoundTripCase]:
     :return: One case per node class of cramph.
     """
     return [
-        NodeRoundTripCase(EndedByOwner, lambda world: [EndedByOwner()]),
         NodeRoundTripCase(
-            SucceedsOnObservingTrue, lambda world: [SucceedsOnObservingTrue()]
+            node_type=EndedByOwner, build_nodes=lambda world: [EndedByOwner()]
         ),
-        NodeRoundTripCase(StructureCopyNode, lambda world: [StructureCopyNode()]),
         NodeRoundTripCase(
-            StructureCopyCompositeNode, lambda world: [StructureCopyCompositeNode()]
+            node_type=SucceedsOnObservingTrue,
+            build_nodes=lambda world: [SucceedsOnObservingTrue()],
         ),
-        NodeRoundTripCase(EndStatechart, lambda world: [EndStatechart()]),
         NodeRoundTripCase(
-            CancelStatechart,
-            lambda world: [
+            node_type=StructureCopyNode, build_nodes=lambda world: [StructureCopyNode()]
+        ),
+        NodeRoundTripCase(
+            node_type=StructureCopyCompositeNode,
+            build_nodes=lambda world: [StructureCopyCompositeNode()],
+        ),
+        NodeRoundTripCase(
+            node_type=EndStatechart, build_nodes=lambda world: [EndStatechart()]
+        ),
+        NodeRoundTripCase(
+            node_type=CancelStatechart,
+            build_nodes=lambda world: [
                 never_true := ConstFalseNode(),
                 CancelStatechart.when_true(
                     node=never_true, exception=NodeNotFoundError(name="node")
                 ),
             ],
         ),
-        NodeRoundTripCase(CheckTickCount, lambda world: [CheckTickCount(threshold=3)]),
-        NodeRoundTripCase(Print, lambda world: [Print(message="message")]),
-        NodeRoundTripCase(CountSeconds, lambda world: [CountSeconds(seconds=1.5)]),
         NodeRoundTripCase(
-            CountSimulationTimeSeconds,
-            lambda world: [CountSimulationTimeSeconds(seconds=1.5)],
+            node_type=CheckTickCount,
+            build_nodes=lambda world: [CheckTickCount(threshold=3)],
         ),
-        NodeRoundTripCase(CountTicks, lambda world: [CountTicks(ticks=3)]),
-        NodeRoundTripCase(Pulse, lambda world: [Pulse(length=2)]),
-        NodeRoundTripCase(CountNodeResets, _watched_node_and_its_reset_counter),
         NodeRoundTripCase(
-            MoveBranch,
-            lambda world: [
+            node_type=Print, build_nodes=lambda world: [Print(message="message")]
+        ),
+        NodeRoundTripCase(
+            node_type=CountSeconds,
+            build_nodes=lambda world: [CountSeconds(seconds=1.5)],
+        ),
+        NodeRoundTripCase(
+            node_type=CountSimulationTimeSeconds,
+            build_nodes=lambda world: [CountSimulationTimeSeconds(seconds=1.5)],
+        ),
+        NodeRoundTripCase(
+            node_type=CountTicks, build_nodes=lambda world: [CountTicks(ticks=3)]
+        ),
+        NodeRoundTripCase(node_type=Pulse, build_nodes=lambda world: [Pulse(length=2)]),
+        NodeRoundTripCase(
+            node_type=CountNodeResets, build_nodes=_watched_node_and_its_reset_counter
+        ),
+        NodeRoundTripCase(
+            node_type=MoveBranch,
+            build_nodes=lambda world: [
                 MoveBranch(
                     branch_root=world.get_kinematic_structure_entity_by_name(
                         name="tip"
@@ -151,70 +171,76 @@ def _cases() -> list[NodeRoundTripCase]:
             ],
         ),
         NodeRoundTripCase(
-            Sequence, lambda world: [Sequence(nodes=[ConstTrueNode(), ConstTrueNode()])]
+            node_type=Sequence,
+            build_nodes=lambda world: [
+                Sequence(nodes=[ConstTrueNode(), ConstTrueNode()])
+            ],
         ),
         NodeRoundTripCase(
-            Parallel,
-            lambda world: [
+            node_type=Parallel,
+            build_nodes=lambda world: [
                 Parallel(nodes=[ConstTrueNode(), ConstFalseNode()], minimum_success=1)
             ],
         ),
         NodeRoundTripCase(
-            TryInOrder,
-            lambda world: [
+            node_type=TryInOrder,
+            build_nodes=lambda world: [
                 TryInOrder(nodes=[_node_that_can_fail(), _node_that_can_fail()])
             ],
         ),
         NodeRoundTripCase(
-            TryAll, lambda world: [TryAll(nodes=[ConstTrueNode(), ConstTrueNode()])]
+            node_type=TryAll,
+            build_nodes=lambda world: [
+                TryAll(nodes=[ConstTrueNode(), ConstTrueNode()])
+            ],
         ),
         NodeRoundTripCase(
-            CompositeNodeChoosingItsChild,
-            lambda world: [CompositeNodeChoosingItsChild()],
+            node_type=CompositeNodeChoosingItsChild,
+            build_nodes=lambda world: [CompositeNodeChoosingItsChild()],
         ),
         NodeRoundTripCase(
-            StatementNode,
-            lambda world: [StatementNode(statement=a(ConstTrueNode)())],
+            node_type=StatementNode,
+            build_nodes=lambda world: [StatementNode(statement=a(ConstTrueNode)())],
         ),
         NodeRoundTripCase(
-            RepeatUntil,
-            lambda world: [
+            node_type=RepeatUntil,
+            build_nodes=lambda world: [
                 RepeatUntil(
                     task=_node_that_can_fail(), stop_retry_monitor=ConstFalseNode()
                 )
             ],
         ),
         NodeRoundTripCase(
-            PausedWhileTrue,
-            lambda world: [
+            node_type=PausedWhileTrue,
+            build_nodes=lambda world: [
                 PausedWhileTrue(
                     monitor=ConstFalseNode(), monitored_node=ConstTrueNode()
                 )
             ],
         ),
         NodeRoundTripCase(
-            PausedUntilTrue,
-            lambda world: [
+            node_type=PausedUntilTrue,
+            build_nodes=lambda world: [
                 PausedUntilTrue(monitor=ConstTrueNode(), monitored_node=ConstTrueNode())
             ],
         ),
         NodeRoundTripCase(
-            StartedWhenTrue,
-            lambda world: [
+            node_type=StartedWhenTrue,
+            build_nodes=lambda world: [
                 StartedWhenTrue(monitor=ConstTrueNode(), monitored_node=ConstTrueNode())
             ],
         ),
         NodeRoundTripCase(
-            StoppedWhenTrue,
-            lambda world: [
+            node_type=StoppedWhenTrue,
+            build_nodes=lambda world: [
                 StoppedWhenTrue(
                     monitor=ConstFalseNode(), monitored_node=ConstTrueNode()
                 )
             ],
         ),
         NodeRoundTripCase(
-            CancelledWhenTrue,
-            lambda world: [
+            node_type=CancelledWhenTrue,
+            build_nodes=lambda world: [
                 CancelledWhenTrue(
                     monitor=ConstFalseNode(),
                     monitored_node=ConstTrueNode(),
@@ -222,10 +248,13 @@ def _cases() -> list[NodeRoundTripCase]:
                 )
             ],
         ),
-        NodeRoundTripCase(FailureHandlingNode, _failing_node_and_its_failure_handler),
         NodeRoundTripCase(
-            HandledOnFailure,
-            lambda world: [
+            node_type=FailureHandlingNode,
+            build_nodes=_failing_node_and_its_failure_handler,
+        ),
+        NodeRoundTripCase(
+            node_type=HandledOnFailure,
+            build_nodes=lambda world: [
                 HandledOnFailure(
                     handled_node=_node_that_can_fail(),
                     failure_handling_strategy=RetryFailedNode(maximum_attempts=2),

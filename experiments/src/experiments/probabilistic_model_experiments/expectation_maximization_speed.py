@@ -39,7 +39,7 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.helper import (
 
 
 # %% starting parameters
-@dataclass
+@dataclass(kw_only=True)
 class StartingParameters:
     """
     The parameters both mixtures start from: equal weights, the means of randomly chosen
@@ -59,6 +59,7 @@ class StartingParameters:
     @classmethod
     def from_random_rows(
         cls,
+        *,
         data: np.ndarray,
         number_of_components: int,
         minimum_scale: float,
@@ -80,7 +81,7 @@ class StartingParameters:
 
 
 # %% results
-@dataclass
+@dataclass(kw_only=True)
 class ExpectationMaximizationDurationResult(ExperimentResult):
     """
     Duration and quality of both fits on one dataset.
@@ -129,7 +130,7 @@ class ExpectationMaximizationDurationResult(ExperimentResult):
 
 
 # %% comparison
-@dataclass
+@dataclass(kw_only=True)
 class ExpectationMaximizationSpeedComparison:
     """
     Fits both mixtures repeatedly on a dataset and measures their durations and average
@@ -164,7 +165,7 @@ class ExpectationMaximizationSpeedComparison:
     The source of the random starting rows.
     """
 
-    def measure(self, dataset: Dataset) -> ExpectationMaximizationDurationResult:
+    def measure(self, *, dataset: Dataset) -> ExpectationMaximizationDurationResult:
         """
         Fit both mixtures on a dataset from the same starting parameters.
 
@@ -175,10 +176,10 @@ class ExpectationMaximizationSpeedComparison:
         data = bunch.data
         number_of_components = bunch.target.nunique()
         starting_parameters = StartingParameters.from_random_rows(
-            data.to_numpy(),
-            number_of_components,
-            np.sqrt(self.minimum_gaussian_variance),
-            self.generator,
+            data=data.to_numpy(),
+            number_of_components=number_of_components,
+            minimum_scale=np.sqrt(self.minimum_gaussian_variance),
+            generator=self.generator,
         )
 
         learning = ExpectationMaximizationLearning(
@@ -205,9 +206,9 @@ class ExpectationMaximizationSpeedComparison:
             reg_covar=self.minimum_gaussian_variance,
         )
 
-        expectation_maximization_call = self.timed(lambda: learning.fit(data))
+        expectation_maximization_call = self.timed(fit=lambda: learning.fit(data))
         scikit_learn_call = self.timed(
-            lambda: scikit_learn_mixture.fit(data.to_numpy())
+            fit=lambda: scikit_learn_mixture.fit(data.to_numpy())
         )
         circuit = expectation_maximization_call.result
         circuit_data = data[[variable.name for variable in circuit.variables]]
@@ -227,7 +228,7 @@ class ExpectationMaximizationSpeedComparison:
             ),
         )
 
-    def timed(self, fit: Callable[[], Any]) -> TimedCall:
+    def timed(self, *, fit: Callable[[], Any]) -> TimedCall:
         """
         Run a fit untimed :attr:`warmup_repetitions` times, then time it
         :attr:`repetitions` times.
@@ -237,20 +238,26 @@ class ExpectationMaximizationSpeedComparison:
         """
         for _ in range(self.warmup_repetitions):
             fit()
-        return TimedCall.of(fit, repeats=self.repetitions)
+        return TimedCall.measure(function=fit, repeats=self.repetitions)
 
 
 # %% main
-def main():
+def main() -> None:
+    """
+    Print the expectation maximization durations on the iris, wine and breast cancer
+    datasets.
+    """
     warnings.filterwarnings("ignore", category=ConvergenceWarning)
     comparison = ExpectationMaximizationSpeedComparison()
     results = [
-        comparison.measure(dataset)
+        comparison.measure(dataset=dataset)
         for dataset in (Dataset.IRIS, Dataset.WINE, Dataset.BREAST_CANCER)
     ]
     print(
-        TypstRenderer(ExperimentsTable(results)).render_figure(
-            f"Durations of {comparison.iterations} expectation maximization iterations "
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=results)
+        ).render_figure(
+            caption=f"Durations of {comparison.iterations} expectation maximization iterations "
             f"on a mixture of factorized Gaussians with one component per class, "
             f"the rustworkx circuit vs scikit-learn's diagonal Gaussian mixture, both "
             f"started from the same parameters."

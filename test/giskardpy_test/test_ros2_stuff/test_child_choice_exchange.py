@@ -27,6 +27,7 @@ from cramph.monitors import CountTicks
 from cramph.node import StatechartNode
 from cramph.nodes_for_testing import NodeSucceedingOnObservingTrue
 from cramph.statechart import Statechart
+from cramph.statechart_changes import NodeAddition
 from giskardpy.middleware.ros2.child_choices import (
     ChildChoiceClient,
     ChildChoiceMessage,
@@ -48,7 +49,11 @@ from krrood_synchronization.messages import MessageOrigin, Sender, StreamPositio
 from semantic_digital_twin.world import World
 
 from .test_client_presence import SteppingClock
-from .test_motion_server import PublicationProgressMimic, giskard_node_states_publisher
+from .test_motion_server import (
+    PublicationProgressMimic,
+    giskard_node_states_publisher,
+    giskard_statechart_synchronizer,
+)
 from .test_world_updates import PublishingSynchronizerMimic
 
 # %% mimics
@@ -394,6 +399,7 @@ class ClientAndRunningStatechart:
             action_server=self.action_server,
             outgoing_world_updates=self.outgoing_world_updates,
             node_states_publisher=giskard_node_states_publisher(),
+            statechart_synchronizer=giskard_statechart_synchronizer(),
         )
 
         client_context = StatechartContext(world=World())
@@ -500,6 +506,31 @@ def test_choices_are_taken_in_the_order_the_client_made_them(
     assert [child.name for child in exchange.running.starting_late.children] == [
         child.name for child in exchange.copy.starting_late.children
     ]
+
+
+def test_the_choices_the_running_side_takes_count_as_received(
+    exchange: ClientAndRunningStatechart,
+) -> None:
+    """
+    The client's copy already holds the nodes a choice adds, so the running side must
+    not publish them back to it.
+    """
+    change_blocks = exchange.running.statechart.structure_change_recorder.change_blocks
+    exchange.let_both_nodes_be_answered_before_any_choice_is_taken()
+    block_count = len(change_blocks)
+
+    exchange.executor.tick()
+    exchange.executor.tick()
+
+    taking_blocks = [
+        block
+        for block in change_blocks[block_count:]
+        if any(isinstance(change, NodeAddition) for change in block.changes)
+    ]
+    assert [block.was_received for block in taking_blocks] == [True] * len(
+        taking_blocks
+    )
+    assert len(taking_blocks) > 0
 
 
 def test_a_choice_made_later_waits_for_the_one_made_before_it(
@@ -779,6 +810,7 @@ def test_the_running_side_repeats_nothing_while_no_node_waits_for_a_child() -> N
             world_synchronizer=PublicationProgressMimic()
         ),
         node_states_publisher=giskard_node_states_publisher(),
+        statechart_synchronizer=giskard_statechart_synchronizer(),
         child_request_repeat_period=0.0,
     )
 
