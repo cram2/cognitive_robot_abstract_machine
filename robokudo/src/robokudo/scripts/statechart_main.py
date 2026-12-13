@@ -12,32 +12,21 @@ import signal
 import sys
 from contextlib import ExitStack
 from enum import StrEnum
-from threading import Event, Thread
 
 import rclpy
 from cramph.data_types import LifeCycleValue
-from cramph.visualization import RvizVisualization
-from rclpy.executors import SingleThreadedExecutor
 from rclpy.signals import SignalHandlerOptions
 from rclpy.utilities import remove_ros_args
-from semantic_digital_twin.adapters.ros.node_registry import ROSNodeRegistry
-from semantic_digital_twin.adapters.ros.world_fetcher import (
-    find_world_fetcher_service,
-    join_shared_world,
-)
-from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
-from semantic_digital_twin.world import World
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.defs import LOGGING_IDENTIFIER_MAIN_EXECUTABLE, PACKAGE_NAME
-from robokudo.statechart.runner import StatechartRunner
-from robokudo.statechart.visualization import PerceptionVisualizationContext
+from robokudo.statechart.process import StatechartRoboKudo
 from robokudo.utils.logging_configuration import configure_logging
 from robokudo.utils.module_loader import ModuleLoader
-from robokudo.vis.statechart_viewers import RosImageOutputs, StatechartViewers
 
 if TYPE_CHECKING:
     from types import FrameType
+
 
 # %% Command-line options
 
@@ -112,13 +101,18 @@ def main() -> int:
         logging_config_file_name=str(settings_path / "logging_levels.yaml")
     )
     logger = logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE)
-    requested_stop = Event()
+    robokudo: StatechartRoboKudo | None = None
+    stop_before_startup = False
 
     def request_stop(signal_number: int, frame: FrameType | None) -> None:
         """
-        Wake the runner so cleanup happens before the ROS context is shut down.
+        Forward process signals, retaining a request received during ROS setup.
         """
-        requested_stop.set()
+        nonlocal stop_before_startup
+        if robokudo is None:
+            stop_before_startup = True
+            return
+        robokudo.request_stop()
 
     with ExitStack() as cleanup:
         for signal_number in (signal.SIGINT, signal.SIGTERM):
@@ -131,78 +125,32 @@ def main() -> int:
         if options.debugmode:
             node.get_logger().set_level(rclpy.logging.LoggingSeverity.DEBUG)
             logger.setLevel(logging.DEBUG)
-        registry = ROSNodeRegistry()
-        registry.register(node=node)
-        cleanup.callback(registry.clear, expected_node=node)
-        ros_executor = SingleThreadedExecutor(context=node.context)
-        ros_executor.add_node(node)
-        worker = Thread(target=ros_executor.spin, daemon=True)
-        worker.start()
-        cleanup.callback(worker.join)
-        cleanup.callback(ros_executor.shutdown)
-
-        shared_world = find_world_fetcher_service(
-            node, timeout_seconds=options.world_discovery_timeout
-        )
-        world_visualization = RvizVisualization(
-            ros_node=node, frame_prefix=f"{PACKAGE_NAME}/"
-        )
-        if shared_world is None:
-            world = World()
-            cleanup.callback(world_visualization.stop)
-        else:
-            world = join_shared_world(node, timeout_seconds=options.world_fetch_timeout)
-            synchronizer = WorldSynchronizer.from_world(world=world)
-            cleanup.callback(synchronizer.close)
 
         descriptor = ModuleLoader().load_statechart_engine(
             ros_package_name=options.ros_pkg, module_name=options.ae
         )
-        visualization = PerceptionVisualizationContext(
-            publishes_snapshots=not options.headless
-        )
-        runner = StatechartRunner(
-            world=world,
-            engine=descriptor.build(world=world),
-            visualization=visualization,
+        robokudo = StatechartRoboKudo(
+            node=node,
+            analysis_engine=descriptor,
+            world_discovery_timeout=options.world_discovery_timeout,
+            world_fetch_timeout=options.world_fetch_timeout,
             tick_rate=options.tickrate,
-            continuous=options.continuous and not options.once,
+            include_gui=not options.headless,
+            enable_open3d=not options.no3d,
+            continuous=options.continuous,
+            once=options.once,
         )
-        cleanup.callback(runner.close)
-        runner.start()
+
+        cleanup.callback(robokudo.close)
+        if stop_before_startup:
+            robokudo.request_stop()
+
+        statechart = robokudo.start()
         if options.graph:
-            runner.statechart.visualize()
-        viewers = None
-        if not options.headless:
-            viewers = StatechartViewers(
-                visualization=visualization,
-                ros_images=RosImageOutputs(node=node),
-                enable_open3d=not options.no3d,
-            )
-            cleanup.callback(viewers.close)
-            viewers.pump()
+            statechart.visualize()
         logger.info("Running native RoboKudo engine %s", options.ae)
-        while (
-            rclpy.ok(context=node.context)
-            and not requested_stop.is_set()
-            and (viewers is None or not viewers.stop_requested)
-        ):
-            runner.tick()
-            if (
-                shared_world is None
-                and world.root is not None
-                and not world_visualization.is_rendering
-            ):
-                world_visualization.start(world=world)
-            if viewers is not None:
-                viewers.pump()
-                if viewers.stop_requested:
-                    break
-            outcome = runner.engine.pipeline.life_cycle_state
-            if runner.statechart.is_ended() or (options.once and outcome.is_terminal):
-                return int(outcome != LifeCycleValue.SUCCEEDED)
-            runner.executor.pacer.sleep()
-    return 0
+        outcome = robokudo.run()
+        return int(outcome is not None and outcome != LifeCycleValue.SUCCEEDED)
 
 
 if __name__ == "__main__":
