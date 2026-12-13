@@ -23,6 +23,11 @@ class PytestEnvironmentVariable(StrEnum):
     The ROS domain a process communicates in; ROS reads it when it starts.
     """
 
+    ROS_AUTOMATIC_DISCOVERY_RANGE = "ROS_AUTOMATIC_DISCOVERY_RANGE"
+    """
+    Which hosts a process discovers other ROS processes on; ROS reads it when it starts.
+    """
+
     ORM_BUILD = "CRAM_ORM_BUILD"
     """
     Names when the run builds the ORM interfaces, for runs that state no ``--orm-build``

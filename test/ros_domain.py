@@ -8,12 +8,27 @@ import fcntl
 import os
 import tempfile
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
 from random import SystemRandom
 
 from cognitive_robot_abstract_machine.exceptions import NoFreeRosDomainError
 
 from .pytest_environment import PytestEnvironmentVariable
+
+
+# %% discovery range
+
+
+class RosAutomaticDiscoveryRange(StrEnum):
+    """
+    Values of :attr:`PytestEnvironmentVariable.ROS_AUTOMATIC_DISCOVERY_RANGE`.
+    """
+
+    LOCALHOST = "LOCALHOST"
+    """
+    Discover only processes on this machine, so that no message leaves it.
+    """
 
 
 # %% claim
@@ -36,11 +51,23 @@ class RosDomainClaim:
     The open lock file whose lock reserves the domain id.
     """
 
+    replaced_environment: dict[PytestEnvironmentVariable, str | None]
+    """
+    The values the claim replaced in this process's environment, ``None`` where a
+    variable was unset.
+    """
+
     def release(self) -> None:
         """
-        Give the domain id back, so that other processes may claim it.
+        Give the domain id back, so that other processes may claim it, and restore the
+        environment the claim replaced.
         """
         os.close(self.lock_file_descriptor)
+        for variable, value in self.replaced_environment.items():
+            if value is None:
+                os.environ.pop(variable, None)
+                continue
+            os.environ[variable] = value
 
 
 # %% ROS domain range
@@ -73,7 +100,7 @@ class RosDomainRange:
     def claim_free_domain(self) -> RosDomainClaim:
         """
         Claim a random domain id of the range that no other process holds, and put this
-        process into it.
+        process into it, discovering only processes on this machine.
 
         :raises NoFreeRosDomainError: When other processes hold every domain id.
         """
@@ -84,7 +111,6 @@ class RosDomainRange:
             claim = self.try_claim(domain_id=domain_id)
             if claim is None:
                 continue
-            os.environ[PytestEnvironmentVariable.ROS_DOMAIN_ID] = str(domain_id)
             return claim
         raise NoFreeRosDomainError(
             lowest=self.lowest,
@@ -94,6 +120,9 @@ class RosDomainRange:
 
     def try_claim(self, *, domain_id: int) -> RosDomainClaim | None:
         """
+        Claim the domain id and put this process into it, discovering only processes on
+        this machine.
+
         :return: The claim on the domain id, or ``None`` when another process holds it.
         """
         lock_file_descriptor = os.open(
@@ -105,6 +134,19 @@ class RosDomainRange:
             # flock reports a lock another process holds only by raising.
             os.close(lock_file_descriptor)
             return None
+        replaced_environment = {
+            variable: os.environ.get(variable)
+            for variable in (
+                PytestEnvironmentVariable.ROS_DOMAIN_ID,
+                PytestEnvironmentVariable.ROS_AUTOMATIC_DISCOVERY_RANGE,
+            )
+        }
+        os.environ[PytestEnvironmentVariable.ROS_DOMAIN_ID] = str(domain_id)
+        os.environ[PytestEnvironmentVariable.ROS_AUTOMATIC_DISCOVERY_RANGE] = (
+            RosAutomaticDiscoveryRange.LOCALHOST
+        )
         return RosDomainClaim(
-            domain_id=domain_id, lock_file_descriptor=lock_file_descriptor
+            domain_id=domain_id,
+            lock_file_descriptor=lock_file_descriptor,
+            replaced_environment=replaced_environment,
         )
