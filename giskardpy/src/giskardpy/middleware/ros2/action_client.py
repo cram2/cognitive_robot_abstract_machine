@@ -100,6 +100,11 @@ class GiskardActionClient:
     The first error the feedback callback of the current goal raised.
     """
 
+    _goal_rejection: GoalRejectedError | None = field(init=False, default=None)
+    """
+    The rejection of the current goal by its server, ``None`` until it rejects it.
+    """
+
     _client: ActionClient | None = field(init=False, default=None)
     """
     The rclpy action client, ``None`` once :meth:`close` withdrew it.
@@ -152,6 +157,7 @@ class GiskardActionClient:
         self._goal_counter += 1
         self._current_goal_id = self._goal_counter
         self._feedback_error = None
+        self._goal_rejection = None
         if feedback_callback is not None:
             feedback_callback = partial(
                 self._receive_feedback, feedback_callback, goal_id=self._goal_counter
@@ -231,6 +237,7 @@ class GiskardActionClient:
         over its final state before raising the error it carries, see
         :meth:`create_abort_exception`.
 
+        :raises GoalRejectedError: If the server rejected the goal.
         :raises ExecutionCanceledException: If the goal was canceled.
         :raises UnexpectedGoalStatusError: If the goal ended in a status a finished goal
             cannot have.
@@ -239,7 +246,13 @@ class GiskardActionClient:
             and is raised by the caller, see :attr:`feedback_error`.
         """
         goal_id = self._current_goal_id
-        await wait_until_not_none(lambda: self.result)
+        await wait_until_not_none(
+            lambda: (
+                self.result if self._goal_rejection is None else self._goal_rejection
+            )
+        )
+        if self._goal_rejection is not None:
+            raise self._goal_rejection
         result = self.result
         self.result = None
         if (
@@ -308,6 +321,11 @@ class GiskardActionClient:
             self.node_handle.get_logger().info(
                 f"{self.action_name} Goal {goal_id} rejected"
             )
+            with self._current_goal_lock:
+                if goal_id == self._current_goal_id:
+                    self._goal_rejection = GoalRejectedError(
+                        action_name=self.action_name
+                    )
             return
 
         with self._current_goal_lock:

@@ -2,8 +2,9 @@
 One statechart run by the processes of several frameworks together: the process that
 built it offers it, every framework it needs takes part once it compiled its share, and
 all start together, see :class:`StatechartRunInitiator` and
-:class:`StatechartRunParticipant`. The copies are kept in step by their synchronizers,
-see :mod:`cramph.statechart_stream`.
+:class:`StatechartRunParticipant`.
+
+The copies are kept in step by their synchronizers, see :mod:`cramph.statechart_stream`.
 """
 
 from __future__ import annotations
@@ -315,14 +316,27 @@ class StatechartRunMailbox:
                 if isinstance(message, message_type)
             ]
 
-    def wait_for_message(self, *, timeout: timedelta) -> None:
+    @property
+    def message_count(self) -> int:
         """
-        Wait until a message arrives or `timeout` passed.
+        The number of messages received so far, to hand to :meth:`wait_for_message`
+        before reading the messages.
         """
         with self._condition:
-            count = len(self._messages)
-            self._condition.wait_for(
-                lambda: len(self._messages) > count,
+            return len(self._messages)
+
+    def wait_for_message(self, *, seen_messages: int, timeout: timedelta) -> bool:
+        """
+        Wait until more than `seen_messages` messages arrived or `timeout` passed, so
+        that a message that arrived after the messages were read is not missed.
+
+        :param seen_messages: The :attr:`message_count` from before the messages were
+            read.
+        :return: Whether more than `seen_messages` messages arrived.
+        """
+        with self._condition:
+            return self._condition.wait_for(
+                lambda: len(self._messages) > seen_messages,
                 timeout=timeout.total_seconds(),
             )
 
@@ -467,8 +481,8 @@ class PeerPresence(Interface):
     @abstractmethod
     def start_announcing(self, *, statechart_id: UUID) -> None:
         """
-        Announce from now on that this peer runs the statechart `statechart_id`.
-        """
+        Announce from now on that this peer runs the statechart
+        `statechart_id`."""
 
     @abstractmethod
     def stop_announcing(self, *, statechart_id: UUID) -> None:
@@ -662,12 +676,13 @@ class StatechartRunInitiator:
 
     def _offer(self, *, required_frameworks: list[Framework]) -> None:
         """
-        Offer the statechart and wait until the peer of each of `required_frameworks`
-        took part.
+        Offer the statechart and wait until the peer of each of
+        `required_frameworks` took part.
 
-        :raises MissingPeersError: If no peer of a framework answered in time.
-        :raises SeveralPeersOfOneFrameworkError: If several peers of one framework took
-            part.
+        :raises MissingPeersError: If no peer of a framework answered in
+            time.
+        :raises SeveralPeersOfOneFrameworkError: If several peers of one
+            framework took part.
         :raises Exception: The error a peer refused the offer with.
         """
         offer = StatechartRunOffer(
@@ -681,6 +696,7 @@ class StatechartRunInitiator:
         deadline = time.monotonic() + self.answer_timeout.total_seconds()
         offered_at = -math.inf
         while True:
+            seen_messages = self._mailbox.message_count
             if (
                 time.monotonic() - offered_at
                 >= self.offer_repeat_period.total_seconds()
@@ -707,10 +723,11 @@ class StatechartRunInitiator:
                     timeout=self.answer_timeout,
                 )
             self._mailbox.wait_for_message(
+                seen_messages=seen_messages,
                 timeout=min(
                     timedelta(seconds=deadline - time.monotonic()),
                     self.offer_repeat_period,
-                )
+                ),
             )
 
     def _raise_if_refused(self) -> None:
@@ -772,11 +789,14 @@ class StatechartRunInitiator:
             not arrive in time.
         """
         deadline = time.monotonic() + self.end_timeout.total_seconds()
-        while missing_peers := [
-            peer
-            for peer in self._participants
-            if peer not in self._mailbox.ended_peers()
-        ]:
+        while True:
+            seen_messages = self._mailbox.message_count
+            ended_peers = self._mailbox.ended_peers()
+            missing_peers = [
+                peer for peer in self._participants if peer not in ended_peers
+            ]
+            if not missing_peers:
+                break
             if time.monotonic() >= deadline:
                 raise StatechartRunEndsMissingError(
                     statechart_id=self.statechart.statechart_id,
@@ -784,7 +804,8 @@ class StatechartRunInitiator:
                     timeout=self.end_timeout,
                 )
             self._mailbox.wait_for_message(
-                timeout=timedelta(seconds=deadline - time.monotonic())
+                seen_messages=seen_messages,
+                timeout=timedelta(seconds=deadline - time.monotonic()),
             )
         self._raise_if_a_peer_failed()
         published_positions = [
@@ -813,12 +834,14 @@ class StatechartRunInitiator:
             )
         )
         deadline = time.monotonic() + self.end_timeout.total_seconds()
-        while (
-            any(peer not in self._mailbox.ended_peers() for peer in self._participants)
-            and time.monotonic() < deadline
-        ):
+        while time.monotonic() < deadline:
+            seen_messages = self._mailbox.message_count
+            ended_peers = self._mailbox.ended_peers()
+            if all(peer in ended_peers for peer in self._participants):
+                return
             self._mailbox.wait_for_message(
-                timeout=timedelta(seconds=deadline - time.monotonic())
+                seen_messages=seen_messages,
+                timeout=timedelta(seconds=deadline - time.monotonic()),
             )
 
 
@@ -891,8 +914,8 @@ class StatechartRunParticipant(ABC):
         default_factory=threading.Condition, init=False, repr=False
     )
     """
-    Guards :attr:`_offered_runs` and :attr:`_running_statechart_id`, and wakes the thread
-    waiting for an offer.
+    Guards :attr:`_offered_runs` and :attr:`_running_statechart_id`, and wakes the
+    thread waiting for an offer.
     """
 
     _running_statechart_id: UUID | None = field(init=False, default=None)
@@ -924,8 +947,9 @@ class StatechartRunParticipant(ABC):
     def receive_offer(self, *, offer: StatechartRunOffer) -> None:
         """
         Keep `offer` until it is taken, following its run from now on so that nothing
-        sent about it meanwhile is lost, or refuse it if this participant is busy. An
-        offer of a statechart offered before is ignored.
+        sent about it meanwhile is lost, or refuse it if this participant is busy.
+
+        An offer of a statechart offered before is ignored.
         """
         with self._offer_condition:
             if offer.statechart_id in self._offered_statechart_ids:
@@ -990,30 +1014,58 @@ class StatechartRunParticipant(ABC):
         self.presence.start_announcing(statechart_id=offer.statechart_id)
         has_accepted = False
         error = None
+        published_positions = []
         # The one place a peer catches an error: the other peers learn it and stop.
         try:
-            self.prepare(offer=offer)
-            self.channel.send(
-                message=StatechartRunAcceptance(
-                    statechart_id=offer.statechart_id,
-                    sender=self.sender,
-                    framework=self.framework,
+            try:
+                self.prepare(offer=offer)
+                self.channel.send(
+                    message=StatechartRunAcceptance(
+                        statechart_id=offer.statechart_id,
+                        sender=self.sender,
+                        framework=self.framework,
+                    )
                 )
-            )
-            has_accepted = True
-            interruption = StatechartRunInterruption(
-                mailbox=mailbox, presence=self.presence, initiator=offer.sender
-            )
-            start = self._wait_for_start(mailbox=mailbox, interruption=interruption)
-            if self.sender in start.participants:
-                self.run(interruption=interruption)
+                has_accepted = True
+                interruption = StatechartRunInterruption(
+                    mailbox=mailbox, presence=self.presence, initiator=offer.sender
+                )
+                start = self._wait_for_start(mailbox=mailbox, interruption=interruption)
+                if self.sender in start.participants:
+                    self.run(interruption=interruption)
+            finally:
+                published_positions = self.end_run()
         except Exception as raised:
             error = raised
-        published_positions = self.end_run()
-        self.presence.stop_announcing(statechart_id=offer.statechart_id)
-        self.channel.stop_following_run(mailbox=mailbox)
-        with self._offer_condition:
-            self._running_statechart_id = None
+        finally:
+            try:
+                self._report_outcome(
+                    offer=offer,
+                    has_accepted=has_accepted,
+                    error=error,
+                    published_positions=published_positions,
+                )
+            finally:
+                self._leave_run(offer=offer, mailbox=mailbox)
+
+    def _report_outcome(
+        self,
+        *,
+        offer: StatechartRunOffer,
+        has_accepted: bool,
+        error: Exception | None,
+        published_positions: list[StreamPosition],
+    ) -> None:
+        """
+        Tell the peers how this participant's part in the run of `offer`
+        ended: refuse it if the copy was not prepared, otherwise say that the
+        run ended.
+
+        :param error: What stopped this participant, None if nothing
+            did.
+        :param published_positions: The last changes this participant
+            published.
+        """
         if not has_accepted:
             self._send_refusal(offer=offer, error=error)
             return
@@ -1027,6 +1079,20 @@ class StatechartRunParticipant(ABC):
                 else ErrorReport.from_exception(error=error),
             )
         )
+
+    def _leave_run(
+        self, *, offer: StatechartRunOffer, mailbox: StatechartRunMailbox
+    ) -> None:
+        """
+        Stop announcing the statechart of `offer` and listening to its run, and take
+        offers again, even if stopping one of them raises.
+        """
+        try:
+            self.presence.stop_announcing(statechart_id=offer.statechart_id)
+            self.channel.stop_following_run(mailbox=mailbox)
+        finally:
+            with self._offer_condition:
+                self._running_statechart_id = None
 
     def _send_refusal(self, *, offer: StatechartRunOffer, error: Exception) -> None:
         """
@@ -1048,24 +1114,26 @@ class StatechartRunParticipant(ABC):
         Wait until the run of the statechart of `mailbox` starts.
 
         :return: The start of the run.
-
         :raises StatechartRunNotStartedError: If it neither starts nor is interrupted
             within :attr:`start_timeout`.
         """
         deadline = time.monotonic() + self.start_timeout.total_seconds()
-        while not (starts := mailbox.received(message_type=StatechartRunStart)):
+        while True:
+            seen_messages = mailbox.message_count
+            if starts := mailbox.received(message_type=StatechartRunStart):
+                return starts[0]
             interruption.raise_if_interrupted()
             if time.monotonic() >= deadline:
                 raise StatechartRunNotStartedError(
                     statechart_id=mailbox.statechart_id, timeout=self.start_timeout
                 )
             mailbox.wait_for_message(
+                seen_messages=seen_messages,
                 timeout=min(
                     timedelta(seconds=deadline - time.monotonic()),
                     self.presence_poll_interval,
-                )
+                ),
             )
-        return starts[0]
 
     @abstractmethod
     def prepare(self, *, offer: StatechartRunOffer) -> None:
@@ -1088,8 +1156,8 @@ class StatechartRunParticipant(ABC):
         """
         Release what the run of the copy holds, whether it was prepared or not.
 
-        :return: The last change this participant published of the statechart and of
-            the other models it changes; none if it published nothing.
+        :return: The last change this participant published of the statechart and of the
+            other models it changes; none if it published nothing.
         """
 
 
@@ -1097,8 +1165,8 @@ class StatechartRunParticipant(ABC):
 class TickingParticipant(StatechartRunParticipant):
     """
     Takes part in running statecharts by ticking its copy with an executor whose
-    extensions include :attr:`synchronizer`, as a framework without a control loop of its
-    own does.
+    extensions include :attr:`synchronizer`, as a framework without a control loop of
+    its own does.
     """
 
     executor: StatechartExecutor

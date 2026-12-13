@@ -87,11 +87,15 @@ logger = logging.getLogger(__name__)
 @dataclass(kw_only=True)
 class StatechartModification:
     """
-    Batches changes to a statechart, which the outermost of any nested modifications
-    closes into a :class:`~cramph.statechart_changes.StatechartChangeBlock` and a
-    compiled statechart compiles once. A block that raises after it changed the
-    structure breaks the statechart, which stays as the block left it, see
-    :meth:`Statechart.check_not_broken`; one that raises before leaves it usable.
+    Batches changes to a statechart, which the outermost of any nested
+    modifications closes into a
+    :class:`~cramph.statechart_changes.StatechartChangeBlock` and a compiled
+    statechart compiles once.
+
+    A block that raises after it changed the structure breaks the
+    statechart, which stays as the block left it, see
+    :meth:`Statechart.check_not_broken`; one that raises before leaves
+    it usable.
     """
 
     statechart: Statechart
@@ -203,9 +207,9 @@ class StatechartJSONKey(StrEnum):
 @dataclass(kw_only=True)
 class Statechart(SubclassJSONSerializer):
     """
-    A directed graph of nodes whose life cycle and observation states :meth:`tick`
-    brings up to date, until an :class:`EndStatechart` observes True or a
-    :class:`CancelStatechart` starts.
+    A directed graph of nodes whose life cycle and observation states
+    :meth:`tick` brings up to date, until an :class:`EndStatechart` observes
+    True or a :class:`CancelStatechart` starts.
 
     .. seealso:: ``cramph/doc/statecharts.md`` for the states, the transitions between
         them and their precedence, what one tick does and how a statechart is built,
@@ -315,7 +319,7 @@ class Statechart(SubclassJSONSerializer):
     """
     Whether copies of this statechart may live in other processes, from when a
     synchronizer started keeping it in step; only then may the children of a node be
-    changed by its structure owner alone.
+    changed by the framework that ticks it alone.
     """
 
     _nodes_by_id: dict[str, StatechartNode] = field(
@@ -566,8 +570,8 @@ class Statechart(SubclassJSONSerializer):
         it usable; a child created while `node` expands is checked once it joins.
 
         :param node: The node about to join.
-        :param taken_over: A child `node` was handed that it takes over before it
-            adopts its children, see :meth:`~cramph.node.CompositeNode.take_over`.
+        :param taken_over: A child `node` was handed that it takes over before it adopts
+            its children, see :meth:`~cramph.node.CompositeNode.take_over`.
         :raises PrerequisiteNotExpandedError: If `node` is a composite node that reads a
             composite node which has not joined this statechart yet.
         :raises NodesMissingContextExtensionsError: If :attr:`context` lacks an
@@ -658,7 +662,7 @@ class Statechart(SubclassJSONSerializer):
         :raises RemovedNodeStillReferencedError: If a node that stays refers to a
             removed node through a condition or as a prerequisite.
         :raises ChildrenOwnedByAnotherFrameworkError: If another framework than the one
-            running this statechart owns the children of the parent of `node`, see
+            running this statechart ticks the parent of `node`, see
             :meth:`~cramph.node.CompositeNode.check_may_change_children`.
         """
         parent_node = node.parent_node
@@ -668,8 +672,8 @@ class Statechart(SubclassJSONSerializer):
 
     def _remove_node(self, *, node: StatechartNode) -> None:
         """
-        Does what :meth:`remove_node` does, without checking who owns the children of
-        the parent of `node`, for a removal the owner made.
+        Does what :meth:`remove_node` does, without checking which framework ticks the
+        parent of `node`, for a removal the framework that ticks it made.
         """
         if node._statechart is not self:
             raise NotInStatechartError(name=node.name)
@@ -712,7 +716,7 @@ class Statechart(SubclassJSONSerializer):
             holds `node`.
         :raises StatechartAlreadyCompiledError: If the latest compile covers `node`.
         :raises ChildrenOwnedByAnotherFrameworkError: If another framework than the one
-            running this statechart owns the children of the node holding `node`, see
+            running this statechart ticks the node holding `node`, see
             :meth:`~cramph.node.CompositeNode.check_may_change_children`.
         """
         if node._statechart is not self:
@@ -732,8 +736,8 @@ class Statechart(SubclassJSONSerializer):
         )
         self._check_can_join(node=replacement, taken_over=node if holds_node else None)
         with self.modify():
-            self._register_node(node=replacement)
             replacement.parent_node = holder
+            self._register_node(node=replacement)
             if holder is not None:
                 holder.list_in_place_of(child=node, substitute=replacement)
             if holds_node:
@@ -931,7 +935,8 @@ class Statechart(SubclassJSONSerializer):
         """
         Lets every node waiting for a child whose children this framework may change
         choose one, in one :meth:`modify` block, so the statechart compiles at most once
-        for all of them. The others wait for the change of their structure owner.
+        for all of them. The others wait for the change of the framework that ticks
+        them.
 
         Choosing blocks the tick the way compiling does, so it waits until every
         :class:`~cramph.compiler.RecompileCallback` is at rest, and a choice is made
@@ -972,8 +977,8 @@ class Statechart(SubclassJSONSerializer):
 
     def name_ticking_framework(self, *, framework: Framework | None) -> None:
         """
-        Names `framework` as :attr:`ticking_framework`, and lets every node that names no
-        ticking framework take it from its parent, or on the top layer `framework`.
+        Names `framework` as :attr:`ticking_framework`, and lets every node that names
+        no ticking framework take it from its parent, or on the top layer `framework`.
         """
         self.ticking_framework = framework
         self._take_inherited_ticking_frameworks(nodes=self.top_level_nodes)
@@ -1142,7 +1147,8 @@ class Statechart(SubclassJSONSerializer):
         layout: GraphLayout = GraphLayout.LAYERED,
     ) -> GraphVisualizerBase:
         """
-        Open an interactive visualization of the nodes and their children, see
+        Open an interactive visualization of the nodes and their children,
+        see
         :class:`~cramph.plotters.interactive_graph.StatechartGraphVisualizer`.
 
         :param backend: The rendering technology to use.

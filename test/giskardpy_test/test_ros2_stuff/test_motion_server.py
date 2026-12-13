@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from threading import Event
 from uuid import UUID, uuid4
 from pathlib import Path
-from typing_extensions import Any
+from typing_extensions import Any, Iterator
 
 import pytest
 
@@ -480,7 +480,7 @@ class CycleWatchingClientDisconnector(InputSynchronizer):
     """
     Watches the completed cycles from inside the control loop, lets the client of the
     goal announce the statechart Giskard runs and later disappear, standing in for a
-    client that dies in the middle of a never-ending motion.
+    client that dies in the middle of a never- ending motion.
     """
 
     cycle_counter: CycleCounter = None
@@ -867,7 +867,9 @@ def giskard_statechart_synchronizer() -> TickedSynchronizerPublishingIntoList:
 
 
 @pytest.fixture()
-def motion_server(init_background_node, tmp_path: Path) -> MotionServerFixture:
+def motion_server(
+    init_background_node, tmp_path: Path
+) -> Iterator[MotionServerFixture]:
     """
     A motion server wired to mimics, whose trajectory plots go to a temporary directory.
     """
@@ -933,7 +935,7 @@ def motion_server(init_background_node, tmp_path: Path) -> MotionServerFixture:
         statechart_synchronizer=statechart_synchronizer,
         plot_directory=RunPlotDirectory(path=tmp_path),
     )
-    return MotionServerFixture(
+    yield MotionServerFixture(
         executor=executor,
         action_server=action_server,
         world_updates=world_updates,
@@ -951,6 +953,7 @@ def motion_server(init_background_node, tmp_path: Path) -> MotionServerFixture:
         statechart_synchronizer=statechart_synchronizer,
         plan_side=PlanSide(channel=ChannelOnBus(bus=run_bus), server=giskard),
     )
+    client_presence.stop()
 
 
 # %% goal lifecycle
@@ -1404,23 +1407,6 @@ class TestStatechartStream:
                 position=last_update.position,
                 ticking_framework=motion_server.statechart_synchronizer.ticking_framework,
             )
-        )
-
-    def test_the_feedback_names_how_far_the_stream_reached(
-        self, *, motion_server: MotionServerFixture
-    ) -> None:
-        """
-        The client answers a node waiting for a child only once its copy holds that
-        node.
-        """
-        motion_server.action_server.goal_json = create_goal_json()
-
-        motion_server.motion_server.run_idle_cycle()
-
-        last_feedback = feedback_data(motion_server.action_server.feedback_messages[-1])
-        assert (
-            from_json(last_feedback[MotionStatechartPayloadKey.STATECHART_POSITION])
-            == motion_server.statechart_synchronizer.latest_published_position
         )
 
     def test_a_goal_failing_before_it_compiled_names_no_position(

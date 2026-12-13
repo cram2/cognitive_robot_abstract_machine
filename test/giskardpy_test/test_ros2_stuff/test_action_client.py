@@ -4,6 +4,7 @@ Tests of sending goals to Giskard through :class:`GiskardActionClient`.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from threading import Event, Thread
@@ -161,10 +162,9 @@ class ServerNeverAnswering:
 @dataclass(kw_only=True)
 class ServerAcceptingLate:
     """
-    An action server that accepts every goal only after :attr:`acceptance_delay`, then
-    sends one feedback and runs the goal until its client cancels it or :attr:`patience`
-    ran out.
-    """
+    An action server that accepts every goal only after
+    :attr:`acceptance_delay`, then sends one feedback and runs the goal until
+    its client cancels it or :attr:`patience` ran out."""
 
     action_name: str
     """
@@ -374,8 +374,8 @@ def test_an_error_of_the_feedback_callback_is_raised_to_the_sender_of_the_goal(
     server_sending_feedback: ServerAnsweringOneGoal,
 ) -> None:
     """
-    The error a feedback callback raises reaches the caller of :meth:`send_goal`.
-    """
+    The error a feedback callback raises reaches the caller of
+    :meth:`send_goal`."""
     client = GiskardActionClient(
         node_handle=background_node.get_node(),
         action_type=JsonAction,
@@ -463,6 +463,27 @@ def test_a_goal_the_server_rejects_raises(
 
     with pytest.raises(GoalRejectedError):
         client.send_goal(goal=JsonAction.Goal())
+
+    client.close()
+
+
+def test_a_goal_the_server_rejects_is_raised_where_its_result_is_awaited(
+    giskard_command_server: ActionServerHandler,
+) -> None:
+    """
+    A goal sent without waiting for the answer raises the rejection when its result is
+    awaited, instead of waiting for a result that never comes.
+    """
+    giskard_command_server.rejects_goals.set()
+    client = GiskardActionClient(
+        node_handle=background_node.get_node(),
+        action_type=JsonAction,
+        action_name=giskard_command_server.action_name,
+    )
+    client.send_goal_async(goal=JsonAction.Goal())
+
+    with pytest.raises(GoalRejectedError):
+        asyncio.run(asyncio.wait_for(client.get_result(), timeout=5))
 
     client.close()
 

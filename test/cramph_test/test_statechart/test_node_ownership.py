@@ -216,6 +216,22 @@ def test_a_terminal_node_naming_a_ticking_framework_is_refused() -> None:
         EndStatechart(name="end", ticking_framework=Framework.ROBOKUDO)
 
 
+def test_a_node_put_in_place_of_a_child_is_ticked_where_the_holder_is() -> None:
+    """
+    A replacement takes the ticking framework of the node holding the replaced child,
+    not the one of the statechart.
+    """
+    sequence = sequence_perception_ticks()
+    statechart = statechart_of(framework=Framework.GISKARDPY, is_shared=False)
+    statechart.add_node(node=sequence)
+
+    statechart.replace(
+        node=sequence.children[1], replacement=(looking_down := step(name="look down"))
+    )
+
+    assert looking_down.ticking_framework == sequence.ticking_framework
+
+
 # %% who may change the children of a composite node
 
 

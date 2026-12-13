@@ -10,7 +10,6 @@ from dataclasses import dataclass
 import numpy as np
 from typing_extensions import TYPE_CHECKING, Self
 
-from cramph.data_types import Framework
 from cramph.exceptions import ReportedNodeNotInStatechartError
 from cramph.state_history import StateHistoryItem
 from cramph.statechart import Statechart
@@ -20,6 +19,7 @@ from krrood_synchronization.messages import (
 )
 
 if TYPE_CHECKING:
+    from cramph.data_types import Framework
     from cramph.node import StatechartNode
 
 # %% the states of the nodes
@@ -142,21 +142,21 @@ class ReportedNodeStates(Message):
             `statechart`.
         """
         nodes = self._nodes_in(statechart=statechart)
-        written = [
+        positions_to_write = [
             position
             for position, node in enumerate(nodes)
             if ticking_framework is None
             or not node.is_ticked_by(framework=ticking_framework)
         ]
-        indices = [nodes[position].index for position in written]
+        indices = [nodes[position].index for position in positions_to_write]
         for state, values in (
             (statechart.life_cycle_state, self.life_cycle_values),
             (statechart.observation_state, self.observation_values),
             (statechart.last_observation_state, self.last_observation_values),
         ):
-            state.data[indices] = np.asarray(values)[written]
+            state.data[indices] = np.asarray(values)[positions_to_write]
         if ticking_framework is not None:
-            for position in written:
+            for position in positions_to_write:
                 nodes[position].take_over_written_variable_values(
                     values=self.written_variable_values[position]
                 )

@@ -18,7 +18,10 @@ from typing_extensions import Iterator
 from cramph.context import StatechartContext
 from cramph.data_types import Framework, LifeCycleValue
 from cramph.executor import RealTimePacer, StatechartExecutor
-from cramph.ros.statechart_runs import StatechartRunTopic
+from cramph.ros.statechart_runs import (
+    StatechartRunInitiatorOnTopics,
+    StatechartRunTopic,
+)
 from cramph.ros.statechart_topic import (
     StatechartTopic,
     StatechartTopicName,
@@ -26,6 +29,7 @@ from cramph.ros.statechart_topic import (
 )
 from cramph.statechart_run import StatechartRunInitiator
 from krrood_synchronization.messages import Sender
+from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
 from semantic_digital_twin.world import World
 
 from ..dataset.statechart_run_mimics import (
@@ -235,3 +239,40 @@ def test_the_peers_of_a_robot_meet_in_the_namespace_of_its_nodes() -> None:
 
     run_topic.close()
     node.destroy_node()
+
+
+# %% an initiator built from a node
+
+
+@pytest.fixture
+def initiator_on_topics(rclpy_node: Node) -> Iterator[StatechartRunInitiatorOnTopics]:
+    """
+    :return: An initiator on the topics of the node of the test, closed after it.
+    """
+    world = World()
+    WorldSynchronizer(node=rclpy_node, _world=world)
+    initiator = StatechartRunInitiatorOnTopics.from_node(node=rclpy_node, world=world)
+    yield initiator
+    initiator.close()
+
+
+def test_an_initiator_built_from_a_node_is_named_after_the_synchronizer_of_the_world(
+    initiator_on_topics: StatechartRunInitiatorOnTopics,
+) -> None:
+    assert initiator_on_topics.sender == initiator_on_topics.synchronizer.sender
+
+
+def test_an_initiator_built_from_a_node_serves_the_namespace_of_the_node(
+    initiator_on_topics: StatechartRunInitiatorOnTopics,
+    rclpy_node: Node,
+) -> None:
+    assert initiator_on_topics.channel.node is rclpy_node
+
+
+def test_closing_an_initiator_withdraws_its_run_topic(
+    initiator_on_topics: StatechartRunInitiatorOnTopics,
+) -> None:
+    initiator_on_topics.close()
+
+    assert initiator_on_topics.channel.subscription is None
+    assert initiator_on_topics.channel.publisher is None

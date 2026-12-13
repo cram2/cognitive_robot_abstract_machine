@@ -167,6 +167,11 @@ class Giskard:
     answers.
     """
 
+    statechart_topic: StatechartTopic | None = field(init=False, default=None)
+    """
+    Carries the updates of the statechart Giskard runs to its peers and theirs to it.
+    """
+
     statechart_fetch_server: StatechartFetchServer | None = field(
         init=False, default=None
     )
@@ -264,9 +269,10 @@ class Giskard:
         outgoing_world_updates = OutgoingWorldUpdates(
             world_synchronizer=self.world_synchronizer
         )
+        self.statechart_topic = StatechartTopic(node=background_node.get_node())
         statechart_synchronizer = TickedStatechartSynchronizerOnTopic(
             sender=sender,
-            topic=StatechartTopic(node=background_node.get_node()),
+            topic=self.statechart_topic,
             required_participants=[self.world_synchronizer],
         )
         self.executor.extensions.append(statechart_synchronizer)
@@ -387,6 +393,8 @@ class Giskard:
             self.motion_server.action_server.close()
         if self.statechart_run_topic is not None:
             self.statechart_run_topic.close()
+        if self.statechart_topic is not None:
+            self.statechart_topic.close()
         if self.tf_publisher is not None:
             self.tf_publisher.stop()
         if self.viz_marker_publisher is not None:

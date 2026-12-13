@@ -506,7 +506,8 @@ class Parallel(EndedByOwner, ControlStructureNode):
 
     def build_artifacts(self) -> NodeArtifacts:
         """
-        Count the nodes that are at their goals against :attr:`required_successes`.
+        Count the nodes that are at their goals against
+        :attr:`required_successes`.
 
         This goal ends none of its nodes, so a node that keeps running is counted by
         what it observes now and stops counting once it observes False again. A node that
@@ -1339,6 +1340,7 @@ class CompositeNodeChoosingItsChild(SucceedsOnObservingTrue, CompositeNode):
             self._children_of_earlier_runs = len(self.nodes)
             self._chosen_before_latest_reset = len(self._chosen_children)
             self._out_of_children = False
+            self._structure_change_recorder._record_changed_chosen_children(node=self)
             self.statechart.request_rebuild(node=self)
 
     def build_artifacts(self) -> NodeArtifacts:

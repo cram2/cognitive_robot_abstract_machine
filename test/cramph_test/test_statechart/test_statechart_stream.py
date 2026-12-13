@@ -180,6 +180,7 @@ def followed_run(statechart_context: StatechartContext) -> FollowedRun:
         statechart=copy_from_document(statechart=statechart), node_name="client"
     )
     publisher = unstarted_ticked_synchronizer(node_name="server")
+    publisher.node_states_repeat_period = timedelta(hours=1)
     executor = StatechartExecutor(context=statechart_context, extensions=[publisher])
     executor.compile(statechart=statechart)
     return FollowedRun(

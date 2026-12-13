@@ -51,7 +51,7 @@ from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
 
-from cramph.node import NodeArtifacts, EndStatechart
+from cramph.node import NodeArtifacts
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 from cramph.world_access import WorldAccess
 

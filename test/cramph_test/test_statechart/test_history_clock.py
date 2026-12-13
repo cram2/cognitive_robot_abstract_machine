@@ -6,6 +6,8 @@ ticking at different rates share one time axis.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from cramph.context import StatechartContext
@@ -104,3 +106,55 @@ def test_a_chart_on_the_clock_places_the_states_of_another_peer_at_its_time(
     assert running.start == (
         two_peers_on_clocks.motion.statechart.context.clock() - history.items[0].time
     )
+
+
+# %% a chart on the clock
+
+
+@pytest.fixture
+def plotter_of_a_history_on_the_clock(
+    statechart_on_a_stepping_clock: Statechart,
+) -> HistoryGanttChartPlotter:
+    """
+    A plotter on the clock of a history whose latest snapshot is half a second after the
+    compile.
+    """
+    executor = StatechartExecutor(context=statechart_on_a_stepping_clock.context)
+    executor.compile(statechart=statechart_on_a_stepping_clock)
+    statechart_on_a_stepping_clock.context.clock.advance(seconds=0.5)
+    executor.tick()
+    return HistoryGanttChartPlotter(
+        statechart=statechart_on_a_stepping_clock, uses_clock_time=True
+    )
+
+
+def test_the_time_axis_of_a_chart_on_the_clock_is_as_long_as_the_history_lasted(
+    plotter_of_a_history_on_the_clock: HistoryGanttChartPlotter,
+) -> None:
+    assert plotter_of_a_history_on_the_clock.axis_length == 0.5
+
+
+def test_a_chart_on_the_clock_shows_seconds_without_a_context(
+    plotter_of_a_history_on_the_clock: HistoryGanttChartPlotter,
+) -> None:
+    assert plotter_of_a_history_on_the_clock.use_seconds_for_x_axis
+
+
+def test_a_chart_on_the_clock_is_as_wide_as_its_seconds(
+    plotter_of_a_history_on_the_clock: HistoryGanttChartPlotter,
+) -> None:
+    plotter = plotter_of_a_history_on_the_clock
+
+    assert plotter.figure_width == pytest.approx(
+        plotter.second_width_in_cm / 2.54 * plotter.axis_length
+    )
+
+
+def test_a_chart_on_the_clock_is_rendered(
+    plotter_of_a_history_on_the_clock: HistoryGanttChartPlotter, tmp_path: Path
+) -> None:
+    chart = tmp_path / "chart.png"
+
+    plotter_of_a_history_on_the_clock.plot_gantt_chart(file_name=chart)
+
+    assert chart.is_file()

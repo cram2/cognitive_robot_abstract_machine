@@ -13,7 +13,6 @@ from datetime import timedelta
 
 from typing_extensions import TYPE_CHECKING, TypeVar
 
-from cramph.data_types import Framework
 from cramph.context import ContextExtension, StatechartContext
 from cramph.exceptions import (
     MissingExecutorExtensionError,
@@ -26,6 +25,7 @@ from cramph.statechart import Statechart
 from krrood.symbolic_math.symbolic_math import FloatVariable
 
 if TYPE_CHECKING:
+    from cramph.data_types import Framework
     from semantic_digital_twin.adapters.multi_sim import MujocoSim
 
 logger = logging.getLogger(__name__)
@@ -162,9 +162,8 @@ class SteppedSimulationPacer(Pacer):
 
     simulation: MujocoSim
     """
-    The simulation to step; it has to be started with
-    :meth:`~semantic_digital_twin.adapters.multi_sim.MujocoSim.start_stepped_simulation`
-    already.
+    The simulation to step; it has to be started with :meth:`~semantic_digit
+    al_twin.adapters.multi_sim.MujocoSim.start_stepped_simulation` already.
     """
 
     standstill_velocity: float = 0.01

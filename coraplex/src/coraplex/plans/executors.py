@@ -211,8 +211,8 @@ class PlanExecutor(Executor, ABC):
         transformations of the context's own
         :class:`~coraplex.plans.plan_transformation.PlanRewriting`.
 
-        :raises DebuggingWithoutRosNode: If :attr:`debug` is set without a
-            :attr:`ros_node`.
+        :raises DebuggingWithoutRosNode: If :attr:`debug` is set without
+            a :attr:`ros_node`.
         """
         if self.debug and self.ros_node is None:
             raise DebuggingWithoutRosNode()
@@ -224,6 +224,7 @@ class PlanExecutor(Executor, ABC):
         self.context.add_extension(
             extension=ChildChooserAccess(choosers=[self.child_chooser])
         )
+        self.configure_context()
         rewriting = self.context.get_extension(extension_type=PlanRewriting)
         if rewriting is not None:
             self.context.extensions[type(rewriting)] = (
@@ -232,6 +233,12 @@ class PlanExecutor(Executor, ABC):
                 )
             )
         super().__post_init__()
+
+    def configure_context(self) -> None:
+        """
+        Prepare :attr:`context` for this executor, once the context accepted it and
+        before the extensions are collected.
+        """
 
     def default_context_extensions(self) -> list[ContextExtension]:
         return [
@@ -458,15 +465,17 @@ class SimulatedPlanExecutor(PlanExecutor, StatechartExecutor, ABC):
         default=timedelta(seconds=40), kw_only=True
     )
     """
-    The simulated time every action of the plan adds to :attr:`simulation_time_limit`.
-    """
+    The simulated time every action of the plan adds to
+    :attr:`simulation_time_limit`."""
 
     simulation_time_limit: timedelta = field(init=False)
     """
-    The simulated time after which the plan is given up on, however it is progressing:
+    The simulated time after which the plan is given up on, however it is
+    progressing:
 
-    :attr:`simulation_time_per_action` for every action in the statechart, and at least
-    once. Counted again whenever nodes join the statechart.
+    :attr:`simulation_time_per_action` for every action in the
+    statechart, and at least once. Counted again whenever nodes join the
+    statechart.
     """
 
     def __post_init__(self) -> None:
@@ -501,9 +510,9 @@ class SimulatedPlanExecutor(PlanExecutor, StatechartExecutor, ABC):
 
     def after_recompile(self) -> None:
         """
-        Differs from :meth:`~cramph.executor.StatechartExecutor.after_recompile` in also
-        counting :attr:`simulation_time_limit` again, since nodes joined.
-        """
+        Differs from
+        :meth:`~cramph.executor.StatechartExecutor.after_recompile` in also
+        counting :attr:`simulation_time_limit` again, since nodes joined."""
         super().after_recompile()
         self._count_simulation_time_limit()
 
@@ -594,8 +603,8 @@ class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
     simulation: MujocoSim = field(kw_only=True)
     """
     The physically simulated world the plan is performed in; it has to be started with
-    :meth:`~semantic_digital_twin.adapters.multi_sim.MujocoSim.start_stepped_simulation`
-    already.
+    :meth:`~semantic_digital_twin.adapters.multi_sim.MujocoSim.sta
+    rt_stepped_simulation` already.
     """
 
     pacer: SteppedSimulationPacer = field(init=False)
@@ -685,10 +694,9 @@ class RealRobotPlanExecutor(PlanExecutor, StatechartExecutor):
         kw_only=True,
     )
     """
-    The plan transformations adapting every plan to the real robot's drivers: grippers
-    driven through their action servers, objects perceived by RoboKudo, and grasps
-    watched for whether they hold their object.
-    """
+    The plan transformations adapting every plan to the real robot's
+    drivers: grippers driven through their action servers, objects perceived by
+    RoboKudo, and grasps watched for whether they hold their object."""
 
     def __post_init__(self) -> None:
         """
@@ -700,6 +708,14 @@ class RealRobotPlanExecutor(PlanExecutor, StatechartExecutor):
         """
         if self.context.framework not in (None, Framework.CORAPLEX):
             raise PlanContextOfAnotherFrameworkError(framework=self.context.framework)
+        super().__post_init__()
+
+    def configure_context(self) -> None:
+        """
+        Extends :meth:`PlanExecutor.configure_context` by naming coraplex as the
+        framework of the context, :attr:`tick_duration` as its tick duration if it names
+        none, and by building :attr:`initiator` if there is none and a :attr:`ros_node`.
+        """
         self.context.framework = Framework.CORAPLEX
         if self.context.tick_duration is None:
             self.context.set_tick_duration(
@@ -709,7 +725,6 @@ class RealRobotPlanExecutor(PlanExecutor, StatechartExecutor):
             self.initiator = StatechartRunInitiatorOnTopics.from_node(
                 node=self.ros_node, world=self.context.world
             )
-        super().__post_init__()
 
     def default_executor_extensions(self) -> list[ExecutorExtension]:
         """

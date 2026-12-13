@@ -146,8 +146,8 @@ def statechart_with_a_sequence_and_nested_composites() -> Statechart:
 @pytest.fixture
 def sender() -> Statechart:
     """
-    The statechart of :func:`statechart_with_a_sequence_and_nested_composites`.
-    """
+    The statechart of
+    :func:`statechart_with_a_sequence_and_nested_composites`."""
     return statechart_with_a_sequence_and_nested_composites()
 
 
@@ -511,6 +511,31 @@ def test_the_receiver_learns_that_a_node_ran_out_of_children(
     )
 
     assert receiver.get_node_by_index(index=choosing_node.index).ran_out_of_children
+
+
+def test_the_receiver_learns_that_a_node_that_ran_out_of_children_is_reset(
+    statechart_executor: StatechartExecutor,
+) -> None:
+    """
+    A reset makes a node that gave up choose again, and the receiver's node does too.
+    """
+    statechart_executor.context.add_extension(
+        extension=ChildChooserAccess(choosers=[ChooserAnsweringInTurn(children=[])])
+    )
+    statechart = Statechart(context=statechart_executor.context)
+    choosing_node = CompositeNodeChoosingItsChild(name="choosing")
+    statechart.add_node(node=choosing_node)
+    statechart_executor.compile(statechart=statechart)
+    for _ in range(3):
+        statechart_executor.tick()
+    choosing_node.on_reset()
+
+    receiver = replay(
+        blocks=statechart.structure_change_recorder.change_blocks,
+        receiver=empty_statechart(),
+    )
+
+    assert not receiver.get_node_by_index(index=choosing_node.index).ran_out_of_children
 
 
 # %% structure copies

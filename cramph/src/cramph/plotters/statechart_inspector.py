@@ -2,7 +2,7 @@
 A window following the statecharts other processes run, which it learns of from their
 announcements and follows on the statechart topic.
 
-.. note:: Needs ROS, ``json_msgs`` and PyQt5, which only this tool uses.
+.. note:: Needs ROS and PyQt5, which only this tool uses.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import os
 import signal
 import sys
 import threading
+from dataclasses import dataclass
 
 from PyQt5.QtCore import QMutex, QMutexLocker
 from PyQt5.QtCore import Qt, QTimer
@@ -39,6 +40,36 @@ from cramph.statechart import Statechart
 from krrood.patterns.called_positionally import called_positionally
 from krrood_synchronization.messages import Sender
 from semantic_digital_twin.adapters.ros import background_node
+
+# %% what was drawn
+
+
+@dataclass(kw_only=True)
+class DrawnChanges:
+    """
+    How much of a statechart a drawing of it shows.
+    """
+
+    history_length: int
+    """
+    The length of the state history of the statechart.
+    """
+
+    change_block_count: int
+    """
+    The number of change blocks its structure recorded.
+    """
+
+    @classmethod
+    def from_statechart(cls, *, statechart: Statechart) -> DrawnChanges:
+        """
+        :return: What a drawing of `statechart` as it is now shows.
+        """
+        return cls(
+            history_length=len(statechart.state_history),
+            change_block_count=len(statechart.structure_change_recorder.change_blocks),
+        )
+
 
 # %% the window
 
@@ -115,10 +146,9 @@ class DotGraphViewer(QWidget):
     The copy drawn last, ``None`` before the first drawing.
     """
 
-    drawn_changes: tuple[int, int]
+    drawn_changes: DrawnChanges
     """
-    The length of the history and the number of change blocks of
-    :attr:`drawn_statechart` when it was drawn last.
+    What the drawing of :attr:`drawn_statechart` made last shows.
     """
 
     def __init__(self) -> None:
@@ -137,7 +167,7 @@ class DotGraphViewer(QWidget):
         )
         self.presence = StatechartPresence(node=node, peer=own_peer)
         self.drawn_statechart = None
-        self.drawn_changes = (0, 0)
+        self.drawn_changes = DrawnChanges(history_length=0, change_block_count=0)
 
         self.setup_qt()
 
@@ -333,10 +363,7 @@ class DotGraphViewer(QWidget):
             statechart = self.observer.statechart
             if statechart is None:
                 return
-            changes = (
-                len(statechart.state_history),
-                len(statechart.structure_change_recorder.change_blocks),
-            )
+            changes = DrawnChanges.from_statechart(statechart=statechart)
             if statechart is self.drawn_statechart and changes == self.drawn_changes:
                 return
             statechart.compiler.add_transitions()

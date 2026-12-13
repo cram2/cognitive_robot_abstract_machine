@@ -19,15 +19,24 @@ from cramph.data_types import Framework, LifeCycleValue, ObservationStateValue
 from cramph.exceptions import (
     MissingPeersError,
     ParticipantBusyError,
+    PeerFailedError,
     PeerLeftStatechartError,
+    RequiredChangesNotReceivedError,
     SeveralPeersOfOneFrameworkError,
+    StatechartRunCancelledError,
+    StatechartRunEndsMissingError,
+    StatechartRunNotStartedError,
 )
 from cramph.executor import RealTimePacer, StatechartExecutor
 from cramph.node import EndStatechart, StatechartNode
 from cramph.nodes_for_testing import NodeSucceedingOnObservingTrue
 from cramph.statechart import Statechart
 from cramph.statechart_run import (
+    ErrorReport,
+    StatechartRunCancellation,
+    StatechartRunEnd,
     StatechartRunInitiator,
+    StatechartRunMailbox,
     StatechartRunOffer,
     StatechartRunParticipant,
     StatechartRunRefusal,
@@ -40,7 +49,12 @@ from ..dataset.statechart_run_mimics import (
     ChannelOnBus,
     NodeFailingWhenStarted,
     ParticipantFailingToPrepare,
+    ParticipantFailingToReleaseItsRun,
+    ParticipantNotSayingItsRunEnded,
+    ParticipantPreparingNothing,
+    ParticipantPublishingBeyondWhatArrives,
     PreparationFailure,
+    ReleaseFailure,
     PresenceNamingDepartedPeers,
     RunFailure,
     StatechartRunBus,
@@ -202,10 +216,12 @@ def processes() -> Processes:
     connected.stop()
 
 
-def initiator_of(*, process: Process) -> StatechartRunInitiator:
+def initiator_of(
+    *, process: Process, end_timeout: timedelta = timedelta(seconds=1)
+) -> StatechartRunInitiator:
     """
-    :return: The initiator of the runs of `process`, waiting a second for answers and
-        ends.
+    :param end_timeout: How long the initiator waits for the ends of the runs.
+    :return: The initiator of the runs of `process`, waiting a second for answers.
     """
     return StatechartRunInitiator(
         sender=process.sender,
@@ -213,7 +229,7 @@ def initiator_of(*, process: Process) -> StatechartRunInitiator:
         presence=process.presence,
         synchronizer=process.synchronizer,
         answer_timeout=timedelta(seconds=1),
-        end_timeout=timedelta(seconds=1),
+        end_timeout=end_timeout,
     )
 
 
@@ -437,6 +453,188 @@ def test_a_peer_that_left_before_its_run_ended_stops_the_run(
         initiator_of(process=plan).run(executor=plan.executor)
 
     assert raised.value.peers == [perception.sender]
+
+
+# %% a run that ends otherwise
+
+
+def test_a_participant_that_fails_to_release_its_run_fails_the_run_and_takes_offers_again(
+    processes: Processes,
+) -> None:
+    """
+    The participant reports the error of releasing its run and does not stay busy.
+    """
+    _, perception = processes.serve(
+        framework=Framework.ROBOKUDO,
+        process_id=2,
+        participant_type=ParticipantFailingToReleaseItsRun,
+    )
+    processes.serve(framework=Framework.SEGMIND, process_id=3)
+    plan = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    compile_steps(executor=plan.executor)
+
+    with pytest.raises(ReleaseFailure):
+        initiator_of(process=plan).run(executor=plan.executor)
+
+    assert wait_until(condition=lambda: not perception.is_busy)
+
+
+def test_a_run_whose_peer_never_says_it_ended_raises_the_missing_ends(
+    processes: Processes,
+) -> None:
+    processes.serve(
+        framework=Framework.ROBOKUDO,
+        process_id=2,
+        participant_type=ParticipantNotSayingItsRunEnded,
+    )
+    processes.serve(framework=Framework.SEGMIND, process_id=3)
+    plan = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    compile_steps(executor=plan.executor)
+
+    with pytest.raises(StatechartRunEndsMissingError) as raised:
+        initiator_of(process=plan, end_timeout=timedelta(seconds=0.2)).run(
+            executor=plan.executor
+        )
+
+    assert [peer.process_id for peer in raised.value.peers] == [2]
+
+
+def test_a_run_whose_peer_published_changes_that_never_arrive_raises_the_missing_changes(
+    processes: Processes,
+) -> None:
+    processes.serve(
+        framework=Framework.ROBOKUDO,
+        process_id=2,
+        participant_type=ParticipantPublishingBeyondWhatArrives,
+    )
+    processes.serve(framework=Framework.SEGMIND, process_id=3)
+    plan = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    compile_steps(executor=plan.executor)
+
+    with pytest.raises(RequiredChangesNotReceivedError):
+        initiator_of(process=plan, end_timeout=timedelta(seconds=0.2)).run(
+            executor=plan.executor
+        )
+
+
+def test_a_participant_whose_run_never_starts_reports_it(processes: Processes) -> None:
+    """
+    A participant that accepted an offer and hears nothing more ends with the error of
+    the missing start.
+    """
+    process = processes.start_process(framework=Framework.ROBOKUDO, process_id=2)
+    participant = ParticipantPreparingNothing(
+        sender=process.sender,
+        framework=Framework.ROBOKUDO,
+        channel=process.channel,
+        presence=process.presence,
+        executor=process.executor,
+        synchronizer=process.synchronizer,
+        start_timeout=timedelta(seconds=0.05),
+    )
+    initiator = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    offer = offer_of(sender=initiator.sender)
+    answers = initiator.channel.follow_run(
+        statechart_id=offer.statechart_id, receiver=initiator.sender
+    )
+    participant.receive_offer(offer=offer)
+
+    participant.take_part(
+        offered_run=participant.take_next_offered_run(timeout=timedelta(0))
+    )
+
+    [end] = answers.received(message_type=StatechartRunEnd)
+    assert end.error.error_class_name == get_full_class_name(
+        StatechartRunNotStartedError
+    )
+
+
+def test_a_participant_waiting_for_the_start_stops_when_the_run_is_cancelled(
+    processes: Processes,
+) -> None:
+    process = processes.start_process(framework=Framework.ROBOKUDO, process_id=2)
+    participant = ParticipantPreparingNothing(
+        sender=process.sender,
+        framework=Framework.ROBOKUDO,
+        channel=process.channel,
+        presence=process.presence,
+        executor=process.executor,
+        synchronizer=process.synchronizer,
+        start_timeout=timedelta(seconds=5),
+    )
+    initiator = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    offer = offer_of(sender=initiator.sender)
+    answers = initiator.channel.follow_run(
+        statechart_id=offer.statechart_id, receiver=initiator.sender
+    )
+    participant.receive_offer(offer=offer)
+    initiator.channel.send(
+        message=StatechartRunCancellation(
+            statechart_id=offer.statechart_id, sender=initiator.sender
+        )
+    )
+
+    participant.take_part(
+        offered_run=participant.take_next_offered_run(timeout=timedelta(0))
+    )
+
+    [end] = answers.received(message_type=StatechartRunEnd)
+    assert end.error.error_class_name == get_full_class_name(
+        StatechartRunCancelledError
+    )
+
+
+# %% errors travelling between peers
+
+
+def test_an_error_that_cannot_be_rebuilt_stands_in_for_itself_as_the_failure_of_the_peer() -> (
+    None
+):
+    sender = Sender(node_name="peer", process_id=2)
+    statechart_id = uuid4()
+    report = ErrorReport(
+        error_class_name="no.such.module.NoSuchError", message="it failed"
+    )
+
+    error = report.to_exception(statechart_id=statechart_id, peer=sender, world=World())
+
+    assert error == PeerFailedError(
+        statechart_id=statechart_id,
+        peer=sender,
+        error_class_name=report.error_class_name,
+        message=report.message,
+    )
+
+
+# %% what a peer received of one run
+
+
+def test_a_message_that_arrives_after_the_messages_were_read_is_not_missed() -> None:
+    """
+    The wait ends at once for a message that arrived after the caller counted the
+    messages, as one arriving between its check and its wait does.
+    """
+    sender = Sender(node_name="peer", process_id=2)
+    mailbox = StatechartRunMailbox(statechart_id=uuid4(), receiver=sender)
+    seen_messages = mailbox.message_count
+    mailbox.put(
+        message=StatechartRunCancellation(
+            statechart_id=mailbox.statechart_id, sender=sender
+        )
+    )
+
+    assert mailbox.wait_for_message(
+        seen_messages=seen_messages, timeout=timedelta(seconds=5)
+    )
+
+
+def test_waiting_for_a_message_ends_when_none_arrives_in_time() -> None:
+    sender = Sender(node_name="peer", process_id=2)
+    mailbox = StatechartRunMailbox(statechart_id=uuid4(), receiver=sender)
+
+    assert not mailbox.wait_for_message(
+        seen_messages=mailbox.message_count, timeout=timedelta(seconds=0.01)
+    )
 
 
 # %% a busy peer

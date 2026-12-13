@@ -27,7 +27,7 @@ from giskardpy.motion_statechart.graph_node import (
     MotionStatechartNode,
     MotionNodeArtifacts,
 )
-from cramph.node import CompositeNode, NodeArtifacts, CancelStatechart
+from cramph.node import CompositeNode, NodeArtifacts
 from giskardpy.motion_statechart.graph_node import Task
 from giskardpy.motion_statechart.mixins import (
     HasCruiseVelocityParameter,
@@ -345,12 +345,13 @@ class LinearBufferZoneScaling(BufferZoneScaling):
 @dataclass(eq=False, repr=False, kw_only=True)
 class _ExternalCollisionAvoidanceTask(_CollisionAvoidanceTask):
     """
-    Avoids external collisions between every collision group of :attr:`robot` and the
-    objects in the environment closest to it.
+    Avoids external collisions between every collision group of
+    :attr:`robot` and the objects in the environment closest to it.
 
-    For every avoided contact, moves `root_T_group @ group_P_contact` in the direction
-    of its contact normal until the distance is larger than its buffer zone. Its
-    observation turns false once a distance drops below its violated distance.
+    For every avoided contact, moves `root_T_group @ group_P_contact` in
+    the direction of its contact normal until the distance is larger
+    than its buffer zone. Its observation turns false once a distance
+    drops below its violated distance.
     """
 
     collision_variable_manager: ExternalCollisionVariableManager | None = field(
@@ -370,10 +371,9 @@ class _ExternalCollisionAvoidanceTask(_CollisionAvoidanceTask):
 
     def build(self) -> NodeArtifacts:
         """
-        Registers every collision group of :attr:`robot` that avoids external collisions
-        with the external collision variable manager of :attr:`context`, which this node
-        reads from then on.
-        """
+        Registers every collision group of :attr:`robot` that avoids
+        external collisions with the external collision variable manager of
+        :attr:`context`, which this node reads from then on."""
         self.collision_variable_manager = self.context.require_extension(
             extension_type=MotionControlContext
         ).get_or_create_external_collision_manager(context=self.context)

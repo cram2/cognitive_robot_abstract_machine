@@ -1,8 +1,10 @@
 """
-Tests that a process joins a statechart another process runs, as an inspector does:
+Tests that a process joins a statechart another process runs, as an
+inspector does:
 
-it fetches the snapshot the running process serves and follows the statechart topic from
-there on, missing none of the updates published meanwhile.
+it fetches the snapshot the running process serves and follows the
+statechart topic from there on, missing none of the updates published
+meanwhile.
 """
 
 from __future__ import annotations
@@ -133,7 +135,7 @@ def test_a_process_joining_a_running_statechart_holds_its_later_structure_and_st
         peer=running_and_joining.running.sender,
         statechart_id=running_and_joining.executor.statechart.statechart_id,
     )
-    wait_until(condition=lambda: running_and_joining.executor.tick_count > 6)
+    assert wait_until(condition=lambda: running_and_joining.executor.tick_count > 6)
     running_and_joining.stop_ticking.set()
     ticking.join()
 

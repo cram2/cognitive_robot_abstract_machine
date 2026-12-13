@@ -24,7 +24,13 @@ from cramph.statechart_stream import TickedStatechartSynchronizer
 from krrood.adapters.json_serializer import JSONData, to_json
 from krrood.exceptions import DataclassException
 from krrood.symbolic_math import symbolic_math as sm
-from krrood_synchronization.messages import Message, ReceivedMessage, Sender
+from krrood_synchronization.messages import (
+    Message,
+    MessageOrigin,
+    ReceivedMessage,
+    Sender,
+    StreamPosition,
+)
 
 from .statechart_stream_mimics import FloatVariableTrackerOfAnotherProcess
 
@@ -221,3 +227,74 @@ class NodeFailingWhenStarted(SucceedsOnObservingTrue, StatechartNode):
 
     def on_start(self) -> None:
         raise RunFailure(node_name=self.name)
+
+
+# %% participants that end their part in the run in another way
+
+
+@dataclass(kw_only=True)
+class ParticipantPreparingNothing(TickingParticipantOfAnotherProcess):
+    """
+    Accepts every offer without reading its statechart, and runs nothing.
+    """
+
+    def prepare(self, *, offer: StatechartRunOffer) -> None:
+        pass
+
+    def run(self, *, interruption: RunInterruption) -> None:
+        pass
+
+    def end_run(self) -> list[StreamPosition]:
+        return []
+
+
+@dataclass(kw_only=True)
+class ReleaseFailure(DataclassException):
+    """
+    The error a participant fails with when it cannot release what its run holds.
+    """
+
+    def error_message(self) -> str:
+        return "The run could not be released."
+
+    def suggest_correction(self) -> str:
+        return ""
+
+
+@dataclass(kw_only=True)
+class ParticipantFailingToReleaseItsRun(TickingParticipantOfAnotherProcess):
+    """
+    Fails when it ends its part in a run.
+    """
+
+    def end_run(self) -> list[StreamPosition]:
+        raise ReleaseFailure()
+
+
+@dataclass(kw_only=True)
+class ParticipantNotSayingItsRunEnded(TickingParticipantOfAnotherProcess):
+    """
+    Runs its part of a statechart but never tells the other peers that it ended.
+    """
+
+    def _report_outcome(self, *, offer: StatechartRunOffer, **kwargs: Any) -> None:
+        pass
+
+
+@dataclass(kw_only=True)
+class ParticipantPublishingBeyondWhatArrives(TickingParticipantOfAnotherProcess):
+    """
+    Says its run ended after changes that no other peer ever receives.
+    """
+
+    def end_run(self) -> list[StreamPosition]:
+        super().end_run()
+        return [
+            StreamPosition(
+                origin=MessageOrigin(
+                    sender=self.sender,
+                    model_id=self.synchronizer.statechart.statechart_id,
+                ),
+                sequence_number=10**6,
+            )
+        ]

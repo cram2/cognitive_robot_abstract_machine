@@ -21,7 +21,6 @@ import pytest
 from cramph.ros.statechart_presence import PeerAnnouncement, StatechartPresence
 from krrood.adapters.json_serializer import to_json
 from krrood_synchronization.messages import Sender
-from semantic_digital_twin.adapters.ros import background_node
 
 from ..dataset.stepping_clock import SteppingClock
 from ...krrood_synchronization_test.test_topic_synchronizer import (
@@ -305,6 +304,83 @@ def test_a_peer_heard_just_before_this_one_started_announcing_is_watched(
 # %% announcing while the node is busy or not spun
 
 
+@dataclass(kw_only=True)
+class BusyPeerAndAnother:
+    """
+    A peer whose node is busy and another peer, both announcing one statechart.
+    """
+
+    statechart_id: UUID
+    """
+    The statechart both announce.
+    """
+
+    busy: BusyDefaultCallbackGroup
+    """
+    Keeps the node of :attr:`busy_peer` busy.
+    """
+
+    busy_peer: StatechartPresence
+    """
+    The presence of the peer whose node is busy.
+    """
+
+    other: StatechartPresence
+    """
+    The presence of the peer whose node is free.
+    """
+
+
+@pytest.fixture
+def busy_peer_and_another(rclpy_node: Node) -> Iterator[BusyPeerAndAnother]:
+    topic_name = unique_topic(scenario="statechart_presence")
+    other_node = rclpy.create_node("free_peer")
+    busy = BusyDefaultCallbackGroup(node=rclpy_node)
+    busy_peer = StatechartPresence(
+        node=rclpy_node,
+        peer=Sender(node_name=rclpy_node.get_name(), process_id=1),
+        topic_name=topic_name,
+        period=timedelta(milliseconds=10),
+    )
+    other = StatechartPresence(
+        node=other_node,
+        peer=Sender(node_name=other_node.get_name(), process_id=2),
+        topic_name=topic_name,
+        period=timedelta(milliseconds=10),
+    )
+    statechart_id = uuid4()
+    busy_peer.start_announcing(statechart_id=statechart_id)
+    other.start_announcing(statechart_id=statechart_id)
+    yield BusyPeerAndAnother(
+        statechart_id=statechart_id, busy=busy, busy_peer=busy_peer, other=other
+    )
+    busy.release()
+    busy_peer.stop()
+    other.stop()
+    other_node.destroy_node()
+
+
+def test_a_peer_announces_and_hears_while_its_node_is_busy(
+    busy_peer_and_another: BusyPeerAndAnother,
+) -> None:
+    """
+    A busy callback of a peer's node does not make it look gone, nor the others.
+    """
+    peers = busy_peer_and_another
+    assert wait_until(condition=peers.busy.started.is_set)
+
+    assert wait_until(
+        condition=lambda: (
+            PeerAnnouncement(statechart_id=peers.statechart_id, peer=peers.other.peer)
+            in peers.busy_peer.last_announcements
+            and PeerAnnouncement(
+                statechart_id=peers.statechart_id, peer=peers.busy_peer.peer
+            )
+            in peers.other.last_announcements
+        )
+    )
+
+
 # %% the statecharts other peers run
 
 
@@ -335,47 +411,6 @@ def test_an_announcement_older_than_the_timeout_is_not_current(
     let_announcements_stop(stepping_presence)
 
     assert stepping_presence.current_announcements() == []
-
-
-def test_a_peer_announces_and_hears_while_its_node_is_busy(
-    init_background_node: None, rclpy_node: Node
-) -> None:
-    """
-    A busy callback of a peer's node does not make it look gone, nor the others.
-    """
-    topic_name = unique_topic(scenario="statechart_presence")
-    busy_node = background_node.get_node()
-    busy = BusyDefaultCallbackGroup(node=busy_node)
-    busy_peer = StatechartPresence(
-        node=busy_node,
-        peer=Sender(node_name=busy_node.get_name(), process_id=1),
-        topic_name=topic_name,
-        period=timedelta(milliseconds=10),
-    )
-    other = StatechartPresence(
-        node=rclpy_node,
-        peer=Sender(node_name=rclpy_node.get_name(), process_id=2),
-        topic_name=topic_name,
-        period=timedelta(milliseconds=10),
-    )
-    statechart_id = uuid4()
-    busy_peer.start_announcing(statechart_id=statechart_id)
-    other.start_announcing(statechart_id=statechart_id)
-    try:
-        assert wait_until(condition=busy.started.is_set)
-
-        assert wait_until(
-            condition=lambda: (
-                PeerAnnouncement(statechart_id=statechart_id, peer=other.peer)
-                in busy_peer.last_announcements
-                and PeerAnnouncement(statechart_id=statechart_id, peer=busy_peer.peer)
-                in other.last_announcements
-            )
-        )
-    finally:
-        busy.release()
-        busy_peer.stop()
-        other.stop()
 
 
 # %% stopping

@@ -124,15 +124,15 @@ def test_the_inspector_draws_a_statechart_it_joined_while_it_runs(
     )
     running_process.executor.tick()
     ticking_thread = ticking.tick_in_background()
-    wait_until(
+    assert wait_until(
         condition=lambda: (
             inspector.refresh_statecharts() or inspector.statechart_selector.count() > 0
         )
     )
 
     inspector.on_statechart_selected(0)
-    wait_until(condition=lambda: inspector.observer.statechart is not None)
-    wait_until(condition=lambda: running_process.executor.tick_count > 6)
+    assert wait_until(condition=lambda: inspector.observer.statechart is not None)
+    assert wait_until(condition=lambda: running_process.executor.tick_count > 6)
     ticking.stop_ticking.set()
     ticking_thread.join()
     assert wait_until(

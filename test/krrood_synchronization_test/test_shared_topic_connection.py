@@ -42,7 +42,7 @@ def arriving(
     )
 
 
-def copy_in_another_process(*, copy: CounterCopy) -> MessageOrigin:
+def origin_of_copy_in_another_process(*, copy: CounterCopy) -> MessageOrigin:
     """
     :return: The origin of the copy of the same counter in another process.
     """
@@ -85,7 +85,9 @@ def test_a_message_reaches_the_copy_of_the_model_it_names(
     connection.follow(participant=other_copy)
 
     arriving(
-        connection=connection, publisher=copy_in_another_process(copy=copy), value=5
+        connection=connection,
+        publisher=origin_of_copy_in_another_process(copy=copy),
+        value=5,
     )
 
     assert (copy.reading, other_copy.reading) == (5, 0)
@@ -95,7 +97,9 @@ def test_a_message_of_a_model_no_copy_follows_is_ignored(
     connection: SharedTopicConnection, copy: CounterCopy
 ) -> None:
     arriving(
-        connection=connection, publisher=copy_in_another_process(copy=copy), value=5
+        connection=connection,
+        publisher=origin_of_copy_in_another_process(copy=copy),
+        value=5,
     )
 
     assert copy.reading == 0
@@ -115,7 +119,7 @@ def test_a_copy_that_follows_another_model_no_longer_receives_the_first(
     connection: SharedTopicConnection, copy: CounterCopy
 ) -> None:
     connection.follow(participant=copy)
-    first_model = copy_in_another_process(copy=copy)
+    first_model = origin_of_copy_in_another_process(copy=copy)
     copy.counter_id = CounterCopy(sender=copy.sender).counter_id
     connection.follow(participant=copy)
 
@@ -127,10 +131,40 @@ def test_a_copy_that_follows_another_model_no_longer_receives_the_first(
 # %% keeping the messages of a model until a copy follows it
 
 
+def test_the_messages_of_a_model_are_no_longer_kept_once_keeping_them_stopped(
+    connection: SharedTopicConnection, copy: CounterCopy
+) -> None:
+    publisher = origin_of_copy_in_another_process(copy=copy)
+    connection.start_keeping_messages(model_id=copy.counter_id)
+    arriving(connection=connection, publisher=publisher, value=5)
+    connection.stop_keeping_messages(model_id=copy.counter_id)
+    arriving(connection=connection, publisher=publisher, value=7, sequence_number=2)
+
+    connection.follow(participant=copy)
+
+    assert copy.reading == 0
+
+
+def test_closing_the_connection_lets_go_of_the_messages_it_kept(
+    connection: SharedTopicConnection, copy: CounterCopy
+) -> None:
+    connection.start_keeping_messages(model_id=copy.counter_id)
+    arriving(
+        connection=connection,
+        publisher=origin_of_copy_in_another_process(copy=copy),
+        value=5,
+    )
+
+    connection.close()
+    connection.follow(participant=copy)
+
+    assert copy.reading == 0
+
+
 def test_the_kept_messages_of_a_model_reach_the_copy_that_follows_it_in_order(
     connection: SharedTopicConnection, copy: CounterCopy
 ) -> None:
-    publisher = copy_in_another_process(copy=copy)
+    publisher = origin_of_copy_in_another_process(copy=copy)
     connection.start_keeping_messages(model_id=copy.counter_id)
     arriving(connection=connection, publisher=publisher, value=5, sequence_number=1)
     arriving(connection=connection, publisher=publisher, value=7, sequence_number=2)
@@ -147,7 +181,9 @@ def test_the_messages_of_a_model_nobody_asked_to_keep_are_not_kept(
     connection: SharedTopicConnection, copy: CounterCopy
 ) -> None:
     arriving(
-        connection=connection, publisher=copy_in_another_process(copy=copy), value=5
+        connection=connection,
+        publisher=origin_of_copy_in_another_process(copy=copy),
+        value=5,
     )
 
     connection.follow(participant=copy)
@@ -158,7 +194,7 @@ def test_the_messages_of_a_model_nobody_asked_to_keep_are_not_kept(
 def test_the_messages_of_a_followed_model_are_no_longer_kept(
     connection: SharedTopicConnection, copy: CounterCopy
 ) -> None:
-    publisher = copy_in_another_process(copy=copy)
+    publisher = origin_of_copy_in_another_process(copy=copy)
     connection.start_keeping_messages(model_id=copy.counter_id)
     connection.follow(participant=copy)
     arriving(connection=connection, publisher=publisher, value=5, sequence_number=1)

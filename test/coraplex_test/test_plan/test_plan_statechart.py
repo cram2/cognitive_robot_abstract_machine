@@ -11,8 +11,13 @@ from datetime import timedelta
 
 from typing_extensions import Any, Iterator
 
-from coraplex.exceptions import MotionDidNotFinish, PlanExecutorWithoutPeersError
+from coraplex.exceptions import (
+    MotionDidNotFinish,
+    PlanContextOfAnotherFrameworkError,
+    PlanExecutorWithoutPeersError,
+)
 from coraplex.locations.base import Location
+from coraplex.plans.executors import RealRobotPlanExecutor
 from coraplex.plans.failures import EmptyUnderspecified
 from coraplex.robot_plans.actions.composite.facing import FaceAndLookAtAction
 from coraplex.robot_plans.actions.core.navigation import (
@@ -36,6 +41,7 @@ from cramph.composites import (
 )
 from cramph.context import StatechartContext
 from cramph.data_types import Framework, LifeCycleValue, ObservationStateValue
+from cramph.exceptions import DuplicateContextExtensionError
 from cramph.executor import StatechartExecutor
 from cramph.nodes_for_testing import ConstTrueNode, NodeFailingOnObservingFalse
 from cramph.statechart import Statechart
@@ -61,6 +67,7 @@ from ...plan_running import (
     run_plan,
     simulated_executor,
     statechart_of,
+    world_of,
 )
 from ...statechart_json_round_trip import StatechartSentThroughJSON
 from ...cramph_test.dataset.statechart_run_mimics import (
@@ -472,6 +479,83 @@ def test_an_executor_without_peers_to_run_a_plan_with_says_so(
 
     with pytest.raises(PlanExecutorWithoutPeersError):
         executor.execute()
+
+
+def test_an_executor_ticking_the_nodes_of_coraplex_names_coraplex_on_its_context(
+    pr2_apartment_context,
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+
+    executor = robot_executor(extensions)
+
+    assert executor.context.framework == Framework.CORAPLEX
+
+
+def test_an_executor_gives_a_context_naming_no_tick_duration_its_own(
+    pr2_apartment_context,
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+
+    executor = robot_executor(extensions)
+
+    assert executor.context.tick_duration == executor.tick_duration.total_seconds()
+
+
+def test_an_executor_keeps_the_tick_duration_its_context_names(
+    pr2_apartment_context,
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+    context = StatechartContext.with_extensions(
+        world=world_of(extensions), extensions=extensions
+    )
+    context.set_tick_duration(tick_duration=0.2)
+
+    executor = RealRobotPlanExecutor(context=context)
+
+    assert executor.context.tick_duration == 0.2
+
+
+def test_an_executor_refuses_a_context_naming_another_framework(
+    pr2_apartment_context,
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+    context = StatechartContext.with_extensions(
+        world=world_of(extensions), extensions=extensions
+    )
+    context.framework = Framework.GISKARDPY
+
+    with pytest.raises(PlanContextOfAnotherFrameworkError) as raised:
+        RealRobotPlanExecutor(context=context)
+
+    assert raised.value.framework == Framework.GISKARDPY
+
+
+def test_an_executor_refused_a_context_another_executor_runs_on_leaves_it_as_it_was(
+    pr2_apartment_context,
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+    other = simulated_executor(extensions)
+    framework_before = other.context.framework
+    tick_duration_before = other.context.tick_duration
+
+    with pytest.raises(DuplicateContextExtensionError):
+        RealRobotPlanExecutor(context=other.context)
+
+    assert (other.context.framework, other.context.tick_duration) == (
+        framework_before,
+        tick_duration_before,
+    )
+
+
+def test_closing_an_executor_without_an_initiator_does_nothing(
+    pr2_apartment_context,
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+    executor = robot_executor(extensions)
+
+    executor.close()
+
+    assert executor.initiator is None
 
 
 @dataclass(kw_only=True)

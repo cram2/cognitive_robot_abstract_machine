@@ -103,9 +103,30 @@ def test_a_client_that_keeps_announcing_itself_is_not_gone(
     goal = goal_of_a_client()
     watchdog = ClientWatchdog(presence=stepping_presence)
     watchdog.watch(goal=goal)
+    half_a_timeout = stepping_presence.timeout.total_seconds() / 2
+    announce(presence=stepping_presence, goal=goal)
+    stepping_presence.clock.advance(seconds=half_a_timeout)
     announce(presence=stepping_presence, goal=goal)
 
+    stepping_presence.clock.advance(seconds=half_a_timeout)
+
     assert not watchdog.is_client_gone()
+
+
+def test_a_client_that_stopped_announcing_itself_is_gone_a_timeout_after_its_last_announcement(
+    stepping_presence: StatechartPresence,
+) -> None:
+    goal = goal_of_a_client()
+    watchdog = ClientWatchdog(presence=stepping_presence)
+    watchdog.watch(goal=goal)
+    half_a_timeout = stepping_presence.timeout.total_seconds() / 2
+    announce(presence=stepping_presence, goal=goal)
+    stepping_presence.clock.advance(seconds=half_a_timeout)
+    announce(presence=stepping_presence, goal=goal)
+
+    let_announcements_stop(stepping_presence)
+
+    assert watchdog.is_client_gone()
 
 
 def test_a_finished_goal_stops_being_announced_and_watched(

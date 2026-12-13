@@ -41,8 +41,8 @@ class StateSpan:
 
     start: float
     """
-    Where on the time axis the first snapshot showing the node in :attr:`state` lies.
-    """
+    Where on the time axis the first snapshot showing the node in
+    :attr:`state` lies."""
 
     end: float
     """
@@ -57,17 +57,11 @@ class StateSpan:
 @dataclass(kw_only=True)
 class HistoryGanttChartPlotter:
     """
-    Plot a hierarchy of a Statechart as a Gantt chart.
+    Plot a hierarchy of a Statechart as a Gantt chart, one row per node in preorder with
+    tree glyphs for the parent-child relationships.
 
-    Each node is represented by two horizontal bars:
-        Top bar is life cycle state.
-        Bottom bar is observation state.
-    At the end, there is a final short bar plot highlighting the final state of each node,
-    because they may be difficult to see otherwise.
-
-    Shows parent-child relationships of Goals by ordering rows in
-    preorder and by prefixing labels with tree glyphs (├─, └─, │).
-    Optional background bands and goal outlines emphasize grouping.
+    A row has a top bar for the life cycle state and a bottom bar for the observation
+    state, and a short final bar showing the final state of the node.
     """
 
     statechart: Statechart
@@ -273,7 +267,7 @@ class HistoryGanttChartPlotter:
         self, *, ordered_nodes: list[StatechartNode]
     ) -> tuple[plt.Axes, plt.Axes]:
         """
-        Builds a subplot layout with a main axis and a fixed-width final-state axis for
+        Builds a subplot layout with a main axis and a fixed-width final- state axis for
         the visualization of statechart nodes. Adaptively calculates layout dimensions,
         padding, and margins to ensure proper alignment and display of node labels.
 
@@ -462,15 +456,9 @@ class HistoryGanttChartPlotter:
         main_axis: plt.Axes,
         final_state_axis: plt.Axes,
         ordered_nodes: list[StatechartNode],
-    ):
+    ) -> None:
         """
-        Configure and format axes for visualizing statechart nodes.
-
-        This function modifies the provided matplotlib axes to display a timeline and
-        statechart information for a simulation or experiment. Additionally, it prepares
-        the axes to show details such as time units, tick labels, final-state
-        configurations, and node-specific labels, enabling clear visual representation
-        of the statechart.
+        Configure the time axis, the final-state axis and the node labels of the chart.
 
         :param main_axis: Matplotlib Axes object used for the main timeline display.
         :param final_state_axis: Matplotlib Axes object used for the final-state

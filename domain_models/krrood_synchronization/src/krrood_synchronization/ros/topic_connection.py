@@ -306,6 +306,24 @@ class SharedTopicConnection(TopicConnection):
         with self._registration_lock:
             self._kept_messages.setdefault(model_id, [])
 
+    def stop_keeping_messages(self, *, model_id: UUID) -> None:
+        """
+        Let go of the messages kept of the model `model_id`, and keep no further ones,
+        unless a participant follows the model.
+        """
+        with self._registration_lock:
+            self._kept_messages.pop(model_id, None)
+
+    def close(self) -> None:
+        """
+        Differs from :meth:`TopicConnection.close` in also letting go of the
+        participants and of the messages kept for models nobody follows.
+        """
+        with self._registration_lock:
+            self._participants.clear()
+            self._kept_messages.clear()
+        super().close()
+
     def follow(self, *, participant: ReceivingParticipant) -> None:
         """
         Hand the messages of the model `participant` keeps a copy of to it from now on,

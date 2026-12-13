@@ -41,8 +41,8 @@ class StatechartTopicName(StrEnum):
 
     RUNS = "cramph/statechart_runs"
     """
-    The topic the messages about running statecharts together travel on, relative to
-    the namespace of the node, so that only the peers of one robot run a statechart
+    The topic the messages about running statecharts together travel on, relative to the
+    namespace of the node, so that only the peers of one robot run a statechart
     together, see :class:`~cramph.ros.statechart_runs.StatechartRunTopic`.
     """
 
@@ -88,8 +88,8 @@ class StatechartSynchronizerOnTopic(StatechartSynchronizer):
 
     def record_divergence(self, *, divergence: DivergedFromPublisherError) -> None:
         """
-        Also logs `divergence` on the node of :attr:`topic`, see
-        :meth:`~krrood_synchronization.stream_participants.StreamReceiver.record_divergence`.
+        Also logs `divergence` on the node of :attr:`topic`, see :meth:`~krr
+        ood_synchronization.stream_participants.StreamReceiver.record_divergenc e`.
         """
         super().record_divergence(divergence=divergence)
         self.topic.log_divergence(divergence=divergence)
@@ -112,9 +112,9 @@ class TickedStatechartSynchronizerOnTopic(
 @dataclass(kw_only=True)
 class StatechartObserverOnTopic(StatechartObserver, StatechartSynchronizerOnTopic):
     """
-    Observes a statechart other processes run over a :class:`StatechartTopic`, as an
-    inspector does, see :class:`~cramph.statechart_stream.StatechartObserver`.
-    """
+    Observes a statechart other processes run over a
+    :class:`StatechartTopic`, as an inspector does, see
+    :class:`~cramph.statechart_stream.StatechartObserver`."""
 
     fetch_client: StatechartFetchClient
     """
@@ -130,4 +130,7 @@ class StatechartObserverOnTopic(StatechartObserver, StatechartSynchronizerOnTopi
         :raises StatechartNotServedError: If `peer` serves no snapshot in time.
         """
         self.topic.start_keeping_messages(model_id=statechart_id)
-        self.start_observing(snapshot=self.fetch_client.fetch_snapshot(peer=peer))
+        try:
+            self.start_observing(snapshot=self.fetch_client.fetch_snapshot(peer=peer))
+        finally:
+            self.topic.stop_keeping_messages(model_id=statechart_id)
