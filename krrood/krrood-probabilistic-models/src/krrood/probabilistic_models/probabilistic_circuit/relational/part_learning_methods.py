@@ -21,7 +21,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PartLearningMethods(SubclassJSONSerializer):
     """
     A defaultdict of learning methods keyed by attribute accesses from a variable of the
@@ -46,6 +46,7 @@ class PartLearningMethods(SubclassJSONSerializer):
     @classmethod
     def from_methods_and_default(
         cls,
+        *,
         methods: dict[Attribute, LearningMethod],
         default: LearningMethod | None,
     ) -> Self:
@@ -55,13 +56,13 @@ class PartLearningMethods(SubclassJSONSerializer):
             ``None`` to require a learning method for every part.
         :return: The learning methods of the parts.
         """
-        result = cls(default)
+        result = cls(default=default)
         for part, method in methods.items():
             result[part] = method
         return result
 
     @staticmethod
-    def path_of(part: Attribute) -> str:
+    def path_of(*, part: Attribute) -> str:
         """
         :param part: An attribute access on a variable.
         :return: The path of the attribute access.
@@ -74,19 +75,28 @@ class PartLearningMethods(SubclassJSONSerializer):
             reversed_names.append(key._attribute_name_)
             key = key._child_
         if not reversed_names or not isinstance(key, Variable):
-            raise NotAnAttributeAccessError(part)
+            raise NotAnAttributeAccessError(part=part)
         return ".".join(reversed(reversed_names))
 
     def __getitem__(self, part: Attribute) -> LearningMethod:
-        return self.method_of_path(self.path_of(part))
+        """
+        :return: The learning method of the part, as :meth:`method_of_path` gives it.
+        """
+        return self.method_of_path(path=self.path_of(part=part))
 
     def __setitem__(self, part: Attribute, method: LearningMethod):
-        self.methods_by_path[self.path_of(part)] = method
+        """
+        Set the learning method of the part.
+        """
+        self.methods_by_path[self.path_of(part=part)] = method
 
     def __contains__(self, part: Attribute) -> bool:
-        return self.path_of(part) in self.methods_by_path
+        """
+        :return: Whether the part has a learning method of its own.
+        """
+        return self.path_of(part=part) in self.methods_by_path
 
-    def method_of_path(self, path: str) -> LearningMethod:
+    def method_of_path(self, *, path: str) -> LearningMethod:
         """
         :param path: The path of a part.
         :return: The learning method of the part, which is a copy of the default if the
@@ -96,18 +106,18 @@ class PartLearningMethods(SubclassJSONSerializer):
         """
         if path not in self.methods_by_path:
             if self.default is None:
-                raise MissingPartLearningMethodError(path)
+                raise MissingPartLearningMethodError(path=path)
             self.methods_by_path[path] = copy.deepcopy(self.default)
         return self.methods_by_path[path]
 
-    def of_part(self, part: str) -> PartLearningMethods:
+    def nested_methods(self, *, part: str) -> PartLearningMethods:
         """
         :param part: The field name of an exchangeable part.
         :return: The learning methods of the parts nested in the part, with the same
             default.
         """
         prefix = f"{part}."
-        result = PartLearningMethods(self.default)
+        result = PartLearningMethods(default=self.default)
         result.methods_by_path = {
             path.removeprefix(prefix): method
             for path, method in self.methods_by_path.items()
@@ -127,7 +137,10 @@ class PartLearningMethods(SubclassJSONSerializer):
 
     @classmethod
     def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
-        result = cls(from_json(data["default"], **kwargs))
+        """
+        :return: The learning methods of the serialized parts and their default.
+        """
+        result = cls(default=from_json(data["default"], **kwargs))
         result.methods_by_path = {
             path: from_json(method, **kwargs)
             for path, method in zip(data["paths"], data["methods"])

@@ -1,0 +1,35 @@
+{
+  "formatVersion": "1.3",
+  "name": "pr2_pick_and_place",
+  "task": "Pick the milk up and put it down beside",
+  "selectedRobot": "robot_1",
+  "robots": [
+    {
+      "id": "robot_1",
+      "model": "pr2",
+      "label": "PR2 1",
+      "pose": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+      "steps": [
+        {"id": "step_1", "action": "park_arms", "values": {"arms": "both"}},
+        {"id": "step_2", "action": "move_torso", "values": {"torso_state": "high"}},
+        {"id": "step_3", "action": "pick_up", "values": {"grasp": "milk", "arm": "left"}},
+        {"id": "step_4", "action": "place",
+         "values": {"object_designator": "milk", "arm": "left", "target_location": {"placement": "pose", "pose": [0.7, 0.3, 0.85, 0.0, 0.0, 0.0, 1.0]}}},
+        {"id": "step_5", "action": "set_gripper", "values": {"gripper": "left", "motion": "close"}},
+        {"id": "step_6", "action": "set_gripper", "values": {"gripper": "left", "motion": "open"}}
+      ]
+    },
+    {
+      "id": "robot_2",
+      "model": "pr2",
+      "label": "PR2 2",
+      "pose": [3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+      "steps": [
+        {"id": "step_1", "action": "navigate", "values": {"target_location": [2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]}}
+      ]
+    }
+  ],
+  "objects": [
+    {"id": "milk", "model": "milk.stl", "pose": [0.7, 0.2, 0.85, 0.0, 0.0, 0.0, 1.0], "color": "#e6ecff"}
+  ]
+}

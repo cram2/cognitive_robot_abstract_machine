@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 import tqdm
 import array_api_compat
 from array_api_compat import array_namespace
+from krrood.patterns.called_positionally import called_positionally
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.random_events.variable import Symbolic
 from sortedcontainers import SortedSet
@@ -50,6 +51,7 @@ class Loss(Generic[LayerType], SubClassSafeGeneric, ABC):
     A scalar loss of the circuit rooted at a layer, computed on any array backend.
     """
 
+    @called_positionally
     @abstractmethod
     def evaluate(
         self,

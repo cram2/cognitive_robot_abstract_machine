@@ -110,7 +110,8 @@ gui = [
     "ripple_down_rules[gui]",
 ]
 iris = [
-    "drake",
+    # shortcut: drake 1.59 logs records with lineno=None, which breaks pytest's log capture; lift once drake fixes it
+    "drake<1.59",
 ]
 vision = [
     # Install torch for your GPU's CUDA version first, see doc/part_finding.md

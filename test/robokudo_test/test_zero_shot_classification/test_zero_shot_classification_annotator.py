@@ -43,9 +43,9 @@ class ChannelMeanClassificationAnnotator(
     """
 
     def classify(self, *, images: list[Image.Image]) -> list[list[Classification]]:
-        return [self._rank_colors(np.asarray(image)) for image in images]
+        return [self._rank_colors(image=np.asarray(image)) for image in images]
 
-    def _rank_colors(self, image: np.ndarray) -> list[Classification]:
+    def _rank_colors(self, *, image: np.ndarray) -> list[Classification]:
         """
         :return: The kept classifications of one image, the most confident first.
         """

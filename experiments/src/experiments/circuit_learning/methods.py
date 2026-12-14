@@ -87,6 +87,7 @@ from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
     MutualInformationEstimator,
 )
+from krrood.probabilistic_models.learning.structure.strudel.strudel import Strudel
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
@@ -146,6 +147,7 @@ class LearningMethod(StrEnum):
     RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_PROBABILISTIC_DROPOUT = (
         "RAT-SPN, gradient descent with probabilistic dropout"
     )
+    STRUDEL = "Strudel"
 
 
 # %% learners
@@ -238,7 +240,7 @@ class TrainingContext:
         placed = jax_setting.placed(circuit=circuit)
         step_memory = learner_builder.learner(
             root=placed.root, setting=jax_setting
-        ).step_memory(jax_setting.asarray(rows=placed.encoded(rows)))
+        ).step_memory(jax_setting.asarray(rows=placed.encoded(events=rows)))
         batch_size = MiniBatches.fitting_in_memory(
             memory=self.device_memory(setting=setting), step_memory=step_memory
         ).batch_size
@@ -268,7 +270,7 @@ class TrainingContext:
             seed_sequence=seed_sequence,
         )
         return learner.minimize_until_converged(
-            setting.asarray(rows=circuit.encoded(rows)),
+            setting.asarray(rows=circuit.encoded(events=rows)),
             convergence=self.convergence,
             mini_batches=mini_batches,
         )
@@ -709,7 +711,8 @@ class RandomTensorizedSumProductNetworkByExpectationMaximization(
             return super().learn(dataset=dataset, setting=setting, context=context)
         representations = CircuitRepresentations()
         circuit = representations.convert(
-            self.random_circuit(dataset=dataset), ProbabilisticCircuit
+            circuit=self.random_circuit(dataset=dataset),
+            representation=ProbabilisticCircuit,
         )
         rows = dataset.train[
             [variable.name for variable in circuit.variables]
@@ -719,13 +722,15 @@ class RandomTensorizedSumProductNetworkByExpectationMaximization(
                 arguments=(rows,),
                 mini_batches=MiniBatches(),
                 circuit=circuit,
-                learnable_units=LearnableUnits.from_units(circuit.nodes()),
+                learnable_units=LearnableUnits.from_units(units=circuit.nodes()),
                 expectation_maximization=self.expectation_maximization,
             )
         )
         return LearnedCircuit(
             circuit=setting.placed(
-                circuit=representations.convert(circuit, LayeredProbabilisticCircuit)
+                circuit=representations.convert(
+                    circuit=circuit, representation=LayeredProbabilisticCircuit
+                )
             ),
             history=history,
         )
@@ -839,11 +844,11 @@ class JointProbabilityTreeBaseline(BenchmarkMethod):
         )
         tree = JointProbabilityTree(
             minimum_samples_per_leaf=self.minimum_samples_per_leaf
-        ).fit(dataset.train, variables)
+        ).fit(data=dataset.train, variables=variables)
         return LearnedCircuit(
             circuit=setting.placed(
                 circuit=CircuitRepresentations().convert(
-                    tree, LayeredProbabilisticCircuit
+                    circuit=tree, representation=LayeredProbabilisticCircuit
                 )
             ),
             history=None,
@@ -1230,10 +1235,10 @@ class BenchmarkRelearning(CircuitRelearning):
         full_batch = ExpectationMaximizationPhase()
         return ExpectedEdgeCounts.from_rows(
             learning=full_batch.learner(root=circuit.root, setting=self.setting),
-            data=self.setting.asarray(rows=circuit.encoded(self.rows)),
+            data=self.setting.asarray(rows=circuit.encoded(events=self.rows)),
             mini_batches=MiniBatches(
                 batch_size=self.context.rows_per_step(
-                    circuit=circuit.to_namespace(np),
+                    circuit=circuit.to_namespace(namespace=np),
                     setting=self.setting,
                     rows=self.rows,
                     learner_builder=full_batch,
@@ -1319,6 +1324,45 @@ class PruningAndGrowingFromHiddenChowLiuTree(
         )
 
 
+# %% Strudel
+
+
+@dataclass(kw_only=True)
+class StrudelByValidation(BenchmarkMethod):
+    """
+    One deterministic circuit learned by Strudel :cite:`dang2020strudel`, the circuit
+    after the split with the best validation log-likelihood.
+    """
+
+    search: Strudel = field(default_factory=Strudel)
+    """
+    The search, whose time limit the training context sets.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.STRUDEL
+
+    def settings(self) -> list[ComputationSetting]:
+        return [ComputationSetting.host()]
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        run = dataclasses.replace(
+            self.search, maximum_duration=context.convergence.maximum_duration
+        ).learn(
+            variables=dataset.variables,
+            data=dataset.encoded(frame=dataset.train),
+            validation_data=dataset.encoded(frame=dataset.validation),
+        )
+        return LearnedCircuit(circuit=setting.placed(circuit=run.circuit), history=None)
+
+
 # %% all methods
 
 
@@ -1341,6 +1385,7 @@ class BenchmarkMethods:
             PruningAndGrowingFromHiddenChowLiuTree(),
             RegularizedHiddenChowLiuTree(),
             RandomTensorizedSumProductNetworkByProbabilisticDropout(),
+            StrudelByValidation(),
         ]
     )
     """

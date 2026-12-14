@@ -41,6 +41,8 @@ for package in "${selected_packages[@]}"; do
             # Preserve editable workspace sources while installing vision dependencies.
             uv pip install -r robokudo/pyproject.toml --extra dev --no-sources "${torch_index[@]}"
             ;;
-        semantic_digital_twin) uv pip install drake ;;
+        semantic_digital_twin)
+            uv pip install -r semantic_digital_twin/pyproject.toml --extra iris --no-sources
+            ;;
     esac
 done

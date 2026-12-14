@@ -276,7 +276,7 @@ def measure(
     :return: The configuration fitted and scored on the rows.
     """
     start = time.perf_counter()
-    circuit = setting.learning_method().fit(data)
+    circuit = setting.learning_method().fit(data=data)
     duration = time.perf_counter() - start
 
     joint = log_likelihood(circuit, data)

@@ -89,7 +89,7 @@ def test_equally_large_regions_are_equally_likely():
     ]
 
     first_region = distribution.probability(
-        SimpleEvent.from_data({variable_a: closed(0.0, 1.0)}).as_composite_set()
+        event=SimpleEvent.from_data({variable_a: closed(0.0, 1.0)}).as_composite_set()
     )
 
     assert first_region == pytest.approx(0.5)
