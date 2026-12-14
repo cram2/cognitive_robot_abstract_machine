@@ -191,6 +191,13 @@ def test_a_set_over_other_elements_is_read_as_its_elements_of_the_domain():
     assert [simple_set.element for simple_set in value.simple_sets] == ["blue"]
 
 
+def test_a_set_over_more_elements_is_read_as_those_the_domain_holds():
+    variable_ = Symbolic(name="colour", domain=Set.from_iterable(iterable=("blue",)))
+    value = variable_.make_value(value=Set.from_iterable(iterable=["red", "blue"]))
+    assert value.all_elements == variable_.domain.all_elements
+    assert [simple_set.element for simple_set in value.simple_sets] == ["blue"]
+
+
 def test_a_set_element_over_other_elements_is_read_as_its_element_of_the_domain():
     variable_ = Symbolic(
         name="colour", domain=Set.from_iterable(iterable=("red", "green", "blue"))

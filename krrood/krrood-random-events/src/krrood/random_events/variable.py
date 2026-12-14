@@ -180,13 +180,23 @@ class Symbolic(Variable):
 
     def make_value(self, *, value: Any) -> Set:
         """
-        Like :meth:`Variable.make_value`; a set or set element over other elements than
-        the domain stands for its elements of the domain.
+        Like :meth:`Variable.make_value`; a set over other elements than the domain
+        stands for those of its elements the domain holds, and a set element over other
+        elements for its element of the domain.
         """
         if isinstance(value, Set):
             if self.holds_positions_in_domain(value=value):
                 return value
-            value = [simple_set.element for simple_set in value.simple_sets]
+            return Set.from_simple_sets(
+                *[
+                    set_element
+                    for set_element in (
+                        self.domain.set_element_of(element=simple_set.element)
+                        for simple_set in value.simple_sets
+                    )
+                    if set_element is not None
+                ]
+            )
         if self.names_one_element(value=value):
             value = [value]
 
