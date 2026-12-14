@@ -213,6 +213,8 @@ class StatechartRoboKudo:
                 viewers=viewers, world_visualization=world_visualization
             )
             engine = self.analysis_engine.build(world=world)
+            for camera in engine.cameras.values():
+                cleanup.callback(camera.close)
             executor = compile_perception_engine(
                 world=world,
                 engine=engine,

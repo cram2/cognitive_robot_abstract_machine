@@ -126,6 +126,11 @@ class CameraInterface(object):
         Camera configuration object.
         """
 
+    def close(self) -> None:
+        """
+        Release resources this camera owns on shared or borrowed services.
+        """
+
     def has_new_data(self) -> bool:
         """
         Check if new data is available.
@@ -890,6 +895,18 @@ class KinectCameraInterface(ROSCameraInterface):
         """
         Ratio between color and depth image sizes.
         """
+
+    def close(self) -> None:
+        """
+        Extend :meth:`CameraInterface.close` by removing the RGB-D subscriptions.
+        """
+        super().close()
+        for subscriber in (
+            self.color_subscriber,
+            self.depth_subscriber,
+            self.camera_info_subscriber,
+        ):
+            self.node.destroy_subscription(subscriber.sub)
 
     def compressed_depth_configured(self) -> bool:
         """
