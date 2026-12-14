@@ -588,31 +588,54 @@ def test_path_from_to_prefers_shorter_distance_over_fewer_hops():
     assert total_length < 30
 
 
-# %% boxes closer than the tolerance
+# %% boxes apart by a rounding error
 
 
-def test_boxes_closer_than_the_tolerance_are_connected():
+def graph_of_two_unit_boxes(
+    *, second_box_min_x: float
+) -> VolumetricGraphOfBoundingBoxes:
     """
-    Boxes whose shared face was computed along different paths miss each other by a
-    rounding error; they are still neighbours within the tolerance of the connectivity.
+    The connected graph of a unit box at the origin and a unit box from
+    ``second_box_min_x`` along x.
     """
     world = World()
     with world.modify_world():
         world.add_kinematic_structure_entity(kinematic_structure_entity=Body())
     graph_of_convex_sets = VolumetricGraphOfBoundingBoxes(world=world)
     origin = world.root.global_pose
-    graph_of_convex_sets.add_node(
-        box=VolumetricBoundingBox(
-            min_x=0, min_y=0, min_z=0, max_x=1, max_y=1, max_z=1, origin=origin
+    for min_x in (0, second_box_min_x):
+        graph_of_convex_sets.add_node(
+            box=VolumetricBoundingBox(
+                min_x=min_x,
+                min_y=0,
+                min_z=0,
+                max_x=min_x + 1,
+                max_y=1,
+                max_z=1,
+                origin=origin,
+            )
         )
-    )
-    graph_of_convex_sets.add_node(
-        box=VolumetricBoundingBox(
-            min_x=1 + 1e-9, min_y=0, min_z=0, max_x=2, max_y=1, max_z=1, origin=origin
-        )
-    )
     graph_of_convex_sets.calculate_connectivity()
+    return graph_of_convex_sets
+
+
+def test_boxes_apart_by_a_rounding_error_are_connected():
+    """
+    Boxes whose shared face was computed along different paths miss each other by a
+    rounding error; they are still neighbours.
+    """
+    graph_of_convex_sets = graph_of_two_unit_boxes(
+        second_box_min_x=float(np.nextafter(1.0, 2.0))
+    )
     assert len(graph_of_convex_sets.graph.edge_list()) == 1
+
+
+def test_boxes_apart_by_a_real_gap_are_not_connected():
+    """
+    Boxes with a gap between them, however narrow, are not neighbours.
+    """
+    graph_of_convex_sets = graph_of_two_unit_boxes(second_box_min_x=1.0005)
+    assert len(graph_of_convex_sets.graph.edge_list()) == 0
 
 
 def test_path_from_to_shortcuts_redundant_waypoints():

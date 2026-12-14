@@ -159,7 +159,9 @@ class GraphOfBoundingBoxes(
         """
         self.box_to_index_map[box] = self.graph.add_node(box)
 
-    def calculate_connectivity(self, *, tolerance: float = 0.001) -> None:
+    def calculate_connectivity(
+        self, *, tolerance: float = 0.001, rounding_error: float = 1e-6
+    ) -> None:
         """
         Calculate the connectivity of the graph by checking for intersections between
         the bounding boxes of the nodes. This uses an R-tree for efficient spatial
@@ -169,10 +171,13 @@ class GraphOfBoundingBoxes(
 
         :param tolerance: The tolerance for the intersection when calculating the
             connectivity.
+        :param rounding_error: The largest gap between two boxes that are still
+            neighbours, which their bounds miss each other by after rounding.
         """
-        node_list = list(self.graph.nodes())
-        if not node_list:
+        node_indices = list(self.graph.node_indices())
+        if not node_indices:
             return
+        node_list = [self.graph[node_index] for node_index in node_indices]
 
         # VolumetricBoundingBox.x_interval/y_interval/z_interval (and their planar counterparts)
         # recompute symbolic arithmetic on every access, so every node's bounds are read
@@ -199,9 +204,9 @@ class GraphOfBoundingBoxes(
                 bounds_j = bounds_list[j]
                 lower = np.maximum(bounds_i.lower, bounds_j.lower)
                 upper = np.minimum(bounds_i.upper, bounds_j.upper)
-                if np.any(lower > upper + tolerance):
-                    continue  # apart by more than the tolerance
-                # boxes apart by less than the tolerance share the face between them
+                if np.any(lower > upper + rounding_error):
+                    continue  # apart by a real gap
+                # boxes apart by a rounding error share the face between them
                 lower, upper = np.minimum(lower, upper), np.maximum(lower, upper)
                 box = type(node_list[i]).from_array_bounds(
                     lower=lower,
@@ -212,12 +217,10 @@ class GraphOfBoundingBoxes(
                 )
                 distance = float(np.linalg.norm(centers[i] - centers[j]))
 
-                # Map from the local list positions back to the graph node indices
-                u = self.box_to_index_map[node_list[i]]
-                v = self.box_to_index_map[node_list[j]]
-
                 self.graph.add_edge(
-                    u, v, BoundingBoxAdjacency(intersection=box, distance=distance)
+                    node_indices[i],
+                    node_indices[j],
+                    BoundingBoxAdjacency(intersection=box, distance=distance),
                 )
 
     def draw(self):
