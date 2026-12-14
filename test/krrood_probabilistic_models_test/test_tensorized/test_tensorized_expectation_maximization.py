@@ -620,12 +620,12 @@ def node_flows(*, layer: Layer, statistics: SufficientStatistics) -> np.ndarray:
     """
     if isinstance(statistics, EdgeCounts):
         return layer.edges.reduce_by_row(
-            values=HasParameterArrays.host_copy(statistics.counts),
+            values=HasParameterArrays.host_copy(array=statistics.counts),
             reduction=RowReduction.SUM,
         )
     if isinstance(statistics, StateCounts):
-        return HasParameterArrays.host_copy(statistics.counts).sum(axis=1)
-    return HasParameterArrays.host_copy(statistics.counts)
+        return HasParameterArrays.host_copy(array=statistics.counts).sum(axis=1)
+    return HasParameterArrays.host_copy(array=statistics.counts)
 
 
 def test_steps_scaled_by_relative_flow_blend_the_statistics_with_the_top_down_ones(
@@ -645,7 +645,7 @@ def test_steps_scaled_by_relative_flow_blend_the_statistics_with_the_top_down_on
         namespace=differentiable_backend,
         edge_matrix_type=BlockEdgeMatrix,
     )
-    data = differentiable_backend.asarray(circuit.encoded(case.rows))
+    data = differentiable_backend.asarray(circuit.encoded(events=case.rows))
     learner = learner_of(
         layer=circuit.root,
         namespace=differentiable_backend,
@@ -681,9 +681,11 @@ def test_steps_scaled_by_relative_flow_blend_the_statistics_with_the_top_down_on
                 + (1 - step_size)
                 * node_flows(layer=layer_before, statistics=layer_top_down)
             )
-            shift = HasParameterArrays.host_copy(layer_counted.centered_sums) / flows
+            shift = (
+                HasParameterArrays.host_copy(array=layer_counted.centered_sums) / flows
+            )
             full_variance = (
-                HasParameterArrays.host_copy(layer_counted.centered_squared_sums)
+                HasParameterArrays.host_copy(array=layer_counted.centered_squared_sums)
                 / flows
                 - shift**2
             )
@@ -691,19 +693,19 @@ def test_steps_scaled_by_relative_flow_blend_the_statistics_with_the_top_down_on
                 shift**2 + full_variance
             )
             np.testing.assert_allclose(
-                HasParameterArrays.host_copy(layer_learned.location),
+                HasParameterArrays.host_copy(array=layer_learned.location),
                 layer_before.location + share * shift,
                 rtol=1e-10,
             )
             np.testing.assert_allclose(
-                HasParameterArrays.host_copy(layer_learned.scale),
+                HasParameterArrays.host_copy(array=layer_learned.scale),
                 np.sqrt(centered_second_moment - (share * shift) ** 2),
                 rtol=1e-10,
             )
             continue
         blended = (1 - step_size) * HasParameterArrays.host_copy(
-            layer_top_down.counts
-        ) + step_size * HasParameterArrays.host_copy(layer_counted.counts) / rows
+            array=layer_top_down.counts
+        ) + step_size * HasParameterArrays.host_copy(array=layer_counted.counts) / rows
         if isinstance(layer_before, SumLayer):
             totals = layer_before.edges.values_of_rows(
                 values=layer_before.edges.reduce_by_row(
@@ -715,7 +717,7 @@ def test_steps_scaled_by_relative_flow_blend_the_statistics_with_the_top_down_on
             totals = blended.sum(axis=1, keepdims=True)
             learned_values = layer_learned.table.normalized_probabilities
         np.testing.assert_allclose(
-            HasParameterArrays.host_copy(learned_values),
+            HasParameterArrays.host_copy(array=learned_values),
             blended / totals,
             rtol=1e-6,
             atol=1e-12,
@@ -797,11 +799,11 @@ def moments_about_zero(
         and the weighted sums of the values and of their squares, which no location
         changes.
     """
-    arrays = [HasParameterArrays.host_copy(array) for array in statistics.arrays]
+    arrays = [HasParameterArrays.host_copy(array=array) for array in statistics.arrays]
     if not isinstance(statistics, GaussianStatistics):
         return arrays
     counts, centered_sums, centered_squared_sums = arrays
-    location = HasParameterArrays.host_copy(layer.location)
+    location = HasParameterArrays.host_copy(array=layer.location)
     return [
         counts,
         centered_sums + counts * location,
@@ -847,7 +849,7 @@ def test_every_update_adds_its_statistics_per_row_to_the_running_average(
         namespace=differentiable_backend,
         edge_matrix_type=BlockEdgeMatrix,
     )
-    data = differentiable_backend.asarray(circuit.encoded(case.rows))
+    data = differentiable_backend.asarray(circuit.encoded(events=case.rows))
     training = learner_of(
         layer=circuit.root,
         namespace=differentiable_backend,
@@ -919,7 +921,7 @@ def test_a_first_update_with_momentum_is_an_update_without_it(
             step_size=0.3,
             statistics_momentum=statistics_momentum,
         ).minimize_until_converged(
-            differentiable_backend.asarray(circuit.encoded(case.rows)),
+            differentiable_backend.asarray(circuit.encoded(events=case.rows)),
             convergence=epochs_of(1),
         )
         return comparable_parameters(run.trained_root)
