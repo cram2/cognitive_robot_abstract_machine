@@ -96,6 +96,38 @@ def test_a_graph_without_edges_has_no_adjacency_precision():
     assert (scores.adjacency_precision, scores.adjacency_recall) == (None, 0.0)
 
 
+def test_the_scores_leave_out_the_context():
+    """
+    A learner that does not see the context is scored on the same nodes as one that
+    does; the reversed edge at the context counts for neither.
+    """
+    truth = GraphTruth(
+        graph=DirectedGraphWithHiddenNodes(directed=[("R", "A"), ("A", "B")]),
+        context_name="R",
+    )
+    a, b, context = truth.observed_nodes
+
+    scores = GraphScores.between(
+        learned=CausalGraph.from_edges(
+            nodes=truth.observed_nodes,
+            edges=[
+                GraphEdge.directed_edge(parent=a, child=context),
+                GraphEdge.directed_edge(parent=a, child=b),
+            ],
+        ),
+        truth=truth,
+        knowledge=DomainCausalKnowledge(),
+    )
+
+    assert scores == GraphScores(
+        adjacency_precision=1.0,
+        adjacency_recall=1.0,
+        arrowhead_precision=1.0,
+        arrowhead_recall=1.0,
+        structural_hamming_distance=0,
+    )
+
+
 # %% identification outcomes
 
 
