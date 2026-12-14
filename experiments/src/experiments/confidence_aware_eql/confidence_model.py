@@ -163,7 +163,7 @@ class PerClassConfidenceModel:
         :return: The instance's log-likelihood under the fitted circuit.
         """
         grounded = self.circuit.ground(
-            _build_grounding_query(self.circuit.class_, instance)
+            query=_build_grounding_query(self.circuit.class_, instance)
         )
         dataframe = self.circuit.feature_extractor.create_dataframe(
             instances=[instance]

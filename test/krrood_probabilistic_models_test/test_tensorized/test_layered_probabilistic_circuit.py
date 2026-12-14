@@ -229,9 +229,9 @@ def overlapping_mixture(x, y) -> RxCircuit:
         (0.6, (1, 3), (1, 2)),
     ]:
         product = ProductUnit(probabilistic_circuit=circuit)
-        root.add_subcircuit(product, np.log(weight))
-        product.add_subcircuit(uniform_leaf(x, x_lower, x_upper, circuit))
-        product.add_subcircuit(uniform_leaf(y, y_lower, y_upper, circuit))
+        root.add_subcircuit(subcircuit=product, log_weight=np.log(weight))
+        product.add_subcircuit(subcircuit=uniform_leaf(x, x_lower, x_upper, circuit))
+        product.add_subcircuit(subcircuit=uniform_leaf(y, y_lower, y_upper, circuit))
     return circuit
 
 
@@ -247,9 +247,9 @@ def deterministic_mixture(x, y) -> RxCircuit:
         (0.7, (2, 3), (2, 4)),
     ]:
         product = ProductUnit(probabilistic_circuit=circuit)
-        root.add_subcircuit(product, np.log(weight))
-        product.add_subcircuit(uniform_leaf(x, x_lower, x_upper, circuit))
-        product.add_subcircuit(uniform_leaf(y, y_lower, y_upper, circuit))
+        root.add_subcircuit(subcircuit=product, log_weight=np.log(weight))
+        product.add_subcircuit(subcircuit=uniform_leaf(x, x_lower, x_upper, circuit))
+        product.add_subcircuit(subcircuit=uniform_leaf(y, y_lower, y_upper, circuit))
     return circuit
 
 
@@ -265,10 +265,10 @@ def mixed_circuit(x, count, letter) -> RxCircuit:
         (0.6, (1, 4), {0: 0.7, 2: 0.3}, (0.1, 0.6, 0.3)),
     ):
         product = ProductUnit(probabilistic_circuit=circuit)
-        root.add_subcircuit(product, np.log(weight))
-        product.add_subcircuit(uniform_leaf(x, lower, upper, circuit))
+        root.add_subcircuit(subcircuit=product, log_weight=np.log(weight))
+        product.add_subcircuit(subcircuit=uniform_leaf(x, lower, upper, circuit))
         product.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 IntegerDistribution(
                     variable=count,
                     probabilities=MissingDict(float, integer_probabilities),
@@ -277,7 +277,7 @@ def mixed_circuit(x, count, letter) -> RxCircuit:
             )
         )
         product.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 symbolic_distribution(letter, dict(zip(Letter, letter_probabilities))),
                 circuit,
             )
@@ -294,15 +294,15 @@ def gaussian_circuit(x, y) -> RxCircuit:
     root = SumUnit(probabilistic_circuit=circuit)
     for weight, location, scale in ((0.35, -1.0, 0.5), (0.65, 2.0, 1.5)):
         product = ProductUnit(probabilistic_circuit=circuit)
-        root.add_subcircuit(product, np.log(weight))
+        root.add_subcircuit(subcircuit=product, log_weight=np.log(weight))
         product.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 GaussianDistribution(variable=x, location=location, scale=scale),
                 circuit,
             )
         )
         product.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 GaussianDistribution(variable=y, location=-location, scale=scale),
                 circuit,
             )
@@ -323,10 +323,12 @@ def sparse_symbolic_circuit(x, sparse_letter) -> RxCircuit:
         (0.7, (1, 3), {SparseLetter.MIDDLE: 0.5, SparseLetter.HIGH: 0.5}),
     ):
         product = ProductUnit(probabilistic_circuit=circuit)
-        root.add_subcircuit(product, np.log(weight))
-        product.add_subcircuit(uniform_leaf(x, lower, upper, circuit))
+        root.add_subcircuit(subcircuit=product, log_weight=np.log(weight))
+        product.add_subcircuit(subcircuit=uniform_leaf(x, lower, upper, circuit))
         product.add_subcircuit(
-            leaf(symbolic_distribution(sparse_letter, letter_probabilities), circuit)
+            subcircuit=leaf(
+                symbolic_distribution(sparse_letter, letter_probabilities), circuit
+            )
         )
     return circuit
 
@@ -380,7 +382,7 @@ def uniform_circuit(request) -> RxCircuit:
 
 
 def test_every_circuit_converts_and_keeps_its_variables(any_circuit):
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit)
     assert list(layered.variables) == list(any_circuit.variables)
     layered.validate()
 
@@ -389,10 +391,10 @@ def test_the_product_units_of_a_level_become_the_nodes_of_one_layer(
     shared_children_circuit,
 ):
     converted = RustworkxCircuitToLayeredCircuitConverter.convert_with_layers(
-        shared_children_circuit
+        data=shared_children_circuit
     )
     nodes = [
-        converted.node_of(unit)
+        converted.node_of(unit=unit)
         for unit in shared_children_circuit.nodes()
         if isinstance(unit, ProductUnit)
     ]
@@ -405,10 +407,10 @@ def test_a_unit_of_another_circuit_was_not_converted(
     shared_children_circuit, overlapping_mixture
 ):
     converted = RustworkxCircuitToLayeredCircuitConverter.convert_with_layers(
-        shared_children_circuit
+        data=shared_children_circuit
     )
     with pytest.raises(UnitNotConvertedError):
-        converted.node_of(overlapping_mixture.root)
+        converted.node_of(unit=overlapping_mixture.root)
 
 
 def test_a_leaf_without_a_converter_is_reported(x):
@@ -420,7 +422,7 @@ def test_a_leaf_without_a_converter_is_reported(x):
         circuit,
     )
     with pytest.raises(CannotConvertError):
-        RustworkxCircuitToLayeredCircuitConverter.convert(circuit)
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=circuit)
 
 
 def test_a_conversion_without_a_root_layer_is_reported(
@@ -432,11 +434,13 @@ def test_a_conversion_without_a_root_layer_is_reported(
         staticmethod(lambda units: []),
     )
     with pytest.raises(NotExactlyOneRootError):
-        RustworkxCircuitToLayeredCircuitConverter.convert(overlapping_mixture)
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=overlapping_mixture)
 
 
 def test_layer_types_of_a_uniform_mixture(overlapping_mixture):
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(overlapping_mixture)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=overlapping_mixture
+    )
     assert isinstance(layered.root, SumLayer)
     assert layered.root.number_of_nodes == 1
 
@@ -453,7 +457,7 @@ def test_shared_leaves_become_one_layer_with_two_nodes(shared_children_circuit):
     uniform_layers = [
         layer
         for layer in RustworkxCircuitToLayeredCircuitConverter.convert(
-            shared_children_circuit
+            data=shared_children_circuit
         ).layers
         if isinstance(layer, UniformLayer)
     ]
@@ -466,13 +470,15 @@ def test_gaussian_leaves_become_a_gaussian_layer(gaussian_circuit):
     assert any(
         isinstance(layer, GaussianLayer)
         for layer in RustworkxCircuitToLayeredCircuitConverter.convert(
-            gaussian_circuit
+            data=gaussian_circuit
         ).layers
     )
 
 
 def test_discrete_leaves_become_discrete_layers(mixed_circuit):
-    layers = RustworkxCircuitToLayeredCircuitConverter.convert(mixed_circuit).layers
+    layers = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=mixed_circuit
+    ).layers
     assert any(isinstance(layer, SymbolicLayer) for layer in layers)
     assert any(isinstance(layer, IntegerLayer) for layer in layers)
 
@@ -481,10 +487,12 @@ def test_round_trip_through_rustworkx_keeps_the_likelihood(continuous_circuit):
     """
     A circuit converted into a layered circuit and back has its likelihood.
     """
-    samples = continuous_circuit.sample(200)
+    samples = continuous_circuit.sample(amount=200)
     np.testing.assert_allclose(
         LayeredCircuitToRustworkxCircuitConverter.convert(
-            RustworkxCircuitToLayeredCircuitConverter.convert(continuous_circuit)
+            data=RustworkxCircuitToLayeredCircuitConverter.convert(
+                data=continuous_circuit
+            )
         ).log_likelihood(events=samples),
         continuous_circuit.log_likelihood(events=samples),
     )
@@ -497,11 +505,11 @@ def test_log_likelihood(any_circuit):
     """
     A layered circuit has the likelihood of the rustworkx circuit it was converted from.
     """
-    samples = any_circuit.sample(500)
+    samples = any_circuit.sample(amount=500)
     np.testing.assert_allclose(
-        RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit).log_likelihood(
-            events=samples
-        ),
+        RustworkxCircuitToLayeredCircuitConverter.convert(
+            data=any_circuit
+        ).log_likelihood(events=samples),
         any_circuit.log_likelihood(events=samples),
     )
 
@@ -514,29 +522,29 @@ def test_log_likelihood_outside_the_support_is_minus_infinity(deterministic_mixt
     assert np.all(
         np.isneginf(
             RustworkxCircuitToLayeredCircuitConverter.convert(
-                deterministic_mixture
+                data=deterministic_mixture
             ).log_likelihood(events=outside)
         )
     )
 
 
 def test_cumulative_distribution_function(continuous_circuit):
-    samples = continuous_circuit.sample(200)
+    samples = continuous_circuit.sample(amount=200)
     np.testing.assert_allclose(
         RustworkxCircuitToLayeredCircuitConverter.convert(
-            continuous_circuit
-        ).cumulative_distribution_function(samples),
-        continuous_circuit.cumulative_distribution_function(samples),
+            data=continuous_circuit
+        ).cumulative_distribution_function(events=samples),
+        continuous_circuit.cumulative_distribution_function(events=samples),
     )
 
 
 def test_moment(continuous_circuit, x, y):
     order = VariableMap({x: 1, y: 1})
     center = VariableMap({x: 0.0, y: 0.0})
-    expected = continuous_circuit.moment(order, center)
+    expected = continuous_circuit.moment(order=order, center=center)
     moment = RustworkxCircuitToLayeredCircuitConverter.convert(
-        continuous_circuit
-    ).moment(order, center)
+        data=continuous_circuit
+    ).moment(order=order, center=center)
     assert set(moment.keys()) == set(expected.keys())
     for variable, value in expected.items():
         np.testing.assert_allclose(moment[variable], value)
@@ -546,33 +554,37 @@ def test_moment_of_a_subset_of_the_variables(overlapping_mixture, x, y):
     order = VariableMap({x: 1})
     center = VariableMap({x: 0.0})
     moment = RustworkxCircuitToLayeredCircuitConverter.convert(
-        overlapping_mixture
-    ).moment(order, center)
-    expected = overlapping_mixture.moment(order, center)
+        data=overlapping_mixture
+    ).moment(order=order, center=center)
+    expected = overlapping_mixture.moment(order=order, center=center)
     np.testing.assert_allclose(moment[x], expected[x])
     # the unrequested variable still reports, as it does in the rx circuit
     np.testing.assert_allclose(moment[y], expected[y])
 
 
 def test_central_moment(overlapping_mixture, x):
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(overlapping_mixture)
-    mean = layered.moment(VariableMap({x: 1}), VariableMap({x: 0.0}))
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=overlapping_mixture
+    )
+    mean = layered.moment(order=VariableMap({x: 1}), center=VariableMap({x: 0.0}))
     order = VariableMap({x: 2})
     center = VariableMap({x: mean[x]})
 
-    variance = layered.moment(order, center)[x]
-    np.testing.assert_allclose(variance, overlapping_mixture.moment(order, center)[x])
+    variance = layered.moment(order=order, center=center)[x]
+    np.testing.assert_allclose(
+        variance, overlapping_mixture.moment(order=order, center=center)[x]
+    )
     # the variance of the mixture, against the samples it generates
-    samples = overlapping_mixture.sample(200000)[:, 0]
+    samples = overlapping_mixture.sample(amount=200000)[:, 0]
     assert variance == pytest.approx(float(samples.var()), abs=5e-3)
 
 
 def test_probability_of_a_simple_event(overlapping_mixture, x, y):
     event = SimpleEvent.from_data({x: closed(0.5, 2.0), y: closed(0.0, 1.5)})
     assert RustworkxCircuitToLayeredCircuitConverter.convert(
-        overlapping_mixture
-    ).probability_of_simple_event(event) == pytest.approx(
-        overlapping_mixture.probability_of_simple_event(event)
+        data=overlapping_mixture
+    ).probability_of_simple_event(event=event) == pytest.approx(
+        overlapping_mixture.probability_of_simple_event(event=event)
     )
 
 
@@ -581,9 +593,9 @@ def test_probability_of_a_composite_event(overlapping_mixture, x):
         {x: closed(0.0, 0.5) | closed(2.0, 2.5)}
     ).as_composite_set()
     assert RustworkxCircuitToLayeredCircuitConverter.convert(
-        overlapping_mixture
-    ).probability(event.__deepcopy__()) == pytest.approx(
-        overlapping_mixture.probability(event.__deepcopy__())
+        data=overlapping_mixture
+    ).probability(event=event.__deepcopy__()) == pytest.approx(
+        overlapping_mixture.probability(event=event.__deepcopy__())
     )
 
 
@@ -596,21 +608,21 @@ def test_probability_of_a_mixed_event(mixed_circuit, x, count, letter):
         }
     )
     assert RustworkxCircuitToLayeredCircuitConverter.convert(
-        mixed_circuit
-    ).probability_of_simple_event(event) == pytest.approx(
-        mixed_circuit.probability_of_simple_event(event)
+        data=mixed_circuit
+    ).probability_of_simple_event(event=event) == pytest.approx(
+        mixed_circuit.probability_of_simple_event(event=event)
     )
 
 
 def test_support(any_circuit):
     assert (
-        RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit).support
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit).support
         == any_circuit.support
     )
 
 
 def test_expectation_and_variance(continuous_circuit):
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(continuous_circuit)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=continuous_circuit)
     for variable in continuous_circuit.variables:
         assert layered.expectation()[variable] == pytest.approx(
             continuous_circuit.expectation()[variable]
@@ -628,15 +640,15 @@ def test_expectation_and_variance(continuous_circuit):
 def test_expectation_of_one_variable(circuit_fixture, variable_fixture, request):
     circuit = request.getfixturevalue(circuit_fixture)
     variable = request.getfixturevalue(variable_fixture)
-    assert RustworkxCircuitToLayeredCircuitConverter.convert(circuit).expectation(
-        [variable]
-    )[variable] == pytest.approx(circuit.expectation([variable])[variable])
+    assert RustworkxCircuitToLayeredCircuitConverter.convert(data=circuit).expectation(
+        variables=[variable]
+    )[variable] == pytest.approx(circuit.expectation(variables=[variable])[variable])
 
 
 def test_mode_of_a_deterministic_circuit(deterministic_mixture):
     rx_mode = deterministic_mixture.log_mode()
     mode = RustworkxCircuitToLayeredCircuitConverter.convert(
-        deterministic_mixture
+        data=deterministic_mixture
     ).log_mode()
     assert mode.event == rx_mode.event
     assert mode.log_likelihood == pytest.approx(rx_mode.log_likelihood)
@@ -645,14 +657,14 @@ def test_mode_of_a_deterministic_circuit(deterministic_mixture):
 def test_mode_of_a_non_deterministic_circuit_is_intractable(overlapping_mixture):
     with pytest.raises(IntractableError):
         RustworkxCircuitToLayeredCircuitConverter.convert(
-            overlapping_mixture
+            data=overlapping_mixture
         ).log_mode()
 
 
 def test_determinism_matches_the_rustworkx_answer(any_circuit):
     assert (
         RustworkxCircuitToLayeredCircuitConverter.convert(
-            any_circuit
+            data=any_circuit
         ).is_deterministic()
         == any_circuit.is_deterministic()
     )
@@ -660,7 +672,7 @@ def test_determinism_matches_the_rustworkx_answer(any_circuit):
 
 def test_decomposability(any_circuit):
     assert RustworkxCircuitToLayeredCircuitConverter.convert(
-        any_circuit
+        data=any_circuit
     ).is_decomposable()
 
 
@@ -671,8 +683,8 @@ def test_samples_lie_in_the_support(any_circuit):
     """
     Every sample of a layered circuit lies in its support.
     """
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
-    samples = layered.sample(500)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit)
+    samples = layered.sample(amount=500)
     assert samples.shape == (500, len(layered.variables))
     assert not np.any(np.isnan(samples))
     assert np.all(layered.log_likelihood(events=samples) > -np.inf)
@@ -683,9 +695,9 @@ def test_samples_lie_in_the_support(any_circuit):
 )
 def test_sample_mean_approximates_the_expectation(circuit_fixture, request):
     layered = RustworkxCircuitToLayeredCircuitConverter.convert(
-        request.getfixturevalue(circuit_fixture)
+        data=request.getfixturevalue(circuit_fixture)
     )
-    samples = layered.sample(20000)
+    samples = layered.sample(amount=20000)
     expectation = layered.expectation()
     for index, variable in enumerate(layered.variables):
         assert float(samples[:, index].mean()) == pytest.approx(
@@ -708,9 +720,9 @@ def assert_same_truncation(
     :param grid: The points the truncated circuits are compared on.
     :return: The truncated layered circuit.
     """
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(rx_circuit)
-    rx_truncation = rx_circuit.truncated(event.__deepcopy__())
-    truncation = layered.truncated(event.__deepcopy__())
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=rx_circuit)
+    rx_truncation = rx_circuit.truncated(event=event.__deepcopy__())
+    truncation = layered.truncated(event=event.__deepcopy__())
 
     assert truncation.probability == pytest.approx(rx_truncation.probability)
     if rx_truncation.distribution is None:
@@ -764,7 +776,7 @@ def truncate_one_simple_set_at_a_time(
             "can_truncate_in_one_batch",
             lambda self, events, singleton_allowed=False: False,
         )
-        return layered.truncated(event)
+        return layered.truncated(event=event)
 
 
 def test_truncation_to_a_simple_event(uniform_circuit, x, y):
@@ -809,12 +821,12 @@ def test_truncation_of_a_mixed_circuit(mixed_circuit, x, count, letter):
             letter: Set.from_iterable(iterable=[Letter.A, Letter.B]),
         }
     ).as_composite_set()
-    rx_truncation = mixed_circuit.truncated(event.__deepcopy__())
+    rx_truncation = mixed_circuit.truncated(event=event.__deepcopy__())
     truncation = RustworkxCircuitToLayeredCircuitConverter.convert(
-        mixed_circuit
-    ).truncated(event.__deepcopy__())
+        data=mixed_circuit
+    ).truncated(event=event.__deepcopy__())
     assert truncation.probability == pytest.approx(rx_truncation.probability)
-    samples = truncation.distribution.sample(200)
+    samples = truncation.distribution.sample(amount=200)
     np.testing.assert_allclose(
         truncation.distribution.log_likelihood(events=samples),
         rx_truncation.distribution.log_likelihood(events=samples),
@@ -830,9 +842,9 @@ def test_the_batched_pass_agrees_with_truncating_once_per_simple_set(
     """
     grid = grid_of(-1, 4, 30)
     event = staircase_of_boxes(x, y, 6, 0.0, 3.0)
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(uniform_circuit)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=uniform_circuit)
 
-    batched_truncation = layered.truncated(event.__deepcopy__())
+    batched_truncation = layered.truncated(event=event.__deepcopy__())
     separate_truncation = truncate_one_simple_set_at_a_time(
         layered, event.__deepcopy__(), monkeypatch
     )
@@ -854,10 +866,12 @@ def test_the_batched_pass_keeps_the_number_of_layers(
     The point of truncating to every simple set in one pass: the circuit keeps its
     layers and their blocks grow, instead of getting one set of layers per simple set.
     """
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(shared_children_circuit)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=shared_children_circuit
+    )
     event = staircase_of_boxes(x, y, 10, 0.0, 2.0)
 
-    truncated = layered.truncated(event.__deepcopy__()).distribution
+    truncated = layered.truncated(event=event.__deepcopy__()).distribution
     separate = truncate_one_simple_set_at_a_time(
         layered, event.__deepcopy__(), monkeypatch
     ).distribution
@@ -875,8 +889,8 @@ def test_a_gaussian_circuit_batches_truncation_to_several_simple_sets(
 ):
     event = staircase_of_boxes(x, y, 4, -1.0, 3.0)
     assert RustworkxCircuitToLayeredCircuitConverter.convert(
-        gaussian_circuit
-    ).can_truncate_in_one_batch(list(event.__deepcopy__().simple_sets))
+        data=gaussian_circuit
+    ).can_truncate_in_one_batch(events=list(event.__deepcopy__().simple_sets))
     assert_same_truncation(gaussian_circuit, event, grid_of(-4, 6, 25))
 
 
@@ -896,9 +910,9 @@ def test_a_batch_whose_simple_sets_disagree_on_the_layer_type_reports_it(
         ).as_composite_set()
         | SimpleEvent.from_data({y: closed(2.0, 3.0)}).as_composite_set()
     )
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_circuit)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_circuit)
     event.fill_missing_variables(variables=set(layered.variables))
-    assert not layered.can_truncate_in_one_batch(list(event.simple_sets))
+    assert not layered.can_truncate_in_one_batch(events=list(event.simple_sets))
     assert_same_truncation(gaussian_circuit, event, grid_of(-4, 6, 25))
 
 
@@ -907,18 +921,18 @@ def test_truncation_puts_all_mass_inside_the_event(overlapping_mixture, x, y):
         {x: closed(0.5, 2.5), y: closed(0.5, 1.75)}
     ).as_composite_set()
     truncated = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(overlapping_mixture)
-        .truncated(event.__deepcopy__())
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=overlapping_mixture)
+        .truncated(event=event.__deepcopy__())
         .distribution
     )
-    assert truncated.probability(event.__deepcopy__()) == pytest.approx(1.0)
+    assert truncated.probability(event=event.__deepcopy__()) == pytest.approx(1.0)
 
 
 def test_truncation_to_an_impossible_event(deterministic_mixture, x):
     event = SimpleEvent.from_data({x: closed(10.0, 11.0)}).as_composite_set()
     truncation = RustworkxCircuitToLayeredCircuitConverter.convert(
-        deterministic_mixture
-    ).truncated(event)
+        data=deterministic_mixture
+    ).truncated(event=event)
     assert truncation.distribution is None
     assert truncation.probability == 0.0
 
@@ -926,8 +940,8 @@ def test_truncation_to_an_impossible_event(deterministic_mixture, x):
 def test_truncation_removes_the_impossible_nodes(deterministic_mixture, x):
     event = SimpleEvent.from_data({x: closed(0.0, 1.0)}).as_composite_set()
     truncation = RustworkxCircuitToLayeredCircuitConverter.convert(
-        deterministic_mixture
-    ).truncated(event)
+        data=deterministic_mixture
+    ).truncated(event=event)
     assert truncation.probability == pytest.approx(0.3)
     # the branch over [2, 3] x [2, 4] is gone
     for layer in truncation.distribution.layers:
@@ -936,9 +950,13 @@ def test_truncation_removes_the_impossible_nodes(deterministic_mixture, x):
 
 
 def test_truncation_does_not_change_the_original(deterministic_mixture, x):
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(deterministic_mixture)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=deterministic_mixture
+    )
     before = layered.number_of_nodes
-    layered.truncated(SimpleEvent.from_data({x: closed(0.0, 1.0)}).as_composite_set())
+    layered.truncated(
+        event=SimpleEvent.from_data({x: closed(0.0, 1.0)}).as_composite_set()
+    )
     assert layered.number_of_nodes == before
 
 
@@ -958,10 +976,10 @@ def test_conditioning_on_a_continuous_variable(
     """
     # p(x = 0.75) is the weight of the only branch whose support contains 0.75
     rx_circuit = request.getfixturevalue(circuit_fixture)
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(rx_circuit)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=rx_circuit)
     point = {x: 0.75}
-    rx_conditional = rx_circuit.conditional(point).distribution
-    conditioning = layered.conditional(point)
+    rx_conditional = rx_circuit.conditional(point=point).distribution
+    conditioning = layered.conditional(point=point)
 
     assert conditioning.likelihood == pytest.approx(expected_probability)
     assert list(conditioning.distribution.variables) == list(layered.variables)
@@ -976,12 +994,12 @@ def test_conditioning_on_a_continuous_variable(
 def test_the_conditional_density_integrates_to_one(uniform_circuit, x):
     grid = np.linspace(-1, 5, 60001)
     conditional = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(uniform_circuit)
-        .conditional({x: 0.75})
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=uniform_circuit)
+        .conditional(point={x: 0.75})
         .distribution
     )
     density = conditional.likelihood(
-        np.stack([np.full_like(grid, 0.75), grid], axis=-1)
+        events=np.stack([np.full_like(grid, 0.75), grid], axis=-1)
     )
     assert float(np.trapezoid(density, grid)) == pytest.approx(1.0, abs=1e-3)
 
@@ -993,19 +1011,21 @@ def test_conditioning_a_circuit_with_shared_leaves(shared_children_circuit, x):
     conditional density.
     """
     conditioning = RustworkxCircuitToLayeredCircuitConverter.convert(
-        shared_children_circuit
-    ).conditional({x: 0.75})
+        data=shared_children_circuit
+    ).conditional(point={x: 0.75})
     assert conditioning.likelihood == pytest.approx(0.55)
     np.testing.assert_allclose(
-        conditioning.distribution.likelihood(np.array([[0.75, 0.5], [0.75, 1.5]])),
+        conditioning.distribution.likelihood(
+            events=np.array([[0.75, 0.5], [0.75, 1.5]])
+        ),
         np.array([0.255 / 0.55, 0.295 / 0.55]),
     )
 
 
 def test_conditioning_on_an_impossible_point(deterministic_mixture, x):
     conditioning = RustworkxCircuitToLayeredCircuitConverter.convert(
-        deterministic_mixture
-    ).conditional({x: 1.5})
+        data=deterministic_mixture
+    ).conditional(point={x: 1.5})
     assert conditioning.distribution is None
     assert conditioning.likelihood == 0.0
 
@@ -1016,12 +1036,12 @@ def test_conditioning_on_a_symbolic_variable(mixed_circuit, letter):
     rustworkx circuit.
     """
     point = {letter: Letter.B}
-    rx_conditioning = mixed_circuit.log_conditional(point)
+    rx_conditioning = mixed_circuit.log_conditional(point=point)
     conditioning = RustworkxCircuitToLayeredCircuitConverter.convert(
-        mixed_circuit
-    ).log_conditional(point)
+        data=mixed_circuit
+    ).log_conditional(point=point)
     assert conditioning.log_likelihood == pytest.approx(rx_conditioning.log_likelihood)
-    samples = conditioning.distribution.sample(200)
+    samples = conditioning.distribution.sample(amount=200)
     np.testing.assert_allclose(
         conditioning.distribution.log_likelihood(events=samples),
         rx_conditioning.distribution.log_likelihood(events=samples),
@@ -1030,10 +1050,10 @@ def test_conditioning_on_a_symbolic_variable(mixed_circuit, letter):
 
 def test_conditioning_on_an_integer_variable(mixed_circuit, x, count, letter):
     point = {count: 2}
-    rx_conditioning = mixed_circuit.log_conditional(point)
+    rx_conditioning = mixed_circuit.log_conditional(point=point)
     conditioning = RustworkxCircuitToLayeredCircuitConverter.convert(
-        mixed_circuit
-    ).log_conditional(point)
+        data=mixed_circuit
+    ).log_conditional(point=point)
 
     # only the second component has n = 2
     assert conditioning.log_likelihood == pytest.approx(np.log(0.6 * 0.3))
@@ -1050,8 +1070,10 @@ def test_conditioning_on_an_integer_variable(mixed_circuit, x, count, letter):
         }
     )
     assert conditioning.distribution.probability_of_simple_event(
-        event
-    ) == pytest.approx(rx_conditioning.distribution.probability_of_simple_event(event))
+        event=event
+    ) == pytest.approx(
+        rx_conditioning.distribution.probability_of_simple_event(event=event)
+    )
 
 
 def test_conditioning_on_every_variable(deterministic_mixture, x, y):
@@ -1060,8 +1082,8 @@ def test_conditioning_on_every_variable(deterministic_mixture, x, y):
     the point, which the conditioned circuit is certain of.
     """
     conditioning = RustworkxCircuitToLayeredCircuitConverter.convert(
-        deterministic_mixture
-    ).conditional({x: 0.5, y: 0.5})
+        data=deterministic_mixture
+    ).conditional(point={x: 0.5, y: 0.5})
     assert conditioning.likelihood == pytest.approx(0.3)
     np.testing.assert_allclose(
         conditioning.distribution.log_likelihood(events=np.array([[0.5, 0.5]])),
@@ -1081,36 +1103,36 @@ def test_marginal_of_one_variable(circuit_fixture, request, x):
     rustworkx marginal.
     """
     rx_circuit = request.getfixturevalue(circuit_fixture)
-    marginal = RustworkxCircuitToLayeredCircuitConverter.convert(rx_circuit).marginal(
-        [x]
-    )
+    marginal = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=rx_circuit
+    ).marginal(variables=[x])
     assert list(marginal.variables) == [x]
     grid = np.linspace(-1, 4, 60).reshape(-1, 1)
     np.testing.assert_allclose(
         marginal.log_likelihood(events=grid),
-        rx_circuit.marginal([x]).log_likelihood(events=grid),
+        rx_circuit.marginal(variables=[x]).log_likelihood(events=grid),
         atol=1e-10,
     )
 
 
 def test_an_unknown_value_is_integrated_out_of_the_likelihood(any_circuit):
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit)
     variables = list(layered.variables)
     np.random.seed(0)
-    samples = np.asarray(layered.sample(50), dtype=float)
+    samples = np.asarray(layered.sample(amount=50), dtype=float)
     rows = samples.copy()
     rows[:, 1:] = np.nan
     np.testing.assert_allclose(
         layered.log_likelihood(events=rows),
-        layered.marginal(variables[:1]).log_likelihood(events=samples[:, :1]),
+        layered.marginal(variables=variables[:1]).log_likelihood(events=samples[:, :1]),
     )
 
 
 def test_rows_missing_different_values_are_each_integrated_out(any_circuit):
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit)
     variables = list(layered.variables)
     np.random.seed(0)
-    samples = np.asarray(layered.sample(60), dtype=float)
+    samples = np.asarray(layered.sample(amount=60), dtype=float)
     rows = samples.copy()
     missing_column_of_row = np.arange(len(rows)) % (len(variables) + 1)
     for column in range(len(variables)):
@@ -1120,16 +1142,16 @@ def test_rows_missing_different_values_are_each_integrated_out(any_circuit):
         missing = missing_column_of_row == column
         known = [index for index in range(len(variables)) if index != column]
         expected[missing] = layered.marginal(
-            [variables[index] for index in known]
+            variables=[variables[index] for index in known]
         ).log_likelihood(events=samples[np.ix_(missing, known)])
     np.testing.assert_allclose(layered.log_likelihood(events=rows), expected)
 
 
 def test_marginal_log_likelihoods_are_the_likelihoods_of_the_marginal(any_circuit):
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit)
     variables = list(layered.variables)
     np.random.seed(0)
-    samples = np.asarray(layered.sample(50), dtype=float)
+    samples = np.asarray(layered.sample(amount=50), dtype=float)
     first, last = layered.marginal_log_likelihoods(
         event_groups=[
             EventsOverVariables(variables=variables[:1], events=samples[:, :1]),
@@ -1137,10 +1159,14 @@ def test_marginal_log_likelihoods_are_the_likelihoods_of_the_marginal(any_circui
         ]
     )
     np.testing.assert_allclose(
-        first, layered.marginal(variables[:1]).log_likelihood(events=samples[:, :1])
+        first,
+        layered.marginal(variables=variables[:1]).log_likelihood(events=samples[:, :1]),
     )
     np.testing.assert_allclose(
-        last, layered.marginal(variables[-1:]).log_likelihood(events=samples[:, -1:])
+        last,
+        layered.marginal(variables=variables[-1:]).log_likelihood(
+            events=samples[:, -1:]
+        ),
     )
 
 
@@ -1148,8 +1174,8 @@ def test_marginal_log_likelihoods_of_a_circuit_whose_parameters_track_gradients(
     gaussian_circuit,
 ):
     torch = pytest.importorskip("torch")
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_circuit)
-    on_torch = layered.to_namespace(torch)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_circuit)
+    on_torch = layered.to_namespace(namespace=torch)
     tracking = on_torch.copy_with_parameters(
         parameters=[
             parameter.detach().clone().requires_grad_(True)
@@ -1158,7 +1184,7 @@ def test_marginal_log_likelihoods_of_a_circuit_whose_parameters_track_gradients(
     )
     variables = list(layered.variables)
     np.random.seed(0)
-    samples = np.asarray(layered.sample(20), dtype=float)
+    samples = np.asarray(layered.sample(amount=20), dtype=float)
     groups = [EventsOverVariables(variables=variables[:1], events=samples[:, :1])]
     np.testing.assert_allclose(
         tracking.marginal_log_likelihoods(event_groups=groups)[0],
@@ -1173,7 +1199,7 @@ def test_marginal_log_likelihoods_of_a_variable_the_model_lacks_raise(
     model = (
         gaussian_circuit
         if representation == "rustworkx"
-        else RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_circuit)
+        else RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_circuit)
     )
     unknown = Continuous(name="not_in_the_model")
     with pytest.raises(VariableNotInDistributionError):
@@ -1188,12 +1214,12 @@ def test_marginal_log_likelihoods_of_a_variable_the_model_lacks_raise(
 
 
 def test_a_marginal_leaves_the_circuit_it_is_taken_of_unchanged(any_circuit):
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit)
     variables = list(layered.variables)
     np.random.seed(0)
-    samples = layered.sample(50)
+    samples = layered.sample(amount=50)
     likelihoods = layered.log_likelihood(events=samples)
-    layered.marginal(variables[:1])
+    layered.marginal(variables=variables[:1])
     assert list(layered.variables) == variables
     np.testing.assert_allclose(layered.log_likelihood(events=samples), likelihoods)
 
@@ -1203,16 +1229,20 @@ def test_marginal_of_a_circuit_with_shared_leaves(shared_children_circuit, x):
     ``p(x) = 0.5 * sum_x_1(x) + 0.5 * sum_x_2(x)``, which is ``0.5 * 0.8 + 0.5 * 0.3``
     on ``(0, 1)`` and ``0.5 * 0.2 + 0.5 * 0.7`` on ``(1, 2)``.
     """
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(shared_children_circuit)
-    marginal = layered.marginal([x])
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=shared_children_circuit
+    )
+    marginal = layered.marginal(variables=[x])
     np.testing.assert_allclose(
-        marginal.likelihood(np.array([[0.5], [1.5]])), np.array([0.55, 0.45])
+        marginal.likelihood(events=np.array([[0.5], [1.5]])), np.array([0.55, 0.45])
     )
 
     # the same density, obtained by integrating y out of the joint
     grid = np.linspace(0, 2, 20001)
     for value, expected in ((0.5, 0.55), (1.5, 0.45)):
-        joint = layered.likelihood(np.stack([np.full_like(grid, value), grid], axis=-1))
+        joint = layered.likelihood(
+            events=np.stack([np.full_like(grid, value), grid], axis=-1)
+        )
         assert float(np.trapezoid(joint, grid)) == pytest.approx(expected, abs=1e-3)
 
 
@@ -1221,28 +1251,30 @@ def test_marginal_of_a_discrete_variable(mixed_circuit, count):
     The marginal over a discrete variable has the likelihood of the rustworkx marginal.
     """
     marginal = RustworkxCircuitToLayeredCircuitConverter.convert(
-        mixed_circuit
-    ).marginal([count])
+        data=mixed_circuit
+    ).marginal(variables=[count])
     assert list(marginal.variables) == [count]
     grid = np.array([[0], [1], [2], [3]])
     np.testing.assert_allclose(
         marginal.log_likelihood(events=grid),
-        mixed_circuit.marginal([count]).log_likelihood(events=grid),
+        mixed_circuit.marginal(variables=[count]).log_likelihood(events=grid),
     )
 
 
 def test_marginal_of_a_variable_that_is_not_modeled(deterministic_mixture, z):
     assert (
         RustworkxCircuitToLayeredCircuitConverter.convert(
-            deterministic_mixture
-        ).marginal([z])
+            data=deterministic_mixture
+        ).marginal(variables=[z])
         is None
     )
 
 
 def test_marginal_does_not_change_the_original(deterministic_mixture, x, y):
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(deterministic_mixture)
-    layered.marginal([x])
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=deterministic_mixture
+    )
+    layered.marginal(variables=[x])
     assert list(layered.variables) == [x, y]
 
 
@@ -1253,11 +1285,11 @@ def test_json_round_trip(any_circuit):
     """
     A layered circuit restored from JSON has its variables and its likelihood.
     """
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit)
     restored = from_json(to_json(layered))
     assert isinstance(restored, LayeredProbabilisticCircuit)
     assert list(restored.variables) == list(layered.variables)
-    samples = any_circuit.sample(200)
+    samples = any_circuit.sample(amount=200)
     np.testing.assert_allclose(
         restored.log_likelihood(events=samples), layered.log_likelihood(events=samples)
     )
@@ -1271,12 +1303,12 @@ def test_json_round_trip_of_a_truncated_gaussian_layer(gaussian_circuit, x, y):
         {x: closed(-2.0, 1.0), y: closed(-1.0, 3.0)}
     ).as_composite_set()
     truncated = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_circuit)
-        .truncated(event)
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_circuit)
+        .truncated(event=event)
         .distribution
     )
     restored = from_json(to_json(truncated))
-    samples = truncated.sample(200)
+    samples = truncated.sample(amount=200)
     np.testing.assert_allclose(
         restored.log_likelihood(events=samples),
         truncated.log_likelihood(events=samples),
@@ -1290,15 +1322,15 @@ def test_json_round_trip_of_a_conditioned_circuit(overlapping_mixture, x):
     # conditioning attaches a Dirac delta layer per conditioned variable under a new
     # product root
     conditioned = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(overlapping_mixture)
-        .conditional({x: 0.5})
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=overlapping_mixture)
+        .conditional(point={x: 0.5})
         .distribution
     )
     assert isinstance(conditioned.root, ProductLayer)
     assert any(isinstance(layer, DiracDeltaLayer) for layer in conditioned.layers)
 
     restored = from_json(to_json(conditioned))
-    samples = conditioned.sample(200)
+    samples = conditioned.sample(amount=200)
     np.testing.assert_allclose(
         restored.log_likelihood(events=samples),
         conditioned.log_likelihood(events=samples),
@@ -1328,7 +1360,9 @@ def test_transformation_matches_rustworkx(
     Translated or scaled, a layered circuit agrees with the transformed rustworkx
     circuit.
     """
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(deterministic_mixture)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=deterministic_mixture
+    )
     transform(deterministic_mixture, x, y)
     transform(layered, x, y)
     grid = grid_of(-2, upper_end_of_grid, 20)
@@ -1342,11 +1376,13 @@ def test_renaming_variables_with_a_prefix(deterministic_mixture):
     """
     Prefixing the names of the variables keeps the likelihood of every point.
     """
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(deterministic_mixture)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=deterministic_mixture
+    )
     samples = np.array([[0.5, 0.5], [2.5, 3.0]])
     before = layered.log_likelihood(events=samples)
 
-    layered.rename_variables_with_prefix("world")
+    layered.rename_variables_with_prefix(prefix="world")
     assert [variable.name for variable in layered.variables] == ["world.x", "world.y"]
     np.testing.assert_allclose(layered.log_likelihood(events=samples), before)
 
@@ -1357,11 +1393,15 @@ def test_renaming_keeps_the_column_order(deterministic_mixture, x, y):
     read with them.
     """
     # renaming may reorder the variables, and the layers have to follow
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(deterministic_mixture)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=deterministic_mixture
+    )
     samples = np.array([[0.5, 0.7], [2.5, 3.0]])
     before = layered.log_likelihood(events=samples)
 
-    layered.update_variables({x: Continuous(name="z"), y: Continuous(name="a")})
+    layered.update_variables(
+        new_variables={x: Continuous(name="z"), y: Continuous(name="a")}
+    )
     assert [variable.name for variable in layered.variables] == ["a", "z"]
     np.testing.assert_allclose(layered.log_likelihood(events=samples[:, ::-1]), before)
 
@@ -1373,7 +1413,9 @@ def test_normalize_makes_the_weights_sum_to_one(overlapping_mixture):
     """
     Normalizing a circuit whose weights do not sum to one makes them sum to one.
     """
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(overlapping_mixture)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=overlapping_mixture
+    )
     root = layered.root
     root.log_weights = root.log_weights + 3.0
     samples = np.array([[0.5, 0.5], [2.0, 1.5]])
@@ -1390,7 +1432,9 @@ def test_simplify_keeps_the_likelihood(deterministic_mixture):
     """
     Simplifying a layered circuit never adds layers and keeps its likelihood.
     """
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(deterministic_mixture)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=deterministic_mixture
+    )
     samples = np.array([[0.5, 0.5], [2.5, 3.0]])
     before = layered.log_likelihood(events=samples)
     number_of_layers = len(layered.layers)
@@ -1404,17 +1448,17 @@ def test_simplify_keeps_the_likelihood(deterministic_mixture):
 
 
 def test_encoding_maps_hashes_to_positions_and_back(sparse_letter):
-    encoding = SymbolicEncoding(sparse_letter)
+    encoding = SymbolicEncoding(variable=sparse_letter)
     hashes = np.array([hash(element) for element in SparseLetter])
-    positions = encoding.indices_of_hashes(hashes)
+    positions = encoding.indices_of_hashes(values=hashes)
     np.testing.assert_array_equal(positions, np.arange(len(SparseLetter)))
-    np.testing.assert_array_equal(encoding.hashes_of_indices(positions), hashes)
+    np.testing.assert_array_equal(encoding.hashes_of_indices(indices=positions), hashes)
 
 
 def test_a_value_outside_of_the_domain_has_no_position(sparse_letter):
-    encoding = SymbolicEncoding(sparse_letter)
+    encoding = SymbolicEncoding(variable=sparse_letter)
     np.testing.assert_array_equal(
-        encoding.indices_of_hashes(np.array([5.0, np.nan])), [-1, -1]
+        encoding.indices_of_hashes(values=np.array([5.0, np.nan])), [-1, -1]
     )
 
 
@@ -1457,7 +1501,7 @@ def test_the_support_of_a_symbolic_circuit_agrees_with_rustworkx():
         circuit,
     )
     assert (
-        RustworkxCircuitToLayeredCircuitConverter.convert(circuit).support
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=circuit).support
         == circuit.support
     )
 
@@ -1466,7 +1510,7 @@ def test_symbolic_layer_stores_positions_in_the_domain(sparse_symbolic_circuit):
     [symbolic_layer] = [
         layer
         for layer in RustworkxCircuitToLayeredCircuitConverter.convert(
-            sparse_symbolic_circuit
+            data=sparse_symbolic_circuit
         ).layers
         if isinstance(layer, SymbolicLayer)
     ]
@@ -1490,7 +1534,7 @@ def test_log_likelihood_of_a_sparse_symbolic_circuit_agrees_with_rustworkx(
     )
     np.testing.assert_allclose(
         RustworkxCircuitToLayeredCircuitConverter.convert(
-            sparse_symbolic_circuit
+            data=sparse_symbolic_circuit
         ).log_likelihood(events=events),
         sparse_symbolic_circuit.log_likelihood(events=events),
     )
@@ -1500,8 +1544,10 @@ def test_samples_are_hashes_of_domain_elements(sparse_symbolic_circuit, sparse_l
     """
     The samples of a symbolic variable are the hashes of its domain elements.
     """
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(sparse_symbolic_circuit)
-    samples = layered.sample(500)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=sparse_symbolic_circuit
+    )
+    samples = layered.sample(amount=500)
     column = layered.variables.index(sparse_letter)
     assert set(samples[:, column].tolist()) <= {
         float(hash(element)) for element in SparseLetter
@@ -1521,9 +1567,9 @@ def test_probability_of_an_event_of_a_sparse_symbolic_circuit_agrees_with_rustwo
         }
     )
     assert RustworkxCircuitToLayeredCircuitConverter.convert(
-        sparse_symbolic_circuit
-    ).probability_of_simple_event(event) == pytest.approx(
-        sparse_symbolic_circuit.probability_of_simple_event(event)
+        data=sparse_symbolic_circuit
+    ).probability_of_simple_event(event=event) == pytest.approx(
+        sparse_symbolic_circuit.probability_of_simple_event(event=event)
     )
 
 
@@ -1535,12 +1581,12 @@ def test_conditioning_a_sparse_symbolic_circuit_agrees_with_rustworkx(
     rustworkx circuit.
     """
     point = {sparse_letter: SparseLetter.HIGH}
-    rx_conditioning = sparse_symbolic_circuit.log_conditional(point)
+    rx_conditioning = sparse_symbolic_circuit.log_conditional(point=point)
     conditioning = RustworkxCircuitToLayeredCircuitConverter.convert(
-        sparse_symbolic_circuit
-    ).log_conditional(point)
+        data=sparse_symbolic_circuit
+    ).log_conditional(point=point)
     assert conditioning.log_likelihood == pytest.approx(rx_conditioning.log_likelihood)
-    samples = conditioning.distribution.sample(200)
+    samples = conditioning.distribution.sample(amount=200)
     np.testing.assert_allclose(
         conditioning.distribution.log_likelihood(events=samples),
         rx_conditioning.distribution.log_likelihood(events=samples),
@@ -1560,8 +1606,8 @@ def discrete_circuit(request) -> RxCircuit:
 
 def test_every_discrete_layer_is_stored_sparsely(discrete_circuit):
     sparse = RustworkxCircuitToLayeredCircuitConverter.convert(
-        discrete_circuit
-    ).store_discrete_probabilities_as(SparseProbabilityTable)
+        data=discrete_circuit
+    ).store_discrete_probabilities_as(table_type=SparseProbabilityTable)
     discrete_layers = [
         layer for layer in sparse.layers if isinstance(layer, DiscreteLayer)
     ]
@@ -1575,21 +1621,21 @@ def test_sparse_and_dense_tables_answer_queries_alike(discrete_circuit, x):
     A circuit storing its discrete probabilities in sparse tables answers queries like
     one storing them in dense tables.
     """
-    dense = RustworkxCircuitToLayeredCircuitConverter.convert(discrete_circuit)
+    dense = RustworkxCircuitToLayeredCircuitConverter.convert(data=discrete_circuit)
     sparse = RustworkxCircuitToLayeredCircuitConverter.convert(
-        discrete_circuit
-    ).store_discrete_probabilities_as(SparseProbabilityTable)
-    samples = dense.sample(300)
+        data=discrete_circuit
+    ).store_discrete_probabilities_as(table_type=SparseProbabilityTable)
+    samples = dense.sample(amount=300)
     np.testing.assert_allclose(
         sparse.log_likelihood(events=samples), dense.log_likelihood(events=samples)
     )
     event = SimpleEvent.from_data({x: closed(0.5, 2.5)})
     event.fill_missing_variables(variables=dense.variables)
-    assert sparse.probability_of_simple_event(event) == pytest.approx(
-        dense.probability_of_simple_event(event)
+    assert sparse.probability_of_simple_event(event=event) == pytest.approx(
+        dense.probability_of_simple_event(event=event)
     )
-    dense_truncation = dense.truncated(event.as_composite_set())
-    sparse_truncation = sparse.truncated(event.as_composite_set())
+    dense_truncation = dense.truncated(event=event.as_composite_set())
+    sparse_truncation = sparse.truncated(event=event.as_composite_set())
     assert sparse_truncation.probability == pytest.approx(dense_truncation.probability)
     np.testing.assert_allclose(
         sparse_truncation.distribution.log_likelihood(events=samples),
@@ -1602,11 +1648,11 @@ def test_samples_of_a_sparse_circuit_are_likely_under_the_dense_one(discrete_cir
     The samples of a circuit with sparse tables are likely under the same circuit with
     dense tables.
     """
-    dense = RustworkxCircuitToLayeredCircuitConverter.convert(discrete_circuit)
+    dense = RustworkxCircuitToLayeredCircuitConverter.convert(data=discrete_circuit)
     sparse = RustworkxCircuitToLayeredCircuitConverter.convert(
-        discrete_circuit
-    ).store_discrete_probabilities_as(SparseProbabilityTable)
-    assert np.isfinite(dense.log_likelihood(events=sparse.sample(300))).all()
+        data=discrete_circuit
+    ).store_discrete_probabilities_as(table_type=SparseProbabilityTable)
+    assert np.isfinite(dense.log_likelihood(events=sparse.sample(amount=300))).all()
 
 
 # %% layers outside of a circuit
@@ -1630,7 +1676,9 @@ def test_dirac_delta_layer_likelihood():
     A Dirac delta layer gives each node its density at its location and zero elsewhere.
     """
     layer = DiracDeltaLayer(
-        np.zeros(2, dtype=np.int64), np.array([0.0, 1.0]), np.array([1.0, 2.0])
+        node_variables=np.zeros(2, dtype=np.int64),
+        location=np.array([0.0, 1.0]),
+        density_cap=np.array([1.0, 2.0]),
     )
     np.testing.assert_allclose(
         layer.log_likelihood_of_nodes(events=np.array([[0.0], [1.0], [2.0]])),
@@ -1642,7 +1690,7 @@ def test_number_of_parameters(overlapping_mixture):
     # two weights on the root plus two bounds for each of the four uniform nodes
     assert (
         RustworkxCircuitToLayeredCircuitConverter.convert(
-            overlapping_mixture
+            data=overlapping_mixture
         ).number_of_parameters
         == 2 + 4 * 2
     )
@@ -1650,7 +1698,7 @@ def test_number_of_parameters(overlapping_mixture):
 
 def test_layers_visits_parents_first(shared_children_circuit):
     order = RustworkxCircuitToLayeredCircuitConverter.convert(
-        shared_children_circuit
+        data=shared_children_circuit
     ).layers
     positions = {id(layer): index for index, layer in enumerate(order)}
     for layer in order:
@@ -1664,7 +1712,9 @@ def test_validate_detects_a_shape_mismatch():
     """
     with pytest.raises(ShapeMismatchError):
         DiracDeltaLayer(
-            np.zeros(2, dtype=np.int64), np.array([0.0, 1.0]), np.array([1.0])
+            node_variables=np.zeros(2, dtype=np.int64),
+            location=np.array([0.0, 1.0]),
+            density_cap=np.array([1.0]),
         ).validate()
 
 
@@ -1673,7 +1723,9 @@ def test_gaussian_layer_likelihood(x):
     A Gaussian layer gives each node the density of its Gaussian.
     """
     layer = GaussianLayer(
-        np.zeros(2, dtype=np.int64), np.array([0.0, 2.0]), np.log([1.0, 0.5])
+        node_variables=np.zeros(2, dtype=np.int64),
+        location=np.array([0.0, 2.0]),
+        log_scale=np.log([1.0, 0.5]),
     )
     points = np.array([[0.0], [2.0]])
     result = layer.log_likelihood_of_nodes(events=points)
@@ -1700,7 +1752,11 @@ def test_symbolic_layer_likelihood(letter):
     )
     hashes = np.array([[hash(element)] for element in letter.domain.simple_sets])
     # a layer reads the positions of the domain elements, which the circuit encodes
-    positions = SymbolicEncoding(letter).indices_of_hashes(hashes[:, 0]).reshape(-1, 1)
+    positions = (
+        SymbolicEncoding(variable=letter)
+        .indices_of_hashes(values=hashes[:, 0])
+        .reshape(-1, 1)
+    )
     result = layer.log_likelihood_of_nodes(events=positions)
     for node, distribution in enumerate(distributions):
         np.testing.assert_allclose(
@@ -1715,7 +1771,7 @@ def test_a_symbolic_layer_has_no_cumulative_distribution(mixed_circuit):
     [symbolic_layer] = [
         layer
         for layer in RustworkxCircuitToLayeredCircuitConverter.convert(
-            mixed_circuit
+            data=mixed_circuit
         ).layers
         if isinstance(layer, SymbolicLayer)
     ]
@@ -1736,7 +1792,7 @@ def test_integer_layer_cumulative_distribution(count):
     points = np.array([[-1], [0], [1], [2], [3]])
     np.testing.assert_allclose(
         layer.cumulative_distribution_of_nodes(events=points)[:, 0],
-        distribution.cumulative_distribution_function(points),
+        distribution.cumulative_distribution_function(events=points),
     )
 
 
@@ -1755,29 +1811,35 @@ def mixture_of_point_masses(x, y) -> RxCircuit:
         product = ProductUnit(probabilistic_circuit=circuit)
         for variable in (x, y):
             product.add_subcircuit(
-                leaf(
+                subcircuit=leaf(
                     DiracDeltaDistribution(
                         variable=variable, location=float(generator.uniform(0, 5))
                     ),
                     circuit,
                 )
             )
-        root.add_subcircuit(product, math.log(1 / 20))
+        root.add_subcircuit(subcircuit=product, log_weight=math.log(1 / 20))
     return circuit
 
 
 def test_the_support_of_point_masses_has_probability_one(mixture_of_point_masses):
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(mixture_of_point_masses)
-    assert layered.probability(layered.support) == pytest.approx(1.0, abs=1e-9)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=mixture_of_point_masses
+    )
+    assert layered.probability(event=layered.support) == pytest.approx(1.0, abs=1e-9)
 
 
 def test_every_region_of_the_support_of_point_masses_agrees_with_rustworkx(
     mixture_of_point_masses,
 ):
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(mixture_of_point_masses)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=mixture_of_point_masses
+    )
     for simple_set in mixture_of_point_masses.support.simple_sets:
-        assert layered.probability(simple_set.as_composite_set()) == pytest.approx(
-            mixture_of_point_masses.probability(simple_set.as_composite_set()),
+        assert layered.probability(
+            event=simple_set.as_composite_set()
+        ) == pytest.approx(
+            mixture_of_point_masses.probability(event=simple_set.as_composite_set()),
             abs=1e-9,
         )
 
@@ -1793,9 +1855,9 @@ def layered_on_backend(
     :param namespace: An array namespace.
     :return: The layered circuit converted from it, with parameters of that namespace.
     """
-    return RustworkxCircuitToLayeredCircuitConverter.convert(rx_circuit).to_namespace(
-        namespace
-    )
+    return RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=rx_circuit
+    ).to_namespace(namespace=namespace)
 
 
 def assert_parameters_belong_to(
@@ -1825,7 +1887,7 @@ def assert_same_distribution_on_backend(
     :param namespace: The array namespace of the backend.
     """
     assert_parameters_belong_to(result, namespace)
-    samples = expected.sample(100)
+    samples = expected.sample(amount=100)
     assert_result_of_backend_equals(
         result.log_likelihood(events=namespace.asarray(samples)),
         expected.log_likelihood(events=samples),
@@ -1840,10 +1902,10 @@ def test_truncation_to_a_simple_event_on_every_backend(any_circuit, array_backen
     """
     event = SimpleEvent.from_data({x: closed(0.5, 2.5)}).as_composite_set()
     expected = RustworkxCircuitToLayeredCircuitConverter.convert(
-        any_circuit
-    ).log_truncated(event.__deepcopy__())
+        data=any_circuit
+    ).log_truncated(event=event.__deepcopy__())
     truncation = layered_on_backend(any_circuit, array_backend).log_truncated(
-        event.__deepcopy__()
+        event=event.__deepcopy__()
     )
     assert truncation.log_probability == pytest.approx(expected.log_probability)
     assert_same_distribution_on_backend(
@@ -1863,10 +1925,10 @@ def test_truncation_to_disjoint_simple_events_on_every_backend(
         | SimpleEvent.from_data({x: closed(1.5, 2.5)}).as_composite_set()
     )
     expected = RustworkxCircuitToLayeredCircuitConverter.convert(
-        any_circuit
-    ).log_truncated(event.__deepcopy__())
+        data=any_circuit
+    ).log_truncated(event=event.__deepcopy__())
     truncation = layered_on_backend(any_circuit, array_backend).log_truncated(
-        event.__deepcopy__()
+        event=event.__deepcopy__()
     )
     assert truncation.log_probability == pytest.approx(expected.log_probability)
     assert_same_distribution_on_backend(
@@ -1881,9 +1943,11 @@ def test_conditioning_on_every_backend(any_circuit, array_backend, x):
     """
     point = {x: 0.5}
     expected = RustworkxCircuitToLayeredCircuitConverter.convert(
-        any_circuit
-    ).log_conditional(point)
-    conditioning = layered_on_backend(any_circuit, array_backend).log_conditional(point)
+        data=any_circuit
+    ).log_conditional(point=point)
+    conditioning = layered_on_backend(any_circuit, array_backend).log_conditional(
+        point=point
+    )
     assert conditioning.log_likelihood == pytest.approx(expected.log_likelihood)
     assert_same_distribution_on_backend(
         conditioning.distribution, expected.distribution, array_backend
@@ -1896,8 +1960,10 @@ def test_marginal_on_every_backend(any_circuit, array_backend, x):
     keeps the backend.
     """
     assert_same_distribution_on_backend(
-        layered_on_backend(any_circuit, array_backend).marginal([x]),
-        RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit).marginal([x]),
+        layered_on_backend(any_circuit, array_backend).marginal(variables=[x]),
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit).marginal(
+            variables=[x]
+        ),
         array_backend,
     )
 
@@ -1909,7 +1975,7 @@ def test_simplification_on_every_backend(any_circuit, array_backend):
     """
     assert_same_distribution_on_backend(
         layered_on_backend(any_circuit, array_backend).simplify(),
-        RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit),
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit),
         array_backend,
     )
 
@@ -1921,7 +1987,7 @@ def test_folding_on_every_backend(any_circuit, array_backend):
     """
     assert_same_distribution_on_backend(
         layered_on_backend(any_circuit, array_backend).folded(),
-        RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit),
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit),
         array_backend,
     )
 
@@ -1931,7 +1997,7 @@ def test_support_and_determinism_on_every_backend(any_circuit, array_backend):
     A circuit with parameters of a backend has the support and the determinism of the
     numpy circuit.
     """
-    expected = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    expected = RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit)
     circuit = layered_on_backend(any_circuit, array_backend)
     assert circuit.support == expected.support
     assert circuit.is_deterministic() == expected.is_deterministic()
@@ -1943,7 +2009,7 @@ def test_mode_on_every_backend(deterministic_mixture, array_backend):
     circuit.
     """
     expected = RustworkxCircuitToLayeredCircuitConverter.convert(
-        deterministic_mixture
+        data=deterministic_mixture
     ).log_mode()
     mode = layered_on_backend(deterministic_mixture, array_backend).log_mode()
     assert mode.event == expected.event
@@ -1958,7 +2024,7 @@ def test_samples_on_every_backend_are_arrays_of_the_backend(
     an array of that backend with the shape numpy gives, and lie in the support.
     """
     circuit = layered_on_backend(continuous_circuit, array_backend)
-    samples = circuit.sample(200)
+    samples = circuit.sample(amount=200)
     assert array_namespace(samples) is array_namespace(array_backend.asarray(0.0))
     assert tuple(samples.shape) == (200, len(circuit.variables))
     assert np.all(np.asarray(circuit.log_likelihood(events=samples)) > -np.inf)
@@ -1972,10 +2038,10 @@ def test_a_structural_query_keeps_the_floating_point_type(
     circuit it was asked of.
     """
     single = RustworkxCircuitToLayeredCircuitConverter.convert(
-        gaussian_circuit
-    ).to_namespace(array_backend, floating_point_type=array_backend.float32)
+        data=gaussian_circuit
+    ).to_namespace(namespace=array_backend, floating_point_type=array_backend.float32)
     truncated = single.log_truncated(
-        SimpleEvent.from_data({x: closed(0.5, 2.5)}).as_composite_set()
+        event=SimpleEvent.from_data({x: closed(0.5, 2.5)}).as_composite_set()
     ).distribution
     for parameter in truncated.parameters:
         assert parameter.dtype == array_backend.float32

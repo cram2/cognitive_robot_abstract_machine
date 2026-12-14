@@ -82,6 +82,16 @@ from semantic_digital_twin.semantic_annotations.part_whole.egg_parts import (
     HasShell,
     HasYolk,
 )
+from semantic_digital_twin.semantic_annotations.part_whole.airplane_parts import (
+    HasCockpitWindows,
+    HasLandingGear,
+    HasMotorGrills,
+    HasPropellers,
+    HasRearWings,
+    HasUnderBody,
+    HasWheels,
+    HasWings,
+)
 from semantic_digital_twin.semantic_annotations.qualities.quality import (
     MassDensity,
     MaterialElasticity,
@@ -3217,3 +3227,88 @@ class CoffeeMachine(HasRootBody):
     """
 
     _synonyms = {"coffe"}
+
+
+# %% Airplanes
+
+
+@dataclass(eq=False, kw_only=True)
+class Airplane(
+    HasDrawnGraspsByDefault,
+    HasWings,
+    HasRearWings,
+    HasMotorGrills,
+    HasLandingGear,
+    HasUnderBody,
+    HasWheels,
+    HasPropellers,
+    HasCockpitWindows,
+):
+    """
+    An aircraft with fixed wings, built from parts attached to its upper body or to one
+    another.
+
+    Its root is the upper shell of its hull with the upright fin at its tail, which
+    alone already is an airplane; a piece becomes one of its parts only once attached.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Wing(HasDrawnGraspsByDefault):
+    """
+    A surface of an airplane that lifts it, whether it sits at the top or at the bottom.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class RearWing(HasDrawnGraspsByDefault):
+    """
+    The tail piece of an airplane as one part: its flat tail surface and the strut below
+    it that carries the axle of the rear wheels. It keeps the airplane stable instead of
+    lifting it.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class MotorGrill(HasDrawnGraspsByDefault):
+    """
+    The grill in front of the motor of an airplane.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class UnderBody(HasDrawnGraspsByDefault):
+    """
+    The under shell of the hull of an airplane.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class LandingGear(HasDrawnGraspsByDefault):
+    """
+    The frame under the nose of an airplane whose legs carry the axle of its front
+    wheels.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class CockpitWindow(HasDrawnGraspsByDefault):
+    """
+    The clear dome over the cockpit of an airplane, to look through.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Wheel(HasDrawnGraspsByDefault):
+    """
+    A round part that turns about its axle so that what it belongs to can roll, wherever
+    it sits.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Propeller(HasDrawnGraspsByDefault):
+    """
+    A part with blades that turns about its hub to push air or water, and so drives what
+    it belongs to.
+    """

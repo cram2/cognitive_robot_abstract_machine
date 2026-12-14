@@ -36,4 +36,6 @@ class BackendArrayType(NumpyArrayType):
         """
         if value is None:
             return None
-        return super().process_bind_param(HasParameterArrays.host_copy(value), dialect)
+        return super().process_bind_param(
+            HasParameterArrays.host_copy(array=value), dialect
+        )
