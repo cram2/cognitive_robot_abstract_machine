@@ -591,12 +591,18 @@ def profile_demo(
     robot: DemoRobot,
     carton: Carton,
     configuration: SimoxConfiguration,
-    surface_fallback: bool,
+    surface_fallback: bool | None = None,
     grasp_approach: GraspApproach = GraspApproach.AUTO,
 ) -> SimoxDemonstration:
     """
     Configure a collision-checked simulation matching the selected tabletop task.
     """
+    if surface_fallback is None:
+        surface_fallback = (
+            robot is DemoRobot.PR2
+            and carton is Carton.CEREAL
+            and grasp_approach is not GraspApproach.ANY
+        )
     demo = SimoxDemonstration(
         configuration=configuration,
         used_robot=robot.annotation,
@@ -654,8 +660,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--surface-fallback",
-        action="store_true",
-        help="Include local surface candidates",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Include local surface candidates (default for directional PR2 cereal runs)",
     )
     parser.add_argument(
         "--show-grasps",

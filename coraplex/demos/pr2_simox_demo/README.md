@@ -104,8 +104,10 @@ python coraplex/demos/pr2_simox_demo/demo.py \
 
 `--surface-fallback` adds local surface candidates. On a valid empty search,
 it tries the surface candidates alone.
-Service timeouts, missing models, and invalid responses stop the run. Enable it
-for PR2 cereal or milk, Tracy milk, or Stretch to use the tested profile policy.
+The PR2 cereal profile includes these candidates by default when an approach is
+preferred. Use `--no-surface-fallback` to run with Simox candidates only. Enable
+the supplement explicitly for PR2 milk, Tracy milk, or Stretch to use the tested
+profile policy. Service timeouts, missing models, and invalid responses stop the run.
 The live command requests fresh grasps on every run. Model packages and exported
 bundles come from the corresponding robot and Simox deployments.
 

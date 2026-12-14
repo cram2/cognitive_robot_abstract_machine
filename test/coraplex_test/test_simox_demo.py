@@ -132,6 +132,44 @@ def test_recorded_grasps_complete_placement(simox_demo_module: ModuleType) -> No
     assert cereal.root.parent_connection.parent is world.root
 
 
+def test_default_cereal_profile_completes_placement_with_surface_grasp(
+    simox_demo_module: ModuleType,
+) -> None:
+    """
+    A Simox response with only an unreachable pose can still finish the default demo.
+    """
+    module = simox_demo_module
+    configuration = SimoxConfiguration.from_pr2_model(robot_model_path=Path("pr2.xml"))
+    service = RecordedGrasps(
+        response=SimoxResponse(
+            grasp_poses=[Pose3Dimensional.from_xyz_rpy(x=100)],
+            qualities=[0.9],
+            are_force_closure=[True],
+        )
+    )
+    demonstration = module.profile_demo(
+        robot=module.DemoRobot.PR2,
+        carton=module.Carton.CEREAL,
+        configuration=configuration,
+    )
+    demonstration.planner = SimoxGraspPlanner(
+        configuration=configuration, service=service
+    )
+    world = demonstration.build_simulated_world()
+    executor = demonstration.create_executor(world=world)
+    executor.compile(
+        statechart=demonstration.build_statechart(context=executor.context)
+    )
+    executor.execute()
+    executor.close()
+    result = module.PlacementResult.measure(
+        goal=demonstration.placement_goal,
+        carton=demonstration.target_carton(world=world),
+        world=world,
+    )
+    assert result.meets_goal()
+
+
 # %% ROS lifecycle
 
 
