@@ -14,7 +14,10 @@ from cramph.data_types import ObservationStateValue, LifeCycleValue
 from giskardpy.motion_statechart.cruise_velocities import DefaultCruiseVelocity
 from giskardpy.motion_statechart.weights import DefaultWeights
 from giskardpy.motion_statechart.tasks.drive_tasks import (
+    BaseHeading,
+    BasePosition,
     DifferentialDriveBaseGoal,
+    DrivenBaseRotation,
     DrivenBaseTask,
 )
 from giskardpy.motion_statechart.tasks.cartesian_tasks import (
@@ -2384,13 +2387,14 @@ class TestDiffDriveBaseGoal:
             atol=1e-2,
         )
 
-    def test_custom_threshold_applies_to_every_task(
+    def test_every_task_takes_the_threshold_in_its_own_unit(
         self, *, cylinder_bot_diff_world
     ) -> None:
         """
-        DifferentialDriveBaseGoal exposes a single ``threshold`` field for its callers,
-        so it must reach the position and the orientation tasks of every step --
-        otherwise a caller raising ``threshold`` relaxes only some of the tolerances.
+        A task driving the base converges within the goal's position threshold, in
+        meters, a task turning it within the goal's orientation threshold, in radians,
+        and a task facing the goal position counts the base as arrived within the
+        position threshold.
         """
         goal_pose = Pose3Dimensional.from_xyz_rpy(
             x=1, y=1, yaw=np.pi / 4, reference_frame=cylinder_bot_diff_world.root
@@ -2407,7 +2411,8 @@ class TestDiffDriveBaseGoal:
                         semantic_annotation_type=MobileBase
                     )[0],
                     goal_pose=goal_pose,
-                    threshold=0.3,
+                    position_threshold=0.3,
+                    orientation_threshold=0.2,
                 )
             )
         )
@@ -2416,7 +2421,15 @@ class TestDiffDriveBaseGoal:
         executor.compile(statechart=motion_statechart)
 
         tasks = [node for node in goal.descendants if isinstance(node, DrivenBaseTask)]
-        assert {task.threshold for task in tasks} == {goal.threshold}
+        assert {task.threshold for task in tasks if isinstance(task, BasePosition)} == {
+            goal.position_threshold
+        }
+        assert {
+            task.threshold for task in tasks if isinstance(task, DrivenBaseRotation)
+        } == {goal.orientation_threshold}
+        assert {
+            task.position_threshold for task in tasks if isinstance(task, BaseHeading)
+        } == {goal.position_threshold}
 
     def test_second_goal_drives_from_where_the_first_one_ended(
         self, *, cylinder_bot_diff_world
@@ -2654,7 +2667,7 @@ class TestDiffDriveBaseGoal:
         assert np.allclose(
             world.compute_forward_kinematics_np(root=world.root, tip=base),
             Pose3Dimensional.from_xyz_rpy(x=1).to_np(),
-            atol=2 * drive.threshold,
+            atol=2 * max(drive.position_threshold, drive.orientation_threshold),
         )
 
     @pytest.mark.parametrize(
@@ -2662,7 +2675,7 @@ class TestDiffDriveBaseGoal:
         [
             pytest.param(dict(y=1), 0, id="first step"),
             pytest.param(
-                dict(x=DifferentialDriveBaseGoal.threshold / 2, yaw=np.pi / 2),
+                dict(x=DifferentialDriveBaseGoal.position_threshold / 2, yaw=np.pi / 2),
                 -1,
                 id="last step",
             ),
@@ -2746,7 +2759,8 @@ class TestDiffDriveBaseGoal:
                 goal_pose=Pose3Dimensional.from_xyz_rpy(
                     **goal_coordinates, reference_frame=world.root
                 ),
-                threshold=threshold,
+                position_threshold=threshold,
+                orientation_threshold=threshold,
             ),
         )
 
@@ -2756,7 +2770,7 @@ class TestDiffDriveBaseGoal:
 
         assert motion.distance_reversed() < threshold
 
-    def test_a_base_within_the_threshold_of_its_goal_turns_only_to_its_orientation(
+    def test_a_base_within_the_position_threshold_turns_only_to_its_orientation(
         self, *, cylinder_bot_diff_world
     ) -> None:
         """
@@ -2780,7 +2794,9 @@ class TestDiffDriveBaseGoal:
             executor=executor, root_link=world.root, tip_link=base
         )
 
-        assert sum(motion.angles_per_tick()) < abs(goal_yaw) + drive.threshold
+        assert (
+            sum(motion.angles_per_tick()) < abs(goal_yaw) + drive.orientation_threshold
+        )
 
     @staticmethod
     def _compiled_drive(

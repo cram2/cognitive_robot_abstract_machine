@@ -57,12 +57,16 @@ def test_a_holonomic_base_goal_moves_the_root_of_the_robot(
     target = _target(pr2_world_copy)
 
     goal = HolonomicBaseGoal.moving_base_of(
-        robot=robot, goal_pose=target, threshold=0.05
+        robot=robot,
+        goal_pose=target,
+        position_threshold=0.05,
+        orientation_threshold=0.1,
     )
 
     assert goal.mobile_base is robot.mobile_base
     assert goal.goal_pose is target
-    assert goal.threshold == 0.05
+    assert goal.position_threshold == 0.05
+    assert goal.orientation_threshold == 0.1
 
 
 def test_a_differential_drive_goal_drives_the_drive_of_the_robot(
@@ -74,12 +78,16 @@ def test_a_differential_drive_goal_drives_the_drive_of_the_robot(
     target = _target(stretch_world_copy)
 
     goal = DifferentialDriveBaseGoal.moving_base_of(
-        robot=robot, goal_pose=target, threshold=0.05
+        robot=robot,
+        goal_pose=target,
+        position_threshold=0.05,
+        orientation_threshold=0.1,
     )
 
     assert goal.mobile_base is robot.mobile_base
     assert goal.goal_pose is target
-    assert goal.threshold == 0.05
+    assert goal.position_threshold == 0.05
+    assert goal.orientation_threshold == 0.1
 
 
 @pytest.mark.parametrize("goal_type", [HolonomicBaseGoal, DifferentialDriveBaseGoal])
@@ -92,7 +100,10 @@ def test_a_drive_goal_cannot_move_a_robot_without_a_mobile_base(
 
     with pytest.raises(RobotWithoutMobileBaseError) as raised:
         goal_type.moving_base_of(
-            robot=robot, goal_pose=_target(self_collision_bot_world), threshold=0.05
+            robot=robot,
+            goal_pose=_target(self_collision_bot_world),
+            position_threshold=0.05,
+            orientation_threshold=0.05,
         )
 
     assert raised.value.robot is robot
@@ -106,7 +117,12 @@ def test_setting_the_odometry_writes_the_connection_above_the_robot(
     )[0]
     target = _target(pr2_world_copy)
 
-    goal = SetOdometry.moving_base_of(robot=robot, goal_pose=target, threshold=0.05)
+    goal = SetOdometry.moving_base_of(
+        robot=robot,
+        goal_pose=target,
+        position_threshold=0.05,
+        orientation_threshold=0.05,
+    )
 
     assert goal.odom_connection is robot.root.parent_connection
     np.testing.assert_allclose(goal.base_pose.to_np(), target.to_np())
@@ -148,7 +164,10 @@ def test_a_holonomic_base_goal_constrains_only_x_y_and_yaw(
         semantic_annotation_type=MinimalRobot
     )[0]
     goal = HolonomicBaseGoal.moving_base_of(
-        robot=robot, goal_pose=_target(cylinder_bot_world), threshold=0.01
+        robot=robot,
+        goal_pose=_target(cylinder_bot_world),
+        position_threshold=0.01,
+        orientation_threshold=0.01,
     )
 
     _compiled(cylinder_bot_world, goal)
@@ -203,7 +222,12 @@ def test_a_base_goal_reaches_the_pose_on_the_floor_below_or_above_its_target(
         yaw=2.0,
         reference_frame=world.root,
     )
-    goal = goal_type.moving_base_of(robot=robot, goal_pose=target, threshold=0.01)
+    goal = goal_type.moving_base_of(
+        robot=robot,
+        goal_pose=target,
+        position_threshold=0.01,
+        orientation_threshold=0.01,
+    )
     executor = _compiled(world, goal)
 
     executor.tick_until_end()

@@ -33,7 +33,8 @@ from giskardpy.motion_statechart.mixins import (
     HasCruiseAngularVelocityParameter,
     HasCruiseVelocityParameter,
     HasGoalPoseParameter,
-    HasThresholdParameter,
+    HasOrientationThresholdParameter,
+    HasPositionThresholdParameter,
     HasWeightParameter,
 )
 from giskardpy.motion_statechart.weights import VelocityScale
@@ -187,12 +188,12 @@ class BaseOrientation(DrivenBaseRotation):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class BaseHeading(DrivenBaseRotation):
+class BaseHeading(DrivenBaseRotation, HasPositionThresholdParameter):
     """
     Turns the front of the base towards the position of :attr:`goal_pose`.
 
-    Within :attr:`threshold` of that position along the floor, in meters, the base
-    counts as arrived and keeps facing the way it does.
+    Within :attr:`position_threshold` of that position along the floor, the base counts
+    as arrived and keeps facing the way it does.
     """
 
     def parent_R_goal(
@@ -206,7 +207,7 @@ class BaseHeading(DrivenBaseRotation):
         parent_V_base_to_goal.scale(a=1)
         parent_R_goal = sm.if_less(
             distance_to_goal,
-            self.threshold,
+            self.position_threshold,
             parent_T_base.rotation_matrix,
             RotationMatrix.from_vectors(
                 x=parent_V_base_to_goal,
@@ -291,13 +292,20 @@ class MobileBasePoseGoal(ABC):
     @classmethod
     @abstractmethod
     def moving_base_of(
-        cls, *, robot: AbstractRobot, goal_pose: Pose3Dimensional, threshold: float
+        cls,
+        *,
+        robot: AbstractRobot,
+        goal_pose: Pose3Dimensional,
+        position_threshold: float,
+        orientation_threshold: float,
     ) -> Self:
         """
         :param robot: The robot whose base is put at `goal_pose`.
         :param goal_pose: Where the root of `robot` should end up.
-        :param threshold: How far the base may be from `goal_pose`, in meters and in
-            radians, to count as arrived.
+        :param position_threshold: How far the base may be from the position of
+            `goal_pose`, in meters, to count as arrived.
+        :param orientation_threshold: How far the base may be turned from the
+            orientation of `goal_pose`, in radians, to count as arrived.
         :return: A new node putting the base of `robot` at `goal_pose`.
         """
 
@@ -314,12 +322,13 @@ class DrivenBaseGoal(
     MobileBasePoseGoal,
     HasGoalPoseParameter,
     HasWeightParameter,
-    HasThresholdParameter,
+    HasPositionThresholdParameter,
+    HasOrientationThresholdParameter,
     ABC,
 ):
     """
     Drives a base along the floor and turns it about the vertical until it stands below
-    :attr:`goal_pose`, facing its way. Its threshold holds in meters and in radians.
+    :attr:`goal_pose`, facing its way.
 
     The base is moved relative to the body it is attached to, as it is whenever the
     tasks are built, so the goal follows a base moved under another parent while the
@@ -364,12 +373,18 @@ class DrivenBaseGoal(
         """
         Creates the node running the tasks that move :attr:`driven_body`.
 
-        :param task_parameters: The parameters every task is created with.
+        :param task_parameters: The parameters every task is created with, besides the
+            threshold of its own error.
         """
 
     @classmethod
     def moving_base_of(
-        cls, *, robot: AbstractRobot, goal_pose: Pose3Dimensional, threshold: float
+        cls,
+        *,
+        robot: AbstractRobot,
+        goal_pose: Pose3Dimensional,
+        position_threshold: float,
+        orientation_threshold: float,
     ) -> Self:
         """
         Differs from :meth:`MobileBasePoseGoal.moving_base_of` in requiring `robot` to
@@ -380,7 +395,10 @@ class DrivenBaseGoal(
         if not isinstance(robot, HasMobileBase) or robot.mobile_base is None:
             raise RobotWithoutMobileBaseError(robot=robot)
         return cls(
-            mobile_base=robot.mobile_base, goal_pose=goal_pose, threshold=threshold
+            mobile_base=robot.mobile_base,
+            goal_pose=goal_pose,
+            position_threshold=position_threshold,
+            orientation_threshold=orientation_threshold,
         )
 
     @property
@@ -419,7 +437,6 @@ class DrivenBaseGoal(
                 goal_pose=self.goal_pose,
                 parent_T_goal_reference_frame=self.root_T_goal_reference_frame,
                 weight=self.weight,
-                threshold=self.threshold,
             )
         )
         self._add_child_to_statechart(node=self.motion)
@@ -471,8 +488,16 @@ class HolonomicBaseGoal(DrivenBaseGoal):
         self.parallel = Parallel(
             name=f"{self.name}/parallel",
             nodes=[
-                BasePosition(name=f"{self.name}/position", **task_parameters),
-                BaseOrientation(name=f"{self.name}/orientation", **task_parameters),
+                BasePosition(
+                    name=f"{self.name}/position",
+                    threshold=self.position_threshold,
+                    **task_parameters,
+                ),
+                BaseOrientation(
+                    name=f"{self.name}/orientation",
+                    threshold=self.orientation_threshold,
+                    **task_parameters,
+                ),
             ],
         )
 
@@ -503,14 +528,32 @@ class DifferentialDriveBaseGoal(DrivenBaseGoal):
 
     def _create_motion(self, *, task_parameters: dict[str, Any]) -> None:
         steps = [
-            BaseTurnTowardsGoalPosition(name=f"{self.name}/step1", **task_parameters),
+            BaseTurnTowardsGoalPosition(
+                name=f"{self.name}/step1",
+                threshold=self.orientation_threshold,
+                position_threshold=self.position_threshold,
+                **task_parameters,
+            ),
             Parallel(
                 name=f"{self.name}/step2",
                 nodes=[
-                    BasePosition(name=f"{self.name}/step2/position", **task_parameters),
-                    BaseHeading(name=f"{self.name}/step2/heading", **task_parameters),
+                    BasePosition(
+                        name=f"{self.name}/step2/position",
+                        threshold=self.position_threshold,
+                        **task_parameters,
+                    ),
+                    BaseHeading(
+                        name=f"{self.name}/step2/heading",
+                        threshold=self.orientation_threshold,
+                        position_threshold=self.position_threshold,
+                        **task_parameters,
+                    ),
                 ],
             ),
-            BaseOrientation(name=f"{self.name}/step3", **task_parameters),
+            BaseOrientation(
+                name=f"{self.name}/step3",
+                threshold=self.orientation_threshold,
+                **task_parameters,
+            ),
         ]
         self.sequence = Sequence(name=f"{self.name}/sequence", nodes=steps)
