@@ -18,7 +18,9 @@ from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
 from semantic_digital_twin.collision_checking.collision_detector import ClosestPoints
+from semantic_digital_twin.collision_checking.collision_matrix import CollisionCheck
 from semantic_digital_twin.collision_checking.collision_rules import (
+    AllowNeverInCollision,
     AvoidExternalCollisions,
     SelfCollisionMatrixRule,
 )
@@ -456,6 +458,51 @@ def test_a_copied_world_checks_the_same_spheres(sphere_world: World):
     )
 
 
+# %% rules that sample contacts
+
+
+@pytest.mark.parametrize("obstacle_z", [0.025, -0.025])
+def test_a_pair_is_not_allowed_if_only_one_of_its_spheres_collides(
+    sphere_world: World, obstacle_z: float
+):
+    """
+    The obstacle between the two spheres is deep inside one of them and just outside the
+    other, so the pair collides, whichever of its two contacts comes first.
+    """
+    with sphere_world.modify_world():
+        update_collision_spheres(
+            sphere_world,
+            spheres=[sphere_at(z=0.15, radius=0.1), sphere_at(z=-0.15, radius=0.1)],
+        )
+    obstacle = Box(
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(z=obstacle_z),
+        scale=Scale(x=0.1, y=0.1, z=0.13),
+    )
+    add_obstacle(sphere_world, shape=obstacle, x=0)
+    robot = sphere_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=MinimalRobot
+    )[0]
+    check = CollisionCheck.create_and_validate(
+        body_a=sphere_world.get_body_by_name(name="bot"),
+        body_b=sphere_world.get_body_by_name(name="obstacle"),
+    )
+    rule = AllowNeverInCollision(
+        robot=robot, collision_checks={check}, number_of_tries=100
+    )
+    sphere_world.collision_manager.update_collision_matrix()
+    deepest, shallowest = contacts_with(sphere_world, "obstacle")
+    assert deepest.distance < rule.distance_threshold_min < 0 < shallowest.distance
+    # without it, the rule does not move the robot away from the obstacle
+    with sphere_world.modify_world():
+        sphere_world.set_dofs_has_hardware_interface(
+            dofs=sphere_world.degrees_of_freedom, value=False
+        )
+
+    rule.update(world=sphere_world)
+
+    assert rule.allowed_collision_pairs == set()
+
+
 # %% spheres saved with a robot
 
 
@@ -464,7 +511,7 @@ def pr2_srdf_copy(tmp_path: Path) -> Path:
     """
     :return: A copy of the SRDF file of the PR2.
     """
-    return Path(shutil.copy(PR2.srdf_file, tmp_path))
+    return Path(shutil.copy(PR2.collision_spheres_file, tmp_path))
 
 
 def spheres_in_srdf_file(path: Path) -> dict[str, list[list[float]]]:
@@ -527,15 +574,31 @@ def test_saved_spheres_are_loaded_again(
     )
 
 
+def test_loading_removes_spheres_the_file_does_not_save(
+    sphere_world: World, pr2_srdf_copy: Path
+):
+    """
+    A body has no spheres left from before once a file without any for it is loaded.
+    """
+    bot = sphere_world.get_body_by_name(name="bot")
+    srdf_collision_spheres = SRDFCollisionSpheres(srdf_file=pr2_srdf_copy)
+    srdf_collision_spheres.save_collision_spheres(bodies=[])
+
+    with sphere_world.modify_world():
+        srdf_collision_spheres.load_collision_spheres(bodies=[bot])
+
+    assert center_and_radius(bot.collision_spheres) == []
+
+
 def test_loading_spheres_of_a_link_without_a_body_fails(sphere_world: World):
     """
     Spheres saved for a link that none of the bodies is named after are not dropped.
     """
     with pytest.raises(WorldEntityNotFoundError):
         with sphere_world.modify_world():
-            SRDFCollisionSpheres(srdf_file=PR2.srdf_file).load_collision_spheres(
-                bodies=sphere_world.bodies
-            )
+            SRDFCollisionSpheres(
+                srdf_file=PR2.collision_spheres_file
+            ).load_collision_spheres(bodies=sphere_world.bodies)
 
 
 def test_saving_spheres_keeps_the_self_collision_matrix(
@@ -567,7 +630,7 @@ def test_the_pr2_links_have_the_spheres_of_its_srdf_file(pr2_world_copy: World):
         body.name.name: center_and_radius(body.collision_spheres)
         for body in pr2_world_copy.bodies
         if body.collision_spheres
-    } == spheres_in_srdf_file(PR2.srdf_file)
+    } == spheres_in_srdf_file(PR2.collision_spheres_file)
 
 
 def test_every_link_with_spheres_is_checked_against_obstacles(

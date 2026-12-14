@@ -76,26 +76,33 @@ class SRDFCollisionSpheres:
 
     def load_collision_spheres(self, *, bodies: Iterable[Body]) -> None:
         """
-        Replace the collision spheres of each body the file saves spheres for by those
-        spheres, in the frame of the body, and leave the other bodies as they are.
+        Replace the collision spheres of the bodies by those the file saves for them, in
+        the frame of each body. A body the file saves none for has none afterwards.
 
         :param bodies: The bodies of the robot, matched to the links by name.
-        :raises WorldEntityNotFoundError: If none of them is named like a link of the file.
+        :raises WorldEntityNotFoundError: If the file saves spheres for a link that none
+            of them is named like.
         """
         bodies_by_name = {body.name.name: body for body in bodies}
-        root = etree.parse(self.srdf_file).getroot()
-        for link in root.iterfind(SphereElement.LINK_SPHERE_APPROXIMATION):
+        saved_spheres: dict[str, ShapeCollection] = {}
+        for link in (
+            etree.parse(self.srdf_file)
+            .getroot()
+            .iterfind(SphereElement.LINK_SPHERE_APPROXIMATION)
+        ):
             link_name = link.attrib[SphereAttribute.LINK]
             if link_name not in bodies_by_name:
                 raise WorldEntityNotFoundError(name_or_hash=link_name)
-            bodies_by_name[link_name].update_collision_spheres(
-                collision_spheres=ShapeCollection(
-                    shapes=[
-                        self._sphere_from_element(element=sphere)
-                        for sphere in link.iterfind(SphereElement.SPHERE)
-                    ]
-                )
+            saved_spheres[link_name] = ShapeCollection(
+                shapes=[
+                    self._sphere_from_element(element=sphere)
+                    for sphere in link.iterfind(SphereElement.SPHERE)
+                ]
             )
+        for link_name, body in bodies_by_name.items():
+            spheres = saved_spheres.get(link_name, ShapeCollection())
+            if spheres or body.collision_spheres:
+                body.update_collision_spheres(collision_spheres=spheres)
 
     @staticmethod
     def _sphere_from_element(*, element: etree._Element) -> Sphere:

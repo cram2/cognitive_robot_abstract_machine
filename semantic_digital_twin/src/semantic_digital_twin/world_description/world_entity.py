@@ -631,11 +631,11 @@ class Body(KinematicStructureEntity):
         default_factory=ShapeCollection, repr=False
     )
     """
-    Spheres that approximate :attr:`collision`, relative to the link. If there are any,
-    collision checking uses them in place of :attr:`collision`, with a contact per
-    sphere.
+    Spheres that approximate :attr:`collision`, relative to the link. Bullet checks a
+    body by them in place of :attr:`collision`, with a contact per sphere.
 
-    .. note:: They are not updated when :attr:`collision` changes.
+    .. note:: FCL ignores them, a body whose :meth:`has_collision` is false is not
+        checked despite them, and they are not updated when :attr:`collision` changes.
     """
 
     index: int | None = field(default=None, init=False)

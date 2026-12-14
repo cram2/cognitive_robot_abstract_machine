@@ -643,22 +643,28 @@ class AllowNeverInCollision(AllowCollisionRule):
         distance_ranges: dict[CollisionCheck, list[float]],
     ) -> None:
         """
-        Record the distance of every contact in ``closest_points`` in ``distance_ranges``.
+        Record the distance of the closest contact of every pair in ``closest_points`` in
+        ``distance_ranges``.
 
         A pair closer than :attr:`distance_threshold_min` leaves ``collision_matrix`` and
         ``distance_ranges``, so it is never allowed.
         """
-        contact_keys = set()
+        closest_distances: dict[CollisionCheck, float] = {}
         for contact in closest_points.contacts:
             collision_check = CollisionCheck(
                 body_a=contact.body_a, body_b=contact.body_b
             )
-            contact_keys.add(collision_check)
-            distance_ranges[collision_check].append(contact.distance)
-            if contact.distance < self.distance_threshold_min:
-                collision_matrix.collision_checks.discard(collision_check)
-                self.robot._world.collision_manager.collision_detector.reset_cache()
-                del distance_ranges[collision_check]
+            closest_distances[collision_check] = min(
+                contact.distance,
+                closest_distances.get(collision_check, contact.distance),
+            )
+        for collision_check, distance in closest_distances.items():
+            if distance >= self.distance_threshold_min:
+                distance_ranges[collision_check].append(distance)
+                continue
+            collision_matrix.collision_checks.discard(collision_check)
+            self.robot._world.collision_manager.collision_detector.reset_cache()
+            distance_ranges.pop(collision_check, None)
 
     def _allow_close_but_never_pairs(
         self, *, distances_cache: dict[CollisionCheck, list[float]]

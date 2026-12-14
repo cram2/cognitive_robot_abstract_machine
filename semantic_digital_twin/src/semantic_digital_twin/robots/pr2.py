@@ -874,10 +874,10 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
     """
 
     @classproperty
-    def srdf_file(cls) -> Path | None:
+    def collision_spheres_file(cls) -> Path | None:
         """
-        Overrides :meth:`AbstractRobot.srdf_file` with a file that also holds the self-
-        collision matrix.
+        Overrides :meth:`AbstractRobot.collision_spheres_file` with a file that also
+        holds the self-collision matrix.
 
         Its spheres cover the links of both arms that it does not exclude from all
         collision checks, and the two front casters.
@@ -929,7 +929,7 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
         """
         self._world.collision_manager.add_ignore_collision_rule(
             rule=SelfCollisionMatrixRule.from_collision_srdf(
-                file_path=str(self.srdf_file), world=self._world
+                file_path=str(self.collision_spheres_file), world=self._world
             )
         )
 
