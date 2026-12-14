@@ -10,11 +10,15 @@ from dataclasses import dataclass
 
 from typing_extensions import TYPE_CHECKING, Dict, List, Optional
 
+from cramera_bridge.cameras import CameraDevices, SeenDistances
 from cramera_bridge.exceptions import UnknownArm, UnknownRobot
 from cramera_bridge.geometry import NumericPose, POSE_PRECISION
-from cramera_protocol.bundle.scene import PartRole, PartSide, RobotPart
+from cramera_protocol.bundle.scene import PartRole, PartSide, RobotCamera, RobotPart
+from cramera_protocol.geometry import Pose
 from cramera_protocol.live_messages import RobotInstance
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, Arm
+from semantic_digital_twin.robots.robot_parts import RobotCamera as CramRobotCamera
 from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
 
 if TYPE_CHECKING:
@@ -104,6 +108,65 @@ class RobotParts:
                 )
             )
         return parts
+
+    def cameras(self) -> List[CramRobotCamera]:
+        """
+        :return: The robot's cameras, one per device (see :class:`CameraDevices`).
+        """
+        return CameraDevices.one_per_device(
+            self.world,
+            [
+                sensor
+                for sensor in self.robot.all_sensors
+                if isinstance(sensor, CramRobotCamera)
+            ],
+        )
+
+    def camera_descriptions(self) -> List[RobotCamera]:
+        """
+        :return: The lens of each camera, seeing from just past its housing as far as
+            the world model camera traces.
+        """
+        return [
+            RobotCamera(
+                name=self.camera_name(camera),
+                horizontal_field_of_view=round(
+                    float(camera.field_of_view.horizontal_angle), POSE_PRECISION
+                ),
+                vertical_field_of_view=round(
+                    float(camera.field_of_view.vertical_angle), POSE_PRECISION
+                ),
+                near=round(
+                    SeenDistances.nearest_drawn(self.world, camera), POSE_PRECISION
+                ),
+                far=SeenDistances.farthest_surface(camera),
+                default=camera.default_camera,
+            )
+            for camera in self.cameras()
+        ]
+
+    def camera_poses(self) -> Dict[str, Pose]:
+        """
+        :return: The world pose of each camera's optical frame, by
+            :meth:`camera_name`.
+        """
+        return {
+            self.camera_name(camera): NumericPose.of_entity(
+                self.world, camera.root
+            ).published()
+            for camera in self.cameras()
+        }
+
+    def camera_name(self, camera: CramRobotCamera) -> str:
+        """
+        :param camera: One of the robot's cameras.
+        :return: The camera's name after the robot's prefix, such as
+            ``pr2_a/PR2KinectV1``: unique in the world even where two robots of one model
+            name their cameras alike, and the same in every run of the scene.
+        """
+        return str(
+            PrefixedName(name=camera.name.name, prefix=self.robot.root.name.prefix)
+        )
 
     @staticmethod
     def link_names(part: SemanticAnnotation) -> List[str]:

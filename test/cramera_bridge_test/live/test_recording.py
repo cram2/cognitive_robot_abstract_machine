@@ -18,6 +18,7 @@ from typing_extensions import List
 from cramera_bridge.database.native_plans import GeneratedMapping, NativePlans
 from cramera_bridge.database.runs import PlanDatabase, RecordedPlan, SavedRun
 from cramera_bridge.documents import DocumentFile
+from cramera_bridge.geometry import NumericPose
 from cramera_bridge.exceptions import (
     EmptyRecording,
     InvalidFrameRange,
@@ -136,6 +137,40 @@ def test_finishing_writes_the_recording_bundle(publisher, kitchen, locations):
     ]
     assert scene.segments[0].start == 0
     assert any(segment.picks == str(kitchen.milk.id) for segment in scene.segments)
+
+
+def test_a_recording_without_a_robot_has_no_camera_track(publisher, kitchen, locations):
+    carry_milk(kitchen, publisher)
+    publisher.finish_recording()
+    assert bundle_files(locations)[0].camera_poses is None
+
+
+def test_a_robot_s_camera_is_recorded_and_trimmed_with_the_run(robot_world, locations):
+    robot_publisher = LivePublisher(locations=locations, snapshot_interval=0.0)
+    robot_publisher.attach(robot_world.world)
+    tilt = robot_world.world.get_connection_by_name(name="head_tilt_joint")
+    optical_frame = robot_world.robot.get_default_camera().root
+    previous = tilt.position
+    expected = []
+    for step in range(FRAME_COUNT):
+        tilt.position = 0.1 * step
+        expected.append(
+            NumericPose.of_entity(robot_world.world, optical_frame).published()
+        )
+        robot_publisher.observe_state_change()
+    tilt.position = previous
+    robot_publisher.finish_recording()
+    trajectory, _ = bundle_files(locations)
+    poses = [frame["pr2/PR2KinectV1"] for frame in trajectory.camera_poses]
+    assert len(poses) == trajectory.frame_count()
+    assert poses[-FRAME_COUNT:] == expected
+    saved = robot_publisher.save_recording(
+        RecordingSaveRequest(name="look", first_frame=2, last_frame=4)
+    )
+    trimmed = DocumentFile(
+        locations.local_scenes / saved.scene / BundleFile.TRAJECTORY
+    ).read(Trajectory)
+    assert trimmed.camera_poses == trajectory.camera_poses[2:5]
 
 
 def test_the_statechart_of_each_frame_is_recorded(publisher, kitchen, locations):

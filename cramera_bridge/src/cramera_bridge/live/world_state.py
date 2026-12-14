@@ -12,7 +12,7 @@ from typing_extensions import Dict, Optional
 from cramera_bridge.geometry import POSE_PRECISION, NumericPose
 from cramera_bridge.live.physics_positions import PhysicsPositions
 from cramera_bridge.live.world_model import ObjectKey, WorldModelView
-from cramera_bridge.robots import RobotRoster
+from cramera_bridge.robots import RobotParts, RobotRoster
 from cramera_protocol.geometry import Pose
 from cramera_protocol.live_messages import LiveState
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
@@ -75,6 +75,11 @@ class WorldStatePublisher:
             if selected_robot is None
             else NumericPose.of_entity(world, selected_robot.root).published()
         )
+        camera_poses = {
+            name: pose
+            for robot in model.robots
+            for name, pose in RobotParts(world, robot).camera_poses().items()
+        }
         with self.lock:
             self.latest = LiveState(
                 sequence_number=self.latest.sequence_number + 1,
@@ -85,6 +90,7 @@ class WorldStatePublisher:
                 markers_version=markers_version,
                 marker_poses=marker_poses or {},
                 collision_checks_version=collision_checks_version,
+                camera_poses=camera_poses,
             )
             return self.latest
 

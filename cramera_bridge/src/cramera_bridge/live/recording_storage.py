@@ -224,6 +224,11 @@ class SavedBundle:
             base=trajectory.base[kept],
             model_bases=trajectory.model_bases[kept],
             objects=trajectory.objects[kept],
+            camera_poses=(
+                None
+                if trajectory.camera_poses is None
+                else trajectory.camera_poses[kept]
+            ),
         )
         trajectory_file.write(trajectory)
         statecharts_file = DocumentFile(self.directory / BundleFile.STATECHARTS)

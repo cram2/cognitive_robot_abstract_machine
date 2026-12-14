@@ -133,6 +133,11 @@ class RecordedFrame:
     The newest collision checks, or None before collisions were first checked.
     """
 
+    camera_poses: Dict[str, Pose] = field(default_factory=dict)
+    """
+    The world pose of each robot camera, by camera name.
+    """
+
     @classmethod
     def of_state(
         cls,
@@ -160,6 +165,7 @@ class RecordedFrame:
             statechart=statechart,
             action_node=None if action is None else action.identifier,
             collision_checks=collision_checks,
+            camera_poses=dict(state.camera_poses),
         )
 
 

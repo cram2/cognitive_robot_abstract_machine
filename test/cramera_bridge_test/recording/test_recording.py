@@ -81,6 +81,16 @@ def test_a_recorded_frame_keeps_its_values_when_the_state_changes():
     assert frame.objects == state(1.0).objects
 
 
+def test_a_recorded_frame_keeps_where_the_cameras_were():
+    recording = Recording(clock=ManualClock())
+    recording.start()
+    live = LiveState(camera_poses={"kinect": Pose(1.0, 0.0, 1.5, 0.0, 0.0, 0.0, 1.0)})
+    recording.append(live, None, None)
+    live.camera_poses["kinect"] = Pose(2.0, 0.0, 1.5, 0.0, 0.0, 0.0, 1.0)
+    [frame] = recording.finish()
+    assert frame.camera_poses == {"kinect": Pose(1.0, 0.0, 1.5, 0.0, 0.0, 0.0, 1.0)}
+
+
 def test_the_recording_names_the_time_of_every_frame():
     recording = recorded(3, ManualClock())
     assert recording.frame_times() == [0.0, FRAME_INTERVAL, 2 * FRAME_INTERVAL]

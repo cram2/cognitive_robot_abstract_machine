@@ -683,9 +683,11 @@ class LiveBundleWriter:
         """
         :param frames: The recorded frames.
         :param frames_per_second: The recording's frame rate.
-        :return: The trajectory; the base track only when every frame has a robot.
+        :return: The trajectory; the base track only when every frame has a robot, the
+            camera track only when a frame places a camera.
         """
         bases = [frame.base for frame in frames]
+        camera_poses = [frame.camera_poses for frame in frames]
         return Trajectory(
             frames=[frame.frames for frame in frames],
             frames_per_second=frames_per_second,
@@ -693,4 +695,5 @@ class LiveBundleWriter:
             base=bases if all(base is not None for base in bases) else [],
             model_bases=[frame.model_bases for frame in frames],
             objects=[frame.objects for frame in frames],
+            camera_poses=camera_poses if any(camera_poses) else None,
         )

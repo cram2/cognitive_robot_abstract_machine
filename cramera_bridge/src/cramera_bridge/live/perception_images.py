@@ -14,6 +14,7 @@ from enum import StrEnum
 import numpy as np
 from typing_extensions import Dict, List, Optional, Sequence, Set, Tuple
 
+from cramera_bridge.cameras import SeenDistances
 from cramera_protocol.bundle.scene import PerceptionImage, PerceptionImageSource
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.exceptions import MissingDefaultCameraError
@@ -35,21 +36,6 @@ The suffix of an image's file.
 CAMERA_RESOLUTION = CameraResolution(width=320, height=240)
 """
 The size of a rendered camera view, small enough to render while the plan waits.
-"""
-
-NEAREST_SURFACE = 0.2
-"""
-How close to a camera that names no usable range of its own, in metres, a surface may be
-and still count as seen, as CRAM's check whether a camera sees a body has it.
-
-Nearer surfaces belong to the robot's own camera housing, such as the head mount that
-wraps a PR2's kinect up to 7 cm ahead of its lens.
-"""
-
-FARTHEST_SURFACE = 10.0
-"""
-How far from a camera, in metres, a rendered ray reaches at most; a camera that names a
-nearer end of its usable range is traced only that far.
 """
 
 AMBIENT_LIGHT = 0.35
@@ -329,11 +315,12 @@ class WorldModelCamera(PerceptionCamera):
     the bodies in their own colors, shaded by how they face the camera, with the objects
     the step reported outlined, and the distance to every surface seen.
 
-    It traces the bodies' collision shapes from :data:`NEAREST_SURFACE` ahead of the
-    camera, as CRAM's check whether the camera sees an object does, so a body without
-    any is not drawn and the robot's own camera housing does not hide the view. A camera
-    that names the distances it can use is traced over them instead, as CRAM renders
-    that camera's own images, though never farther than :data:`FARTHEST_SURFACE`.
+    It traces the bodies' collision shapes from
+    :data:`~cramera_bridge.cameras.NEAREST_SURFACE` ahead of the camera, as CRAM's check
+    whether the camera sees an object does, so a body without any is not drawn and the
+    robot's own camera housing does not hide the view. A camera that names the distances
+    it can use is traced over them instead, as CRAM renders that camera's own images,
+    though never farther than :data:`~cramera_bridge.cameras.FARTHEST_SURFACE`.
     """
 
     tracer: Optional[RayTracer] = field(default=None, init=False)
@@ -373,8 +360,9 @@ class WorldModelCamera(PerceptionCamera):
     ) -> Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
         """
         Cast one ray through every pixel of the camera and keep the nearest surface it
-        hits between :meth:`nearest_surface`, beyond the camera's housing, and
-        :meth:`farthest_surface`.
+        hits between :meth:`~cramera_bridge.cameras.SeenDistances.nearest_surface`,
+        beyond the camera's housing, and
+        :meth:`~cramera_bridge.cameras.SeenDistances.farthest_surface`.
 
         The rays leave the camera's optical frame, so the image is upright as the
         camera's own axes have it: its x axis to the right, its y axis down.
@@ -395,7 +383,8 @@ class WorldModelCamera(PerceptionCamera):
         origins = camera_rays.origin_points
         directions = camera_rays.direction_vectors
         pixels = camera_rays.pixel_coordinates
-        near, far = self.nearest_surface(camera), self.farthest_surface(camera)
+        near = SeenDistances.nearest_surface(camera)
+        far = SeenDistances.farthest_surface(camera)
         intersections = self.tracer.ray_test(
             origin_points=origins,
             target_points=origins + directions,
@@ -421,28 +410,6 @@ class WorldModelCamera(PerceptionCamera):
         ray_directions = np.zeros((height, width, 3))
         ray_directions[pixels[:, 1], pixels[:, 0]] = directions
         return bodies, depth, self.normals(surface, depth >= 0), ray_directions
-
-    @staticmethod
-    def nearest_surface(camera: Camera) -> float:
-        """
-        :param camera: A camera.
-        :return: How close to it, in metres, a surface may be and still count as seen:
-            the nearest distance the camera names as usable, or :data:`NEAREST_SURFACE`
-            for one that names none.
-        """
-        if camera.camera_range.minimum_distance > 0:
-            return camera.camera_range.minimum_distance
-        return NEAREST_SURFACE
-
-    @staticmethod
-    def farthest_surface(camera: Camera) -> float:
-        """
-        :param camera: A camera.
-        :return: How far from it, in metres, a surface may be and still count as seen:
-            the farthest distance the camera names as usable, but no farther than
-            :data:`FARTHEST_SURFACE`.
-        """
-        return min(camera.camera_range.maximum_distance, FARTHEST_SURFACE)
 
     @staticmethod
     def normals(surface: np.ndarray, seen: np.ndarray) -> np.ndarray:
