@@ -326,6 +326,7 @@ def test_a_leaf_learns_from_the_rows_its_value_is_known_in(differentiable_backen
         [generator.normal(2.0, 1.0, 200), generator.normal(5.0, 0.5, 200)]
     )
     rows[:100, 1] = np.nan
+    rows[150:180, 0] = np.nan
     run = learner_of(
         layer=circuit.root, namespace=differentiable_backend
     ).minimize_until_converged(
@@ -342,7 +343,7 @@ def test_a_leaf_learns_from_the_rows_its_value_is_known_in(differentiable_backen
         locations_and_scales,
         sorted(
             [
-                (rows[:, 0].mean(), rows[:, 0].std()),
+                (np.nanmean(rows[:, 0]), np.nanstd(rows[:, 0])),
                 (np.nanmean(rows[:, 1]), np.nanstd(rows[:, 1])),
             ]
         ),

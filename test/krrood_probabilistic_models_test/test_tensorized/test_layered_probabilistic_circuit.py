@@ -1106,6 +1106,25 @@ def test_an_unknown_value_is_integrated_out_of_the_likelihood(any_circuit):
     )
 
 
+def test_rows_missing_different_values_are_each_integrated_out(any_circuit):
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+    variables = list(layered.variables)
+    np.random.seed(0)
+    samples = np.asarray(layered.sample(60), dtype=float)
+    rows = samples.copy()
+    missing_column_of_row = np.arange(len(rows)) % (len(variables) + 1)
+    for column in range(len(variables)):
+        rows[missing_column_of_row == column, column] = np.nan
+    expected = layered.log_likelihood(events=samples)
+    for column in range(len(variables)):
+        missing = missing_column_of_row == column
+        known = [index for index in range(len(variables)) if index != column]
+        expected[missing] = layered.marginal(
+            [variables[index] for index in known]
+        ).log_likelihood(events=samples[np.ix_(missing, known)])
+    np.testing.assert_allclose(layered.log_likelihood(events=rows), expected)
+
+
 def test_marginal_log_likelihoods_are_the_likelihoods_of_the_marginal(any_circuit):
     layered = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
     variables = list(layered.variables)
