@@ -700,8 +700,8 @@ class TestRimClearanceDuringTransfer:
         )
 
         round_trip = StatechartSentThroughJSON.received_in(
-            transfer.statechart,
-            create_context_with_motion_control(
+            sent=transfer.statechart,
+            context=create_context_with_motion_control(
                 transfer.world, pouring_setup.controller_config()
             ),
         )

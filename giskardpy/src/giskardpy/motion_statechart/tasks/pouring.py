@@ -17,13 +17,13 @@ from krrood.symbolic_math.symbolic_math import (
     Scalar,
     VariableParameters,
 )
+from krrood_image.color import Color
 from krrood_spatial_math.spatial_types import Point3Dimensional, Vector3Dimensional
-from semantic_digital_twin.semantic_annotations.pouring_stream import PouringStream
 from semantic_digital_twin.semantic_annotations.mixins import HasFillLevel
+from semantic_digital_twin.semantic_annotations.pouring_stream import PouringStream
 from semantic_digital_twin.world_description.fill_level_connection import (
     FillLevelConnection,
 )
-from semantic_digital_twin.world_description.geometry import Color
 
 from giskardpy.motion_statechart.context import MotionControlContext
 from giskardpy.motion_statechart.graph_node import (
@@ -407,12 +407,12 @@ class KeepProjectileInReceiver(
     @classproperty
     def exit_point_color(cls) -> Color:
         """Color of the exit-point marker."""
-        return Color.from_rgba(red=0.0, green=0.6, blue=1.0, opacity=1.0)
+        return Color.from_red_green_blue(red=0.0, green=0.6, blue=1.0, opacity=1.0)
 
     @classproperty
     def landing_point_color(cls) -> Color:
         """Color of the landing-point marker."""
-        return Color.from_rgba(red=1.0, green=0.0, blue=0.0, opacity=1.0)
+        return Color.from_red_green_blue(red=1.0, green=0.0, blue=0.0, opacity=1.0)
 
     def build_artifacts(self) -> MotionNodeArtifacts:
         """
