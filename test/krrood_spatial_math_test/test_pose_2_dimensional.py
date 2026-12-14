@@ -55,7 +55,7 @@ class TestPose2DimensionalConstruction:
         assert p.shape == (3, 1)
 
     def test_reference_frame(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         p = Pose2Dimensional.from_xy_yaw(x=1, y=2, yaw=0, reference_frame=frame)
         assert p.reference_frame is frame
 
@@ -97,7 +97,7 @@ class TestPose2DimensionalToPose:
         assert pitch.to_np() == pytest.approx(0.0, abs=1e-6)
 
     def test_to_pose_reference_frame_propagated(self):
-        frame = NamedFrame("map")
+        frame = NamedFrame(name="map")
         p2 = Pose2Dimensional.from_xy_yaw(x=1, y=2, yaw=0, reference_frame=frame)
         assert p2.pose.reference_frame is frame
 
@@ -142,7 +142,7 @@ class TestPose2DimensionalToPose:
         assert pt.y.to_np() == pytest.approx(6.0)
 
     def test_position_property_reference_frame_propagated(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         p2 = Pose2Dimensional.from_xy_yaw(x=5, y=6, yaw=0, reference_frame=frame)
         assert p2.position.reference_frame is frame
 
@@ -165,14 +165,14 @@ class TestPose2DimensionalFromPosition:
         assert p2.yaw.to_np() == pytest.approx(0.7)
 
     def test_inherits_position_reference_frame(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         position = Point2Dimensional(x=1.0, y=2.0, reference_frame=frame)
         p2 = Pose2Dimensional(position, yaw=0.0)
         assert p2.reference_frame is frame
 
     def test_override_reference_frame(self):
-        frame = NamedFrame("world")
-        other_frame = NamedFrame("other")
+        frame = NamedFrame(name="world")
+        other_frame = NamedFrame(name="other")
         position = Point2Dimensional(x=1.0, y=2.0, reference_frame=frame)
         p2 = Pose2Dimensional(position, yaw=0.0, reference_frame=other_frame)
         assert p2.reference_frame is other_frame
@@ -188,7 +188,7 @@ class TestPose2DimensionalFromPose:
         assert recovered.yaw.to_np() == pytest.approx(0.7, abs=1e-6)
 
     def test_from_pose_inherits_reference_frame(self):
-        frame = NamedFrame("base")
+        frame = NamedFrame(name="base")
         pose = Pose3Dimensional.from_xyz_rpy(
             x=1, y=2, z=3, roll=0, pitch=0, yaw=0.5, reference_frame=frame
         )

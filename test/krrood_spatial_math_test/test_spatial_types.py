@@ -83,7 +83,7 @@ class TestRotationMatrix:
 
     @pytest.mark.parametrize("q1", quaternions)
     @pytest.mark.parametrize("q2", quaternions)
-    def test_rotation_distance(self, q1, q2):
+    def test_rotation_distance(self, *, q1, q2):
         m1 = rotation_matrix_from_quaternion(*q1)
         m2 = rotation_matrix_from_quaternion(*q2)
         RotationMatrix()
@@ -103,7 +103,7 @@ class TestRotationMatrix:
             )
 
     @pytest.mark.parametrize("turned", [-1.2, -0.5, -0.1, 0.1, 0.5, 1.2])
-    def test_rotational_distance_is_the_shorter_way_round(self, turned):
+    def test_rotational_distance_is_the_shorter_way_round(self, *, turned):
         """
         Turning by ``turned`` towards an orientation half a turn away leaves the rest of
         the half turn to go, whichever way the turn goes.
@@ -127,7 +127,7 @@ class TestRotationMatrix:
             Vector3Dimensional.unit_vector(x=0.2, y=-0.9, z=0.3),
         ],
     )
-    def test_axis_angle_is_the_rotation_the_matrix_was_built_from(self, axis, angle):
+    def test_axis_angle_is_the_rotation_the_matrix_was_built_from(self, *, axis, angle):
         """
         A rotation by less than half a turn reads back as the axis and angle it was
         built from.
@@ -140,7 +140,9 @@ class TestRotationMatrix:
         assert np.allclose(axis_angle.axis.to_np(), axis.to_np())
 
     @pytest.mark.parametrize("angle", [np.pi + 0.1, 1.5 * np.pi, 2 * np.pi - 0.3])
-    def test_axis_angle_of_more_than_half_a_turn_is_the_shorter_way_round(self, angle):
+    def test_axis_angle_of_more_than_half_a_turn_is_the_shorter_way_round(
+        self, *, angle
+    ):
         """
         A rotation by more than half a turn reads back as the rest of the full turn
         around the opposite axis.
@@ -180,7 +182,9 @@ class TestRotationMatrix:
         assert np.allclose(axis_angle.axis.to_np(), Vector3Dimensional.Z().to_np())
 
     @pytest.mark.parametrize("angle", [0, np.pi])
-    def test_axis_angle_has_a_finite_derivative_where_its_angle_is_extreme(self, angle):
+    def test_axis_angle_has_a_finite_derivative_where_its_angle_is_extreme(
+        self, *, angle
+    ):
         """
         The angle keeps a finite derivative at no turn and at half a turn, where its
         cosine reaches the ends of its range.
@@ -201,8 +205,8 @@ class TestRotationMatrix:
         ).all()
 
     def test_reference_frames(self):
-        reference_frame = NamedFrame("muh")
-        reference_frame2 = NamedFrame("muh2")
+        reference_frame = NamedFrame(name="muh")
+        reference_frame2 = NamedFrame(name="muh2")
         m1 = RotationMatrix(reference_frame=reference_frame)
         m2 = RotationMatrix(reference_frame=reference_frame2)
         q = Quaternion(reference_frame=reference_frame)
@@ -306,7 +310,7 @@ class TestRotationMatrix:
             np.array([0.0, 0, -5]),
         ],
     )
-    def test_from_x_axis(self, direction):
+    def test_from_x_axis(self, *, direction):
         """
         The x-axis of the result points along the given direction, whatever the
         direction is, and the two axes completing the frame turn it into a proper
@@ -323,7 +327,7 @@ class TestRotationMatrix:
         assert np.isclose(np.linalg.det(result), 1)
 
     @pytest.mark.parametrize("q", quaternions)
-    def test_from_quaternion(self, q):
+    def test_from_quaternion(self, *, q):
         actual = RotationMatrix.from_quaternion(
             quaternion=Quaternion.from_iterable(data=q)
         )
@@ -333,14 +337,14 @@ class TestRotationMatrix:
     @pytest.mark.parametrize("roll", numbers)
     @pytest.mark.parametrize("pitch", numbers)
     @pytest.mark.parametrize("yaw", numbers)
-    def test_from_rpy(self, roll, pitch, yaw):
+    def test_from_rpy(self, *, roll, pitch, yaw):
         m1 = RotationMatrix.from_rpy(roll=roll, pitch=pitch, yaw=yaw)
         m2 = rotation_matrix_from_rpy(roll, pitch, yaw)
         assert np.allclose(m1, m2)
 
     @pytest.mark.parametrize("axis", [np.array([1, 0, 0])])
     @pytest.mark.parametrize("angle", numbers)
-    def test_rotation3_axis_angle(self, axis, angle):
+    def test_rotation3_axis_angle(self, *, axis, angle):
         assert np.allclose(
             RotationMatrix.from_axis_angle(
                 axis_angle=AxisAngle(Vector3Dimensional.from_iterable(data=axis), angle)
@@ -349,7 +353,7 @@ class TestRotationMatrix:
         )
 
     @pytest.mark.parametrize("q", quaternions)
-    def test_axis_angle_from_matrix(self, q):
+    def test_axis_angle_from_matrix(self, *, q):
         """
         The axis-angle pair of a rotation matrix is the one of the reference
         implementation.
@@ -368,7 +372,7 @@ class TestRotationMatrix:
 
     @pytest.mark.parametrize("expected_axis", [np.array([1, 0, 0])])
     @pytest.mark.parametrize("expected_angle", numbers)
-    def test_axis_angle_from_matrix2(self, expected_axis, expected_angle):
+    def test_axis_angle_from_matrix2(self, *, expected_axis, expected_angle):
         """
         A rotation matrix built from an axis-angle pair, with an angle beyond a full
         turn, yields an axis-angle pair that describes the same rotation.
@@ -382,7 +386,7 @@ class TestRotationMatrix:
         assert actual_axis[-1] == 0
 
     @pytest.mark.parametrize("q", quaternions)
-    def test_rpy_from_matrix(self, q):
+    def test_rpy_from_matrix(self, *, q):
         expected = rotation_matrix_from_quaternion(*q)
 
         roll = float(RotationMatrix(data=expected).rpy[0].to_np()[0])
@@ -393,7 +397,7 @@ class TestRotationMatrix:
         assert np.allclose(actual, expected)
 
     @pytest.mark.parametrize("q", quaternions)
-    def test_rpy_from_matrix2(self, q):
+    def test_rpy_from_matrix2(self, *, q):
         matrix = rotation_matrix_from_quaternion(*q)
         roll = RotationMatrix(data=matrix).rpy[0]
         pitch = RotationMatrix(data=matrix).rpy[1]
@@ -594,7 +598,7 @@ class TestRotationMatrix:
     @pytest.mark.parametrize("roll", [np.pi / 2, 0, -np.pi / 23])
     @pytest.mark.parametrize("pitch", [np.pi / 3, 0, -np.pi / 23])
     @pytest.mark.parametrize("yaw", [np.pi / 2, 0, -np.pi / 23])
-    def test_rpy_roundtrip(self, roll, pitch, yaw):
+    def test_rpy_roundtrip(self, *, roll, pitch, yaw):
         r = RotationMatrix.from_rpy(roll=roll, pitch=pitch, yaw=yaw)
         r_roll, r_pitch, r_yaw = r.rpy
 
@@ -604,7 +608,7 @@ class TestRotationMatrix:
 
     @pytest.mark.parametrize("axis", unit_vectors3)
     @pytest.mark.parametrize("angle", numbers)
-    def test_axis_angle_properties(self, axis, angle):
+    def test_axis_angle_properties(self, *, axis, angle):
 
         axis_unit = Vector3Dimensional.from_iterable(data=axis)
         r = RotationMatrix.from_axis_angle(axis_angle=AxisAngle(axis_unit, angle))
@@ -769,7 +773,7 @@ class TestPoint3Dimensional:
         np.testing.assert_allclose(point.midpoint(other=point).to_np(), point.to_np())
 
     def test_the_midpoint_stays_in_the_frame_the_points_were_given_in(self):
-        reference_frame = NamedFrame("muh")
+        reference_frame = NamedFrame(name="muh")
         near = Point3Dimensional(x=0, y=0, z=0, reference_frame=reference_frame)
         far = Point3Dimensional(x=2, y=0, z=0, reference_frame=reference_frame)
 
@@ -803,7 +807,7 @@ class TestPoint3Dimensional:
         assert np.allclose(nearest, Point3Dimensional(x=0, y=0, z=1.0))
 
     @pytest.mark.parametrize("v", [np.array([1, 2, 3.0]), [0, 0, 0.0], (-1, 0, 0.0)])
-    def test_norm(self, v):
+    def test_norm(self, *, v):
         p = Point3Dimensional.from_iterable(data=v)
         actual = p.norm()
         expected = np.linalg.norm(v)
@@ -852,7 +856,7 @@ class TestPoint3Dimensional:
             Point3Dimensional.from_iterable(data=t.to_np())
 
     @pytest.mark.parametrize("condition", bool_values)
-    def test_if_greater_zero(self, condition):
+    def test_if_greater_zero(self, *, condition):
         if_result, else_result = (
             Point3Dimensional(1, 2, 3),
             Point3Dimensional(4, 5, 6),
@@ -1062,7 +1066,7 @@ class TestPoint3Dimensional:
 
     @pytest.mark.parametrize("p1_data", points)
     @pytest.mark.parametrize("p2_data", points)
-    def test_distance_property_based(self, p1_data, p2_data):
+    def test_distance_property_based(self, *, p1_data, p2_data):
         p1 = Point3Dimensional.from_iterable(data=p1_data)
         p2 = Point3Dimensional.from_iterable(data=p2_data)
 
@@ -1200,7 +1204,7 @@ class TestVector3:
 
     @pytest.mark.parametrize("u", unit_vectors3)
     @pytest.mark.parametrize("v", unit_vectors3)
-    def test_cross(self, u, v):
+    def test_cross(self, *, u, v):
         assert np.allclose(
             Vector3Dimensional.from_iterable(data=u).cross(
                 other=Vector3Dimensional.from_iterable(data=v)
@@ -1242,7 +1246,7 @@ class TestVector3:
             Vector3Dimensional.from_iterable(data=t.to_np())
 
     @pytest.mark.parametrize("v", points)
-    def test_is_length_1(self, v):
+    def test_is_length_1(self, *, v):
         unit_v = Vector3Dimensional.unit_vector(x=v[0], y=v[1], z=v[2])
         assert np.allclose(unit_v.norm(), 1)
 
@@ -1251,7 +1255,7 @@ class TestVector3:
         assert np.isnan(unit_v.norm().to_np())
 
     @pytest.mark.parametrize("v", points)
-    def test_norm(self, v):
+    def test_norm(self, *, v):
         expected = np.linalg.norm(v)
         v = Vector3Dimensional.from_iterable(data=v)
         actual = v.norm()
@@ -1260,7 +1264,7 @@ class TestVector3:
     @pytest.mark.parametrize("nominator", unit_vectors3)
     @pytest.mark.parametrize("denominator", numbers)
     @pytest.mark.parametrize("if_nan", unit_vectors3)
-    def test_save_division(self, nominator, denominator, if_nan):
+    def test_save_division(self, *, nominator, denominator, if_nan):
         nominator_expr = Vector3Dimensional.from_iterable(data=nominator)
         denominator_expr = sm.Scalar(data=denominator)
         if_nan_expr = Vector3Dimensional.from_iterable(data=if_nan)
@@ -1274,7 +1278,7 @@ class TestVector3:
 
     @pytest.mark.parametrize("u", points)
     @pytest.mark.parametrize("v", points)
-    def test_dot(self, u, v):
+    def test_dot(self, *, u, v):
         result = Vector3Dimensional.from_iterable(
             data=u
         ) @ Vector3Dimensional.from_iterable(data=v)
@@ -1452,7 +1456,7 @@ class TestVector3:
                 vector @ other
 
     @pytest.mark.parametrize("v_data", points)
-    def test_norm_property_based(self, v_data):
+    def test_norm_property_based(self, *, v_data):
         v = Vector3Dimensional.from_iterable(data=v_data)
         actual = v.norm()
 
@@ -1551,10 +1555,10 @@ class TestTransformationMatrix:
         assert np.allclose(t.to_np(), t_copy.to_np())
 
     def test_reference_frames(self):
-        reference_frame = NamedFrame("muh")
-        child_frame = NamedFrame("kikariki")
-        reference_frame2 = NamedFrame("muh2")
-        child_frame2 = NamedFrame("kikariki2")
+        reference_frame = NamedFrame(name="muh")
+        child_frame = NamedFrame(name="kikariki")
+        reference_frame2 = NamedFrame(name="muh2")
+        child_frame2 = NamedFrame(name="kikariki2")
         t1 = HomogeneousTransformationMatrix3Dimensional(
             reference_frame=reference_frame, child_frame=child_frame
         )
@@ -1770,7 +1774,7 @@ class TestTransformationMatrix:
     @pytest.mark.parametrize("x", numbers)
     @pytest.mark.parametrize("y", numbers)
     @pytest.mark.parametrize("z", numbers)
-    def test_translation3(self, x, y, z):
+    def test_translation3(self, *, x, y, z):
         r1 = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=x, y=y, z=z)
         r2 = np.identity(4)
         r2[0, 3] = x
@@ -2354,7 +2358,7 @@ class TestTransformationMatrix:
         assert np.allclose(rotation_part, np.eye(3), atol=1e-7)
 
     @pytest.mark.parametrize("q", quaternions)
-    def test_quaternion_consistency(self, q):
+    def test_quaternion_consistency(self, *, q):
         t = HomogeneousTransformationMatrix3Dimensional.from_xyz_quaternion(
             pos_x=1,
             pos_y=2,
@@ -2426,7 +2430,7 @@ class TestQuaternion:
     @pytest.mark.parametrize("q1", quaternions)
     @pytest.mark.parametrize("q2", quaternions)
     @pytest.mark.parametrize("t", numbers)
-    def test_slerp(self, q1, q2, t):
+    def test_slerp(self, *, q1, q2, t):
         """
         Spherical linear interpolation between two quaternions matches the reference
         implementation.
@@ -2439,7 +2443,7 @@ class TestQuaternion:
 
     @pytest.mark.parametrize("axis", unit_vectors3)
     @pytest.mark.parametrize("angle", numbers)
-    def test_quaternion_from_axis_angle1(self, axis, angle):
+    def test_quaternion_from_axis_angle1(self, *, axis, angle):
         actual = Quaternion.from_axis_angle(
             axis_angle=AxisAngle(Vector3Dimensional.from_iterable(data=axis), angle)
         )
@@ -2448,7 +2452,7 @@ class TestQuaternion:
 
     @pytest.mark.parametrize("q", quaternions)
     @pytest.mark.parametrize("p", quaternions)
-    def test_quaternion_multiply(self, q, p):
+    def test_quaternion_multiply(self, *, q, p):
         """
         The product of two quaternions matches the reference implementation.
         """
@@ -2459,7 +2463,7 @@ class TestQuaternion:
         assert_same_orientation(actual, expected)
 
     @pytest.mark.parametrize("q", quaternions)
-    def test_quaternion_conjugate(self, q):
+    def test_quaternion_conjugate(self, *, q):
         """
         The conjugate of a quaternion matches the reference implementation.
         """
@@ -2469,7 +2473,7 @@ class TestQuaternion:
 
     @pytest.mark.parametrize("q1", quaternions)
     @pytest.mark.parametrize("q2", quaternions)
-    def test_quaternion_diff(self, q1, q2):
+    def test_quaternion_diff(self, *, q1, q2):
         """
         The rotation from one quaternion to another matches the reference
         implementation.
@@ -2481,7 +2485,7 @@ class TestQuaternion:
         assert_same_orientation(actual, expected)
 
     @pytest.mark.parametrize("q", quaternions)
-    def test_axis_angle_from_quaternion(self, q):
+    def test_axis_angle_from_quaternion(self, *, q):
         """
         The axis-angle pair of a quaternion is the one of the reference implementation.
         """
@@ -2506,7 +2510,7 @@ class TestQuaternion:
     @pytest.mark.parametrize("roll", numbers)
     @pytest.mark.parametrize("pitch", numbers)
     @pytest.mark.parametrize("yaw", numbers)
-    def test_quaternion_from_rpy(self, roll, pitch, yaw):
+    def test_quaternion_from_rpy(self, *, roll, pitch, yaw):
         """
         A quaternion built from roll, pitch and yaw matches the reference
         implementation.
@@ -2516,7 +2520,7 @@ class TestQuaternion:
         assert_same_orientation(q, q2)
 
     @pytest.mark.parametrize("q", quaternions)
-    def test_quaternion_from_matrix(self, q):
+    def test_quaternion_from_matrix(self, *, q):
         """
         A quaternion built from a rotation matrix matches the reference implementation.
         """
@@ -2527,7 +2531,7 @@ class TestQuaternion:
 
     @pytest.mark.parametrize("q1", quaternions)
     @pytest.mark.parametrize("q2", quaternions)
-    def test_dot(self, q1, q2):
+    def test_dot(self, *, q1, q2):
         result = Quaternion.from_iterable(data=q1).dot(
             other=Quaternion.from_iterable(data=q2)
         )
@@ -2538,7 +2542,7 @@ class TestQuaternion:
 
     @pytest.mark.parametrize("q1", quaternions)
     @pytest.mark.parametrize("q2", quaternions)
-    def test_rotational_distance_matches_the_rotation_matrices(self, q1, q2):
+    def test_rotational_distance_matches_the_rotation_matrices(self, *, q1, q2):
         """
         Two orientations are the same angle apart however they are described.
         """
@@ -2555,7 +2559,7 @@ class TestQuaternion:
         )
 
     @pytest.mark.parametrize("q", quaternions)
-    def test_rotational_distance_of_the_two_quaternions_of_one_rotation(self, q):
+    def test_rotational_distance_of_the_two_quaternions_of_one_rotation(self, *, q):
         """
         A quaternion and its negation describe the same rotation, so there is no angle
         between them.
@@ -2650,7 +2654,7 @@ class TestTheReferenceFrameIsInheritedAsAField:
     ]
 
     @pytest.mark.parametrize("spatial_type", spatial_types)
-    def test_a_spatial_type_inherits_what_spatial_type_declares(self, spatial_type):
+    def test_a_spatial_type_inherits_what_spatial_type_declares(self, *, spatial_type):
         """
         Every field of ``SymbolicSpatialType`` is a field of the type inheriting from
         it.

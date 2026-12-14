@@ -26,7 +26,8 @@ from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 import pytest
 from array_api_compat import array_namespace
 from krrood.random_events.set import Set
-from krrood.random_events.variable import Symbolic
+from krrood.random_events.variable import Continuous, Symbolic
+from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
 from sortedcontainers import SortedSet
 from typing_extensions import Any
 
@@ -66,7 +67,9 @@ from krrood.probabilistic_models.learning.parameters.training_schedule import (
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     LeafUnit,
     ProbabilisticCircuit,
+    ProductUnit,
     SumUnit,
+    leaf,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.has_parameter_arrays import (
     HasParameterArrays,
@@ -303,6 +306,53 @@ def test_full_batch_iterations_learn_the_parameters_of_host_expectation_maximiza
         strict=True,
     ):
         np.testing.assert_allclose(learned, reference, rtol=1e-9, atol=1e-12)
+
+
+# %% missing values
+
+
+def test_a_leaf_learns_from_the_rows_its_value_is_known_in(differentiable_backend):
+    x, y = Continuous(name="x"), Continuous(name="y")
+    host = ProbabilisticCircuit()
+    product = ProductUnit(probabilistic_circuit=host)
+    for variable_ in (x, y):
+        product.add_subcircuit(
+            subcircuit=leaf(
+                GaussianDistribution(variable=variable_, location=0.0, scale=1.0), host
+            )
+        )
+    circuit = (
+        CircuitRepresentations()
+        .convert(circuit=host, representation=LayeredProbabilisticCircuit)
+        .to_namespace(namespace=differentiable_backend)
+    )
+    generator = np.random.default_rng(0)
+    rows = np.column_stack(
+        [generator.normal(2.0, 1.0, 200), generator.normal(5.0, 0.5, 200)]
+    )
+    rows[:100, 1] = np.nan
+    rows[150:180, 0] = np.nan
+    run = learner_of(
+        layer=circuit.root, namespace=differentiable_backend
+    ).minimize_until_converged(
+        differentiable_backend.asarray(circuit.encoded(events=rows)),
+        convergence=epochs_of(1),
+        mini_batches=MiniBatches(batch_size=None),
+    )
+    locations_and_scales = sorted(
+        (float(np.asarray(layer.location)[0]), float(np.asarray(layer.scale)[0]))
+        for layer in run.trained_root.all_layers()
+        if isinstance(layer, GaussianLayer)
+    )
+    np.testing.assert_allclose(
+        locations_and_scales,
+        sorted(
+            [
+                (np.nanmean(rows[:, 0]), np.nanstd(rows[:, 0])),
+                (np.nanmean(rows[:, 1]), np.nanstd(rows[:, 1])),
+            ]
+        ),
+    )
 
 
 def test_the_loss_of_an_epoch_is_the_negative_average_log_likelihood_before_it(
