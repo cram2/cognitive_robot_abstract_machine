@@ -240,7 +240,7 @@ class TrainingContext:
         placed = jax_setting.placed(circuit=circuit)
         step_memory = learner_builder.learner(
             root=placed.root, setting=jax_setting
-        ).step_memory(jax_setting.asarray(rows=placed.encoded(events=rows)))
+        ).step_memory(jax_setting.asarray(rows=rows))
         batch_size = MiniBatches.fitting_in_memory(
             memory=self.device_memory(setting=setting), step_memory=step_memory
         ).batch_size
@@ -270,7 +270,7 @@ class TrainingContext:
             seed_sequence=seed_sequence,
         )
         return learner.minimize_until_converged(
-            setting.asarray(rows=circuit.encoded(events=rows)),
+            setting.asarray(rows=rows),
             convergence=self.convergence,
             mini_batches=mini_batches,
         )
@@ -1235,7 +1235,7 @@ class BenchmarkRelearning(CircuitRelearning):
         full_batch = ExpectationMaximizationPhase()
         return ExpectedEdgeCounts.from_rows(
             learning=full_batch.learner(root=circuit.root, setting=self.setting),
-            data=self.setting.asarray(rows=circuit.encoded(events=self.rows)),
+            data=self.setting.asarray(rows=self.rows),
             mini_batches=MiniBatches(
                 batch_size=self.context.rows_per_step(
                     circuit=circuit.to_namespace(namespace=np),

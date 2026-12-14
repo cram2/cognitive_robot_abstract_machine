@@ -18,7 +18,6 @@ from krrood.parametrization.exceptions import (
     AmbiguousVariableName,
     AssignedValueHasNoRandomEventRepresentation,
     AttributeNotParameterized,
-    DomainElementsIndistinguishableInSamples,
     EmptyVariableDomain,
     InvalidEllipsis,
     JointQueryAcrossClassesNotSupported,
@@ -188,10 +187,10 @@ class SampleColumn:
     The variable assigned to the attribute, which the column binds.
     """
 
-    values_by_sample_value: dict[float, Hashable] | None = None
+    values_by_sample_value: dict[int, Hashable] | None = None
     """
-    The value of the attribute for every value of a symbolic column, or ``None`` if the
-    samples are the values themselves.
+    The value of the attribute for every position a symbolic column holds, or ``None``
+    if the samples are the values themselves.
     """
 
     is_integer: bool = False
@@ -206,7 +205,7 @@ class SampleColumn:
         """
         value = sample[self.index]
         if self.values_by_sample_value is not None:
-            return self.values_by_sample_value[float(value)]
+            return self.values_by_sample_value[int(value)]
         if self.is_integer:
             return int(value)
         return value.item()
@@ -914,8 +913,6 @@ class UnderspecifiedParameters(ModelQueryParameters):
             the order of the samples.
         :raises AmbiguousVariableName: If several attributes of the statement have the
             name of a variable.
-        :raises DomainElementsIndistinguishableInSamples: If two elements of the domain
-            of a symbolic variable have hashes that a sample cannot tell apart.
         """
         columns = self._sample_columns_of(variables=variables)
         for sample in samples:
@@ -1079,9 +1076,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 variable_=variable_,
                 value=value,
                 sample_values=[
-                    key
-                    for key, domain_hash in variable_.domain.hash_map.items()
-                    if domain_hash == hash(value)
+                    index
+                    for element, index in variable_.domain.element_indices.items()
+                    if element == hash(value)
                 ],
             )
         if not variable_.is_numeric:
@@ -1089,7 +1086,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 variable_=variable_,
                 value=value,
                 sample_values=[
-                    hash(domain_value)
+                    domain_value.element_index
                     for domain_value in variable_.domain
                     if domain_value.element == value
                 ],
@@ -1121,65 +1118,29 @@ class UnderspecifiedParameters(ModelQueryParameters):
         *,
         variable_: krrood.random_events.variable.Variable,
         attribute_match: AttributeMatch,
-    ) -> dict[float, Hashable] | None:
+    ) -> dict[int, Hashable] | None:
         """
         :param variable_: A variable of a model.
         :param attribute_match: The attribute the variable belongs to.
-        :return: The value of the attribute for every value a sample of a symbolic
-            variable can have, or ``None`` for a numeric variable, whose samples are the
+        :return: The value of the attribute for every position a sample of a symbolic
+            variable can hold, or ``None`` for a numeric variable, whose samples are the
             values themselves.
-        :raises DomainElementsIndistinguishableInSamples: If two elements of the domain
-            of a symbolic variable have hashes that a sample cannot tell apart.
         """
         if self._is_assigned_a_domain_variable(attribute_match=attribute_match):
-            domain_values_by_hash = {
-                hash(domain_value): domain_value
-                for domain_value in self._domain_objects_of(
+            domain_objects_by_hash = {
+                hash(domain_object): domain_object
+                for domain_object in self._domain_objects_of(
                     assigned_value=attribute_match.assigned_value
                 )
             }
-            return self._by_sample_value(
-                variable_=variable_,
-                values_by_hash={
-                    sample_value: domain_values_by_hash[domain_index]
-                    for sample_value, domain_index in variable_.domain.hash_map.items()
-                    if domain_index in domain_values_by_hash
-                },
-            )
+            return {
+                index: domain_objects_by_hash[element]
+                for element, index in variable_.domain.element_indices.items()
+                if element in domain_objects_by_hash
+            }
         if not variable_.is_numeric:
-            return self._by_sample_value(
-                variable_=variable_,
-                values_by_hash={
-                    hash(domain_value): domain_value.element
-                    for domain_value in variable_.domain
-                },
-            )
+            return dict(enumerate(variable_.domain.all_elements))
         return None
-
-    @staticmethod
-    def _by_sample_value(
-        *,
-        variable_: krrood.random_events.variable.Variable,
-        values_by_hash: dict[int, Hashable],
-    ) -> dict[float, Hashable]:
-        """
-        :param variable_: A symbolic variable of a model.
-        :param values_by_hash: The value of the attribute for the hash of every element
-            of the domain of the variable.
-        :return: The value of the attribute for every hash as a sample holds it, which
-            is a float and rounds hashes larger than ``2**53``.
-        :raises DomainElementsIndistinguishableInSamples: If two hashes round to the
-            same float.
-        """
-        result: dict[float, Hashable] = {}
-        for hash_, value in values_by_hash.items():
-            sample_value = float(hash_)
-            if sample_value in result:
-                raise DomainElementsIndistinguishableInSamples(
-                    variable=variable_, elements=[result[sample_value], value]
-                )
-            result[sample_value] = value
-        return result
 
     @staticmethod
     def _process_attribute_match_type(*, type_):

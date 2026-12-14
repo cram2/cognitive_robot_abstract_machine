@@ -507,25 +507,25 @@ def test_learn_fits_symbolic_leaf_to_data_of_single_column():
     color = Symbolic(name="color", domain=Set.from_iterable(iterable=Color))
     template = ProbabilisticCircuit()
     leaf(
-        SymbolicDistribution(
-            variable=color,
-            probabilities=MissingDict(
-                float, {hash(Color.RED): 0.5, hash(Color.BLUE): 0.5}
-            ),
+        SymbolicDistribution.from_probabilities_of_elements(
+            variable=color, probabilities={Color.RED: 0.5, Color.BLUE: 0.5}
         ),
         template,
     )
     progressive_circuit = ProgressiveProbabilisticCircuit(template=template)
     column = progressive_circuit.add_column(task_name="task-a")
-    data = np.array([[Color.RED], [Color.RED], [Color.BLUE], [Color.RED]])
+    red, blue = (
+        color.domain.element_indices[value] for value in (Color.RED, Color.BLUE)
+    )
+    data = np.array([[red], [red], [blue], [red]])
 
     ProgressiveExpectationMaximization(progressive_circuit=progressive_circuit).learn(
         data=data, column=column
     )
 
     [symbolic_leaf] = progressive_circuit.units_of(column=column)
-    assert symbolic_leaf.distribution.probabilities[hash(Color.RED)] == pytest.approx(
-        np.mean(data[:, 0] == Color.RED)
+    assert symbolic_leaf.distribution.probabilities[red] == pytest.approx(
+        np.mean(data[:, 0] == red)
     )
 
 
@@ -812,9 +812,8 @@ def _make_indicator_mixture(
                     circuit,
                 )
             )
-        indicator = SymbolicDistribution(
-            variable=branch_variable,
-            probabilities=MissingDict(float, {hash(element): 1.0}),
+        indicator = SymbolicDistribution.from_probabilities_of_elements(
+            variable=branch_variable, probabilities={element: 1.0}
         )
         product.add_subcircuit(subcircuit=leaf(indicator, circuit))
         sum_root.add_subcircuit(subcircuit=product, log_weight=0.0)
@@ -862,9 +861,8 @@ def _make_nested_layout() -> ProbabilisticCircuit:
             )
         product.add_subcircuit(
             subcircuit=leaf(
-                SymbolicDistribution(
-                    variable=top_branch,
-                    probabilities=MissingDict(float, {hash(top_value): 1.0}),
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=top_branch, probabilities={top_value: 1.0}
                 ),
                 circuit,
             )

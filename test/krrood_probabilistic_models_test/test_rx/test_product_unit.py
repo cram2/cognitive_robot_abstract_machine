@@ -142,11 +142,8 @@ def test_a_product_over_symbolic_and_continuous_variables_reads_domain_elements(
     product_unit.add_subcircuit(subcircuit=leaf(gaussian, circuit))
     product_unit.add_subcircuit(
         subcircuit=leaf(
-            SymbolicDistribution(
-                variable=animal,
-                probabilities=MissingDict(
-                    float, {hash("cat"): 0.25, hash("dog"): 0.75}
-                ),
+            SymbolicDistribution.from_probabilities_of_elements(
+                variable=animal, probabilities={"cat": 0.25, "dog": 0.75}
             ),
             circuit,
         )

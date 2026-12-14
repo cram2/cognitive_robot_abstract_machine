@@ -127,7 +127,7 @@ def test_a_symbol_kernel_keeps_most_probability_on_the_rows_symbol():
 
     assert isinstance(kernel, SymbolicDistribution)
     assert {
-        symbol: kernel.probabilities[hash(symbol)] for symbol in symbols
+        symbol: kernel.probabilities[symbol.element_index] for symbol in symbols
     } == pytest.approx(
         {
             symbol: (

@@ -52,7 +52,7 @@ def test_symbolic_probabilities_are_the_smoothed_frequencies_under_each_latent_s
     Each latent state's categorical distribution is the frequency of every value among
     the rows in that state, every count raised by the pseudocount.
     """
-    data = two_bits.hashes_of_bits(bits=np.array([[0, 0], [0, 1], [1, 1], [1, 1]]))
+    data = two_bits.rows_of_bits(bits=np.array([[0, 0], [0, 1], [1, 1], [1, 1]]))
     parameters = CountedParameters(
         variables=two_bits.variables,
         data=data,
@@ -217,7 +217,7 @@ def test_latent_states_that_copy_the_values_give_the_empirical_distribution():
         [Symbolic(name="x", domain=Set.from_iterable(iterable=["0", "1", "2"]))]
     )
     states = np.array([0, 0, 0, 1, 2, 2])
-    data = np.array([hash("0"), hash("1"), hash("2")], dtype=float)[states][:, None]
+    data = states.astype(float)[:, None]
     pseudocount = 1.0
 
     circuit = HiddenChowLiuTree(

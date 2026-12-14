@@ -107,8 +107,8 @@ def uniform_measure_of_simple_event(simple_event: SimpleEvent) -> ProbabilisticC
                 probabilities=MissingDict(
                     float,
                     {
-                        hash(value): 1 / len(assignment.simple_sets)
-                        for value in assignment
+                        set_element.element_index: 1 / len(assignment.simple_sets)
+                        for set_element in assignment
                     },
                 ),
             )
@@ -184,7 +184,11 @@ def fully_factorized(
             distribution = SymbolicDistribution(
                 variable=variable,
                 probabilities=MissingDict(
-                    float, {hash(v): 1 / len(domain_elements) for v in domain_elements}
+                    float,
+                    {
+                        set_element.element_index: 1 / len(domain_elements)
+                        for set_element in domain_elements
+                    },
                 ),
             )
             distribution = leaf(distribution, pc)

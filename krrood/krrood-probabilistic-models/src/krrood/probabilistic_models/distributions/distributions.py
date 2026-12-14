@@ -12,6 +12,7 @@ from typing_extensions import (
     Union,
     Iterable,
     Any,
+    Hashable,
     Self,
     Dict,
     List,
@@ -346,25 +347,16 @@ class DiscreteDistribution(UnivariateDistribution):
         kw_only=True, default_factory=lambda: MissingDict(float)
     )
     """
-    A dict that maps from integers (hash(symbol) for symbols) to probabilities.
+    The probability of every value of the variable as an event holds it: the integer
+    itself, or the position of a symbol in the domain of its variable.
     """
 
     def __post_init__(self):
         if not isinstance(self.probabilities, MissingDict):
             self.probabilities = MissingDict(float, self.probabilities)
 
-    @abstractmethod
-    def key_in_probabilities(self, *, value: Any) -> int:
-        """
-        :param value: A value of the variable.
-        :return: The key of the value in :attr:`probabilities`.
-        """
-        raise NotImplementedError
-
     def log_likelihood(self, *, events: npt.NDArray) -> npt.NDArray:
-        keys = np.array(
-            [self.key_in_probabilities(value=value) for value in events[:, 0]]
-        )
+        keys = np.array([int(value) for value in events[:, 0]])
         result = np.full(len(keys), -np.inf)
         for key, probability in self.probabilities.items():
             result[keys == key] = np.log(probability)
@@ -384,7 +376,7 @@ class DiscreteDistribution(UnivariateDistribution):
         unique, counts = np.unique(data, return_counts=True)
         probabilities = MissingDict(float)
         for value, count in zip(unique, counts):
-            probabilities[self.key_in_probabilities(value=value)] = count / len(data)
+            probabilities[int(value)] = count / len(data)
         self.probabilities = probabilities
         return self
 
@@ -485,19 +477,38 @@ class SymbolicDistribution(DiscreteDistribution):
 
     variable: Symbolic = field(kw_only=True)
 
-    def key_in_probabilities(self, *, value: Any) -> int:
-        return hash(value)
+    @classmethod
+    def from_probabilities_of_elements(
+        cls, *, variable: Symbolic, probabilities: dict[Hashable, float]
+    ) -> Self:
+        """
+        :param variable: The variable of the distribution.
+        :param probabilities: The probability of every element of the domain, by
+            element; an element left out has probability zero.
+        :return: The distribution with those probabilities.
+        """
+        element_indices = variable.domain.element_indices
+        return cls(
+            variable=variable,
+            probabilities=MissingDict(
+                float,
+                {
+                    element_indices[element]: probability
+                    for element, probability in probabilities.items()
+                },
+            ),
+        )
 
     def univariate_log_mode(self) -> UnivariateLogMode:
         max_likelihood = max(self.probabilities.values())
-
-        mode_hashes = {
-            key for key, value in self.probabilities.items() if value == max_likelihood
-        }
-        domain_hash_map = self.variable.domain.hash_map
-
-        mode_symbols = {domain_hash_map[hash_value] for hash_value in mode_hashes}
-        mode = self.variable.make_value(value=mode_symbols)
+        all_elements = self.variable.domain.all_elements
+        mode = self.variable.make_value(
+            value={
+                all_elements[key]
+                for key, value in self.probabilities.items()
+                if value == max_likelihood
+            }
+        )
         return UnivariateLogMode(assignment=mode, log_likelihood=np.log(max_likelihood))
 
     def log_conditional_of_composite_set(
@@ -508,10 +519,10 @@ class SymbolicDistribution(DiscreteDistribution):
         event as a set of domain elements.
         """
         new_probabilities = MissingDict(float)
-        for x in event:
-            hash_x = hash(x)
-            if self.probabilities[hash_x] > 0:
-                new_probabilities[hash_x] = self.probabilities[hash_x]
+        for set_element in event:
+            key = set_element.element_index
+            if self.probabilities[key] > 0:
+                new_probabilities[key] = self.probabilities[key]
 
         probability = sum(new_probabilities.values())
 
@@ -524,60 +535,30 @@ class SymbolicDistribution(DiscreteDistribution):
 
     def probabilities_for_plotting(self) -> dict[int | str, float]:
         return {
-            str(element): self.probabilities[hash(element)]
+            str(element): self.probabilities[element.element_index]
             for element in self.variable.domain.simple_sets
         }
 
     @property
     def univariate_support(self) -> Set:
-        hash_map = self.variable.domain.hash_map
+        all_elements = self.variable.domain.all_elements
         return self.variable.make_value(
             value=[
-                hash_map[key] for key, value in self.probabilities.items() if value > 0
+                all_elements[key]
+                for key, value in self.probabilities.items()
+                if value > 0
             ]
         )
 
     def probability_of_simple_event(self, *, event: SimpleEvent) -> float:
         return sum(
-            self.probabilities[hash(key)] for key in event[self.variable].simple_sets
+            self.probabilities[set_element.element_index]
+            for set_element in event[self.variable].simple_sets
         )
 
     @property
     def representation(self):
         return f"Nominal({self.variable.name})"
-
-    def fit(self, *, data: npt.NDArray) -> Self:
-        """
-        Like :meth:`DiscreteDistribution.fit`, but the data holds the domain elements
-        themselves.
-        """
-        unique, counts = np.unique(data, return_counts=True)
-        probabilities = MissingDict(float)
-        for value, count in zip(unique, counts):
-            set_element = [
-                element
-                for element in self.variable.domain.simple_sets
-                if element == value
-            ][0]
-            probabilities[hash(set_element)] = count / len(data)
-        self.probabilities = probabilities
-        return self
-
-    def fit_from_indices(self, *, data: npt.NDArray) -> Self:
-        """
-        Fit the distribution to the data, where the data contains the indices of the
-        domain elements.
-
-        :param data: The data.
-        :return: The fitted distribution
-        """
-        unique, counts = np.unique(data, return_counts=True)
-        probabilities = MissingDict(float)
-        for value, count in zip(unique, counts):
-            set_element = self.variable.domain.simple_sets[value]
-            probabilities[hash(set_element)] = count / len(data)
-        self.probabilities = probabilities
-        return self
 
 
 @dataclass(kw_only=True)
@@ -589,9 +570,6 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
     """
 
     variable: Integer = field(kw_only=True)
-
-    def key_in_probabilities(self, *, value: Any) -> int:
-        return int(value)
 
     def log_truncated(
         self, *, event: Event, singleton_allowed: bool = False

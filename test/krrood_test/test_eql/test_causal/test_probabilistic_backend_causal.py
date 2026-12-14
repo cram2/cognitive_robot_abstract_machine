@@ -85,9 +85,8 @@ def _build_two_region_causal_circuit() -> tuple:
         )
         component.add_subcircuit(
             subcircuit=leaf(
-                SymbolicDistribution(
-                    variable=outcome,
-                    probabilities=MissingDict(float, {hash(outcome_value): 1.0}),
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=outcome, probabilities={outcome_value: 1.0}
                 ),
                 circuit,
             )
@@ -170,9 +169,8 @@ def _build_two_cause_candidates_circuit() -> TwoCauseCandidatesCircuit:
         )
         component.add_subcircuit(
             subcircuit=leaf(
-                SymbolicDistribution(
-                    variable=outcome,
-                    probabilities=MissingDict(float, {hash(outcome_value): 1.0}),
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=outcome, probabilities={outcome_value: 1.0}
                 ),
                 circuit,
             )
@@ -442,9 +440,8 @@ def _build_pick_attempt_ranking_circuit() -> TwoCauseCandidatesCircuit:
         )
         component.add_subcircuit(
             subcircuit=leaf(
-                SymbolicDistribution(
-                    variable=outcome,
-                    probabilities=MissingDict(float, {hash(outcome_value): 1.0}),
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=outcome, probabilities={outcome_value: 1.0}
                 ),
                 circuit,
             )
@@ -622,9 +619,8 @@ def _build_confounded_trial_circuit() -> CausalCircuit:
         component = ProductUnit(probabilistic_circuit=circuit)
         component.add_subcircuit(
             subcircuit=leaf(
-                SymbolicDistribution(
-                    variable=season,
-                    probabilities=MissingDict(float, {hash(season_value): 1.0}),
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=season, probabilities={season_value: 1.0}
                 ),
                 circuit,
             )
@@ -632,9 +628,8 @@ def _build_confounded_trial_circuit() -> CausalCircuit:
         treatment_distribution = SumUnit(probabilistic_circuit=circuit)
         treatment_distribution.add_subcircuit(
             subcircuit=leaf(
-                SymbolicDistribution(
-                    variable=treatment,
-                    probabilities=MissingDict(float, {hash(Treatment.HIGH): 1.0}),
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=treatment, probabilities={Treatment.HIGH: 1.0}
                 ),
                 circuit,
             ),
@@ -642,9 +637,8 @@ def _build_confounded_trial_circuit() -> CausalCircuit:
         )
         treatment_distribution.add_subcircuit(
             subcircuit=leaf(
-                SymbolicDistribution(
-                    variable=treatment,
-                    probabilities=MissingDict(float, {hash(Treatment.LOW): 1.0}),
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=treatment, probabilities={Treatment.LOW: 1.0}
                 ),
                 circuit,
             ),
@@ -653,9 +647,8 @@ def _build_confounded_trial_circuit() -> CausalCircuit:
         component.add_subcircuit(subcircuit=treatment_distribution)
         component.add_subcircuit(
             subcircuit=leaf(
-                SymbolicDistribution(
-                    variable=outcome,
-                    probabilities=MissingDict(float, {hash(outcome_value): 1.0}),
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=outcome, probabilities={outcome_value: 1.0}
                 ),
                 circuit,
             )

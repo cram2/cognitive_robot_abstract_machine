@@ -114,12 +114,6 @@ class SetTestCase(unittest.TestCase):
         s = Set.from_iterable(iterable=TestEnum)
         self.assertIsNotNone(s.__str__())
 
-    def test_hashmap(self):
-        a = SetElement.from_data(element="a", all_elements=str_set)
-        b = SetElement.from_data(element="b", all_elements=str_set)
-        s = Set.from_simple_sets(a, b)
-        self.assertEqual(s.hash_map, {hash(a): "a", hash(b): "b", hash("c"): "c"})
-
     def test_one_element_is_a_singleton(self):
         a = SetElement.from_data(element="a", all_elements=str_set)
         b = SetElement.from_data(element="b", all_elements=str_set)
@@ -238,3 +232,25 @@ def test_the_empty_set_element_has_no_element():
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# %% positions of elements
+
+
+def test_element_indices_hold_the_position_of_every_element():
+    assert Set.from_iterable(iterable=(-1, -2, "c")).element_indices == {
+        -1: 0,
+        -2: 1,
+        "c": 2,
+    }
+
+
+def test_a_set_element_knows_the_position_of_its_element():
+    all_elements = (-1, -2)
+    assert (
+        SetElement.from_data(element=-2, all_elements=all_elements).element_index == 1
+    )
+
+
+def test_the_empty_set_element_has_no_position():
+    assert SetElement.from_data(element=None, all_elements=(1, 2)).element_index == -1

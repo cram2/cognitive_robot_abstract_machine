@@ -14,7 +14,6 @@ from krrood.random_events.sigma_algebra import AbstractSimpleSet, AbstractCompos
 from krrood.random_events import random_events_lib as rl
 
 # Type Definitions
-HashMap: dict[int, Hashable]
 AllElements: tuple[Hashable]
 
 
@@ -93,6 +92,14 @@ class SetElement(AbstractSimpleSet):
         )
         instance.cpp_object = cpp_object
         return instance
+
+    @property
+    def element_index(self) -> int:
+        """
+        The position of the element in :attr:`all_elements`, ``-1`` for the empty set
+        element.
+        """
+        return self.cpp_object.element_index
 
     def contains(self, *, item: Self) -> bool:
         return self == item
@@ -214,11 +221,11 @@ class Set(AbstractCompositeSet):
         )
 
     @cached_property
-    def hash_map(self) -> HashMap:
+    def element_indices(self) -> dict[Hashable, int]:
         """
-        :return: A map that maps the hashes of each element in all_elements to the element.
+        The position of every element in :attr:`all_elements`, by element.
         """
-        return {hash(elem): elem for elem in self.all_elements}
+        return {element: index for index, element in enumerate(self.all_elements)}
 
     @cached_property
     def cpp_set_elements(self) -> dict[Hashable, Any]:

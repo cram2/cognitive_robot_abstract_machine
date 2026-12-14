@@ -116,8 +116,8 @@ def uniform_layer_of_assignment(
                     probabilities=MissingDict(
                         float,
                         {
-                            hash(value): 1 / len(assignment.simple_sets)
-                            for value in assignment
+                            set_element.element_index: 1 / len(assignment.simple_sets)
+                            for set_element in assignment
                         },
                     ),
                 )

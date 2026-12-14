@@ -85,7 +85,7 @@ class MarkovChainDistributionTemplate(RelationalDistributionTemplate):
         :param state: A state of the chain.
         :return: The probability that the chain starts in the state.
         """
-        return self.starting_distribution.probabilities[hash(state)]
+        return self.starting_distribution.probabilities[state]
 
     def _transition_probability(self, *, state: int, next_state: int) -> float:
         """
