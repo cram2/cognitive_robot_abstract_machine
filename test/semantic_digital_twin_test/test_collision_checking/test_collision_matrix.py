@@ -40,6 +40,7 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AllowNeverInCollision,
     AllowCollisionForAdjacentPairs,
     AllowCollisionBetweenFingers,
+    AllowCollisionWithFloor,
 )
 from semantic_digital_twin.collision_checking.collision_variable_managers import (
     ExternalCollisionVariableManager,
@@ -57,12 +58,13 @@ from semantic_digital_twin.exceptions import (
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from semantic_digital_twin.robots.minimal_robot import MinimalRobot
 from semantic_digital_twin.robots.pr2 import PR2
+from semantic_digital_twin.semantic_annotations.semantic_annotations import Floor
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     Connection6DoF,
     FixedConnection,
 )
-from semantic_digital_twin.world_description.geometry import Sphere
+from semantic_digital_twin.world_description.geometry import Box, Scale, Sphere
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -1223,6 +1225,87 @@ class TestOverlappingCollisionRules:
         assert matrix_distances == lookup_distances
 
 
+# %% floors below a robot
+
+
+def add_box(world: World, *, name: str) -> Body:
+    """
+    Add a box fixed to the root of a world.
+
+    :return: The body of the box.
+    """
+    with world.modify_world():
+        box = Body(
+            name=PrefixedName(name=name),
+            collision=ShapeCollection(shapes=[Box(scale=Scale(x=1, y=1, z=0.1))]),
+        )
+        world.add_connection(connection=FixedConnection(parent=world.root, child=box))
+    return box
+
+
+def bodies_checked_against(world: World, *, body: Body) -> set[Body]:
+    """
+    :return: The bodies the collision rules of a world check against `body`.
+    """
+    world.collision_manager.update_collision_matrix()
+    return {
+        other_body
+        for check in world.collision_manager.collision_matrix.collision_checks
+        if body in check.bodies()
+        for other_body in check.bodies()
+        if other_body != body
+    }
+
+
+class TestFloorBelowRobot:
+    """
+    A robot's base cannot move away from the floor it drives on, so only the rest of the
+    robot avoids floors.
+    """
+
+    def test_only_the_base_and_front_casters_of_the_pr2_ignore_a_floor(
+        self, *, pr2_world_copy: World
+    ) -> None:
+        """
+        A floor added after the robot is checked against every link another obstacle is
+        checked against, except for the base and the front casters.
+        """
+        floor_body = add_box(pr2_world_copy, name="floor")
+        obstacle = add_box(pr2_world_copy, name="obstacle")
+        with pr2_world_copy.modify_world():
+            pr2_world_copy.add_semantic_annotation(
+                semantic_annotation=Floor(root=floor_body)
+            )
+
+        assert bodies_checked_against(
+            pr2_world_copy, body=obstacle
+        ) - bodies_checked_against(pr2_world_copy, body=floor_body) == {
+            pr2_world_copy.get_body_by_name(name=name)
+            for name in [
+                "base_link",
+                "fl_caster_rotation_link",
+                "fr_caster_rotation_link",
+            ]
+        }
+
+    def test_a_body_is_ignored_once_it_is_annotated_as_a_floor(
+        self, *, pr2_world_copy: World
+    ) -> None:
+        """
+        The annotation alone changes what is checked, also after the first check.
+        """
+        base = pr2_world_copy.get_body_by_name(name="base_link")
+        floor_body = add_box(pr2_world_copy, name="floor")
+        assert base in bodies_checked_against(pr2_world_copy, body=floor_body)
+
+        with pr2_world_copy.modify_world():
+            pr2_world_copy.add_semantic_annotation(
+                semantic_annotation=Floor(root=floor_body)
+            )
+
+        assert base not in bodies_checked_against(pr2_world_copy, body=floor_body)
+
+
 # %% rules keep their distances when copied
 
 
@@ -1428,6 +1511,12 @@ class TestCollisionRuleEquality:
             ),
             pytest.param(
                 lambda robot: AllowCollisionForAdjacentPairs(), id="adjacent_pairs"
+            ),
+            pytest.param(
+                lambda robot: AllowCollisionWithFloor(
+                    bodies_free_to_touch_floors=set(robot.bodies_with_collision)
+                ),
+                id="floor",
             ),
         ],
     )

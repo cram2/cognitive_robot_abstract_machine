@@ -381,6 +381,62 @@ class AllowCollisionBetweenEndEffectorsAndHeldBodies(AllowCollisionRule):
 
 
 @dataclass(kw_only=True)
+class AllowCollisionWithFloor(AllowCollisionRule, SubclassJSONSerializer):
+    """
+    Allows collisions between the given bodies and every
+    :class:`~semantic_digital_twin.semantic_annotations.semantic_annotations.Floor`.
+
+    It is meant for bodies that cannot move away from the floor, such as a driving base.
+    """
+
+    bodies_free_to_touch_floors: set[Body]
+    """
+    The bodies that are not checked against floors.
+    """
+
+    def _update(self, *, world: World) -> None:
+        # semantic_annotations imports the world, which imports the collision rules
+        from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+            Floor,
+        )
+
+        self.allowed_collision_pairs = {
+            CollisionCheck.create_for_bodies_with_collision(
+                body_a=body, body_b=floor.root
+            )
+            for floor in world.get_semantic_annotations_by_type(
+                semantic_annotation_type=Floor
+            )
+            if floor.root.has_collision()
+            for body in self.bodies_free_to_touch_floors
+        }
+
+    def to_json(self, **kwargs: Any) -> dict[str, Any]:
+        """
+        Refer to the bodies by their ids instead of serializing them.
+        """
+        return {
+            **super().to_json(**kwargs),
+            "body_ids": to_json(
+                {body.id for body in self.bodies_free_to_touch_floors}, **kwargs
+            ),
+        }
+
+    @classmethod
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
+        """
+        Look the bodies up by their ids in the world the rule is loaded into.
+        """
+        tracker = WorldEntityWithIDKwargsTracker.from_kwargs(from_json_kwargs=kwargs)
+        return cls(
+            bodies_free_to_touch_floors={
+                tracker.get(key=body_id)
+                for body_id in from_json(data["body_ids"], **kwargs)
+            }
+        )
+
+
+@dataclass(kw_only=True)
 class AllowNonRobotCollisions(AllowCollisionRule):
     """
     Allows collision checks between all bodies that do not belong to any robot.
