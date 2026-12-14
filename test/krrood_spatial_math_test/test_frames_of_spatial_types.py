@@ -62,13 +62,13 @@ def table_frame(room) -> NamedFrame:
     A table in a room, so that values given in frames fixed on it can be expressed in
     it.
     """
-    return NamedFrame("table", space=room)
+    return NamedFrame(name="table", space=room)
 
 
 @pytest.fixture
 def shelf_frame(table_frame) -> MountedFrame:
     return MountedFrame(
-        "shelf",
+        name="shelf",
         space=table_frame.space,
         mount_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
             x=1, z=2, reference_frame=table_frame
@@ -424,7 +424,7 @@ def test_a_frame_cannot_express_a_value_of_a_frame_in_no_space(table_frame):
     """
     A frame in no known space has no change to any other frame.
     """
-    loose_frame = NamedFrame("loose")
+    loose_frame = NamedFrame(name="loose")
 
     with pytest.raises(FrameOutsideSpaceError):
         table_frame.express_in_own_frame(
@@ -436,7 +436,7 @@ def test_a_frame_in_no_space_cannot_express_a_value(table_frame):
     """
     The frame expressing a value must chart a known space too.
     """
-    loose_frame = NamedFrame("loose")
+    loose_frame = NamedFrame(name="loose")
 
     with pytest.raises(FrameOutsideSpaceError):
         loose_frame.express_in_own_frame(
@@ -448,7 +448,7 @@ def test_a_frame_cannot_express_a_value_of_another_space(table_frame):
     """
     Points of two spaces relate only through a map between the spaces.
     """
-    frame_in_another_room = NamedFrame("door", space=Room())
+    frame_in_another_room = NamedFrame(name="door", space=Room())
 
     with pytest.raises(FramesOfDifferentSpacesError):
         table_frame.express_in_own_frame(

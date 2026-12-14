@@ -108,6 +108,7 @@ class TestUtilsComparators(object):
     )
     def test_translation_comparator(
         self,
+        *,
         query_value: tuple[float, float, float],
         obj_value: tuple[float, float, float],
         expected_similarity: float,
@@ -139,6 +140,7 @@ class TestUtilsComparators(object):
     )
     def test_bbox_comparator(
         self,
+        *,
         query_value: tuple[float, float, float],
         obj_value: tuple[float, float, float],
         expected_similarity: float,
@@ -167,6 +169,7 @@ class TestUtilsComparators(object):
     )
     def test_size_comparator(
         self,
+        *,
         query_value: list[float],
         obj_value: list[float],
         expected_similarity: float,
@@ -208,6 +211,7 @@ class TestUtilsComparators(object):
     )
     def test_histogram_comparator(
         self,
+        *,
         query_value: np.ndarray,
         obj_value: np.ndarray,
         expected_similarity: pytest.approx,
@@ -242,6 +246,7 @@ class TestUtilsComparators(object):
     )
     def test_semantic_color_comparator(
         self,
+        *,
         query_value: tuple[str, float],
         obj_value: tuple[str, float],
         expected_similarity: float,
@@ -279,7 +284,7 @@ class TestUtilsComparators(object):
         ],
     )
     def test_additional_data_comparator(
-        self, query_value: Any, obj_value: Any, expected_similarity: float
+        self, *, query_value: Any, obj_value: Any, expected_similarity: float
     ):
         comparator = AdditionalDataComparator(weight=1.0)
 
@@ -300,6 +305,7 @@ class TestUtilsComparators(object):
     )
     def test_roi_comparator(
         self,
+        *,
         query_value: tuple[int, int, int, int],
         obj_value: tuple[int, int, int, int],
         expected_similarity: float,
@@ -352,6 +358,7 @@ class TestUtilsComparators(object):
     )
     def test_mask_comparator(
         self,
+        *,
         query_value: npt.NDArray,
         obj_value: npt.NDArray,
         expected_similarity: float,
@@ -416,7 +423,7 @@ class TestUtilsComparators(object):
         ],
     )
     def test_classification_comparator(
-        self, query_value, obj_value, expected_similarity
+        self, *, query_value, obj_value, expected_similarity
     ):
         comparator = ClassificationComparator(weight=1.0)
 
@@ -499,7 +506,7 @@ class TestUtilsComparators(object):
             ),  # Positions are not identical, but roi masks are
         ],
     )
-    def test_image_roi_comparator(self, query_value, obj_value, expected_similarity):
+    def test_image_roi_comparator(self, *, query_value, obj_value, expected_similarity):
         comparator = ImageROIComparator(weight=1.0)
 
         similarity = comparator.compute_similarity(
@@ -521,7 +528,9 @@ class TestUtilsComparators(object):
             ),
         ],
     )
-    def test_orientation_comparator(self, query_value, obj_value, expected_similarity):
+    def test_orientation_comparator(
+        self, *, query_value, obj_value, expected_similarity
+    ):
         comparator = OrientationComparator(weight=1.0)
 
         similarity = comparator.compute_similarity(
@@ -569,7 +578,7 @@ class TestUtilsComparators(object):
             ),
         ],
     )
-    def test_pose_comparator(self, query_value, obj_value, expected_similarity):
+    def test_pose_comparator(self, *, query_value, obj_value, expected_similarity):
         comparator = PoseComparator(weight=1.0)
 
         similarity = comparator.compute_similarity(
