@@ -52,7 +52,7 @@ def _build_robot_circuit():
     circuit = ProbabilisticCircuit()
     root = ProductUnit(probabilistic_circuit=circuit)
     root.add_subcircuit(
-        leaf(
+        subcircuit=leaf(
             UniformDistribution(
                 variable=var_battery, interval=closed(0, 100).simple_sets[0]
             ),

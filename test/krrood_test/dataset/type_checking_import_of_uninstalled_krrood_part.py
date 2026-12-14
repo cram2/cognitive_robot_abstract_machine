@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from .latebound_annotation_type import LateBoundAnnotationType
 
 
-@dataclass
+@dataclass(kw_only=True)
 class OwnerOfAnnotationNextToUninstalledKrroodPart:
     """
     Owner of a field whose annotation is importable, in a module that also names a part

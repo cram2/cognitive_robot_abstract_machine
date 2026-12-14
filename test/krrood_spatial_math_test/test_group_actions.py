@@ -171,8 +171,8 @@ def frame_change() -> HomogeneousTransformationMatrix3Dimensional:
         roll=0.1,
         pitch=0.2,
         yaw=0.3,
-        reference_frame=NamedFrame("reference"),
-        child_frame=NamedFrame("child"),
+        reference_frame=NamedFrame(name="reference"),
+        child_frame=NamedFrame(name="child"),
     )
 
 
@@ -211,7 +211,10 @@ def test_a_change_of_frame_moves_a_displacement_as_it_conjugates_its_transformat
 @pytest.mark.parametrize(
     "motion_type, parts",
     [
-        (Twist, dict(angular_velocity=(0.4, -0.5, 0.6), linear_velocity=(1.0, 0.5, 2.0))),
+        (
+            Twist,
+            dict(angular_velocity=(0.4, -0.5, 0.6), linear_velocity=(1.0, 0.5, 2.0)),
+        ),
         (
             Displacement,
             dict(rotation_vector=(0.4, -0.5, 0.6), translation=(1.0, 0.5, 2.0)),
@@ -267,7 +270,7 @@ def test_a_change_refuses_a_motion_given_in_another_frame_than_its_child_frame(
     The change only leads from its own child frame, so a motion given in another frame
     is refused.
     """
-    motion = motion_type(reference_frame=NamedFrame("elsewhere"))
+    motion = motion_type(reference_frame=NamedFrame(name="elsewhere"))
 
     with pytest.raises(ReferenceFrameMismatchError):
         frame_change @ motion

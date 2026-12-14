@@ -86,7 +86,7 @@ def overlapping_leaves_circuit(
         (uniform_leaf(y, 0, 1, circuit), uniform_leaf(y, 1, 2, circuit)),
         [((0.8, 0.2), (0.6, 0.4)), ((0.3, 0.7), (0.1, 0.9))],
     )
-    return RustworkxCircuitToLayeredCircuitConverter.convert(circuit)
+    return RustworkxCircuitToLayeredCircuitConverter.convert(data=circuit)
 
 
 @pytest.fixture
@@ -328,7 +328,7 @@ def test_input_dropout_rejects_a_multivariate_input_layer(
             MultivariateGaussianDistribution(
                 variables=(x, y),
                 mean=np.zeros(2),
-                covariance=Covariance.from_matrix([[1.0, 0.0], [0.0, 1.0]]),
+                covariance=Covariance.from_matrix(matrix=[[1.0, 0.0], [0.0, 1.0]]),
             )
         ],
     )
@@ -366,7 +366,7 @@ def test_dropout_keeps_nodes_with_the_keep_probability(
     On many rows, the share of kept inputs and kept children of sums is about their keep
     probabilities.
     """
-    circuit = overlapping_leaves_circuit.to_namespace(differentiable_backend)
+    circuit = overlapping_leaves_circuit.to_namespace(namespace=differentiable_backend)
     events = differentiable_backend.asarray(np.full((4000, 2), 0.5))
     dropped_nodes = ProbabilisticDropout(
         input_keep_probability=0.25, sum_keep_probability=0.75
@@ -444,7 +444,7 @@ def test_jax_training_under_dropout_raises_the_likelihood_of_its_data(
     Gradient descent under dropout raises the average log-likelihood of the data.
     """
     with jax.enable_x64(True):
-        circuit = random_sum_product_network.to_namespace(jnp)
+        circuit = random_sum_product_network.to_namespace(namespace=jnp)
         events = jnp.asarray(two_clusters)
         before = float(jnp.mean(circuit.log_likelihood(events=events)))
         trained_root = JaxGradientDescent(
@@ -474,7 +474,7 @@ def test_torch_training_under_dropout_raises_the_likelihood_of_its_data(
         "krrood.probabilistic_models.learning.parameters.gradient_descent.torch_gradient_descent"
     )
     namespace = array_namespace(torch.zeros(0, dtype=torch.float64))
-    circuit = random_sum_product_network.to_namespace(namespace)
+    circuit = random_sum_product_network.to_namespace(namespace=namespace)
     events = namespace.asarray(two_clusters)
     before = float(circuit.log_likelihood(events=events).mean())
     trained_root = torch_gradient_descent.TorchGradientDescent(
@@ -503,7 +503,7 @@ def test_jax_training_under_dropout_repeats_with_its_seed(
         """
         with jax.enable_x64(True):
             root = JaxGradientDescent(
-                layer=random_sum_product_network.to_namespace(jnp).root,
+                layer=random_sum_product_network.to_namespace(namespace=jnp).root,
                 loss=AverageNegativeLogLikelihood(),
                 optimizer=optax.adam(5e-2),
                 dropout=ProbabilisticDropout(
@@ -549,7 +549,7 @@ def test_torch_training_under_dropout_starts_from_its_seed_after_a_measured_step
         :return: A fresh learner of the circuit under the dropout.
         """
         return torch_gradient_descent.TorchGradientDescent(
-            layer=random_sum_product_network.to_namespace(namespace).root,
+            layer=random_sum_product_network.to_namespace(namespace=namespace).root,
             loss=AverageNegativeLogLikelihood(),
             learning_rate=5e-2,
             dropout=dropout,
