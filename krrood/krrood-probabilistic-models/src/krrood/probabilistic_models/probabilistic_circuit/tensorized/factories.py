@@ -111,15 +111,8 @@ def uniform_layer_of_assignment(
         return SymbolicLayer.from_distributions(
             variable_index=variable_index,
             distributions=[
-                SymbolicDistribution(
-                    variable=variable,
-                    probabilities=MissingDict(
-                        float,
-                        {
-                            set_element.element_index: 1 / len(assignment.simple_sets)
-                            for set_element in assignment
-                        },
-                    ),
+                SymbolicDistribution.uniform_over_values(
+                    variable=variable, values=assignment
                 )
             ],
         )

@@ -337,6 +337,62 @@ def test_the_mode_of_elements_with_equal_hashes_is_the_likelier_one(
     )
 
 
+# %% events over a variable of the same name with another domain
+
+
+@pytest.fixture
+def blue_or_green() -> SymbolicDistribution:
+    """
+    A distribution over the colours blue and green, fitted where red never occurred.
+    """
+    colour = Symbolic(
+        name="colour", domain=Set.from_iterable(iterable=("blue", "green"))
+    )
+    return SymbolicDistribution.from_probabilities_of_elements(
+        variable=colour, probabilities={"blue": 0.25, "green": 0.75}
+    )
+
+
+@pytest.fixture
+def every_colour() -> Symbolic:
+    """
+    The variable of :func:`blue_or_green` over red as well.
+    """
+    return Symbolic(
+        name="colour", domain=Set.from_iterable(iterable=("red", "green", "blue"))
+    )
+
+
+def test_an_event_over_more_elements_has_the_probability_of_its_elements(
+    blue_or_green, every_colour
+):
+    event = SimpleEvent.from_data({every_colour: ("red", "green")}).as_composite_set()
+    assert blue_or_green.probability(event=event) == pytest.approx(0.75)
+
+
+def test_a_truncation_by_an_event_over_more_elements_keeps_its_elements(
+    blue_or_green, every_colour
+):
+    event = SimpleEvent.from_data({every_colour: ("red", "green")}).as_composite_set()
+    truncation = blue_or_green.log_truncated(event=event)
+    assert truncation.log_probability == pytest.approx(np.log(0.75))
+    assert dict(truncation.distribution.probabilities) == {
+        blue_or_green.variable.domain.element_indices["green"]: 1.0
+    }
+
+
+def test_a_uniform_distribution_over_more_elements_spreads_over_those_of_the_domain(
+    blue_or_green, every_colour
+):
+    uniform = SymbolicDistribution.uniform_over_values(
+        variable=blue_or_green.variable, values=every_colour.domain
+    )
+    assert dict(uniform.probabilities) == {
+        blue_or_green.variable.domain.element_indices["blue"]: 0.5,
+        blue_or_green.variable.domain.element_indices["green"]: 0.5,
+    }
+
+
 # %% Dirac delta distribution
 
 

@@ -497,7 +497,10 @@ class SymbolicLayer(DiscreteLayer):
         Like :meth:`DiscreteLayer.selected_states`; a state past the domain of the
         variable, which a layer over several variables pads, is never selected.
         """
-        assigned = [simple_set.element_index for simple_set in assignment.simple_sets]
+        assigned = [
+            simple_set.element_index
+            for simple_set in variable.make_value(value=assignment).simple_sets
+        ]
         return np.isin(self.states, assigned)
 
 

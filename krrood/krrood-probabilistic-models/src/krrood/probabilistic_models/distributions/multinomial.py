@@ -208,7 +208,10 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
         :return: The indices.
         """
         return tuple(
-            [set_element.element_index for set_element in event[variable]]
+            [
+                set_element.element_index
+                for set_element in variable.make_value(value=event[variable])
+            ]
             for variable in self.variables
         )
 

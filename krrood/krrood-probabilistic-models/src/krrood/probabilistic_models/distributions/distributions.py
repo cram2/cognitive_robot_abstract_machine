@@ -499,6 +499,26 @@ class SymbolicDistribution(DiscreteDistribution):
             ),
         )
 
+    @classmethod
+    def uniform_over_values(cls, *, variable: Symbolic, values: Set) -> Self:
+        """
+        :param variable: The variable of the distribution.
+        :param values: The values the variable may take; those outside its domain
+            cannot occur.
+        :return: The distribution that gives each of the values the same probability.
+        """
+        set_elements = variable.make_value(value=values).simple_sets
+        return cls(
+            variable=variable,
+            probabilities=MissingDict(
+                float,
+                {
+                    set_element.element_index: 1 / len(set_elements)
+                    for set_element in set_elements
+                },
+            ),
+        )
+
     def univariate_log_mode(self) -> UnivariateLogMode:
         max_likelihood = max(self.probabilities.values())
         all_elements = self.variable.domain.all_elements
@@ -519,7 +539,7 @@ class SymbolicDistribution(DiscreteDistribution):
         event as a set of domain elements.
         """
         new_probabilities = MissingDict(float)
-        for set_element in event:
+        for set_element in self.variable.make_value(value=event).simple_sets:
             key = set_element.element_index
             if self.probabilities[key] > 0:
                 new_probabilities[key] = self.probabilities[key]
@@ -553,7 +573,9 @@ class SymbolicDistribution(DiscreteDistribution):
     def probability_of_simple_event(self, *, event: SimpleEvent) -> float:
         return sum(
             self.probabilities[set_element.element_index]
-            for set_element in event[self.variable].simple_sets
+            for set_element in self.variable.make_value(
+                value=event[self.variable]
+            ).simple_sets
         )
 
     @property
