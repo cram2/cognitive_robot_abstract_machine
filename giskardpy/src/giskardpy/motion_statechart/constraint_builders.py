@@ -210,7 +210,7 @@ class GeometricConstraintBuilder:
         """
         Adds one constraint turning frame_R_current about the z-axis of the frame until
         it faces the way frame_R_goal does, for a rotation that can only turn about that
-        axis.
+        axis. Its bound is the angle to the goal yaw the shorter way round.
 
         Make sure that both are expressed relative to the same frame.
         :param frame_R_current: current rotation, turned only about the z-axis of the
@@ -218,23 +218,16 @@ class GeometricConstraintBuilder:
         :param frame_R_goal: goal rotation, of which only the yaw is reached
         :param cruise_velocity: rad/s
         """
-        frame_R_goal_yaw = RotationMatrix.from_rpy(
-            yaw=frame_R_goal.rpy[2], reference_frame=frame_R_goal.reference_frame
-        )
-        quaternion_error = self._quaternion_error(
-            frame_R_current=frame_R_current, frame_R_goal=frame_R_goal_yaw
-        )
+        current_yaw = frame_R_current.rpy[2]
         self.collection.add_equality_constraint(
-            task_expression=quaternion_error.z,
-            equality_bound=-quaternion_error.z,
-            quadratic_weight=quadratic_weight,
-            cruise_velocity=sm.Scalar(cruise_velocity)
-            * self.quaternion_error_per_radian,
-            name=name,
-            bound_cap=RotationBoundCap(
-                quaternion_error_bounds=sm.Vector([-quaternion_error.z])
+            task_expression=current_yaw,
+            equality_bound=sm.shortest_angular_distance(
+                current_yaw, frame_R_goal.rpy[2]
             ),
-            velocity_scale=VelocityScale.ROTATION * self.quaternion_error_per_radian,
+            quadratic_weight=quadratic_weight,
+            cruise_velocity=cruise_velocity,
+            name=name,
+            velocity_scale=VelocityScale.ROTATION,
         )
 
     @staticmethod

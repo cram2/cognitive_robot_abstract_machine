@@ -207,34 +207,50 @@ def test_a_holonomic_base_goal_reaches_the_pose_on_the_floor_below_its_target(
 # %% turning the base
 
 
-def _peak_yaw_per_tick_towards(
-    world: World, yaw: float, cruise_velocity: float = 0.05
-) -> float:
+def _turned_angles_from_rest(
+    world: World, *, yaws: list[float], cruise_velocity: float = 0.05
+) -> list[np.ndarray]:
     """
-    Turns the base of the robot in `world` on the spot and measures how fast it turns.
+    Turns the base of the robot in `world` on the spot towards each of `yaws`, each time
+    starting from the state `world` is in when called.
 
-    :param yaw: How far the goal is turned away from the current orientation of the
+    :param yaws: How far each goal is turned away from the current orientation of the
         base.
-    :param cruise_velocity: The cruise velocity of the turn in rad/s, far enough below
+    :param cruise_velocity: The cruise velocity of the turns in rad/s, far enough below
         the velocity limit of the drive that the limit does not set the speed.
-    :return: The largest angle the base turned within one control cycle.
+    :return: For every turn, the angle the base has turned after every control cycle.
     """
     base = world.get_semantic_annotations_by_type(
         semantic_annotation_type=MinimalRobot
     )[0].root
-    turn = BaseOrientation(
-        driven_body=base,
-        goal_pose=Pose3Dimensional.from_xyz_rpy(yaw=yaw, reference_frame=world.root),
-        parent_T_goal_reference_frame=HomogeneousTransformationMatrix3Dimensional(),
-        cruise_angular_velocity=cruise_velocity,
-    )
-    executor = _compiled(world, turn)
-
-    yaws = [float(base.global_pose.yaw)]
-    while not executor.statechart.is_ended():
-        executor.tick()
-        yaws.append(float(base.global_pose.yaw))
-    return float(np.max(np.abs(np.diff(np.unwrap(yaws)))))
+    derivatives = Derivatives.range(start=Derivatives.position, stop=Derivatives.jerk)
+    initial_state = {
+        derivative: world.state.get_derivative(derivative=derivative).copy()
+        for derivative in derivatives
+    }
+    turned_angles = []
+    for yaw in yaws:
+        for derivative in derivatives:
+            world.state.set_derivative(
+                derivative=derivative, new_state=initial_state[derivative]
+            )
+        world.notify_state_change()
+        turn = BaseOrientation(
+            driven_body=base,
+            goal_pose=Pose3Dimensional.from_xyz_rpy(
+                yaw=yaw, reference_frame=world.root
+            ),
+            parent_T_goal_reference_frame=HomogeneousTransformationMatrix3Dimensional(),
+            cruise_angular_velocity=cruise_velocity,
+        )
+        executor = _compiled(world, turn)
+        base_yaws = [float(base.global_pose.yaw)]
+        while not executor.statechart.is_ended():
+            executor.tick()
+            base_yaws.append(float(base.global_pose.yaw))
+        unwrapped_yaws = np.unwrap(base_yaws)
+        turned_angles.append(np.abs(unwrapped_yaws - unwrapped_yaws[0]))
+    return turned_angles
 
 
 def test_a_base_turns_as_fast_towards_a_far_away_yaw_as_towards_a_close_one(
@@ -244,20 +260,28 @@ def test_a_base_turns_as_fast_towards_a_far_away_yaw_as_towards_a_close_one(
     The angular speed towards a yaw goal is set by its cruise velocity, not by how far
     away the goal is.
     """
-    derivatives = Derivatives.range(start=Derivatives.position, stop=Derivatives.jerk)
-    initial_state = {
-        derivative: cylinder_bot_world.state.get_derivative(
-            derivative=derivative
-        ).copy()
-        for derivative in derivatives
-    }
-    peak_speeds = []
-    for yaw in (np.radians(30), np.radians(150)):
-        for derivative in derivatives:
-            cylinder_bot_world.state.set_derivative(
-                derivative=derivative, new_state=initial_state[derivative]
-            )
-        cylinder_bot_world.notify_state_change()
-        peak_speeds.append(_peak_yaw_per_tick_towards(cylinder_bot_world, yaw))
+    peak_speeds = [
+        np.max(np.diff(turned_angles))
+        for turned_angles in _turned_angles_from_rest(
+            cylinder_bot_world, yaws=[np.radians(30), np.radians(150)]
+        )
+    ]
 
     assert peak_speeds[1] <= orientation_speed_ratio_tolerance * peak_speeds[0]
+
+
+def test_a_base_starts_turning_half_a_turn_as_fast_as_a_quarter_turn(
+    cylinder_bot_world: World,
+) -> None:
+    """
+    A yaw goal half a turn away is approached at the cruise velocity from the start,
+    although the shorter way round is about to change sides there.
+    """
+    cycles_turned = 20
+    quarter_turn, half_turn = _turned_angles_from_rest(
+        cylinder_bot_world, yaws=[np.pi / 2, np.pi]
+    )
+
+    assert half_turn[cycles_turned] == pytest.approx(
+        quarter_turn[cycles_turned], rel=0.01
+    )
