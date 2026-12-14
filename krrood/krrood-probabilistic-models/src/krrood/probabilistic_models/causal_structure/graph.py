@@ -625,6 +625,22 @@ class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
         """
         return self.edge_between(first=first, second=second) is not None
 
+    def induced_subgraph(self, *, names: list[str]) -> Self:
+        """
+        :param names: Names of nodes of the graph.
+        :return: The graph over those nodes, in that order, with the edges between them.
+        :raises UnknownGraphNode: If a name is not a node's.
+        """
+        kept = set(names)
+        return type(self).from_edges(
+            nodes=[self.node(name=name) for name in names],
+            edges=[
+                edge
+                for edge in self.edges()
+                if {edge.first.name, edge.second.name} <= kept
+            ],
+        )
+
     def edges_at(self, *, node: GraphNode) -> list[GraphEdge]:
         """
         :param node: A node of the graph.

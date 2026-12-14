@@ -9,6 +9,7 @@ from enum import StrEnum
 
 from krrood.patterns.classproperty import classproperty
 from krrood.probabilistic_models.causal_structure.learning import (
+    ChangingDistributionStructureLearner,
     ExactScoreSearchStructureLearner,
     ConditionalIndependenceTest,
     GraphScore,
@@ -129,6 +130,12 @@ class BenchmarkLearner(StrEnum):
     information criterion on numbers.
     """
 
+    CHANGING_DISTRIBUTION_G_SQUARED = "CD-NOD phases 1–2 (G²)"
+    """
+    Phases 1 and 2 of CD-NOD :cite:p:`huang2020causal` with the G² test, the regime as
+    its context.
+    """
+
     FAST_CAUSAL_INFERENCE_G_SQUARED = "FCI (G²)"
     """
     Fast causal inference :cite:p:`spirtes2000causation` with the G² test on
@@ -203,6 +210,7 @@ class BenchmarkLearner(StrEnum):
             BenchmarkLearner.GREEDY_RELAXATIONS_INFORMATION_CRITERION,
             BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_INFORMATION_CRITERION,
             BenchmarkLearner.EXACT_SEARCH_INFORMATION_CRITERION,
+            BenchmarkLearner.CHANGING_DISTRIBUTION_G_SQUARED,
         )
 
     @property
@@ -255,6 +263,10 @@ class BenchmarkLearner(StrEnum):
                 return BestOrderScoreSearchStructureLearner()
             case BenchmarkLearner.EXACT_SEARCH_INFORMATION_CRITERION:
                 return ExactScoreSearchStructureLearner()
+            case BenchmarkLearner.CHANGING_DISTRIBUTION_G_SQUARED:
+                return ChangingDistributionStructureLearner(
+                    context_name=DatasetSpecification.context_name
+                )
             case BenchmarkLearner.FAST_CAUSAL_INFERENCE_G_SQUARED:
                 return FastCausalInferenceStructureLearner()
             case BenchmarkLearner.TETRAD_FAST_CAUSAL_INFERENCE:
@@ -312,13 +324,24 @@ class BenchmarkLearner(StrEnum):
                     score=GraphScore.BAYESIAN_INFORMATION_CRITERION
                 )
 
+    @property
+    def takes_context(self) -> bool:
+        """
+        :return: Whether the learner sees a dataset's regime as its context, where every
+            other learner sees the rows pooled over the regimes.
+        """
+        return self is BenchmarkLearner.CHANGING_DISTRIBUTION_G_SQUARED
+
     def supports(self, *, specification: DatasetSpecification) -> bool:
         """
-        :return: Whether the learner runs on the dataset: one on levels discretizes any
-            column; one on numbers needs continuous columns, the kernel test at most
+        :return: Whether the learner runs on the dataset: one that takes a context needs
+            rows of several regimes; one on levels discretizes any column; one on numbers
+            needs continuous columns, the kernel test at most
             :meth:`kernel_test_maximum_rows` of them; an external one needs its program
             and discrete columns.
         """
+        if self.takes_context:
+            return specification.regime_count > 1
         if self.external_program is not None:
             return (
                 self.external_program.path is not None
@@ -345,10 +368,13 @@ class BenchmarkLearner(StrEnum):
         """
         :return: Whether every assumption of the learner's source paper holds for the
             dataset: a mechanism its test or score covers, discretizing continuous
-            columns keeping no conditional independence, and, unless its graph allows
-            them, no hidden common cause.
+            columns keeping no conditional independence, rows of one regime unless it
+            takes the regime as its context, and, unless its graph allows them, no hidden
+            common cause.
         """
         if specification.mechanism not in self.assumed_mechanisms:
+            return False
+        if specification.regime_count > 1 and not self.takes_context:
             return False
         return self.allows_hidden_causes or specification.hidden_count == 0
 

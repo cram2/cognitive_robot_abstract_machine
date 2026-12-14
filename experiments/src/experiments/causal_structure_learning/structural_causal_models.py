@@ -137,6 +137,36 @@ class CategoricalMechanism(DiscreteNodeMechanism):
         return self.table[tuple(parent_values)]
 
 
+@dataclass(kw_only=True)
+class RegimeMechanism(DiscreteNodeMechanism):
+    """
+    A mechanism that differs between regimes: the regime, its last parent, chooses which
+    of :attr:`mechanisms` the node follows given its other parents.
+    """
+
+    mechanisms: list[DiscreteNodeMechanism]
+    """
+    The mechanism in each regime, all over the same other parents and levels.
+    """
+
+    @property
+    def level_count(self) -> int:
+        return self.mechanisms[0].level_count
+
+    def probabilities(self, *, parent_values: list[npt.NDArray]) -> npt.NDArray:
+        *other_values, regimes = parent_values
+        probabilities = np.zeros((len(regimes), self.level_count))
+        for regime, mechanism in enumerate(self.mechanisms):
+            chosen = regimes == regime
+            probabilities[chosen] = np.broadcast_to(
+                mechanism.probabilities(
+                    parent_values=[values[chosen] for values in other_values]
+                ),
+                (int(chosen.sum()), self.level_count),
+            )
+        return probabilities
+
+
 class NoiseDistribution(StrEnum):
     """
     The distribution of a continuous node's noise, each of unit variance.

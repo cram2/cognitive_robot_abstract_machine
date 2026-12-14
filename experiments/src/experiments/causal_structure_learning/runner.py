@@ -84,6 +84,12 @@ class Grid(StrEnum):
     seeds.
     """
 
+    REGIMES = "regimes"
+    """
+    Random discrete graphs whose rows come from three regimes, for learners that take
+    the regime as a context and their pooled baselines.
+    """
+
     FULL = "full"
     """
     Random graphs of every mechanism over three sizes, three hidden node counts, three
@@ -120,6 +126,17 @@ class Grid(StrEnum):
                     hidden_count=variable_from((1, 2)),
                     sample_count=variable_from((1000, 5000, 20000)),
                     seed_sequence=variable_from(self.seed_sequences(count=5)),
+                )
+            case Grid.REGIMES:
+                specifications = a(DatasetSpecification)(
+                    mechanism=variable_from(
+                        (Mechanism.NOISY_OR, Mechanism.CATEGORICAL)
+                    ),
+                    node_count=variable_from((6, 10)),
+                    hidden_count=variable_from((0,)),
+                    sample_count=variable_from((1000, 4000)),
+                    regime_count=variable_from((3,)),
+                    seed_sequence=variable_from(self.seed_sequences(count=10)),
                 )
             case Grid.FULL:
                 specifications = a(DatasetSpecification)(
@@ -197,8 +214,17 @@ class StructureLearningRunExecution:
         """
         :return: The run's row.
         """
-        dataset = DatasetGenerator().dataset(specification=self.run.specification)
-        truth = GraphTruth(graph=dataset.model.graph)
+        drawn = DatasetGenerator().dataset(specification=self.run.specification)
+        context_name = (
+            DatasetSpecification.context_name
+            if self.run.specification.regime_count > 1
+            else None
+        )
+        scored_truth = GraphTruth(graph=drawn.model.graph, context_name=context_name)
+        dataset = drawn
+        if context_name is not None and not self.run.learner.takes_context:
+            dataset = drawn.hiding_context()
+        truth = GraphTruth(graph=dataset.model.graph, context_name=context_name)
         knowledge = self.knowledge_of(dataset=dataset)
         rows = dataset.rows
         started = time.perf_counter()
@@ -232,7 +258,7 @@ class StructureLearningRunExecution:
             status=RunStatus.FINISHED,
             learning_seconds=learning_seconds,
             graph_scores=GraphScores.between(
-                learned=learned, truth=truth, knowledge=knowledge
+                learned=learned, truth=scored_truth, knowledge=knowledge
             ),
             identification=IdentificationShares.from_outcomes(
                 outcomes=[
