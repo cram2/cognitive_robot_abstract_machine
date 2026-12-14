@@ -110,13 +110,33 @@ class GriplinkActionServerTask(
     @classproperty
     def commanded_actions(cls) -> frozenset[GriplinkCommand]:
         """
-        The griplink commands this task or one of its subclasses is executed with.
+        The griplink commands this task is executed with: those calling the action it
+        binds, or, if it binds none, those executed by one of its subclasses.
         """
+        if cls.binds_generic_parameter(parameter=Action):
+            return frozenset(
+                command
+                for command, task_type in cls.task_types.items()
+                if task_type.message_type is cls.message_type
+            )
         return frozenset(
             command
             for command, task_type in cls.task_types.items()
             if issubclass(task_type, cls)
         )
+
+    @classmethod
+    def task_type_executing(
+        cls, *, command: GriplinkCommand
+    ) -> type[GriplinkActionServerTask]:
+        """
+        :param command: One of :attr:`commanded_actions`.
+        :return: This class if it binds an action, otherwise the task in
+            :attr:`task_types` that executes `command`.
+        """
+        if cls.binds_generic_parameter(parameter=Action):
+            return cls
+        return cls.task_types[command]
 
     @classmethod
     def create_gripper_goal(
@@ -213,7 +233,7 @@ class GriplinkPresetActionServerTask(GriplinkActionServerTask[Action], ABC):
         cls, *, configuration: GriplinkPresetConfiguration
     ) -> GriplinkPresetActionServerTask:
         endpoint = cls.endpoint_serving(configuration=configuration)
-        return cls.task_types[endpoint.command](
+        return cls.task_type_executing(command=endpoint.command)(
             action_topic=endpoint.action_topic,
             grip_preset=configuration.grip_preset,
         )
@@ -312,7 +332,7 @@ class GriplinkFlexActionServerTask(GriplinkActionServerTask[Action], ABC):
         cls, *, configuration: GriplinkFlexConfiguration
     ) -> GriplinkFlexActionServerTask:
         endpoint = cls.endpoint_serving(configuration=configuration)
-        return cls.task_types[endpoint.command](
+        return cls.task_type_executing(command=endpoint.command)(
             action_topic=endpoint.action_topic,
             grip_position=configuration.grip_position,
             grip_force=configuration.grip_force,

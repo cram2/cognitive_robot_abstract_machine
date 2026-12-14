@@ -29,6 +29,7 @@ from std_msgs.msg import Header
 from typing_extensions import Callable, TypeVar, Generic
 
 import krrood.symbolic_math.symbolic_math as sm
+from krrood.exceptions import UnboundGenericParameter
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import (
     DerivedGenericParameter,
@@ -226,6 +227,14 @@ class ActionServerTask(
         :raises UnboundGenericParameter: If the class binds no action.
         """
         return cls.get_type_of_generic_parameter(parameter=Action)
+
+    def __post_init__(self) -> None:
+        """
+        :raises UnboundGenericParameter: If the class binds no action.
+        """
+        super().__post_init__()
+        if not self.binds_generic_parameter(parameter=Action):
+            raise UnboundGenericParameter(affected_class=type(self), parameter=Action)
 
     @abstractmethod
     def build_action_goal(self) -> None:

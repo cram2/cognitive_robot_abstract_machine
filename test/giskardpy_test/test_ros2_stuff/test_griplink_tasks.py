@@ -31,6 +31,7 @@ from giskardpy.motion_statechart.ros2_nodes.griplink import (
     GriplinkFlexgripActionServerTask,
     GriplinkFlexreleaseActionServerTask,
     GriplinkGripActionServerTask,
+    GriplinkPresetActionServerTask,
     GriplinkStatus,
 )
 from giskardpy.motion_statechart.ros_context import RosNodeAccess
@@ -46,6 +47,7 @@ from semantic_digital_twin.robots.griplink_gripper import (
     GriplinkPresetConfiguration,
 )
 from semantic_digital_twin.world import World
+from krrood.exceptions import UnboundGenericParameter
 from krrood.patterns.called_positionally import called_positionally
 
 # %% gripper stand-in
@@ -97,6 +99,13 @@ class RecordingGriplinkServer:
             :meth:`execute`.
         """
         return ActionServer(node, self.action, action_topic, self.execute)
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class SubclassOfAConcreteGriplinkTask(GriplinkGripActionServerTask):
+    """
+    A task refining a griplink task that already binds its action.
+    """
 
 
 def run_until_observed(
@@ -151,7 +160,34 @@ def test_a_griplink_task_is_executed_with_the_commands_of_its_subclasses() -> No
     )
 
 
+def test_a_subclass_of_a_concrete_griplink_task_executes_the_command_of_its_action() -> (
+    None
+):
+    assert SubclassOfAConcreteGriplinkTask.commanded_actions == frozenset(
+        (GriplinkCommand.GRIP,)
+    )
+
+
+def test_a_griplink_task_binding_no_action_cannot_be_instantiated() -> None:
+    with pytest.raises(UnboundGenericParameter):
+        GriplinkPresetActionServerTask(action_topic=GriplinkActionName.GRIP)
+
+
 # %% reaching a griplink configuration
+
+
+def test_a_subclass_of_a_concrete_griplink_task_reaches_a_configuration_as_itself(
+    daisy_world,
+) -> None:
+    configuration = GriplinkPresetConfiguration.from_state_type(
+        end_effector=left_gripper_of(daisy_world), state_type=GripperState.CLOSE
+    )
+
+    task = SubclassOfAConcreteGriplinkTask.from_configuration(
+        configuration=configuration
+    )
+
+    assert type(task) is SubclassOfAConcreteGriplinkTask
 
 
 def test_a_preset_configuration_is_reached_through_the_endpoint_of_its_state(

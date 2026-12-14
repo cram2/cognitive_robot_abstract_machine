@@ -49,6 +49,11 @@ def test_a_task_binding_no_action_calls_none() -> None:
         ActionLeftUnbound.message_type
 
 
+def test_a_task_binding_no_action_cannot_be_instantiated() -> None:
+    with pytest.raises(UnboundGenericParameter):
+        ActionLeftUnbound(action_topic="unbound")
+
+
 def test_a_task_reads_its_messages_from_the_action_its_class_binds() -> None:
     assert {
         parameter: NavigateActionServerTask.get_type_of_generic_parameter(
