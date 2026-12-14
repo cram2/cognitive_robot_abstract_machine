@@ -55,16 +55,34 @@ failure response that claims an empty search while carrying candidates is
 invalid. A caller can handle only `NoSimoxCandidates` to opt into another grasp
 source while allowing transport, model and response errors to propagate.
 
+## Robot configuration
+
+The adapter sends the robot XML path, end-effector name, preshape name and optional
+IK chain to Simox, along with the requested candidate count, quality threshold and
+remaining time budget. It uses `simox_T_tool` locally. `SimoxConfiguration` refers to
+an installed robot bundle whose XML can load a URDF and meshes and declare Simox's
+end-effector definitions, tool frames, preshapes, finger actors and collision settings.
+
+CoraPlex already has the robot base and arm, kinematic tree, gripper open and closed
+joint states, and the grasp point and axes of the selected semantic gripper. Those
+are inputs for generating a Simox bundle. Given a common frame and both tool frames,
+the calibration is `inverse(shared_T_simox) * shared_T_tool`. The Stretch profile
+computes it using forward kinematics in the bundled URDF. The PR2 preset uses the
+known transform for the supplied XML and URDF.
+
+General bundle generation also needs the Simox grasp frame, names and mapping for
+the preshapes, closing joints and directions, and the desired collision pairs.
+The external workspace's `scripts/convert_to_simox_ready.py` can prepare a URDF and
+generate a wrapper template with placeholders for these settings. Planner budgets
+remain caller settings. The demo leaves the optional chain empty and checks
+reachability and collisions with the current CoraPlex world.
+
 ## PR2 demonstration
 
 See [the demo instructions](../coraplex/demos/pr2_simox_demo/README.md).
 The demo uses `RobotDemonstration`, standard pickup/place actions and deferred action
 trials. There is no separate Simox manipulation action or Simox-specific grasp enum.
-The PR2 default calibration is specific to the supplied external PR2 model.
 
-The generic adapter has no default robot XML. Callers supply the robot model, external
-end effector name, preshape, optional kinematic chain and tool calibration through
-`SimoxConfiguration`, then pass the semantic arm and robot base frame to planning.
 `SimoxConfiguration.from_pr2_model(robot_model_path=...)` supplies the demo preset.
 Python callers using the earlier `for_pr2` helper should switch to this constructor.
 Other robot/model combinations require their own calibration.
@@ -84,7 +102,7 @@ The paired service checkout captures the force-closure measurement immediately a
 each accepted grasp, preserves it through filtering and sorting, and returns it instead
 of a hardcoded true value. The message schema is unchanged. The old service may still
 return hardcoded flags, so deploy the paired service fix when relying on this metadata.
-An explicitly requested but missing kinematic chain now returns an error.
+The candidate service expects an empty kinematic chain and leaves IK to CoraPlex.
 
 The service does not receive a full environment or the robot's live joint state.
 By default, CoraPlex handles reachability using its own world. Neither the metadata nor

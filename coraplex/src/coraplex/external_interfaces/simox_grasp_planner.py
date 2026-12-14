@@ -74,7 +74,7 @@ class SimoxObjectFormat(StrEnum):
 
 @dataclass(kw_only=True)
 class SimoxConfiguration:
-    """External robot model and its tool calibration, expressed in metres."""
+    """Select a Simox robot bundle, calibrate its tool and set the search budget."""
 
     robot_model_path: Path
     """Robot XML readable by the service process."""
@@ -310,17 +310,36 @@ class SimoxGraspPlanner:
         base_T_object = world.compute_forward_kinematics(
             root=robot_frame, tip=graspable.root
         )
+        response = self._request_grasps(
+            graspable=graspable, object_pose=base_T_object.pose
+        )
+        self._validate_response(response=response)
+        return self._rank_candidates(
+            response=response,
+            graspable=graspable,
+            arm=arm,
+            object_T_base=base_T_object.inverse(),
+        )
+
+    def _request_grasps(
+        self, *, graspable: IsGraspable, object_pose: Pose3Dimensional
+    ) -> SimoxResponse:
+        """Keep the exported mesh and XML alive for the duration of the request."""
         with TemporaryDirectory(prefix="coraplex-simox-") as directory:
             object_path = self.export_object(
                 graspable=graspable, directory=Path(directory)
             )
-            response = self.service.plan(
+            return self.service.plan(
                 request=SimoxRequest(
                     configuration=self.configuration,
                     object_model_path=object_path,
-                    object_pose=base_T_object.pose,
+                    object_pose=object_pose,
                 )
             )
+
+    @staticmethod
+    def _validate_response(*, response: SimoxResponse) -> None:
+        """Check that each returned pose has usable ranking metadata."""
         count = len(response.grasp_poses)
         if len(response.qualities) != count or len(response.are_force_closure) != count:
             raise InvalidSimoxResponse(
@@ -330,6 +349,16 @@ class SimoxGraspPlanner:
             raise NoSimoxCandidates(reason="No grasp candidates returned")
         if not np.isfinite(response.qualities).all():
             raise InvalidSimoxResponse(reason="Non-finite quality")
+
+    def _rank_candidates(
+        self,
+        *,
+        response: SimoxResponse,
+        graspable: IsGraspable,
+        arm: Arm,
+        object_T_base: HomogeneousTransformationMatrix3Dimensional,
+    ) -> list[RankedGrasp]:
+        """Convert tool poses into object-relative grasps and sort by quality."""
         results = []
         gripper = arm.end_effector
         for pose, quality, force_closure in zip(
@@ -338,7 +367,7 @@ class SimoxGraspPlanner:
             if not np.isfinite(pose.to_np()).all():
                 raise InvalidSimoxResponse(reason="Non-finite pose")
             object_T_tool = (
-                base_T_object.inverse()
+                object_T_base
                 @ pose.to_coordinate_change()
                 @ self.configuration.simox_T_tool
             )

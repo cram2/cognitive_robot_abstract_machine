@@ -35,12 +35,27 @@ python coraplex/demos/pr2_simox_demo/demo.py
 The default PR2 demo uses the cereal carton, displays the calculated grasps,
 and loads the portable model from
 `~/grasp_planner/grasp_test_files/resources/robots/pr2/pr2.xml`. Use
-`--robot-xml` to select an installed model at another location. The XML must
-be the PR2 Simox model whose right tool joint is at
-`xyz="0.13 0 0"`, `rpy="0 1.5707963 0"`. The adapter's calibration maps this to
-CoraPlex's PR2 tool frame. Use the matching model bundle for each profile. The client and service must share
-a filesystem because the service reads the exported XML and STL by absolute path.
-ROS positions and exported mesh coordinates use metres.
+`--robot-xml` to select an installed model at another location. Use the matching
+model bundle for each profile. The client and service must share a filesystem
+because the service reads the exported XML and STL by absolute path. ROS positions
+and exported mesh coordinates use metres.
+
+## Simox robot configuration
+
+`SimoxConfiguration` selects the robot XML, the named end effector and its starting
+hand pose (`preshape_name`, default `open`). It also sets the candidate count, quality
+threshold, call timeout and an optional service-side IK chain. Leave the chain empty
+for this demo so CoraPlex checks reachability in the simulated scene.
+
+The planner uses `simox_T_tool` locally to map the tool pose returned by Simox to
+CoraPlex's tool frame. The PR2 preset assumes the supplied bundle has a Simox tool
+joint at `xyz="0.13 0 0"`, `rpy="0 1.5707963 0"` relative to the right palm.
+CoraPlex already reads the grasp point and axes from the selected semantic gripper.
+The calibration can also be computed from forward kinematics when both tool frames
+are present in a robot description, as the Stretch profile does using its bundled
+URDF. The Simox end-effector and preshape names, finger closure actors, and collision
+settings come from the Simox bundle. See the [integration notes](../../../docs/simox_integration.md#robot-configuration)
+for what can be generated from the robot description.
 
 ## Choose an approach
 
@@ -116,7 +131,9 @@ controller setup and measured scene.
 
 ```bash
 CRAM_ORM_BUILD=never python -m pytest test/coraplex_test/test_simox_candidates.py \
+  test/coraplex_test/test_simox_grasp_approach.py \
   test/coraplex_test/test_simox_grasp_planner.py \
+  test/coraplex_test/test_simox_grasp_visualization.py \
   test/coraplex_test/test_simox_demo.py \
   test/coraplex_test/test_simox_service_reliability.py \
   test/coraplex_test/test_simox_multi_robot_demo.py -q
