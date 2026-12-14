@@ -57,6 +57,14 @@ class ThreadedNode(StatechartNode, Generic[WorkInput], SubClassSafeGeneric, ABC)
     How often this node started; only the run of the latest start keeps its outcome.
     """
 
+    _outcome_lock: threading.Lock = field(
+        default_factory=threading.Lock, init=False, repr=False
+    )
+    """
+    Makes a start resetting the outcome, and a run checking it is still the latest and
+    keeping its outcome, one step each, so a superseded run never keeps its outcome.
+    """
+
     @abstractmethod
     def capture_work_input(self) -> WorkInput:
         """
@@ -90,12 +98,14 @@ class ThreadedNode(StatechartNode, Generic[WorkInput], SubClassSafeGeneric, ABC)
         Call :meth:`run` in a new thread, superseding the run of any earlier start.
         """
         work_input = self.capture_work_input()
-        self._result = None
-        self._error = None
-        self._start_count += 1
+        with self._outcome_lock:
+            self._result = None
+            self._error = None
+            self._start_count += 1
+            start_number = self._start_count
         self._thread = threading.Thread(
             target=self._run_and_keep_outcome,
-            kwargs={"work_input": work_input, "start_number": self._start_count},
+            kwargs={"work_input": work_input, "start_number": start_number},
             name=self.unique_name,
             daemon=True,
         )
@@ -117,10 +127,11 @@ class ThreadedNode(StatechartNode, Generic[WorkInput], SubClassSafeGeneric, ABC)
             result = self.run(work_input=work_input)
         except BaseException as raised:  # noqa: BLE001 - handed to the tick
             error = raised
-        if start_number != self._start_count:
-            return
-        self._result = result
-        self._error = error
+        with self._outcome_lock:
+            if start_number != self._start_count:
+                return
+            self._result = result
+            self._error = error
 
 
 # %% function calls
