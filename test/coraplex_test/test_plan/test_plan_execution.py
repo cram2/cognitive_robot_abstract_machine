@@ -3,6 +3,7 @@ Tests for compiling and executing a plan with a
 :class:`~coraplex.plans.executors.PlanExecutor`.
 """
 
+import time
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import timedelta
@@ -38,6 +39,7 @@ from cramph.exceptions import (
 from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.executor import Pacer, StatechartExecutor
 from cramph.node import CancelStatechart
+from cramph.threaded_nodes import FunctionCall
 from cramph.nodes_for_testing import NodeFailingOnObservingFalse
 from krrood.ormatic.data_access_objects.helper import to_dao
 from sqlalchemy import select
@@ -342,6 +344,22 @@ def test_the_simulation_time_limit_grows_when_an_action_joins(
         statechart.add_node(node=MoveTorsoAction(torso_state=TorsoState.LOW))
 
     assert executor.simulation_time_limit == 2 * executor.simulation_time_per_action
+
+
+def test_a_function_call_takes_no_simulated_time(pr2_apartment_context) -> None:
+    """
+    A simulated plan ticks on only once a function call returned, so a call outlasting
+    the simulation time limit in wall time does not exceed it.
+    """
+    world, robot_view, extensions = pr2_apartment_context
+    simulation_time_limit = timedelta(milliseconds=100)
+    call = FunctionCall(
+        function=lambda: time.sleep(5 * simulation_time_limit.total_seconds())
+    )
+
+    run_plan(call, extensions, simulation_time_per_action=simulation_time_limit)
+
+    assert call.life_cycle_state == LifeCycleValue.SUCCEEDED
 
 
 def test_a_simulated_plan_waits_for_its_pacer_after_every_tick(

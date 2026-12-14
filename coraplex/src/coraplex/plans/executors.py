@@ -58,6 +58,7 @@ from cramph.executor import (
     SteppedSimulationPacer,
 )
 from cramph.node import StatechartNode, TerminalNode
+from cramph.threaded_nodes import ThreadedNode
 from cramph.run_start_positions import RunStartPositionRecording
 from cramph.statechart import Statechart
 from giskardpy.motion_control import MotionControl
@@ -443,10 +444,10 @@ class PlanExecutor(Executor, ABC):
 @dataclass(kw_only=True)
 class SimulatedPlanExecutor(PlanExecutor, StatechartExecutor, ABC):
     """
-    Ticks the plan's statechart in a simulated world, driving the robot's motions with
-    the :class:`~giskardpy.motion_control.MotionControl` among its :attr:`extensions`,
-    which is added with the controller of :meth:`create_qp_controller_config` unless one
-    is given.
+    Ticks the plan's statechart in a simulated world, in which the work of a threaded
+    node takes no simulated time, driving the robot's motions with the
+    :class:`~giskardpy.motion_control.MotionControl` among its :attr:`extensions`, added
+    with the controller of :meth:`create_qp_controller_config` unless one is given.
     """
 
     simulation_time_per_action: timedelta = field(
@@ -530,6 +531,7 @@ class SimulatedPlanExecutor(PlanExecutor, StatechartExecutor, ABC):
                     )
                 self.tick()
                 self.pacer.sleep()
+                self._wait_for_threaded_work()
             # The controller stops commanding, so a velocity-servoed base stops too.
             MotionControl.set_velocity_acceleration_jerk_to_zero(
                 world=self.context.world
@@ -541,6 +543,15 @@ class SimulatedPlanExecutor(PlanExecutor, StatechartExecutor, ABC):
                 world=self.context.world
             )
             self.finish_run()
+
+    def _wait_for_threaded_work(self) -> None:
+        """
+        Wait until the work every running threaded node started has finished, so the
+        next tick observes its outcome.
+        """
+        for node in self.statechart.get_nodes_by_type(node_type=ThreadedNode):
+            if node.life_cycle_state == LifeCycleValue.RUNNING:
+                node.wait_until_finished()
 
     def _is_over(self) -> bool:
         """

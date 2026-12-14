@@ -93,6 +93,14 @@ class ThreadedNode(StatechartNode, Generic[WorkInput], SubClassSafeGeneric, ABC)
         """
         return self._thread is not None and not self._thread.is_alive()
 
+    def wait_until_finished(self) -> None:
+        """
+        Block until :meth:`run` of the latest start returned or raised and its outcome
+        is kept; return at once if this node never started.
+        """
+        if self._thread is not None:
+            self._thread.join()
+
     def on_start(self) -> None:
         """
         Call :meth:`run` in a new thread, superseding the run of any earlier start.

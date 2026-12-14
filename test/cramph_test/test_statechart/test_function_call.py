@@ -237,6 +237,33 @@ def test_the_ticks_go_on_while_the_function_runs(
     call.release.set()
 
 
+# %% waiting for the work of a node
+
+
+def test_waiting_for_a_node_returns_once_its_function_returned(
+    statechart_executor: StatechartExecutor,
+) -> None:
+    """
+    Waiting for a running function call blocks until its function returned.
+    """
+    call = CallReleasedByTheTest()
+    function = FunctionReleasedByTheTest(calls=[call])
+    function_call = FunctionCall(function=function.wait_for_release)
+    statechart = Statechart(context=statechart_executor.context)
+    statechart.add_node(node=function_call)
+    statechart_executor.compile(statechart=statechart)
+    tick_until(
+        statechart_executor=statechart_executor,
+        condition=lambda: function.started_calls == 1,
+    )
+    releasing = threading.Thread(target=call.release.set, daemon=True)
+
+    releasing.start()
+    function_call.wait_until_finished()
+
+    assert function_call.has_finished
+
+
 # %% calls a restart superseded
 
 
