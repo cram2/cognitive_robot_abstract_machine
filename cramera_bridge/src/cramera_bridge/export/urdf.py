@@ -20,6 +20,7 @@ from uuid import UUID
 from cramera_bridge.exceptions import UnrepresentableJointLimits, UrdfSourceNotFound
 from cramera_bridge.export.assets import BundledAssets, MeshFormat, MeshReference
 from cramera_bridge.export.textures import SurfaceFile, TexturedSurface
+from cramera_bridge.mesh_files import existing_mesh_file
 from cramera_bridge.names import class_path
 from krrood.patterns.classproperty import classproperty
 from semantic_digital_twin.adapters.urdf import URDFParser
@@ -661,19 +662,28 @@ class UrdfDocument:
 
     def add_mesh(self, geometry: ElementTree.Element, mesh: Mesh) -> None:
         """
-        Copy a mesh file into the bundle and reference it.
+        Copy a mesh file into the bundle and reference it; a mesh whose file is missing
+        is reported and keeps its reference as the shape names it, as a missing mesh of
+        an existing URDF does.
 
         :param geometry: The geometry element.
         :param mesh: The mesh shape.
         """
-        source = Path(mesh.filename)
-        destination = self.assets.folder_for(source, self.mesh_directory) / source.name
-        self.assets.copy_mesh(source, destination)
+        source = existing_mesh_file(mesh)
+        if source is None:
+            self.assets.missing.append(mesh.filename)
+            filename = mesh.filename
+        else:
+            destination = (
+                self.assets.folder_for(source, self.mesh_directory) / source.name
+            )
+            self.assets.copy_mesh(source, destination)
+            filename = self.assets.relative(destination)
         ElementTree.SubElement(
             geometry,
             UrdfElement.MESH,
             {
-                UrdfAttribute.FILENAME: self.assets.relative(destination),
+                UrdfAttribute.FILENAME: filename,
                 UrdfAttribute.SCALE: UrdfNumbers.text(mesh.scale.to_np()[:3]),
             },
         )

@@ -15,7 +15,7 @@ import numpy
 import PIL.Image
 import trimesh
 from PIL.ImageFile import ImageFile
-from trimesh.visual.material import SimpleMaterial
+from trimesh.visual.material import PBRMaterial, SimpleMaterial
 from trimesh.visual.texture import TextureVisuals
 from typing_extensions import Optional, Sequence
 
@@ -25,6 +25,7 @@ from cramera_bridge.export.assets import (
     MaterialLibrary,
     MeshFormat,
 )
+from cramera_bridge.geometry import COLOR_CHANNEL_MAXIMUM, PublishedColor
 from semantic_digital_twin.world_description.geometry import Mesh, Shape, Texture
 
 # %% primitives
@@ -166,6 +167,49 @@ class TexturedSurface:
             for library in libraries
             if library.is_file()
         )
+
+
+# %% colours
+
+
+@dataclass(frozen=True)
+class ColouredSurface:
+    """
+    The surface of a shape drawn in its colour, with the opacity of that colour.
+
+    A glTF material holds an opacity, which an OBJ vertex colour does not.
+    """
+
+    shape: Shape
+    """
+    The shape.
+    """
+
+    @property
+    def opacity(self) -> float:
+        """
+        :return: The opacity of the shape's colour between 0 and 1.
+        """
+        return PublishedColor(self.shape.color).opacity()
+
+    def mesh(self) -> trimesh.Trimesh:
+        """
+        :return: The shape's surface in its own frame and at its scale, with a material
+            of its colour that blends where the colour is translucent.
+        """
+        color = self.shape.color
+        channels = [color.red, color.green, color.blue, self.opacity]
+        surface = self.shape.mesh.copy(include_visual=False)
+        surface.visual = TextureVisuals(
+            material=PBRMaterial(
+                baseColorFactor=[
+                    round(PublishedColor.clamped(channel) * COLOR_CHANNEL_MAXIMUM)
+                    for channel in channels
+                ],
+                alphaMode="BLEND" if self.opacity < 1 else "OPAQUE",
+            )
+        )
+        return surface
 
 
 # %% writing
