@@ -190,6 +190,10 @@ def test_rotation_goal_within_reach_is_not_capped():
 
 
 def test_yaw_goal_demands_the_angle_to_the_goal_the_shorter_way_round():
+    """
+    A goal three quarters of a turn away counterclockwise demands a quarter turn
+    clockwise.
+    """
     uncapped, _, _ = rotation_goal_bounds(
         GeometricConstraintBuilder.add_yaw_goal_constraint, 3 * np.pi / 2
     )
@@ -198,6 +202,10 @@ def test_yaw_goal_demands_the_angle_to_the_goal_the_shorter_way_round():
 
 
 def test_yaw_goal_caps_the_angle_it_demands_to_the_reachable_change():
+    """
+    A far away goal demands the angle that the robot turns at its cruise velocity within
+    the control horizon, which is the reachable change of the constraint.
+    """
     _, capped, reachable_change = rotation_goal_bounds(
         GeometricConstraintBuilder.add_yaw_goal_constraint, np.pi / 2
     )
@@ -206,6 +214,10 @@ def test_yaw_goal_caps_the_angle_it_demands_to_the_reachable_change():
 
 
 def test_yaw_goal_half_a_turn_away_demands_as_much_as_a_closer_one():
+    """
+    A goal just short of half a turn away, where the shorter way round is about to
+    change sides, demands the same capped angle as a quarter turn.
+    """
     _, close, _ = rotation_goal_bounds(
         GeometricConstraintBuilder.add_yaw_goal_constraint, np.pi / 2
     )
@@ -216,27 +228,10 @@ def test_yaw_goal_half_a_turn_away_demands_as_much_as_a_closer_one():
     assert half_a_turn == pytest.approx(close)
 
 
-def test_yaw_goal_demands_the_angle_its_cruise_velocity_executes():
-    """
-    A far away goal demands the angle that the robot turns at the reference velocity
-    within the control horizon.
-    """
-    _, capped, _ = rotation_goal_bounds(
-        GeometricConstraintBuilder.add_yaw_goal_constraint, np.pi / 2
-    )
-    config = controller_config()
-
-    assert capped == pytest.approx(
-        [
-            ROTATION_CRUISE_VELOCITY
-            * config.control_time_step.total_seconds()
-            * config.control_horizon
-            / config.executed_to_mean_velocity_ratio
-        ]
-    )
-
-
 def test_yaw_goal_within_reach_is_not_capped():
+    """
+    A goal closer than the reachable change demands exactly the angle to it.
+    """
     uncapped, capped, reachable_change = rotation_goal_bounds(
         GeometricConstraintBuilder.add_yaw_goal_constraint, 0.01
     )
@@ -246,6 +241,10 @@ def test_yaw_goal_within_reach_is_not_capped():
 
 
 def test_yaw_goal_is_scaled_like_an_angle():
+    """
+    The error of a yaw goal is the angle itself, so its velocity scale is that of a
+    rotation, not of a quaternion error.
+    """
     collection = ConstraintCollection()
     GeometricConstraintBuilder(collection=collection).add_yaw_goal_constraint(
         frame_R_current=RotationMatrix(),
@@ -384,6 +383,10 @@ def test_slowing_down_a_goal_out_of_reach_does_not_change_how_hard_it_pulls(add_
 
 
 def test_a_quaternion_error_is_normalized_by_how_fast_it_changes_with_the_angle():
+    """
+    Each quaternion error of a rotation goal has the velocity scale of a rotation,
+    converted by how much the error changes per radian turned.
+    """
     collection = ConstraintCollection()
     GeometricConstraintBuilder(collection=collection).add_rotation_goal_constraints(
         frame_R_current=RotationMatrix(),

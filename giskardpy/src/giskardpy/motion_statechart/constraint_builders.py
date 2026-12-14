@@ -208,11 +208,11 @@ class GeometricConstraintBuilder:
         name: str | None = None,
     ) -> None:
         """
-        Adds one constraint turning frame_R_current about the z-axis of the frame until
-        it faces the way frame_R_goal does, for a rotation that can only turn about that
-        axis. Its bound is the angle to the goal yaw the shorter way round.
+        Adds one constraint turning frame_R_current about the z-axis until it faces the
+        way frame_R_goal does, by the angle to the goal yaw the shorter way round. Only
+        the current yaw is driven: a goal yaw depending on the position is followed
+        through the bound, never by moving. Express both relative to the same frame.
 
-        Make sure that both are expressed relative to the same frame.
         :param frame_R_current: current rotation, turned only about the z-axis of the
             frame. It should depend on active dofs.
         :param frame_R_goal: goal rotation, of which only the yaw is reached

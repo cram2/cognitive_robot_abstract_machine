@@ -17,6 +17,7 @@ from giskardpy.motion_statechart.tasks.drive_tasks import (
     MobileBasePoseGoal,
     DifferentialDriveBaseGoal,
     HolonomicBaseGoal,
+    BaseHeading,
     BaseOrientation,
     BasePosition,
     DrivenBaseRotation,
@@ -211,8 +212,8 @@ def _turned_angles_from_rest(
     world: World, *, yaws: list[float], cruise_velocity: float = 0.05
 ) -> list[np.ndarray]:
     """
-    Turns the base of the robot in `world` on the spot towards each of `yaws`, each time
-    starting from the state `world` is in when called.
+    Turns the base of the robot in ``world`` on the spot towards each of ``yaws``, each
+    time starting from the state ``world`` is in when called.
 
     :param yaws: How far each goal is turned away from the current orientation of the
         base.
@@ -284,4 +285,60 @@ def test_a_base_starts_turning_half_a_turn_as_fast_as_a_quarter_turn(
 
     assert half_turn[cycles_turned] == pytest.approx(
         quarter_turn[cycles_turned], rel=0.01
+    )
+
+
+# %% heading for a position
+
+
+def _base_pose_after_heading_for(
+    world: World, *, x: float, y: float
+) -> Pose3Dimensional:
+    """
+    Turns the base the drive of the mobile base in ``world`` carries towards a position
+    on the floor, from where it stands at rest, until the heading task ends.
+
+    :param x: The x-coordinate of the position, relative to the root of ``world``.
+    :param y: The y-coordinate of the position, relative to the root of ``world``.
+    :return: The pose of the base once the task ended.
+    """
+    base = world.get_semantic_annotations_by_type(semantic_annotation_type=MobileBase)[
+        0
+    ].drive.child
+    heading = BaseHeading(
+        driven_body=base,
+        goal_pose=Pose3Dimensional.from_xyz_rpy(x=x, y=y, reference_frame=world.root),
+        parent_T_goal_reference_frame=HomogeneousTransformationMatrix3Dimensional(),
+    )
+    _compiled(world, heading).tick_until_end()
+    return base.global_pose
+
+
+def test_a_base_driven_a_little_past_the_position_it_heads_for_keeps_its_heading(
+    cylinder_bot_diff_world: World,
+) -> None:
+    """
+    A base within the position threshold of the position it heads for, as after driving
+    a little past it, keeps facing the way it does instead of turning round.
+    """
+    base_pose = _base_pose_after_heading_for(
+        cylinder_bot_diff_world, x=-BaseHeading.position_threshold / 2, y=0
+    )
+
+    assert float(base_pose.yaw) == pytest.approx(0, abs=BaseHeading.threshold)
+
+
+def test_a_base_heading_for_a_position_beside_it_turns_without_driving(
+    cylinder_bot_world: World,
+) -> None:
+    """
+    A base that can drive sideways faces a position beside it by turning on the spot,
+    since moving would not change which way the base should face.
+    """
+    base_pose = _base_pose_after_heading_for(cylinder_bot_world, x=0, y=1)
+
+    np.testing.assert_allclose(
+        [float(base_pose.x), float(base_pose.y), float(base_pose.yaw)],
+        [0, 0, np.pi / 2],
+        atol=0.01,
     )
