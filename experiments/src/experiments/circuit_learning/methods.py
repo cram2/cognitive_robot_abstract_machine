@@ -1331,21 +1331,9 @@ class StrudelByValidation(BenchmarkMethod):
     after the split with the best validation log-likelihood.
     """
 
-    maximum_splits: int = 5000
+    search: Strudel = field(default_factory=Strudel)
     """
-    The most splits the search makes, see :attr:`Strudel.maximum_splits`.
-    """
-
-    patience: int = 100
-    """
-    The splits without improvement after which the search stops, see
-    :attr:`Strudel.patience`.
-    """
-
-    number_of_intervals: int = 20
-    """
-    The most intervals a continuous variable is split into, see
-    :attr:`Strudel.number_of_intervals`.
+    The search, whose time limit the training context sets.
     """
 
     @property
@@ -1362,13 +1350,10 @@ class StrudelByValidation(BenchmarkMethod):
         setting: ComputationSetting,
         context: TrainingContext,
     ) -> LearnedCircuit:
-        run = Strudel(
-            variables=dataset.variables,
-            maximum_splits=self.maximum_splits,
-            patience=self.patience,
-            number_of_intervals=self.number_of_intervals,
-            maximum_duration=context.convergence.maximum_duration,
+        run = dataclasses.replace(
+            self.search, maximum_duration=context.convergence.maximum_duration
         ).learn(
+            variables=dataset.variables,
             data=dataset.encoded(frame=dataset.train),
             validation_data=dataset.encoded(frame=dataset.validation),
         )

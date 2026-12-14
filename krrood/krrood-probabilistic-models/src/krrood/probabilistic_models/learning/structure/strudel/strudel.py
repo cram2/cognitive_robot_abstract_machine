@@ -18,6 +18,9 @@ import rustworkx as rx
 from krrood.random_events.interval import closed, closed_open
 from krrood.random_events.variable import Continuous, Symbolic, Variable
 from sortedcontainers import SortedSet
+from typing_extensions import Generic, TypeVar
+
+from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 
 from krrood.probabilistic_models.adapters.circuit_representations import (
     CircuitRepresentations,
@@ -30,7 +33,6 @@ from krrood.probabilistic_models.distributions.uniform import UniformDistributio
 from krrood.probabilistic_models.learning.structure.exceptions import (
     NoRowsToFitError,
     UnsupportedStructureVariableError,
-    ValueOutsideDomainError,
 )
 from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
     ChowLiuTree,
@@ -38,6 +40,9 @@ from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_
 from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
     MutualInformationEstimator,
+)
+from krrood.probabilistic_models.learning.structure.strudel.exceptions import (
+    ValueOutsideDomainError,
 )
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
@@ -57,15 +62,17 @@ from krrood.probabilistic_models.utils import MissingDict
 
 # %% states of the variables
 
+VariableType = TypeVar("VariableType", bound=Variable)
+
 
 @dataclass(kw_only=True)
-class VariableStates(ABC):
+class VariableStates(Generic[VariableType], SubClassSafeGeneric, ABC):
     """
     The finitely many states a variable is split on, each the support of a leaf of its
     own, which together cover every value the variable takes.
     """
 
-    variable: Variable
+    variable: VariableType
     """
     The variable.
     """
@@ -95,14 +102,9 @@ class VariableStates(ABC):
 
 
 @dataclass(kw_only=True)
-class SymbolicStates(VariableStates):
+class SymbolicStates(VariableStates[Symbolic]):
     """
     The elements of the domain of a symbolic variable, each a state of its own.
-    """
-
-    variable: Symbolic
-    """
-    The variable.
     """
 
     @property
@@ -123,15 +125,10 @@ class SymbolicStates(VariableStates):
 
 
 @dataclass(kw_only=True)
-class IntervalStates(VariableStates):
+class IntervalStates(VariableStates[Continuous]):
     """
     Consecutive intervals of a continuous variable, each a state with a uniform
     distribution over it.
-    """
-
-    variable: Continuous
-    """
-    The variable.
     """
 
     bounds: npt.NDArray[np.float64]
@@ -761,11 +758,6 @@ class Strudel:
     most mutual information with the others on those rows (vMI).
     """
 
-    variables: SortedSet
-    """
-    The symbolic and continuous variables, one per column of the rows.
-    """
-
     mutual_information: MutualInformationEstimator = field(
         default_factory=BinnedMutualInformation
     )
@@ -819,10 +811,13 @@ class Strudel:
     def learn(
         self,
         *,
+        variables: SortedSet,
         data: npt.NDArray[np.float64],
         validation_data: npt.NDArray[np.float64],
     ) -> StrudelRun:
         """
+        :param variables: The symbolic and continuous variables, one per column of the
+            rows.
         :param data: The training rows, encoded as the circuits read them.
         :param validation_data: The validation rows, encoded the same way.
         :return: The circuit with the best validation log-likelihood of the search.
@@ -832,14 +827,16 @@ class Strudel:
         """
         if len(data) == 0 or len(validation_data) == 0:
             raise NoRowsToFitError()
-        variable_states = self.variable_states_of_training_rows(data=data)
+        variable_states = self.variable_states_of_training_rows(
+            variables=variables, data=data
+        )
         states = self.states_of_rows(variable_states=variable_states, data=data)
         validation_states = self.states_of_rows(
             variable_states=variable_states, data=validation_data
         )
         tree = ChowLiuTree.from_mutual_information(
             mutual_information=self.mutual_information.estimate(
-                variables=self.variables, data=data
+                variables=variables, data=data
             )
         ).rooted_at_centre()
         scores = []
@@ -868,9 +865,10 @@ class Strudel:
         )
 
     def variable_states_of_training_rows(
-        self, *, data: npt.NDArray[np.float64]
+        self, *, variables: SortedSet, data: npt.NDArray[np.float64]
     ) -> list[VariableStates]:
         """
+        :param variables: The variables, one per column of the rows.
         :param data: The training rows, encoded as the circuits read them.
         :return: The states of every variable: the domain of a symbolic one, intervals
             of a continuous one.
@@ -878,7 +876,7 @@ class Strudel:
             continuous.
         """
         result = []
-        for column, variable in enumerate(self.variables):
+        for column, variable in enumerate(variables):
             if isinstance(variable, Symbolic):
                 result.append(SymbolicStates(variable=variable))
                 continue
@@ -916,7 +914,7 @@ class Strudel:
         outside_rows, outside_columns = np.nonzero(result < 0)
         if len(outside_rows):
             raise ValueOutsideDomainError(
-                variable=self.variables[int(outside_columns[0])],
+                variable=variable_states[int(outside_columns[0])].variable,
                 row=int(outside_rows[0]),
             )
         return result

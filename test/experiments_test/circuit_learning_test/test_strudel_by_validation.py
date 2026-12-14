@@ -55,7 +55,7 @@ def short_search() -> StrudelByValidation:
     """
     Strudel stopped early.
     """
-    return StrudelByValidation(maximum_splits=20, patience=5)
+    return StrudelByValidation(search=Strudel(maximum_splits=20, patience=5))
 
 
 # %% registration
@@ -91,18 +91,11 @@ def test_learned_circuit_is_deterministic_with_the_best_validation_likelihood(
         ),
     )
 
-    scores = (
-        Strudel(
-            variables=symbolic_dataset.variables,
-            maximum_splits=short_search.maximum_splits,
-            patience=short_search.patience,
-        )
-        .learn(
-            data=symbolic_dataset.encoded(frame=symbolic_dataset.train),
-            validation_data=validation_rows,
-        )
-        .mean_validation_log_likelihoods
-    )
+    scores = short_search.search.learn(
+        variables=symbolic_dataset.variables,
+        data=symbolic_dataset.encoded(frame=symbolic_dataset.train),
+        validation_data=validation_rows,
+    ).mean_validation_log_likelihoods
     assert learned.circuit.is_deterministic()
     assert learned.history is None
     assert np.asarray(
