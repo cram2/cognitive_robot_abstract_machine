@@ -126,6 +126,7 @@ class SelfCollisionMatrixInterface:
         """
         robot_world = URDFParser.from_file(file_path=urdf_path).create_world()
         self.self_collision_matrix_rule = SelfCollisionMatrixRule()
+        self._reset_reasons()
         with self.world.modify_world():
             self.world.clear()
             self.world.add_body(body=(map_body := Body(name=PrefixedName(name="map"))))
@@ -195,18 +196,19 @@ class SelfCollisionMatrixInterface:
         self._reasons[body_a, body_b] = reason
 
     def compute_self_collision_matrix(
-        self, *, progress_bar: Callable[[int, str], None], **kwargs: dict
-    ):
+        self, *, progress_bar: Callable[[int, str], None], **kwargs: float
+    ) -> None:
+        """
+        Replace the matrix by one computed from sampled configurations of the robot.
+
+        :param progress_bar: Called with the progress in percent and a description.
+        :param kwargs: The parameters of
+            :meth:`SelfCollisionMatrixRule.compute_self_collision_matrix`.
+        """
         self.self_collision_matrix_rule.compute_self_collision_matrix(
             robot=self.robot, progress_callback=progress_bar, **kwargs
         )
-        self._reasons = {}
-        for collision_check in self.self_collision_matrix_rule.allowed_collision_pairs:
-            self.set_reason_for_pair(
-                body_a=collision_check.body_a,
-                body_b=collision_check.body_b,
-                reason=DisableCollisionReason.Unknown,
-            )
+        self._reset_reasons()
 
     def load_srdf(self, *, srdf_path: str) -> None:
         """
@@ -220,6 +222,13 @@ class SelfCollisionMatrixInterface:
         with self.world.modify_world():
             collision_srdf.load_collision_spheres(bodies=self.robot.bodies)
         self.self_collision_matrix_rule = loaded_rule
+        self._reset_reasons()
+
+    def _reset_reasons(self) -> None:
+        """
+        Give exactly the pairs the matrix allows a reason, which is unknown.
+        """
+        self._reasons = {}
         for collision_check in self.self_collision_matrix_rule.allowed_collision_pairs:
             self.set_reason_for_pair(
                 body_a=collision_check.body_a,

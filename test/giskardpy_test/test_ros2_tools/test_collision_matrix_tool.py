@@ -259,6 +259,62 @@ def test_a_failed_save_is_reported_and_keeps_the_file(
     assert truncated_file.read_text() == f"<{SRDFElement.ROBOT}>"
 
 
+def disabled_elements(srdf_file: Path) -> list[dict[str, str]]:
+    """
+    :return: The attributes of each element of an SRDF file that disables collisions.
+    """
+    return [
+        dict(element.attrib)
+        for element in etree.parse(srdf_file)
+        .getroot()
+        .iterchildren(
+            SRDFElement.DISABLE_ALL_COLLISIONS, SRDFElement.DISABLE_SELF_COLLISION
+        )
+    ]
+
+
+@pytest.fixture
+def empty_srdf_file(tmp_path: Path) -> Path:
+    """
+    :return: An SRDF file that disables no collisions and saves no spheres.
+    """
+    srdf_file = tmp_path / "nothing_disabled.srdf"
+    etree.ElementTree(etree.Element(SRDFElement.ROBOT)).write(srdf_file)
+    return srdf_file
+
+
+def test_loading_another_srdf_file_forgets_the_pairs_of_the_first(
+    interface: SelfCollisionMatrixInterface, empty_srdf_file: Path, tmp_path: Path
+) -> None:
+    """
+    Only the matrix of the file loaded last is saved.
+    """
+    saved_file = tmp_path / "saved.srdf"
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    interface.load_srdf(srdf_path=str(PR2.collision_srdf_file))
+
+    interface.load_srdf(srdf_path=str(empty_srdf_file))
+    interface.safe_srdf(file_path=str(saved_file))
+
+    assert disabled_elements(saved_file) == []
+
+
+def test_loading_another_robot_forgets_the_pairs(
+    interface: SelfCollisionMatrixInterface, tmp_path: Path
+) -> None:
+    """
+    No pair of the previous robot is saved for the one loaded last.
+    """
+    saved_file = tmp_path / "saved.srdf"
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    interface.load_srdf(srdf_path=str(PR2.collision_srdf_file))
+
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    interface.safe_srdf(file_path=str(saved_file))
+
+    assert disabled_elements(saved_file) == []
+
+
 def test_add_remove_pair(interface):
     interface.self_collision_matrix_rule = MagicMock()
     interface.self_collision_matrix_rule.allowed_collision_pairs = set()
