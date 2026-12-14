@@ -170,10 +170,6 @@ class GraphOfBoundingBoxes(
         :param tolerance: The tolerance for the intersection when calculating the
             connectivity.
         """
-
-        def _overlap(a_min, a_max, b_min, b_max) -> bool:
-            return bool(np.all(a_min <= b_max) and np.all(b_min <= a_max))
-
         node_list = list(self.graph.nodes())
         if not node_list:
             return
@@ -201,12 +197,12 @@ class GraphOfBoundingBoxes(
                 if j <= i:  # symmetry → skip
                     continue
                 bounds_j = bounds_list[j]
-                if not _overlap(
-                    bounds_i.lower, bounds_i.upper, bounds_j.lower, bounds_j.upper
-                ):
-                    continue  # no true overlap
                 lower = np.maximum(bounds_i.lower, bounds_j.lower)
                 upper = np.minimum(bounds_i.upper, bounds_j.upper)
+                if np.any(lower > upper + tolerance):
+                    continue  # apart by more than the tolerance
+                # boxes apart by less than the tolerance share the face between them
+                lower, upper = np.minimum(lower, upper), np.maximum(lower, upper)
                 box = type(node_list[i]).from_array_bounds(
                     lower=lower,
                     upper=upper,

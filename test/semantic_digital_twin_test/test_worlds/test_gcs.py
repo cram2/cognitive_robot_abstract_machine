@@ -588,6 +588,33 @@ def test_path_from_to_prefers_shorter_distance_over_fewer_hops():
     assert total_length < 30
 
 
+# %% boxes closer than the tolerance
+
+
+def test_boxes_closer_than_the_tolerance_are_connected():
+    """
+    Boxes whose shared face was computed along different paths miss each other by a
+    rounding error; they are still neighbours within the tolerance of the connectivity.
+    """
+    world = World()
+    with world.modify_world():
+        world.add_kinematic_structure_entity(kinematic_structure_entity=Body())
+    graph_of_convex_sets = VolumetricGraphOfBoundingBoxes(world=world)
+    origin = world.root.global_pose
+    graph_of_convex_sets.add_node(
+        box=VolumetricBoundingBox(
+            min_x=0, min_y=0, min_z=0, max_x=1, max_y=1, max_z=1, origin=origin
+        )
+    )
+    graph_of_convex_sets.add_node(
+        box=VolumetricBoundingBox(
+            min_x=1 + 1e-9, min_y=0, min_z=0, max_x=2, max_y=1, max_z=1, origin=origin
+        )
+    )
+    graph_of_convex_sets.calculate_connectivity()
+    assert len(graph_of_convex_sets.graph.edge_list()) == 1
+
+
 def test_path_from_to_shortcuts_redundant_waypoints():
     """
     Waypoints that a straight line can bypass without leaving free space must be dropped
