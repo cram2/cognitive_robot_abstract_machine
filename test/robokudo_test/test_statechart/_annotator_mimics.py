@@ -19,6 +19,7 @@ from cramph.statechart import Statechart
 from robokudo.cas import CAS
 from robokudo.statechart.nodes import (
     AnnotatorNode,
+    AnnotatorVisualizationBuffer,
     PerceptionPipeline,
     PerceptionStatechartNode,
     ThreadedAnnotatorNode,
@@ -62,7 +63,9 @@ class AnnotatorRecordingItsCAS(AnnotatorNode):
     The thread of every call of :meth:`annotate`, in order.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(
+        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+    ) -> bool:
         self.annotated_cas_instances.append(cas)
         self.annotating_threads.append(threading.current_thread())
         return self.annotation_succeeds
@@ -74,7 +77,9 @@ class AnnotatorAddingAQuery(AnnotatorNode):
     Gives the CAS it annotates a query, as the query annotator does.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(
+        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+    ) -> bool:
         cas.query = Query()
         return True
 
@@ -85,7 +90,9 @@ class AnnotatorRaising(AnnotatorNode):
     Raises :class:`AnnotationError` whenever it annotates.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(
+        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+    ) -> bool:
         raise AnnotationError()
 
 
@@ -148,7 +155,9 @@ class ThreadedAnnotatorReleasedByTheTest(ThreadedAnnotatorNode):
     How many calls have started.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(
+        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+    ) -> bool:
         annotation = self.annotations[self.started_annotations]
         self.started_annotations += 1
         annotation.cas = cas

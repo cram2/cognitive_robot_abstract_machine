@@ -17,7 +17,10 @@ from robokudo.annotators.pointcloud_cluster_extractor import (
     PointCloudClustering,
 )
 from robokudo.exceptions import PlaneModelMissing, PointCloudTooSmallForClustering
-from robokudo.statechart.nodes import ThreadedAnnotatorNode
+from robokudo.statechart.nodes import (
+    AnnotatorVisualizationBuffer,
+    ThreadedAnnotatorNode,
+)
 
 if TYPE_CHECKING:
     from robokudo.cas import CAS
@@ -38,11 +41,13 @@ class PointCloudClusterExtractor(ThreadedAnnotatorNode):
     Density and point-count thresholds for finding objects.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(
+        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+    ) -> bool:
         with suppress(PlaneModelMissing, PointCloudTooSmallForClustering):
             return PointCloudClustering(parameters=self.parameters).extract(
                 cas=cas,
-                get_output=self.get_annotator_output_struct,
+                get_output=visualization_buffer.get_or_create_output,
                 annotation_source=type(self).__name__,
             )
         logging.getLogger(__name__).warning(

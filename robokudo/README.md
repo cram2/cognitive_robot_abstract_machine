@@ -53,8 +53,8 @@ single pass without opening viewers. `_graph` opens the live statechart graph.
 Native engines expose an `AnalysisEngine` subclass of `StatechartAnalysisEngine`
 in their package's `descriptors/analysis_engines` directory. Use `_ae` and
 `_ros_pkg` to select the descriptor. Both `AnnotatorNode` and
-`ThreadedAnnotatorNode` can prepare images and geometry through
-`get_annotator_output_struct()`. `RequestRedraw` publishes a preview before
+`ThreadedAnnotatorNode` can prepare images and geometry through the
+`visualization_buffer` their `annotate` receives. `RequestRedraw` publishes a preview before
 the pipeline ends.
 
 Once the runner logs its camera subscriptions, replay the bag in another terminal

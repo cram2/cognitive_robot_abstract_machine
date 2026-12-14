@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.world_updating import PerceptionWorldUpdater
-from robokudo.statechart.nodes import AnnotatorNode
+from robokudo.statechart.nodes import AnnotatorNode, AnnotatorVisualizationBuffer
 
 if TYPE_CHECKING:
     from robokudo.cas import CAS
@@ -30,7 +30,9 @@ class WorldUpdatingAnnotator(AnnotatorNode):
     Confidence required to assign a hypothesis to its classified object type.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(
+        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+    ) -> bool:
         PerceptionWorldUpdater(
             minimum_class_confidence=self.minimum_class_confidence
         ).commit(cas=cas, world=self.context.world)

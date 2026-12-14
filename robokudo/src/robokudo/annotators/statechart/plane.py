@@ -13,7 +13,10 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.plane import DominantPlaneDetector, PlaneParameters
 from robokudo.cas import CASViews
-from robokudo.statechart.nodes import ThreadedAnnotatorNode
+from robokudo.statechart.nodes import (
+    AnnotatorVisualizationBuffer,
+    ThreadedAnnotatorNode,
+)
 
 if TYPE_CHECKING:
     from robokudo.cas import CAS
@@ -32,7 +35,9 @@ class PlaneAnnotator(ThreadedAnnotatorNode):
     RANSAC settings and the choice to draw the fitted plane mesh.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(
+        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+    ) -> bool:
         point_count = len(cas.get(view_name=CASViews.CLOUD).points)
         if point_count < DominantPlaneDetector.minimum_point_count:
             logging.getLogger(__name__).warning("Too few points to fit a plane.")
@@ -40,7 +45,7 @@ class PlaneAnnotator(ThreadedAnnotatorNode):
         DominantPlaneDetector(parameters=self.parameters).detect(
             cas=cas,
             output=(
-                self.get_annotator_output_struct()
+                visualization_buffer.get_or_create_output()
                 if self.parameters.visualize_plane_model
                 else None
             ),

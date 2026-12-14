@@ -25,6 +25,7 @@ from robokudo.io.camera_interface import CameraInterface
 from robokudo.scripts.statechart_main import MainOption, parse_options
 from robokudo.statechart.nodes import (
     AnnotatorNode,
+    AnnotatorVisualizationBuffer,
     CameraReaderNode,
     PerceptionPipeline,
     ThreadedAnnotatorNode,
@@ -94,8 +95,18 @@ class DisplaysCameraImage(AnnotatorNode):
     Whether a keyboard event selected the alternate color order.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
-        output = self.get_annotator_output_struct()
+    visualization_buffers: list[AnnotatorVisualizationBuffer] = field(
+        default_factory=list
+    )
+    """
+    The visualization buffer of every annotation, in order.
+    """
+
+    def annotate(
+        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+    ) -> bool:
+        self.visualization_buffers.append(visualization_buffer)
+        output = visualization_buffer.get_or_create_output()
         image = cas.get(view_name=CASViews.COLOR_IMAGE)
         output.set_image(img=image[:, :, ::-1] if self.alternate_color else image)
         cloud = PointCloud()
@@ -354,7 +365,7 @@ def test_a_successful_pipeline_publishes_detached_outputs(
     tick_to_publication(executor=executor, visualization=visualization)
     (snapshot,) = visualization.snapshots
     annotator_snapshot, *_ = snapshot.visualizations
-    source = engine.pipeline.nodes[1].get_annotator_output_struct()
+    source = engine.pipeline.nodes[1].visualization_buffers[-1].output
     expected_pixels = source.image.copy()
     expected_points = np.asarray(source.geometries[0].points).copy()
 
@@ -459,9 +470,11 @@ class ReportsFrameNumber(ThreadedAnnotatorNode):
     CAS instances this stage received across invocations.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(
+        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+    ) -> bool:
         self.frames.append(cas)
-        self.get_annotator_output_struct().set_image(
+        visualization_buffer.get_or_create_output().set_image(
             img=np.full((2, 2), cas.cas_id, dtype=np.uint8)
         )
         return True

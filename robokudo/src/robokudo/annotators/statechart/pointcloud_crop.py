@@ -12,7 +12,7 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.pointcloud_crop import PointCloudCrop, PointcloudCropParameters
 from robokudo.cas import CASViews
-from robokudo.statechart.nodes import AnnotatorNode
+from robokudo.statechart.nodes import AnnotatorNode, AnnotatorVisualizationBuffer
 
 if TYPE_CHECKING:
     from robokudo.cas import CAS
@@ -33,11 +33,13 @@ class PointcloudCropAnnotator(AnnotatorNode):
     Bounds and reference frame used to remove surrounding points.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(
+        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+    ) -> bool:
         cropped = PointCloudCrop(parameters=self.parameters).crop(
             cas=cas, color=cas.get(view_name=CASViews.COLOR_IMAGE)
         )
-        output = self.get_annotator_output_struct()
+        output = visualization_buffer.get_or_create_output()
         output.set_image(img=cropped.overlay)
         output.set_geometries(geometries=cropped.cloud)
         return True
