@@ -109,55 +109,57 @@ class RobotParts:
             )
         return parts
 
-    def cameras(self) -> List[CramRobotCamera]:
+    def cameras(self) -> list[CramRobotCamera]:
         """
         :return: The robot's cameras, one per device (see :class:`CameraDevices`).
         """
-        return CameraDevices.one_per_device(
-            self.world,
-            [
+        return CameraDevices(world=self.world).one_per_device(
+            cameras=[
                 sensor
                 for sensor in self.robot.all_sensors
                 if isinstance(sensor, CramRobotCamera)
-            ],
+            ]
         )
 
-    def camera_descriptions(self) -> List[RobotCamera]:
+    def camera_descriptions(self) -> list[RobotCamera]:
         """
-        :return: The lens of each camera, seeing from just past its housing as far as
-            the world model camera traces.
+        :return: The lens of each of the robot's cameras.
         """
-        return [
-            RobotCamera(
-                name=self.camera_name(camera),
-                horizontal_field_of_view=round(
-                    float(camera.field_of_view.horizontal_angle), POSE_PRECISION
-                ),
-                vertical_field_of_view=round(
-                    float(camera.field_of_view.vertical_angle), POSE_PRECISION
-                ),
-                near=round(
-                    SeenDistances.nearest_drawn(self.world, camera), POSE_PRECISION
-                ),
-                far=SeenDistances.farthest_surface(camera),
-                default=camera.default_camera,
-            )
-            for camera in self.cameras()
-        ]
+        return [self.camera_description(camera=camera) for camera in self.cameras()]
 
-    def camera_poses(self) -> Dict[str, Pose]:
+    def camera_description(self, *, camera: CramRobotCamera) -> RobotCamera:
+        """
+        :param camera: One of the robot's cameras.
+        :return: Its lens, seeing from just past its housing as far as the world model
+            camera traces.
+        """
+        distances = SeenDistances(world=self.world, camera=camera)
+        return RobotCamera(
+            name=self.camera_name(camera=camera),
+            horizontal_field_of_view=round(
+                float(camera.field_of_view.horizontal_angle), POSE_PRECISION
+            ),
+            vertical_field_of_view=round(
+                float(camera.field_of_view.vertical_angle), POSE_PRECISION
+            ),
+            near=round(distances.nearest_drawn(), POSE_PRECISION),
+            far=distances.farthest_surface(),
+            default=camera.default_camera,
+        )
+
+    def camera_poses(self) -> dict[str, Pose]:
         """
         :return: The world pose of each camera's optical frame, by
             :meth:`camera_name`.
         """
         return {
-            self.camera_name(camera): NumericPose.of_entity(
+            self.camera_name(camera=camera): NumericPose.of_entity(
                 self.world, camera.root
             ).published()
             for camera in self.cameras()
         }
 
-    def camera_name(self, camera: CramRobotCamera) -> str:
+    def camera_name(self, *, camera: CramRobotCamera) -> str:
         """
         :param camera: One of the robot's cameras.
         :return: The camera's name after the robot's prefix, such as

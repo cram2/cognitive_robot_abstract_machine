@@ -316,11 +316,13 @@ class WorldModelCamera(PerceptionCamera):
     the step reported outlined, and the distance to every surface seen.
 
     It traces the bodies' collision shapes from
-    :data:`~cramera_bridge.cameras.NEAREST_SURFACE` ahead of the camera, as CRAM's check
+    :attr:`~cramera_bridge.cameras.SeenDistances.default_nearest_surface` ahead of the
+    camera, as CRAM's check
     whether the camera sees an object does, so a body without any is not drawn and the
     robot's own camera housing does not hide the view. A camera that names the distances
     it can use is traced over them instead, as CRAM renders that camera's own images,
-    though never farther than :data:`~cramera_bridge.cameras.FARTHEST_SURFACE`.
+    though never farther than
+    :attr:`~cramera_bridge.cameras.SeenDistances.farthest_traced`.
     """
 
     tracer: Optional[RayTracer] = field(default=None, init=False)
@@ -383,8 +385,9 @@ class WorldModelCamera(PerceptionCamera):
         origins = camera_rays.origin_points
         directions = camera_rays.direction_vectors
         pixels = camera_rays.pixel_coordinates
-        near = SeenDistances.nearest_surface(camera)
-        far = SeenDistances.farthest_surface(camera)
+        distances = SeenDistances(world=world, camera=camera)
+        near = distances.nearest_surface()
+        far = distances.farthest_surface()
         intersections = self.tracer.ray_test(
             origin_points=origins,
             target_points=origins + directions,

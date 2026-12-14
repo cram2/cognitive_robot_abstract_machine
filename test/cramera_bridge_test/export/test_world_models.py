@@ -56,8 +56,13 @@ def test_free_objects_are_left_out_of_the_environment(kitchen, tmp_path):
     assert environment.robot is False
     assert environment.links == len(kitchen.world.bodies) - len(objects) + 1
     assert (tmp_path / environment.urdf).is_file()
-    assert environment.cameras is None
     assert bundle.robot is None
+
+
+def test_the_environment_names_no_cameras(kitchen, tmp_path):
+    bundle = WorldModels(kitchen.world, tmp_path, MESH_DIRECTORY).write([], None)
+    [environment] = bundle.models
+    assert environment.cameras is None
 
 
 @pytest.fixture(scope="module")

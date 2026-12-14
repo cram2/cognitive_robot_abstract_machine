@@ -10,15 +10,7 @@ from dataclasses import dataclass
 import pytest
 
 from cramera_bridge import cameras as cameras_module
-from cramera_bridge.cameras import (
-    DEVICE_REACH,
-    FARTHEST_SURFACE,
-    HOUSING_MARGIN,
-    NEAREST_DRAWN,
-    NEAREST_SURFACE,
-    CameraDevices,
-    SeenDistances,
-)
+from cramera_bridge.cameras import CameraDevices, CameraMount, SeenDistances
 from cramera_bridge.exceptions import UnknownArm, UnknownRobot
 from cramera_bridge.geometry import POSE_PRECISION, NumericPose
 from cramera_bridge.live.world_model import WorldModelView
@@ -115,8 +107,11 @@ def test_a_camera_shows_what_lies_just_ahead_of_its_housing_as_far_as_it_is_trac
 ):
     # the PR2's head mount reaches 1.1 cm ahead of its kinect
     [lens] = RobotParts(robot_world.world, robot_world.robot).camera_descriptions()
-    assert (lens.near, lens.far) == (NEAREST_DRAWN, FARTHEST_SURFACE)
-    assert lens.near < NEAREST_SURFACE
+    assert (lens.near, lens.far) == (
+        SeenDistances.least_nearest_drawn,
+        SeenDistances.farthest_traced,
+    )
+    assert lens.near < SeenDistances.default_nearest_surface
 
 
 def plate_ahead_of_the_camera(fixed: bool) -> RobotWorld:
@@ -153,14 +148,15 @@ def plate_ahead_of_the_camera(fixed: bool) -> RobotWorld:
 def test_a_housing_that_reaches_into_the_view_is_not_drawn():
     robot_world = plate_ahead_of_the_camera(fixed=True)
     camera = robot_world.robot.get_default_camera()
-    near = SeenDistances.nearest_drawn(robot_world.world, camera)
-    assert near == pytest.approx(0.06 + HOUSING_MARGIN, abs=1e-3)
+    near = SeenDistances(world=robot_world.world, camera=camera).nearest_drawn()
+    assert near == pytest.approx(0.06 + SeenDistances.housing_margin, abs=1e-3)
 
 
 def test_what_a_joint_holds_ahead_of_the_camera_stays_drawn():
     robot_world = plate_ahead_of_the_camera(fixed=False)
     camera = robot_world.robot.get_default_camera()
-    assert SeenDistances.nearest_drawn(robot_world.world, camera) == NEAREST_DRAWN
+    near = SeenDistances(world=robot_world.world, camera=camera).nearest_drawn()
+    assert near == SeenDistances.least_nearest_drawn
 
 
 def test_the_lens_names_its_nearest_distance_as_precisely_as_a_pose():
@@ -185,7 +181,7 @@ def test_the_lens_names_its_nearest_distance_as_precisely_as_a_pose():
             )
         )
     [lens] = RobotParts(world, robot_world.robot).camera_descriptions()
-    assert lens.near > NEAREST_DRAWN
+    assert lens.near > SeenDistances.least_nearest_drawn
     assert lens.near == round(lens.near, POSE_PRECISION)
 
 
@@ -193,7 +189,7 @@ def test_a_housing_that_reaches_past_the_nearest_surface_stops_the_view_there():
     robot_world = RobotWorld.build()
     world = robot_world.world
     camera = robot_world.robot.get_default_camera()
-    # a rod from 5 to 25 cm ahead of the lens, past NEAREST_SURFACE
+    # a rod from 5 to 25 cm ahead of the lens, past the nearest surface seen
     rod = Body(
         name=PrefixedName(name="rod"),
         visual=ShapeCollection(shapes=[Box(scale=Scale(x=0.02, y=0.02, z=0.2))]),
@@ -208,7 +204,8 @@ def test_a_housing_that_reaches_past_the_nearest_surface_stops_the_view_there():
                 ),
             )
         )
-    assert SeenDistances.nearest_drawn(world, camera) == NEAREST_SURFACE
+    near = SeenDistances(world=world, camera=camera).nearest_drawn()
+    assert near == SeenDistances.default_nearest_surface
 
 
 def test_a_mesh_this_machine_cannot_find_is_left_out_of_the_housing_with_a_warning(
@@ -239,7 +236,7 @@ def test_a_mesh_this_machine_cannot_find_is_left_out_of_the_housing_with_a_warni
     monkeypatch.setattr(logger, "propagate", True)
     with caplog.at_level(logging.WARNING, logger=logger.name):
         [lens] = RobotParts(world, robot_world.robot).camera_descriptions()
-    assert lens.near == NEAREST_DRAWN
+    assert lens.near == SeenDistances.least_nearest_drawn
     assert f"{PACKAGED_CUP} is not found on this machine" in caplog.text
 
 
@@ -320,38 +317,50 @@ def test_the_state_places_the_camera_of_each_of_two_robots_of_one_model(two_pr2s
 
 def test_the_images_of_one_realsense_are_one_device():
     # the Stretch's head: color, depth and both infrared images within 7 cm on one part
-    head = object()
+    head = Body(name=PrefixedName(name="head"))
     mounts = [
-        (head, (0.045, 0.0, 1.322)),
-        (head, (0.045, 0.0, 1.307)),
-        (head, (0.045, 0.0, 1.307)),
-        (head, (0.045, 0.0, 1.257)),
+        CameraMount(rigid_part=head, world_P_optical_frame=position)
+        for position in [
+            (0.045, 0.0, 1.322),
+            (0.045, 0.0, 1.307),
+            (0.045, 0.0, 1.307),
+            (0.045, 0.0, 1.257),
+        ]
     ]
-    assert CameraDevices.groups(mounts) == [[0, 1, 2, 3]]
+    devices = CameraDevices(world=World())
+    assert devices.devices_of(mounts=mounts) == [[0, 1, 2, 3]]
 
 
 def test_a_stereo_pair_is_one_device_and_a_camera_farther_or_on_a_joint_another():
-    head, wrist = object(), object()
+    head, wrist = (
+        Body(name=PrefixedName(name="head")),
+        Body(name=PrefixedName(name="wrist")),
+    )
     mounts = [
-        (head, (0.04, 0.0, 0.815)),  # between the stereo cameras
-        (head, (0.04, 0.07, 0.815)),  # left
-        (head, (0.04, -0.07, 0.815)),  # right, 14 cm from the left
-        (head, (-0.06, 0.022, 0.97)),  # the Xtion, 18 cm above
-        (wrist, (0.04, 0.02, 0.815)),  # a hand camera held beside the head
+        CameraMount(rigid_part=rigid_part, world_P_optical_frame=position)
+        for rigid_part, position in [
+            (head, (0.04, 0.0, 0.815)),  # between the stereo cameras
+            (head, (0.04, 0.07, 0.815)),  # left
+            (head, (0.04, -0.07, 0.815)),  # right, 14 cm from the left
+            (head, (-0.06, 0.022, 0.97)),  # the Xtion, 18 cm above
+            (wrist, (0.04, 0.02, 0.815)),  # a hand camera held beside the head
+        ]
     ]
-    assert CameraDevices.groups(mounts) == [[0, 1, 2], [3], [4]]
-    alone = CameraDevices.groups(mounts, reach=DEVICE_REACH / 2)
-    assert alone == [[index] for index in range(len(mounts))]
+    world = World()
+    assert CameraDevices(world=world).devices_of(mounts=mounts) == [[0, 1, 2], [3], [4]]
+    closer = CameraDevices(world=world, reach=CameraDevices.reach / 2)
+    assert closer.devices_of(mounts=mounts) == [[index] for index in range(len(mounts))]
 
 
 def test_a_camera_is_fixed_to_the_part_a_joint_moves(robot_world):
     camera = robot_world.robot.get_default_camera()
-    base = CameraDevices.rigid_base(robot_world.world, camera.root)
-    assert not isinstance(base.parent_connection, FixedConnection)
-    assert base is CameraDevices.rigid_base(robot_world.world, base)
+    devices = CameraDevices(world=robot_world.world)
+    rigid_part = devices.rigid_part_of(entity=camera.root)
+    assert not isinstance(rigid_part.parent_connection, FixedConnection)
+    assert rigid_part is devices.rigid_part_of(entity=rigid_part)
 
 
-@dataclass(eq=False)
+@dataclass(kw_only=True, eq=False)
 class StandInCamera:
     """
     A camera's optical frame and whether it is its robot's default camera, all
@@ -390,7 +399,9 @@ def test_each_device_keeps_its_default_camera_and_the_cameras_keep_their_order(
         root=frame("head_mount_kinect_rgb_optical_frame"), default_camera=True
     )
     forearm = StandInCamera(root=frame("l_forearm_cam_optical_frame"))
-    kept = CameraDevices.one_per_device(world, [infrared, stereo, color, forearm])
+    kept = CameraDevices(world=world).one_per_device(
+        cameras=[infrared, stereo, color, forearm]
+    )
     assert kept == [stereo, color, forearm]
 
 

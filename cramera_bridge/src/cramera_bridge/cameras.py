@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import logging
 import math
+from dataclasses import dataclass
 
 import numpy
 import trimesh
-from typing_extensions import TYPE_CHECKING, Dict, Hashable, List, Sequence, Tuple
+from typing_extensions import TYPE_CHECKING, Sequence
 
 from cramera_bridge.geometry import NumericPose
 from cramera_bridge.mesh_files import existing_mesh_file
@@ -21,222 +22,259 @@ from semantic_digital_twin.world_description.geometry import Mesh
 
 if TYPE_CHECKING:
     from semantic_digital_twin.world import World
+    from semantic_digital_twin.world_description.geometry import Shape
     from semantic_digital_twin.world_description.world_entity import (
         KinematicStructureEntity,
     )
 
 logger = logging.getLogger(__name__)
 
-NEAREST_SURFACE = 0.2
-"""
-How close to a camera that names no usable range of its own, in metres, a surface may be
-and still count as seen, as CRAM's check whether a camera sees a body has it.
-
-Nearer surfaces belong to the robot's own camera housing, such as the head mount that
-wraps a PR2's kinect up to 7 cm ahead of its lens.
-"""
-
-NEAREST_DRAWN = 0.02
-"""
-The smallest near distance of the 3D view's robot camera, in metres.
-
-The visual meshes of most housings, such as the PR2's head mount, reach about 1 cm ahead
-of the lens; what a gripper holds lies 5 cm ahead or more and stays visible.
-"""
-
-HOUSING_MARGIN = 0.005
-"""
-How far past its housing, in metres, the robot camera starts to draw when the housing
-reaches past :data:`NEAREST_DRAWN`, such as GARMI's head shell, 11 cm ahead of the lens.
-"""
-
-HOUSING_SAMPLES = 20000
-"""
-How many surface points of each housing shape are tested, with a fixed seed.
-"""
-
-FARTHEST_SURFACE = 10.0
-"""
-How far from a camera, in metres, a rendered ray reaches at most; a camera that names a
-nearer end of its usable range is traced only that far.
-"""
-
-DEVICE_REACH = 0.1
-"""
-How far apart, in metres, the optical frames of cameras on one rigid part may be to
-count as one device.
-
-A RealSense's images lie within 7 cm of each other, as do a stereo pair and the camera
-between them; the HSR's Xtion is 18 cm above its stereo cameras.
-"""
+# %% distances a camera sees
 
 
+@dataclass(kw_only=True)
 class SeenDistances:
     """
-    The distances from a camera between which a surface counts as seen.
+    The distances from a camera between which a surface counts as seen, and from which
+    the 3D view's robot camera draws.
     """
 
-    @staticmethod
-    def nearest_surface(camera: Camera) -> float:
-        """
-        :param camera: A camera.
-        :return: How close to it, in metres, a surface may be and still count as seen:
-            the nearest distance the camera names as usable, or :data:`NEAREST_SURFACE`
-            for one that names none.
-        """
-        if camera.camera_range.minimum_distance > 0:
-            return camera.camera_range.minimum_distance
-        return NEAREST_SURFACE
+    world: World
+    """
+    The world holding the camera.
+    """
 
-    @staticmethod
-    def farthest_surface(camera: Camera) -> float:
-        """
-        :param camera: A camera.
-        :return: How far from it, in metres, a surface may be and still count as seen:
-            the farthest distance the camera names as usable, but no farther than
-            :data:`FARTHEST_SURFACE`.
-        """
-        return min(camera.camera_range.maximum_distance, FARTHEST_SURFACE)
+    camera: Camera
+    """
+    The camera the distances are measured from.
+    """
 
-    @staticmethod
-    def nearest_drawn(world: World, camera: Camera) -> float:
-        """
-        :param world: The world holding the camera.
-        :param camera: A camera.
-        :return: The near distance of the 3D view's robot camera: just past the camera's
-            housing, between :data:`NEAREST_DRAWN` and :data:`NEAREST_SURFACE`.
-        """
-        reach = SeenDistances.housing_reach(world, camera) + HOUSING_MARGIN
-        return min(NEAREST_SURFACE, max(NEAREST_DRAWN, reach))
+    default_nearest_surface: float = 0.2
+    """
+    How close to a camera that names no usable range of its own, in metres, a surface
+    may be and still count as seen, as CRAM's check whether a camera sees a body has it.
+    """
 
-    @staticmethod
-    def housing_reach(world: World, camera: Camera) -> float:
+    least_nearest_drawn: float = 0.02
+    """
+    The smallest near distance of the 3D view's robot camera, in metres.
+    """
+
+    housing_margin: float = 0.005
+    """
+    How far past the camera's housing, in metres, the robot camera starts to draw.
+    """
+
+    housing_samples: int = 20000
+    """
+    How many surface points of each housing shape are tested, with a fixed seed.
+    """
+
+    farthest_traced: float = 10.0
+    """
+    How far from the camera, in metres, a rendered ray reaches at most.
+    """
+
+    def nearest_surface(self) -> float:
         """
-        :param world: The world holding the camera.
-        :param camera: A camera.
+        :return: How close to the camera, in metres, a surface may be and still count as
+            seen: the nearest distance the camera names as usable, else
+            :attr:`default_nearest_surface`.
+        """
+        if self.camera.camera_range.minimum_distance > 0:
+            return self.camera.camera_range.minimum_distance
+        return self.default_nearest_surface
+
+    def farthest_surface(self) -> float:
+        """
+        :return: How far from the camera, in metres, a surface may be and still count as
+            seen: the farthest distance the camera names as usable, but no farther than
+            :attr:`farthest_traced`.
+        """
+        return min(self.camera.camera_range.maximum_distance, self.farthest_traced)
+
+    def nearest_drawn(self) -> float:
+        """
+        :return: The near distance of the 3D view's robot camera: :attr:`housing_margin`
+            past the camera's housing, between :attr:`least_nearest_drawn` and
+            :attr:`default_nearest_surface`.
+        """
+        reach = self.housing_reach() + self.housing_margin
+        return min(self.default_nearest_surface, max(self.least_nearest_drawn, reach))
+
+    def housing_reach(self) -> float:
+        """
         :return: How far ahead of the lens, in metres, the camera's housing reaches into
-            its view, up to :data:`NEAREST_SURFACE`; 0 if it does not. The housing is
-            every visual shape on the camera's rigid part; what a joint moves, such as a
-            gripper, is not part of it.
+            its view, up to :attr:`default_nearest_surface`; 0 if it does not.
         """
-        base = CameraDevices.rigid_base(world, camera.root)
-        across = math.tan(float(camera.field_of_view.horizontal_angle) / 2)
-        up = math.tan(float(camera.field_of_view.vertical_angle) / 2)
-        reach = 0.0
-        for body in world.bodies:
-            if (
-                not body.visual.shapes
-                or CameraDevices.rigid_base(world, body) is not base
-            ):
-                continue
-            camera_T_body = world.compute_forward_kinematics_np(
-                root=camera.root, tip=body
+        return max(
+            (self.reach_into_view(shape=shape) for shape in self.housing_shapes()),
+            default=0.0,
+        )
+
+    def housing_shapes(self) -> list[Shape]:
+        """
+        :return: The visual shapes on the camera's rigid part, which no joint moves; what a
+            joint moves, such as a gripper and what it holds, is no part of the housing.
+        """
+        devices = CameraDevices(world=self.world)
+        rigid_part = devices.rigid_part_of(entity=self.camera.root)
+        return [
+            shape
+            for body in self.world.bodies
+            if body.visual.shapes and devices.rigid_part_of(entity=body) is rigid_part
+            for shape in body.visual.shapes
+        ]
+
+    def reach_into_view(self, *, shape: Shape) -> float:
+        """
+        :param shape: A visual shape of the camera's housing.
+        :return: How far ahead of the lens, in metres, the shape reaches into the camera's
+            view, up to :attr:`default_nearest_surface`; 0 if it does not, or if its mesh
+            cannot be read.
+        """
+        if isinstance(shape, Mesh) and existing_mesh_file(shape) is None:
+            # the 3D view cannot draw it either; the bundle lists it as missing
+            logger.warning(
+                "%s is not found on this machine; the housing of %s is measured "
+                "without it",
+                shape.filename,
+                self.camera.name,
             )
-            for shape in body.visual.shapes:
-                if isinstance(shape, Mesh) and existing_mesh_file(shape) is None:
-                    # the 3D view cannot draw it either; the bundle lists it as missing
-                    logger.warning(
-                        "%s is not found on this machine; the housing of %s is measured "
-                        "without it",
-                        shape.filename,
-                        camera.name,
-                    )
-                    continue
-                try:
-                    mesh = shape.mesh.copy()
-                except (OSError, ValueError):
-                    # a mesh file found here that cannot be read
-                    continue
-                if len(mesh.faces) == 0:
-                    continue
-                mesh.apply_transform(camera_T_body @ shape.origin.to_np())
-                points, _ = trimesh.sample.sample_surface(mesh, HOUSING_SAMPLES, seed=0)
-                x, y, z = points.T
-                seen = (
-                    (z > 0)
-                    & (z < NEAREST_SURFACE)
-                    & (numpy.abs(x) < across * z)
-                    & (numpy.abs(y) < up * z)
-                )
-                if seen.any():
-                    reach = max(reach, float(z[seen].max()))
-        return reach
+            return 0.0
+        try:
+            camera_mesh = shape.mesh_in_frame(target_frame=self.camera.root)
+        except (OSError, ValueError):
+            # a mesh file found here that cannot be read
+            return 0.0
+        if len(camera_mesh.faces) == 0:
+            return 0.0
+        camera_P_surface, _ = trimesh.sample.sample_surface(
+            camera_mesh, self.housing_samples, seed=0
+        )
+        x, y, z = camera_P_surface.T
+        across = math.tan(float(self.camera.field_of_view.horizontal_angle) / 2)
+        up = math.tan(float(self.camera.field_of_view.vertical_angle) / 2)
+        seen = (
+            (z > 0)
+            & (z < self.default_nearest_surface)
+            & (numpy.abs(x) < across * z)
+            & (numpy.abs(y) < up * z)
+        )
+        return float(z[seen].max()) if seen.any() else 0.0
 
 
+# %% camera devices
+
+
+@dataclass(kw_only=True)
+class CameraMount:
+    """
+    Where a camera sits on its robot.
+    """
+
+    rigid_part: KinematicStructureEntity
+    """
+    The topmost entity the camera is fixed to with no joint between.
+    """
+
+    world_P_optical_frame: tuple[float, float, float]
+    """
+    The position of the camera's optical frame in the world.
+    """
+
+
+@dataclass(kw_only=True)
 class CameraDevices:
     """
     A robot's cameras grouped into devices: cameras on one rigid part whose optical
-    frames lie within :data:`DEVICE_REACH` of each other, directly or through another
-    camera of the group.
+    frames lie within :attr:`reach` of each other, directly or through another camera of
+    the device.
     """
 
-    @classmethod
-    def one_per_device(
-        cls, world: World, cameras: Sequence[RobotCamera]
-    ) -> List[RobotCamera]:
+    world: World
+    """
+    The world holding the cameras.
+    """
+
+    reach: float = 0.1
+    """
+    How far apart, in metres, the optical frames of two linked cameras of one device may
+    be.
+    """
+
+    def one_per_device(self, *, cameras: Sequence[RobotCamera]) -> list[RobotCamera]:
         """
-        :param world: The world holding the cameras.
         :param cameras: A robot's cameras.
         :return: One camera of each device, in the given order: its default camera, else
             its first.
         """
-        mounts = [
-            (
-                cls.rigid_base(world, camera.root),
-                NumericPose.of_entity(world, camera.root).position,
-            )
-            for camera in cameras
-        ]
+        mounts = [self.mount_of(camera=camera) for camera in cameras]
         kept = [
             next(
-                (cameras[index] for index in group if cameras[index].default_camera),
-                cameras[group[0]],
+                (cameras[index] for index in device if cameras[index].default_camera),
+                cameras[device[0]],
             )
-            for group in cls.groups(mounts)
+            for device in self.devices_of(mounts=mounts)
         ]
         return sorted(kept, key=cameras.index)
 
-    @staticmethod
-    def rigid_base(
-        world: World, entity: KinematicStructureEntity
+    def mount_of(self, *, camera: Camera) -> CameraMount:
+        """
+        :param camera: A camera of the world.
+        :return: Where it sits.
+        """
+        return CameraMount(
+            rigid_part=self.rigid_part_of(entity=camera.root),
+            world_P_optical_frame=NumericPose.of_entity(
+                self.world, camera.root
+            ).position,
+        )
+
+    def rigid_part_of(
+        self, *, entity: KinematicStructureEntity
     ) -> KinematicStructureEntity:
         """
-        :param world: The world holding the entity.
         :param entity: A body or region of the world.
         :return: The topmost entity it is fixed to with no joint between: the rigid part
             of the robot it sits on.
         """
-        while entity is not world.root:
+        while entity is not self.world.root:
             connection = entity.parent_connection
             if not isinstance(connection, FixedConnection):
                 break
             entity = connection.parent
         return entity
 
-    @staticmethod
-    def groups(
-        mounts: Sequence[Tuple[Hashable, Tuple[float, float, float]]],
-        reach: float = DEVICE_REACH,
-    ) -> List[List[int]]:
+    def devices_of(self, *, mounts: Sequence[CameraMount]) -> list[list[int]]:
         """
-        :param mounts: The rigid part of each camera and the position of its optical
-            frame.
-        :param reach: The largest distance between two linked cameras of one device.
+        :param mounts: Where each camera sits.
         :return: The camera indices of each device, ordered by their first camera.
         """
-        device = list(range(len(mounts)))
+        linked_to = list(range(len(mounts)))
 
-        def root(index: int) -> int:
-            while device[index] != index:
-                index = device[index]
-            return index
+        def device_index(camera_index: int) -> int:
+            """
+            :param camera_index: A camera's index.
+            :return: The index the camera's device is known by so far.
+            """
+            while linked_to[camera_index] != camera_index:
+                camera_index = linked_to[camera_index]
+            return camera_index
 
-        for first, (base, position) in enumerate(mounts):
+        for first, first_mount in enumerate(mounts):
             for second in range(first + 1, len(mounts)):
-                other_base, other_position = mounts[second]
-                if base is other_base and math.dist(position, other_position) <= reach:
-                    device[root(second)] = root(first)
-        groups: Dict[int, List[int]] = {}
-        for index in range(len(mounts)):
-            groups.setdefault(root(index), []).append(index)
-        return list(groups.values())
+                second_mount = mounts[second]
+                distance = math.dist(
+                    first_mount.world_P_optical_frame,
+                    second_mount.world_P_optical_frame,
+                )
+                if (
+                    first_mount.rigid_part is second_mount.rigid_part
+                    and distance <= self.reach
+                ):
+                    linked_to[device_index(second)] = device_index(first)
+        devices: dict[int, list[int]] = {}
+        for camera_index in range(len(mounts)):
+            devices.setdefault(device_index(camera_index), []).append(camera_index)
+        return list(devices.values())

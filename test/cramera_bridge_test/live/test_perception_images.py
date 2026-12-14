@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from typing_extensions import List, Optional, Sequence
 
-from cramera_bridge.cameras import FARTHEST_SURFACE, SeenDistances
+from cramera_bridge.cameras import SeenDistances
 from cramera_bridge.exceptions import UnknownPerceptionImage
 from cramera_bridge.live.bundles import LiveBundleWriter, PlanTrees
 from cramera_bridge.live.perception_images import (
@@ -365,7 +365,8 @@ def test_a_camera_that_names_its_usable_range_is_traced_up_to_its_farthest_dista
 def test_a_camera_that_names_no_farthest_distance_is_traced_as_far_as_ever(boxes):
     camera = boxes.camera
     assert camera.camera_range.maximum_distance == math.inf
-    assert SeenDistances.farthest_surface(camera) == FARTHEST_SURFACE
+    distances = SeenDistances(world=boxes.world, camera=camera)
+    assert distances.farthest_surface() == SeenDistances.farthest_traced
 
 
 def test_a_robot_without_a_default_camera_takes_no_images(boxes):
