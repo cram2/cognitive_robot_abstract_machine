@@ -263,6 +263,23 @@ class CubeSupport:
             result &= allowed.take(states_by_column[column].take(rows))
         return result
 
+    def extra_restrictions(self, *, enclosing: CubeSupport) -> CubeSupport:
+        """
+        :param enclosing: A support that holds this one.
+        :return: The restrictions of this support that the enclosing support does not
+            impose already, so a row of the enclosing support lies in this support
+            exactly when it lies in the result.
+        """
+        return CubeSupport(
+            scope=self.scope,
+            allowed_states={
+                column: allowed
+                for column, allowed in self.allowed_states.items()
+                if column not in enclosing.allowed_states
+                or not np.array_equal(allowed, enclosing.allowed_states[column])
+            },
+        )
+
     def allows(self, *, column: int, state: int) -> bool:
         """
         :param column: The column of a variable of the scope.
@@ -338,19 +355,6 @@ class Flows:
     """
     The rows that flow through every edge of a sum unit.
     """
-
-    def restricted_to_rows(self, *, start: int, stop: int) -> Flows:
-        """
-        :param start: The first row to keep.
-        :param stop: The row after the last row to keep.
-        :return: The flows of the rows from start to stop, numbered from zero.
-        """
-        return Flows(
-            rows_of_edges={
-                edge: rows[(rows >= start) & (rows < stop)] - start
-                for edge, rows in self.rows_of_edges.items()
-            }
-        )
 
     def log_likelihood(self) -> float:
         """
@@ -507,7 +511,7 @@ class StructuredDeterministicCircuit:
             children = unit.subcircuits
             rows_of_children = (
                 self.rows_of_children(
-                    children=children, states_by_column=states_by_column, rows=rows
+                    sum_unit=unit, states_by_column=states_by_column, rows=rows
                 )
                 if isinstance(unit, SumUnit)
                 else [rows] * len(children)
@@ -522,27 +526,75 @@ class StructuredDeterministicCircuit:
     def rows_of_children(
         self,
         *,
-        children: list[Unit],
+        sum_unit: SumUnit,
         states_by_column: npt.NDArray[np.int64],
         rows: npt.NDArray[np.int64],
     ) -> list[npt.NDArray[np.int64]]:
         """
-        :param children: The children of a sum unit.
+        :param sum_unit: A sum unit.
         :param states_by_column: The state of every variable in every row, one row of
             the array per column of the data.
         :param rows: Rows in the support of the sum unit.
-        :return: The rows in the support of every child; the children partition the
-            support of the sum unit, so the last child holds every row left.
+        :return: The rows in the support of every child, in their order in the given
+            rows; the children partition the support of the sum unit, so the last child
+            holds every row left.
         """
+        enclosing = self.supports[sum_unit.index]
+        restrictions = [
+            self.supports[child.index].extra_restrictions(enclosing=enclosing)
+            for child in sum_unit.subcircuits
+        ]
+        restricted_columns = {
+            column
+            for restriction in restrictions
+            for column in restriction.allowed_states
+        }
+        if len(restricted_columns) == 1:
+            [column] = restricted_columns
+            return self.rows_by_state(
+                restrictions=restrictions,
+                column=column,
+                states_by_column=states_by_column,
+                rows=rows,
+            )
         result = []
         remaining = rows
-        for child in children[:-1]:
-            inside = self.supports[child.index].contains(
+        for restriction in restrictions[:-1]:
+            inside = restriction.contains(
                 states_by_column=states_by_column, rows=remaining
             )
             result.append(remaining[inside])
             remaining = remaining[~inside]
         return result + [remaining]
+
+    def rows_by_state(
+        self,
+        *,
+        restrictions: list[CubeSupport],
+        column: int,
+        states_by_column: npt.NDArray[np.int64],
+        rows: npt.NDArray[np.int64],
+    ) -> list[npt.NDArray[np.int64]]:
+        """
+        :param restrictions: Supports that partition the states of one variable, each
+            restricting only that variable.
+        :param column: The column of the variable.
+        :param states_by_column: The state of every variable in every row, one row of
+            the array per column of the data.
+        :param rows: Rows.
+        :return: The rows in every support, in their order in the given rows.
+        """
+        support_of_state = np.zeros(
+            self.variable_states[column].number_of_states, dtype=np.int16
+        )
+        for index, restriction in enumerate(restrictions):
+            support_of_state[restriction.allowed_states[column]] = index
+        support_of_rows = support_of_state.take(states_by_column[column].take(rows))
+        rows_in_support_order = rows.take(np.argsort(support_of_rows, kind="stable"))
+        return np.split(
+            rows_in_support_order,
+            np.cumsum(np.bincount(support_of_rows, minlength=len(restrictions)))[:-1],
+        )
 
     def estimate_parameters(self, *, flows: Flows, pseudocount: float) -> None:
         """
@@ -904,13 +956,14 @@ class Strudel:
         :return: The state of every value.
         :raises ValueOutsideDomainError: If no state holds a value.
         """
+        # Column-major, so that :meth:`StructuredDeterministicCircuit.flows` reads
+        # every column without copying the rows.
         result = np.stack(
             [
                 states.states_of_values(values=data[:, column])
                 for column, states in enumerate(variable_states)
-            ],
-            axis=1,
-        )
+            ]
+        ).T
         outside_rows, outside_columns = np.nonzero(result < 0)
         if len(outside_rows):
             raise ValueOutsideDomainError(
@@ -946,9 +999,11 @@ class Strudel:
         result = StructuredDeterministicCircuit.from_chow_liu_tree(
             tree=tree, variable_states=variable_states
         )
-        every_state = np.concatenate([states, validation_states])
         flows = self.fitted_flows(
-            circuit=result, states=every_state, training_rows=len(states), scores=scores
+            circuit=result,
+            states=states,
+            validation_states=validation_states,
+            scores=scores,
         )
         for _ in range(self.maximum_splits):
             if (
@@ -974,8 +1029,8 @@ class Strudel:
             splits.append(split)
             flows = self.fitted_flows(
                 circuit=result,
-                states=every_state,
-                training_rows=len(states),
+                states=states,
+                validation_states=validation_states,
                 scores=scores,
             )
         return result
@@ -1025,7 +1080,7 @@ class Strudel:
         *,
         circuit: StructuredDeterministicCircuit,
         states: npt.NDArray[np.int64],
-        training_rows: int,
+        validation_states: npt.NDArray[np.int64],
         scores: list[float],
     ) -> Flows:
         """
@@ -1033,22 +1088,18 @@ class Strudel:
         the validation rows.
 
         :param circuit: The circuit.
-        :param states: The states of the training rows followed by the validation rows.
-        :param training_rows: The number of training rows.
+        :param states: The states of the training rows.
+        :param validation_states: The states of the validation rows.
         :param scores: Extended by the mean log-likelihood of the validation rows.
         :return: The flows of the training rows the parameters were estimated from.
         """
-        flows = circuit.flows(states=states)
-        training = flows.restricted_to_rows(start=0, stop=training_rows)
-        circuit.estimate_parameters(flows=training, pseudocount=self.pseudocount)
-        validation_rows = len(states) - training_rows
+        result = circuit.flows(states=states)
+        circuit.estimate_parameters(flows=result, pseudocount=self.pseudocount)
         scores.append(
-            flows.restricted_to_rows(
-                start=training_rows, stop=len(states)
-            ).log_likelihood()
-            / validation_rows
+            circuit.flows(states=validation_states).log_likelihood()
+            / len(validation_states)
         )
-        return training
+        return result
 
     @staticmethod
     def edge_with_most_flow(
