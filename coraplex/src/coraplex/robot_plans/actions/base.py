@@ -53,6 +53,14 @@ class GoalWithBaseHeld(CoraplexTickedNode, Parallel):
     that goal, see :meth:`Action.keep_base_still_beside`.
     """
 
+    @classproperty
+    def runs_its_children_as_one_step(cls) -> bool:
+        """
+        :return: True: a node put next to the goal runs next to the hold on the base
+            too, not inside this goal.
+        """
+        return True
+
 
 # %% actions
 

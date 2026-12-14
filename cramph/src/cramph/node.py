@@ -2345,18 +2345,6 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
         """
         return f"{self.name}#{self.index}"
 
-    @property
-    def constructor_arguments(self) -> dict[str, Any]:
-        """
-        :return: The value of every field this node is constructed with, by its name.
-        """
-        return {
-            # a field known only by its name can only be read with getattr
-            constructor_field.name: getattr(self, constructor_field.name)
-            for constructor_field in fields(self)
-            if constructor_field.init
-        }
-
     def rebuilt_by(self, *, rebuild: NodeRebuild) -> Self | None:
         """
         :param rebuild: Builds the nodes this node holds anew and rebinds what it refers
@@ -2365,7 +2353,12 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
             and every list of nodes among its constructor arguments built anew, or None
             if `rebuild` leaves out such a node or every node of such a list.
         """
-        arguments = self.constructor_arguments
+        arguments = {
+            # a field known only by its name can only be read with getattr
+            constructor_field.name: getattr(self, constructor_field.name)
+            for constructor_field in fields(self)
+            if constructor_field.init
+        }
         held_nodes = {
             name: rebuild.rebuilt(node=value)
             for name, value in arguments.items()
@@ -2475,6 +2468,18 @@ class NodeRebuild(ABC):
         """
         :param value: A node of no statechart, or anything it was constructed with.
         :return: `value` referring to what the nodes built anew refer to.
+        """
+
+    @abstractmethod
+    def take_counterpart(
+        self, *, node: StatechartNode, counterpart: StatechartNode
+    ) -> None:
+        """
+        Takes `counterpart` as `node` built anew, so that :meth:`rebuilt` returns it for
+        `node` from now on.
+
+        :param node: A child a node created when it expanded.
+        :param counterpart: The child the node built anew from it created in its place.
         """
 
 
@@ -2640,11 +2645,15 @@ class CompositeNode(StatechartNode):
     """
 
     children_created_by_expansion: list[StatechartNode] = field(
-        default_factory=list, init=False, repr=False
+        default_factory=list,
+        init=False,
+        repr=False,
+        metadata=JSONMetadata(serialize=True).as_dict(),
     )
     """
     The children :meth:`expand` created, which a node built anew from this one creates
-    again when it expands.
+    again when it expands. Sent along with the node, because a receiver does not expand
+    it again.
     """
 
     structuring_framework: Framework | None = None
@@ -2840,6 +2849,21 @@ class CompositeNode(StatechartNode):
         .. warning:: Nodes have not been built yet.
         """
         return None
+
+    def finish_expanding(self, *, held_before_expanding: list[StatechartNode]) -> None:
+        """
+        Records the children :meth:`expand` created, see
+        :attr:`children_created_by_expansion`.
+
+        Called once, right after :meth:`expand`.
+
+        :param held_before_expanding: The children this node held before it expanded.
+        """
+        self.children_created_by_expansion = [
+            child
+            for child in self.nodes
+            if not any(child is held for held in held_before_expanding)
+        ]
 
     def check_children(self) -> None:
         """

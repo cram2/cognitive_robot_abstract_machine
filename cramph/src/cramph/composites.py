@@ -113,6 +113,24 @@ class CompositeNodeEndingItsChildren(
 # %% the plan language: composing a list of nodes
 
 
+@dataclass(kw_only=True)
+class ChildrenToRebuild:
+    """
+    The children of a control structure node that a node built anew from it takes once
+    it expanded, see :meth:`ControlStructureNode.rebuilt_by`.
+    """
+
+    source: ControlStructureNode
+    """
+    The node built anew, whose children these are.
+    """
+
+    rebuild: NodeRebuild
+    """
+    What builds them anew.
+    """
+
+
 @dataclass(repr=False, eq=False, kw_only=True)
 class ControlStructureNode(CompositeNode, ABC):
     """
@@ -132,6 +150,22 @@ class ControlStructureNode(CompositeNode, ABC):
     """
     The children of this goal, in order.
     """
+
+    _children_to_rebuild: ChildrenToRebuild | None = field(
+        default=None, init=False, repr=False
+    )
+    """
+    The children this node takes once it expanded, if it was built anew, see
+    :meth:`rebuilt_by`.
+    """
+
+    @classproperty
+    def runs_its_children_as_one_step(cls) -> bool:
+        """
+        :return: Whether its children together are one step, so that a node is put next
+            to this node rather than next to one of them, see :meth:`step_holding`.
+        """
+        return False
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -210,11 +244,14 @@ class ControlStructureNode(CompositeNode, ABC):
         :param node: A node of a statechart.
         :return: `node`, or the node above it, that the closest control structure node
             above `node` holds as a step, or the top-level node above `node` when no
-            control structure node is above it.
+            control structure node is above it. A control structure node that runs its
+            children as one step is that step, see
+            :attr:`runs_its_children_as_one_step`.
         """
         step = node.find_upwards(
-            predicate=lambda holder: isinstance(
-                holder.parent_node, ControlStructureNode
+            predicate=lambda holder: (
+                isinstance(holder.parent_node, ControlStructureNode)
+                and not holder.parent_node.runs_its_children_as_one_step
             )
         )
         if step is not None:
@@ -323,34 +360,38 @@ class ControlStructureNode(CompositeNode, ABC):
 
     def rebuilt_by(self, *, rebuild: NodeRebuild) -> Self | None:
         """
-        Differs from :meth:`~cramph.node.StatechartNode.rebuilt_by` in also handing the
-        node built anew, built anew, every child that is no constructor argument and
-        that :meth:`expand` did not create; it creates the others again as it expands.
-
-        .. note:: Those children come before the ones its expansion appends.
+        Differs from :meth:`~cramph.node.StatechartNode.rebuilt_by` in also giving the
+        node built anew, once it expanded, every child that is no constructor argument
+        and that :meth:`expand` did not create, built anew in its place among the
+        children, see :meth:`finish_expanding`.
         """
         rebuilt = super().rebuilt_by(rebuild=rebuild)
         if rebuilt is None:
             return None
-        constructed = [
-            node
-            for value in self.constructor_arguments.values()
-            for node in (value if isinstance(value, list) else [value])
-            if isinstance(node, StatechartNode)
-        ]
-        handed = [
-            child
-            for child in self.nodes
-            if not any(
-                child is other
-                for other in [*constructed, *self.children_created_by_expansion]
-            )
-        ]
-        if not handed:
-            return rebuilt
-        for child in rebuild.rebuilt_children(owner=self, children=handed):
-            rebuilt.add_node(node=child)
+        rebuilt._children_to_rebuild = ChildrenToRebuild(source=self, rebuild=rebuild)
         return rebuilt
+
+    def finish_expanding(self, *, held_before_expanding: list[StatechartNode]) -> None:
+        """
+        Differs from :meth:`~cramph.node.CompositeNode.finish_expanding` in also taking
+        the children of the node this one was built anew from, see :meth:`rebuilt_by`.
+
+        A child that node created stands for the one this node created in its place.
+        """
+        super().finish_expanding(held_before_expanding=held_before_expanding)
+        children_to_rebuild = self._children_to_rebuild
+        if children_to_rebuild is None:
+            return
+        self._children_to_rebuild = None
+        source, rebuild = children_to_rebuild.source, children_to_rebuild.rebuild
+        for created, counterpart in zip(
+            source.children_created_by_expansion, self.children_created_by_expansion
+        ):
+            rebuild.take_counterpart(node=created, counterpart=counterpart)
+        rebuilt_children = rebuild.rebuilt_children(owner=source, children=source.nodes)
+        for position, child in enumerate(rebuilt_children):
+            if not self._has_child(node=child):
+                self._insert_at(position=position, node=child)
 
 
 @dataclass(repr=False, eq=False, kw_only=True)

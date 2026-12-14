@@ -425,6 +425,23 @@ def test_an_inserted_step_keeps_its_position_after_json_round_trip() -> None:
     assert_children_keep_their_order_after_json_round_trip(msc, sequence)
 
 
+def test_the_children_a_node_created_are_known_after_json_round_trip() -> None:
+    msc = Statechart(context=StatechartContext(world=World()))
+    msc.add_node(node=(sequence := SequenceCreatingItsSteps()))
+    sequence.add_node(node=ConstTrueNode(name="added"))
+
+    msc_copy = Statechart.from_json(
+        data=json.loads(json.dumps(msc.to_json())),
+        context=StatechartContext(world=World()),
+    )
+
+    sequence_copy = msc_copy.get_node_by_index(index=sequence.index)
+    assert sequence_copy.children_created_by_expansion == [
+        msc_copy.get_node_by_index(index=node.index)
+        for node in sequence.children_created_by_expansion
+    ]
+
+
 def test_node_referenced_by_another_node_is_one_instance_after_json_round_trip() -> (
     None
 ):

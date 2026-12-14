@@ -25,6 +25,7 @@ from coraplex.plans.plan_transformation import (
     logger as transformation_logger,
 )
 from coraplex.plans.underspecified import PlanChildChooser
+from coraplex.plans.failure_diagnosis.causal_graph import PlanConflictEdges
 from coraplex.robot_plans.actions.base import Action, GoalAction
 from coraplex.robot_plans.actions.composite.facing import FaceAndLookAtAction
 from coraplex.robot_plans.actions.composite.transporting import (
@@ -47,6 +48,7 @@ from coraplex.robot_plans.actions.core.pick_up import (
 from coraplex.robot_plans.actions.core.placing import PlaceAction
 from coraplex.robot_plans.actions.core.robot_body import (
     MoveFingersToWidthAction,
+    MoveManipulatorAction,
     MoveTorsoAction,
     ParkArmsAction,
     SetGripperAction,
@@ -94,7 +96,7 @@ from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.world_entity import Body
-from ..conftest import left_or_only_arm, physically_simulated_executor
+from ..conftest import left_or_only_arm, nodes_of_type, physically_simulated_executor
 from ..test_transporting import pick_and_place_of_the_milk
 from ...plan_running import (
     context_of,
@@ -1506,6 +1508,92 @@ def test_a_node_inserted_alongside_one_running_in_parallel_joins_that_parallel(
     assert steps_of(plan) == [in_parallel]
     assert in_parallel.nodes[:2] == [torso_move, parking]
     assert isinstance(in_parallel.nodes[2], MoveGripper)
+
+
+# %% inserting next to a pose goal reached with the base held
+
+
+@dataclass(kw_only=True)
+class OpenAGripperBeforeEveryPose(SequentialInsertion[CartesianPose]):
+    """
+    Puts a goal opening a gripper in front of every pose goal.
+    """
+
+    end_effector: EndEffector
+    """
+    The end effector whose gripper is opened.
+    """
+
+    @property
+    def position(self) -> InsertionPosition:
+        return InsertionPosition.BEFORE
+
+    def is_applicable(self, *, plan_node: CartesianPose) -> bool:
+        return True
+
+    def anchor(self, *, plan_node: CartesianPose) -> StatechartNode:
+        return plan_node
+
+    def nodes_to_insert(self, *, plan_node: CartesianPose) -> list[StatechartNode]:
+        return [gripper_goal(self.end_effector, GripperState.OPEN)]
+
+
+@dataclass(kw_only=True)
+class OpenAGripperAlongsideEveryPose(ParallelInsertion[CartesianPose]):
+    """
+    Opens a gripper while every pose goal runs.
+    """
+
+    end_effector: EndEffector
+    """
+    The end effector whose gripper is opened.
+    """
+
+    def is_applicable(self, *, plan_node: CartesianPose) -> bool:
+        return True
+
+    def anchor(self, *, plan_node: CartesianPose) -> StatechartNode:
+        return plan_node
+
+    def nodes_to_insert(self, *, plan_node: CartesianPose) -> list[StatechartNode]:
+        return [gripper_goal(self.end_effector, GripperState.OPEN)]
+
+
+def test_a_node_inserted_before_a_pose_runs_before_the_hold_on_the_base_beside_it(
+    pr2_apartment_context,
+):
+    world, view, extensions = pr2_apartment_context
+    arm = left_or_only_arm(view)
+    plan = Sequence(
+        nodes=[MoveManipulatorAction(goal_pose=Pose3Dimensional(), arm=arm)]
+    )
+
+    rewritten(
+        plan,
+        extensions,
+        [OpenAGripperBeforeEveryPose(end_effector=arm.end_effector)],
+    )
+
+    assert kinds_of_the_steps_of(plan) == [MoveGripper, CartesianPose]
+
+
+def test_a_node_inserted_alongside_a_pose_is_no_part_of_its_goal(
+    pr2_apartment_context,
+):
+    world, view, extensions = pr2_apartment_context
+    arm = left_or_only_arm(view)
+    plan = Sequence(
+        nodes=[MoveManipulatorAction(goal_pose=Pose3Dimensional(), arm=arm)]
+    )
+
+    rewritten(
+        plan,
+        extensions,
+        [OpenAGripperAlongsideEveryPose(end_effector=arm.end_effector)],
+    )
+
+    [inserted] = nodes_of_type(plan, MoveGripper)
+    assert PlanConflictEdges().outermost_goal_node_of(node=inserted) is inserted
 
 
 # %% transformations that collide on one node

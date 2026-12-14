@@ -33,6 +33,7 @@ from cramph.nodes_for_testing import (
     NodeFailingOnObservingFalse,
     NodeObservingAFixedValue,
     NodeSucceedingOnObservingTrue,
+    ParallelThatIsOneStep,
 )
 from cramph.statechart import Statechart
 
@@ -476,6 +477,17 @@ def test_a_step_holds_itself(statechart_executor: StatechartExecutor) -> None:
     statechart.add_node(node=Sequence(nodes=[step]))
 
     assert ControlStructureNode.step_holding(node=step) is step
+
+
+def test_a_node_running_its_children_as_one_step_is_the_step_holding_them(
+    statechart_executor: StatechartExecutor,
+) -> None:
+    statechart = Statechart(context=statechart_executor.context)
+    nested = _succeeding("nested")
+    one_step = ParallelThatIsOneStep(nodes=[nested, _succeeding("beside")])
+    statechart.add_node(node=Sequence(nodes=[one_step]))
+
+    assert ControlStructureNode.step_holding(node=nested) is one_step
 
 
 def test_without_a_language_node_above_the_top_level_node_holds_a_node(

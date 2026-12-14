@@ -12,7 +12,7 @@ import krrood.symbolic_math.symbolic_math as sm
 from cramph.node import EndedByOwner, SucceedsOnObservingTrue, FailsOnObservingFalse
 from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.exceptions import StatechartError
-from cramph.composites import Sequence
+from cramph.composites import Parallel, Sequence
 from cramph.node import (
     StatechartNode,
     CompositeNode,
@@ -21,6 +21,7 @@ from cramph.node import (
     expanded_child_field,
 )
 from cramph.monitors import CountTicks, Pulse
+from krrood.patterns.classproperty import classproperty
 from krrood.symbolic_math.symbolic_math import FloatVariable
 from semantic_digital_twin.world_description.world_entity import WorldEntityWithID
 
@@ -182,6 +183,20 @@ class SequenceCreatingItsSteps(Sequence):
     def expand(self) -> None:
         for _ in range(3):
             self.add_node(node=ConstTrueNode())
+
+
+@dataclass(repr=False, eq=False, kw_only=True)
+class ParallelThatIsOneStep(Parallel):
+    """
+    A parallel whose children together are one step.
+    """
+
+    @classproperty
+    def runs_its_children_as_one_step(cls) -> bool:
+        """
+        :return: True, since its children together are one step.
+        """
+        return True
 
 
 @dataclass(repr=False, eq=False, kw_only=True)

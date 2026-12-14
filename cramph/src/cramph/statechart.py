@@ -584,11 +584,7 @@ class Statechart(SubclassJSONSerializer):
         node.adopt_handed_children()
         held_before_expanding = list(node.nodes)
         node.expand()
-        node.children_created_by_expansion = [
-            child
-            for child in node.nodes
-            if not any(child is held for held in held_before_expanding)
-        ]
+        node.finish_expanding(held_before_expanding=held_before_expanding)
 
     def _register_node(self, *, node: StatechartNode) -> None:
         """

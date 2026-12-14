@@ -234,6 +234,19 @@ def test_a_sequence_keeps_its_children_that_are_not_left_out() -> None:
 # %% children a node holds beyond those it creates
 
 
+def _rebuilt_in_a_statechart_of_its_own(
+    node: SequenceCreatingItsSteps,
+    rebuild: RebuildLeavingNodesOut,
+    statechart_context: StatechartContext,
+) -> SequenceCreatingItsSteps:
+    """
+    :return: `node` built anew by `rebuild`, after it joined a statechart of its own.
+    """
+    rebuilt = rebuild.rebuilt(node=node)
+    Statechart(context=statechart_context).add_node(node=rebuilt)
+    return rebuilt
+
+
 def test_a_node_creating_its_children_is_built_anew_holding_those_it_was_handed(
     statechart_context: StatechartContext,
 ) -> None:
@@ -243,12 +256,15 @@ def test_a_node_creating_its_children_is_built_anew_holding_those_it_was_handed(
     Statechart(context=statechart_context).add_node(node=sequence)
     rebuild = RebuildLeavingNodesOut()
 
-    rebuilt = rebuild.rebuilt(node=sequence)
+    rebuilt = _rebuilt_in_a_statechart_of_its_own(sequence, rebuild, statechart_context)
 
-    assert rebuilt.nodes == [rebuild.built[handed]]
+    assert rebuilt.nodes[0] is rebuild.built[handed]
+    assert [child.name for child in rebuilt.nodes] == [
+        child.name for child in sequence.nodes
+    ]
 
 
-def test_a_node_creating_its_children_is_built_anew_holding_those_added_later(
+def test_a_child_added_after_a_node_created_its_children_keeps_its_place_when_built_anew(
     statechart_context: StatechartContext,
 ) -> None:
     sequence = SequenceCreatingItsSteps(name="steps")
@@ -257,24 +273,26 @@ def test_a_node_creating_its_children_is_built_anew_holding_those_added_later(
     sequence.add_node(node=added)
     rebuild = RebuildLeavingNodesOut()
 
-    rebuilt = rebuild.rebuilt(node=sequence)
+    rebuilt = _rebuilt_in_a_statechart_of_its_own(sequence, rebuild, statechart_context)
 
-    assert rebuilt.nodes == [rebuild.built[added]]
+    assert rebuilt.nodes[-1] is rebuild.built[added]
+    assert [child.name for child in rebuilt.nodes] == [
+        child.name for child in sequence.nodes
+    ]
 
 
-def test_a_node_built_anew_creates_its_children_again_when_it_joins(
+def test_a_child_built_anew_refers_to_the_child_its_parent_created_again(
     statechart_context: StatechartContext,
 ) -> None:
     sequence = SequenceCreatingItsSteps(name="steps")
-    sequence.add_node(node=_succeeding("handed"))
     Statechart(context=statechart_context).add_node(node=sequence)
-    rebuilt = RebuildLeavingNodesOut().rebuilt(node=sequence)
+    counter = CountNodeResets(node=sequence.nodes[0], target=2)
+    sequence.add_node(node=counter)
+    rebuild = RebuildLeavingNodesOut()
 
-    Statechart(context=statechart_context).add_node(node=rebuilt)
+    rebuilt = _rebuilt_in_a_statechart_of_its_own(sequence, rebuild, statechart_context)
 
-    assert [type(child) for child in rebuilt.nodes] == [
-        type(child) for child in sequence.nodes
-    ]
+    assert rebuild.built[counter].node is rebuilt.nodes[0]
 
 
 def test_a_created_child_that_was_replaced_is_created_again_rather_than_handed(
@@ -289,9 +307,11 @@ def test_a_created_child_that_was_replaced_is_created_again_rather_than_handed(
     statechart.add_node(node=sequence)
     statechart.replace(node=sequence.nodes[0], replacement=ConstTrueNode())
 
-    rebuilt = RebuildLeavingNodesOut().rebuilt(node=sequence)
+    rebuilt = _rebuilt_in_a_statechart_of_its_own(
+        sequence, RebuildLeavingNodesOut(), statechart_context
+    )
 
-    assert rebuilt.nodes == []
+    assert len(rebuilt.nodes) == len(sequence.nodes)
 
 
 # %% a condition reading the counterparts of the nodes it reads
