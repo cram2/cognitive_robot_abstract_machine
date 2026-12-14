@@ -130,9 +130,6 @@ class TerminalFillConstraintTask(
     """Tolerance around zero for the residual fill rate, in normalized fill per
     second."""
 
-    cruise_velocity: float = 0.05
-    """The rate the normalized fill level is driven at, in fill per second."""
-
     weight: float = DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE
     """QP constraint weight of the fill row."""
 
@@ -381,9 +378,6 @@ class KeepProjectileInReceiver(
     """Moves the source so the stream it pours lands on the receiver's opening
     centre; its error is the distance between the two."""
 
-    cruise_velocity: float = 0.2
-    """The speed the landing point is moved at, in metres per second."""
-
     threshold: float = 0.02
     """Distance within which the landing point counts as inside the opening, in
     metres."""
@@ -451,10 +445,6 @@ class KeepSourceRimAboveReceiverRim(
 
     weight: float = DefaultWeights.WEIGHT_MAXIMUM
     """QP constraint weight of the clearance."""
-
-    cruise_velocity: float = 0.2
-    """The vertical speed the clearance is restored at, in metres per
-    second."""
 
     @property
     def maximum_clearance(self) -> float:
