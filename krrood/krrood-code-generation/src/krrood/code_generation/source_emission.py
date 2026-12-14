@@ -159,7 +159,9 @@ class ValueSourceEmitter(SourceEmitter[EmittedType], ABC):
         """Like :meth:`SourceEmitter.unsupported_subject_error`, but the
         :class:`ObjectNotSerializableError` that names the supported scalar
         types."""
-        return ObjectNotSerializableError(subject, cls.supported_scalar_types)
+        return ObjectNotSerializableError(
+            value=subject, supported_types=cls.supported_scalar_types
+        )
 
 
 @dataclass(kw_only=True)

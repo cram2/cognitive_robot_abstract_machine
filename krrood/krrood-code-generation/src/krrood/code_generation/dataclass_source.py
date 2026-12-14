@@ -25,7 +25,7 @@ from krrood.patterns.classproperty import classproperty
 # %% ObjectSource
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ObjectSource:
     """
     The eval-able Python constructor source for an object, plus its type dependencies.
@@ -45,14 +45,14 @@ class ObjectSource:
 # %% ObjectSourceSerializer
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ObjectSourceSerializer(ABC):
     """
     Converts an object to eval-able Python constructor source.
     """
 
     @abstractmethod
-    def to_source(self, instance: Any) -> ObjectSource:
+    def to_source(self, *, instance: Any) -> ObjectSource:
         """
         Return the constructor source and referenced types for ``instance``.
 
@@ -64,7 +64,7 @@ class ObjectSourceSerializer(ABC):
 # %% DataclassConstructorSerializer
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DataclassConstructorSerializer(ObjectSourceSerializer):
     """
     Emits ``DataclassType(field=value, ...)`` source for dataclass instances whose
@@ -83,11 +83,14 @@ class DataclassConstructorSerializer(ObjectSourceSerializer):
         """
         return ValueSourceEmitter.supported_scalar_types
 
-    def to_source(self, instance: Any) -> ObjectSource:
+    def to_source(self, *, instance: Any) -> ObjectSource:
         if not dataclasses.is_dataclass(instance) or isinstance(instance, type):
-            raise ObjectNotSerializableError(instance, self.supported_scalar_types)
+            raise ObjectNotSerializableError(
+                value=instance, supported_types=self.supported_scalar_types
+            )
         context = SourceEmissionContext()
         expression = ValueSourceEmitter.emit_source(subject=instance, context=context)
         return ObjectSource(
-            ast_unparse_expression(expression), context.referenced_types
+            source=ast_unparse_expression(expression),
+            referenced_types=context.referenced_types,
         )
