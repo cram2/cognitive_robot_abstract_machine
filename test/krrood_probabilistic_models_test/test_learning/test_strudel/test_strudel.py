@@ -31,6 +31,7 @@ from krrood.probabilistic_models.learning.structure.strudel.exceptions import (
     ValueOutsideDomainError,
 )
 from krrood.probabilistic_models.learning.structure.strudel.strudel import (
+    DistinctStates,
     IntervalStates,
     Strudel,
     StructuredDeterministicCircuit,
@@ -120,7 +121,8 @@ def fit(
     Estimate the parameters of the circuit from rows with the learner's pseudocount.
     """
     circuit.estimate_parameters(
-        flows=circuit.flows(states=states), pseudocount=strudel.pseudocount
+        flows=circuit.flows(states=DistinctStates.from_states(states=states)),
+        pseudocount=strudel.pseudocount,
     )
 
 
@@ -130,7 +132,9 @@ def mean_log_likelihood(
     """
     :return: The mean log-likelihood of the rows under the circuit.
     """
-    return circuit.flows(states=states).log_likelihood() / len(states)
+    return circuit.flows(
+        states=DistinctStates.from_states(states=states)
+    ).log_likelihood() / len(states)
 
 
 def layered(*, circuit: StructuredDeterministicCircuit) -> LayeredProbabilisticCircuit:
@@ -247,20 +251,22 @@ def test_weights_are_the_smoothed_frequencies_of_the_flows(bits):
     circuit = fitted_circuit(strudel=strudel, bits=bits)
 
     flows = circuit.flows(
-        states=states_of_rows(strudel=strudel, bits=bits, rows=bits.rows())
+        states=DistinctStates.from_states(
+            states=states_of_rows(strudel=strudel, bits=bits, rows=bits.rows())
+        )
     )
 
-    for edge, rows in flows.rows_of_edges.items():
+    for edge, count in flows.counts_of_edges.items():
         siblings = [
-            len(other_rows)
-            for other, other_rows in flows.rows_of_edges.items()
+            other_count
+            for other, other_count in flows.counts_of_edges.items()
             if other.sum_unit is edge.sum_unit
         ]
         log_weight = circuit.circuit.graph.get_edge_data(
             edge.sum_unit.index, edge.child.index
         )
         assert np.exp(log_weight) == pytest.approx(
-            (len(rows) + pseudocount) / (sum(siblings) + pseudocount * len(siblings))
+            (count + pseudocount) / (sum(siblings) + pseudocount * len(siblings))
         )
 
 
@@ -298,12 +304,12 @@ def test_sum_units_without_rows_get_uniform_weights(bits):
 
     fit(circuit=circuit, strudel=strudel, states=states)
 
-    flows = circuit.flows(states=states)
-    for edge, rows in flows.rows_of_edges.items():
+    flows = circuit.flows(states=DistinctStates.from_states(states=states))
+    for edge in flows.counts_of_edges:
         siblings = [
-            other for other in flows.rows_of_edges if other.sum_unit is edge.sum_unit
+            other for other in flows.counts_of_edges if other.sum_unit is edge.sum_unit
         ]
-        if any(len(flows.rows_of_edges[other]) for other in siblings):
+        if any(flows.counts_of_edges[other] for other in siblings):
             continue
         log_weight = circuit.circuit.graph.get_edge_data(
             edge.sum_unit.index, edge.child.index
@@ -322,7 +328,8 @@ def test_split_keeps_the_circuit_valid_and_deterministic(strudel, bits):
     states = states_of_rows(strudel=strudel, bits=bits, rows=bits.rows())
     circuit = fitted_circuit(strudel=strudel, bits=bits)
     edge = Strudel.edge_with_most_flow(
-        circuit=circuit, flows=circuit.flows(states=states)
+        circuit=circuit,
+        flows=circuit.flows(states=DistinctStates.from_states(states=states)),
     )
 
     circuit.split(
@@ -340,7 +347,8 @@ def test_split_adds_one_product_per_state_of_the_variable(strudel, bits):
     states = states_of_rows(strudel=strudel, bits=bits, rows=bits.rows())
     circuit = fitted_circuit(strudel=strudel, bits=bits)
     edge = Strudel.edge_with_most_flow(
-        circuit=circuit, flows=circuit.flows(states=states)
+        circuit=circuit,
+        flows=circuit.flows(states=DistinctStates.from_states(states=states)),
     )
     children_before = len(edge.sum_unit.subcircuits)
 
@@ -362,7 +370,8 @@ def test_split_does_not_lower_the_maximum_likelihood(bits):
     circuit = fitted_circuit(strudel=strudel, bits=bits)
     before = mean_log_likelihood(circuit=circuit, states=states)
     edge = Strudel.edge_with_most_flow(
-        circuit=circuit, flows=circuit.flows(states=states)
+        circuit=circuit,
+        flows=circuit.flows(states=DistinctStates.from_states(states=states)),
     )
 
     circuit.split(
@@ -395,14 +404,16 @@ def test_edge_with_most_flow_has_the_most_rows(strudel, bits):
     """
     circuit = fitted_circuit(strudel=strudel, bits=bits)
     flows = circuit.flows(
-        states=states_of_rows(strudel=strudel, bits=bits, rows=bits.rows())
+        states=DistinctStates.from_states(
+            states=states_of_rows(strudel=strudel, bits=bits, rows=bits.rows())
+        )
     )
 
     edge = Strudel.edge_with_most_flow(circuit=circuit, flows=flows)
 
-    assert len(flows.rows_of_edges[edge]) == max(
-        len(rows)
-        for other, rows in flows.rows_of_edges.items()
+    assert flows.counts_of_edges[edge] == max(
+        count
+        for other, count in flows.counts_of_edges.items()
         if circuit.split_variables(edge=other)
     )
 
@@ -417,7 +428,59 @@ def test_most_dependent_variable_shares_the_most_information():
     states[:50, 2] = 1 - states[:50, 2]
     states[400:, 3] = 1 - states[400:, 3]
 
-    assert Strudel.most_dependent_variable(columns=[0, 1, 2, 3], states=states) == 1
+    distinct = DistinctStates.from_states(states=states)
+
+    assert (
+        Strudel.most_dependent_variable(
+            columns=[0, 1, 2, 3],
+            states=distinct,
+            distinct_rows=np.arange(len(distinct.row_counts)),
+        )
+        == 1
+    )
+
+
+# %% distinct rows
+
+
+def test_distinct_states_count_every_row_once():
+    """
+    The distinct rows are the rows without repetitions, each counted as often as it
+    occurs, also when the states of a row need more than one word to compare.
+    """
+    generator = np.random.default_rng(0)
+    states = np.concatenate(
+        [
+            generator.integers(0, 2, (300, 40)),
+            generator.integers(0, 1000, (300, 40)),
+        ]
+    )
+    states = np.concatenate([states, states[:100]])
+
+    distinct = DistinctStates.from_states(states=states)
+
+    expected_rows, expected_counts = np.unique(states, axis=0, return_counts=True)
+    order = np.lexsort(distinct.states_by_column[::-1])
+    assert np.array_equal(distinct.states_by_column.T[order], expected_rows)
+    assert np.array_equal(distinct.row_counts[order], expected_counts)
+    assert distinct.number_of_rows == len(states)
+
+
+def test_flows_of_distinct_rows_count_the_repeated_rows(strudel, bits):
+    """
+    Repeating every row doubles the number of rows through every edge.
+    """
+    circuit = fitted_circuit(strudel=strudel, bits=bits)
+    states = states_of_rows(strudel=strudel, bits=bits, rows=bits.rows())
+
+    once = circuit.flows(states=DistinctStates.from_states(states=states))
+    twice = circuit.flows(
+        states=DistinctStates.from_states(states=np.concatenate([states, states]))
+    )
+
+    assert twice.counts_of_edges == {
+        edge: 2 * count for edge, count in once.counts_of_edges.items()
+    }
 
 
 # %% learning

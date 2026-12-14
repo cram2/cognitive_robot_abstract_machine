@@ -124,6 +124,23 @@ def test_binned_mutual_information_counted_in_chunks_is_that_of_all_rows_at_once
     np.testing.assert_allclose(in_chunks, at_once)
 
 
+def test_binned_mutual_information_of_counted_rows_is_that_of_the_repeated_rows():
+    """
+    Counting a row several times gives the estimate of repeating it that often.
+    """
+    generator = np.random.default_rng(0)
+    levels = generator.integers(0, 3, (50, 4))
+    row_counts = generator.integers(1, 5, 50)
+    estimator = BinnedMutualInformation(rows_per_chunk=7)
+
+    counted = estimator.estimate_from_levels(levels=levels, row_counts=row_counts)
+    repeated = estimator.estimate_from_levels(
+        levels=np.repeat(levels, row_counts, axis=0)
+    )
+
+    np.testing.assert_allclose(counted, repeated)
+
+
 # %% Gaussian
 
 

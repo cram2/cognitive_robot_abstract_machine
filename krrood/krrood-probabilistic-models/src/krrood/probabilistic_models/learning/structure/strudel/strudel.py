@@ -188,6 +188,89 @@ class IntervalStates(VariableStates[Continuous]):
         )
 
 
+# %% distinct rows
+
+
+@dataclass(kw_only=True)
+class DistinctStates:
+    """
+    The distinct rows of states of some rows, with how many of those rows each stands
+    for, so that a deterministic circuit routes every distinct row once.
+    """
+
+    states_by_column: npt.NDArray[np.int64]
+    """
+    The state of every variable in every distinct row, one row of the array per column
+    of the data.
+    """
+
+    row_counts: npt.NDArray[np.int64]
+    """
+    The number of rows every distinct row stands for.
+    """
+
+    @classmethod
+    def from_states(cls, *, states: npt.NDArray[np.int64]) -> DistinctStates:
+        """
+        :param states: The state of every variable in every row, by column.
+        :return: The distinct rows of the states, in an unspecified order.
+        """
+        states_by_column = states.T
+        keys = cls.packed_keys(states_by_column=states_by_column)
+        order = np.lexsort(keys[::-1])
+        sorted_keys = keys[:, order]
+        first_of_run = np.flatnonzero(
+            np.concatenate(
+                [[True], np.any(sorted_keys[:, 1:] != sorted_keys[:, :-1], axis=0)]
+            )
+        )
+        return cls(
+            states_by_column=states_by_column.take(order[first_of_run], axis=1),
+            row_counts=np.diff(np.append(first_of_run, len(order))),
+        )
+
+    @staticmethod
+    def packed_keys(
+        *, states_by_column: npt.NDArray[np.int64]
+    ) -> npt.NDArray[np.uint64]:
+        """
+        :param states_by_column: The state of every variable in every row, one row of
+            the array per column of the data.
+        :return: Words that hold the states of every row bit by bit, one row of the
+            array per word, equal for two rows exactly when their states are.
+        """
+        words = []
+        word = np.zeros(states_by_column.shape[1], dtype=np.uint64)
+        used_bits = 0
+        for column in states_by_column:
+            width = max(int(column.max(initial=0)), 1).bit_length()
+            if used_bits + width > 64:
+                words.append(word)
+                word = np.zeros_like(word)
+                used_bits = 0
+            word |= column.astype(np.uint64) << np.uint64(used_bits)
+            used_bits += width
+        return np.stack(words + [word])
+
+    @property
+    def number_of_rows(self) -> int:
+        """
+        :return: The number of rows the distinct rows stand for.
+        """
+        return int(self.row_counts.sum())
+
+    def states_of_rows(
+        self, *, distinct_rows: npt.NDArray[np.int64], columns: list[int]
+    ) -> npt.NDArray[np.int64]:
+        """
+        :param distinct_rows: Indices of distinct rows.
+        :param columns: Columns of the data.
+        :return: The states of the columns in the distinct rows, one row of the array
+            per distinct row.
+        """
+        return self.states_by_column[columns].take(distinct_rows, axis=1).T
+
+
 # %% supports
 
 
@@ -347,13 +430,19 @@ class RecordedSplit:
 @dataclass(kw_only=True)
 class Flows:
     """
-    The rows that flow through every edge of a sum unit of a deterministic circuit, each
-    row through the one child whose support holds it.
+    The distinct rows that flow through every edge of a sum unit of a deterministic
+    circuit, each row through the one child whose support holds it.
     """
 
     rows_of_edges: dict[SumEdge, npt.NDArray[np.int64]]
     """
-    The rows that flow through every edge of a sum unit.
+    The distinct rows that flow through every edge of a sum unit.
+    """
+
+    counts_of_edges: dict[SumEdge, int]
+    """
+    The number of rows that flow through every edge of a sum unit, every distinct row
+    counted as often as it occurs.
     """
 
     def log_likelihood(self) -> float:
@@ -363,12 +452,12 @@ class Flows:
         """
         return float(
             sum(
-                len(rows)
+                count
                 * edge.sum_unit.probabilistic_circuit.graph.get_edge_data(
                     edge.sum_unit.index, edge.child.index
                 )
-                for edge, rows in self.rows_of_edges.items()
-                if len(rows)
+                for edge, count in self.counts_of_edges.items()
+                if count
             )
         )
 
@@ -490,16 +579,16 @@ class StructuredDeterministicCircuit:
 
     # %% flows and parameters
 
-    def flows(self, *, states: npt.NDArray[np.int64]) -> Flows:
+    def flows(self, *, states: DistinctStates) -> Flows:
         """
-        :param states: The state of every variable in every row, by column.
+        :param states: The distinct rows.
         :return: The rows flowing through every edge of a sum unit, all of them
             entering at the root.
         """
         graph = self.circuit.graph
-        states_by_column = np.ascontiguousarray(states.T)
+        states_by_column = states.states_by_column
         rows_entering: dict[int, list[npt.NDArray[np.int64]]] = {
-            self.circuit.root.index: [np.arange(len(states))]
+            self.circuit.root.index: [np.arange(len(states.row_counts))]
         }
         rows_of_edges = {}
         for index in rx.topological_sort(graph):
@@ -521,7 +610,13 @@ class StructuredDeterministicCircuit:
                     rows_of_edges[SumEdge(sum_unit=unit, child=child)] = child_rows
                 if not child.is_leaf:
                     rows_entering.setdefault(child.index, []).append(child_rows)
-        return Flows(rows_of_edges=rows_of_edges)
+        return Flows(
+            rows_of_edges=rows_of_edges,
+            counts_of_edges={
+                edge: int(states.row_counts.take(rows).sum())
+                for edge, rows in rows_of_edges.items()
+            },
+        )
 
     def rows_of_children(
         self,
@@ -606,9 +701,9 @@ class StructuredDeterministicCircuit:
         :param pseudocount: The count added to every edge.
         """
         counts_of_sum_units: dict[SumUnit, dict[Unit, float]] = {}
-        for edge, rows in flows.rows_of_edges.items():
+        for edge, count in flows.counts_of_edges.items():
             counts_of_sum_units.setdefault(edge.sum_unit, {})[edge.child] = (
-                len(rows) + pseudocount
+                count + pseudocount
             )
         for sum_unit, counts in counts_of_sum_units.items():
             total = sum(counts.values())
@@ -882,9 +977,13 @@ class Strudel:
         variable_states = self.variable_states_of_training_rows(
             variables=variables, data=data
         )
-        states = self.states_of_rows(variable_states=variable_states, data=data)
-        validation_states = self.states_of_rows(
-            variable_states=variable_states, data=validation_data
+        states = DistinctStates.from_states(
+            states=self.states_of_rows(variable_states=variable_states, data=data)
+        )
+        validation_states = DistinctStates.from_states(
+            states=self.states_of_rows(
+                variable_states=variable_states, data=validation_data
+            )
         )
         tree = ChowLiuTree.from_mutual_information(
             mutual_information=self.mutual_information.estimate(
@@ -956,8 +1055,8 @@ class Strudel:
         :return: The state of every value.
         :raises ValueOutsideDomainError: If no state holds a value.
         """
-        # Column-major, so that :meth:`StructuredDeterministicCircuit.flows` reads
-        # every column without copying the rows.
+        # Column-major, so that :meth:`DistinctStates.from_states` reads every column
+        # without copying the rows.
         result = np.stack(
             [
                 states.states_of_values(values=data[:, column])
@@ -977,16 +1076,16 @@ class Strudel:
         *,
         tree: ChowLiuTree,
         variable_states: list[VariableStates],
-        states: npt.NDArray[np.int64],
-        validation_states: npt.NDArray[np.int64],
+        states: DistinctStates,
+        validation_states: DistinctStates,
         scores: list[float],
         splits: list[RecordedSplit],
     ) -> StructuredDeterministicCircuit:
         """
         :param tree: The Chow-Liu tree the search starts from.
         :param variable_states: The states of every variable, one per column.
-        :param states: The states of the training rows.
-        :param validation_states: The states of the validation rows.
+        :param states: The distinct training rows.
+        :param validation_states: The distinct validation rows.
         :param scores: Extended by the mean validation log-likelihood before the first
             split and after every split.
         :param splits: Extended by every split.
@@ -1022,7 +1121,8 @@ class Strudel:
                 child_index=edge.child.index,
                 column=self.most_dependent_variable(
                     columns=result.split_variables(edge=edge),
-                    states=states[flows.rows_of_edges[edge]],
+                    states=states,
+                    distinct_rows=flows.rows_of_edges[edge],
                 ),
             )
             result.split(edge=edge, column=split.column, copy_depth=self.copy_depth)
@@ -1047,13 +1147,13 @@ class Strudel:
         *,
         tree: ChowLiuTree,
         variable_states: list[VariableStates],
-        states: npt.NDArray[np.int64],
+        states: DistinctStates,
         splits: list[RecordedSplit],
     ) -> StructuredDeterministicCircuit:
         """
         :param tree: The Chow-Liu tree the search started from.
         :param variable_states: The states of every variable, one per column.
-        :param states: The states of the training rows.
+        :param states: The distinct training rows.
         :param splits: The first splits of the search, in order.
         :return: The circuit of the search after those splits, its parameters estimated
             from the training rows.
@@ -1079,8 +1179,8 @@ class Strudel:
         self,
         *,
         circuit: StructuredDeterministicCircuit,
-        states: npt.NDArray[np.int64],
-        validation_states: npt.NDArray[np.int64],
+        states: DistinctStates,
+        validation_states: DistinctStates,
         scores: list[float],
     ) -> Flows:
         """
@@ -1088,8 +1188,8 @@ class Strudel:
         the validation rows.
 
         :param circuit: The circuit.
-        :param states: The states of the training rows.
-        :param validation_states: The states of the validation rows.
+        :param states: The distinct training rows.
+        :param validation_states: The distinct validation rows.
         :param scores: Extended by the mean log-likelihood of the validation rows.
         :return: The flows of the training rows the parameters were estimated from.
         """
@@ -1097,7 +1197,7 @@ class Strudel:
         circuit.estimate_parameters(flows=result, pseudocount=self.pseudocount)
         scores.append(
             circuit.flows(states=validation_states).log_likelihood()
-            / len(validation_states)
+            / validation_states.number_of_rows
         )
         return result
 
@@ -1113,7 +1213,7 @@ class Strudel:
             ``None`` if no edge has one.
         """
         by_descending_flow = sorted(
-            flows.rows_of_edges, key=lambda edge: -len(flows.rows_of_edges[edge])
+            flows.counts_of_edges, key=lambda edge: -flows.counts_of_edges[edge]
         )
         return next(
             (edge for edge in by_descending_flow if circuit.split_variables(edge=edge)),
@@ -1122,17 +1222,22 @@ class Strudel:
 
     @staticmethod
     def most_dependent_variable(
-        *, columns: list[int], states: npt.NDArray[np.int64]
+        *,
+        columns: list[int],
+        states: DistinctStates,
+        distinct_rows: npt.NDArray[np.int64],
     ) -> int:
         """
         :param columns: The columns of the variables to choose from.
-        :param states: The states of the rows flowing through the edge to split.
+        :param states: The distinct training rows.
+        :param distinct_rows: The distinct rows flowing through the edge to split.
         :return: The column whose summed mutual information with the other columns is
             largest on the rows, the first among several.
         """
-        if len(states) == 0:
+        if len(distinct_rows) == 0:
             return columns[0]
         mutual_information = BinnedMutualInformation().estimate_from_levels(
-            levels=states[:, columns]
+            levels=states.states_of_rows(distinct_rows=distinct_rows, columns=columns),
+            row_counts=states.row_counts.take(distinct_rows),
         )
         return columns[int(np.argmax(mutual_information.sum(axis=1)))]
