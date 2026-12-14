@@ -180,3 +180,11 @@ def test_a_set_given_as_the_value_of_a_symbolic_variable_is_the_value():
         name="colour", domain=Set.from_iterable(iterable=("red", "blue"))
     )
     assert variable_.make_value(value=variable_.domain) is variable_.domain
+
+
+def test_the_type_of_a_class_is_a_variable_type():
+    assert is_variable_type(type[Vessel])
+
+
+def test_the_type_of_a_union_of_classes_is_no_variable_type():
+    assert not is_variable_type(type[Cup | Bowl])

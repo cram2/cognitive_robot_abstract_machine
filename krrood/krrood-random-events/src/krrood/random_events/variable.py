@@ -249,11 +249,12 @@ def is_variable_type(type_: Any) -> bool:
     """
     :param type_: A type hint.
     :return: Whether a variable of :func:`variable_from_name_and_type` ranges over
-        values of the type: one of :data:`compatible_types`, or ``type[X]``.
+        values of the type: one of :data:`compatible_types`, or ``type[X]`` of a class
+        ``X``.
     """
-    return get_origin(type_) is type or (
-        isinstance(type_, type) and issubclass(type_, compatible_types)
-    )
+    if get_origin(type_) is type:
+        return all(isinstance(argument, type) for argument in get_args(type_))
+    return isinstance(type_, type) and issubclass(type_, compatible_types)
 
 
 def variable_from_name_and_type(name: str, type_: type) -> Variable:

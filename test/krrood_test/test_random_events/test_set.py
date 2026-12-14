@@ -196,5 +196,25 @@ def test_a_value_the_set_does_not_hold_has_no_set_element():
     assert domain.set_element_of(element="green") is None
 
 
+def test_a_set_holding_an_empty_set_element_finds_its_other_elements():
+    all_elements = ("red", "green", "blue")
+    green = SetElement.from_data(element="green", all_elements=all_elements)
+    domain = Set.from_simple_sets(
+        SetElement.from_data(element=None, all_elements=all_elements), green
+    )
+    assert domain.set_element_of(element="green") == green
+    assert domain.set_element_of(element="blue") is None
+
+
+def test_a_set_from_values_that_include_none_holds_the_set_element_of_each():
+    all_elements = (None, "red", "green")
+    assert Set.from_iterable(iterable=all_elements) == Set.from_simple_sets(
+        *[
+            SetElement.from_data(element=element, all_elements=all_elements)
+            for element in all_elements
+        ]
+    )
+
+
 if __name__ == "__main__":
     unittest.main()

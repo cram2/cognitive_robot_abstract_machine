@@ -244,7 +244,7 @@ class Set(AbstractCompositeSet):
         if not all_elements:
             return cls.from_simple_sets()
         first = SetElement.from_data(element=all_elements[0], all_elements=all_elements)
-        if len(first.hash_map) != len(all_elements):
+        if None in all_elements or len(first.hash_map) != len(all_elements):
             return cls.from_simple_sets(
                 *[
                     SetElement.from_data(element=elem, all_elements=all_elements)
@@ -272,13 +272,14 @@ class Set(AbstractCompositeSet):
         return {hash(elem): elem for elem in self.all_elements}
 
     @cached_property
-    def positions_of_elements(self) -> dict[Hashable, int]:
+    def cpp_set_elements(self) -> dict[Hashable, Any]:
         """
-        The position in :attr:`all_elements` of every element this set holds.
+        The C++ set element of every element this set holds, by element.
         """
         return {
-            self.all_elements[cpp_element.element_index]: cpp_element.element_index
+            self.all_elements[cpp_element.element_index]: cpp_element
             for cpp_element in self.cpp_object.simple_sets
+            if cpp_element.element_index != -1
         }
 
     def set_element_of(self, *, element: Hashable) -> SetElement | None:
@@ -286,14 +287,14 @@ class Set(AbstractCompositeSet):
         :param element: An element.
         :return: The set element of it, if this set holds it; ``None`` otherwise.
         """
-        position = self.positions_of_elements.get(element)
-        if position is None:
+        cpp_element = self.cpp_set_elements.get(element)
+        if cpp_element is None:
             return None
         return SetElement.from_index(
-            index=position,
+            index=cpp_element.element_index,
             all_elements=self.all_elements,
             hash_map=self.hash_map,
-            cpp_all_elements=self.simple_set_example.cpp_object.all_elements,
+            cpp_all_elements=cpp_element.all_elements,
         )
 
     def is_singleton(self) -> bool:
