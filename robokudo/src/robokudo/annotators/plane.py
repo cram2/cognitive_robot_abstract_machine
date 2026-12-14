@@ -7,6 +7,7 @@ import logging
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
+from enum import StrEnum
 from timeit import default_timer
 
 import numpy as np
@@ -52,6 +53,16 @@ def _deterministic_ransac(seed: int) -> Iterator[None]:
         yield
     finally:
         open3d.utility.set_max_threads(previous_max_threads)
+
+
+# %% Geometry labels
+
+
+class PlaneGeometryLabel(StrEnum):
+    """Names of the plane geometries displayed together in the viewer."""
+
+    INLIER_CLOUD = "plane_cloud"
+    FITTED_MODEL = "plane_model"
 
 
 # %% Plane parameters
@@ -131,8 +142,14 @@ class DominantPlaneDetector:
             plane_model_mesh.transform(get_transform_from_plane_equation(plane_model))
             output.set_geometries(
                 geometries=[
-                    {"name": "plane_cloud", "geometry": plane_cloud},
-                    {"name": "plane_model", "geometry": plane_model_mesh},
+                    {
+                        "name": PlaneGeometryLabel.INLIER_CLOUD.value,
+                        "geometry": plane_cloud,
+                    },
+                    {
+                        "name": PlaneGeometryLabel.FITTED_MODEL.value,
+                        "geometry": plane_model_mesh,
+                    },
                 ],
             )
 

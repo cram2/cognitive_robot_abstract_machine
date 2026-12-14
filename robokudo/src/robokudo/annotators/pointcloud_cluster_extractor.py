@@ -19,6 +19,7 @@ from __future__ import annotations
 import copy
 import logging
 from dataclasses import dataclass, field
+from enum import StrEnum
 from timeit import default_timer
 
 import cv2
@@ -192,6 +193,16 @@ class PointCloudClusterExtractorDescriptor(
 
 
 # %% Above-plane clustering
+
+
+class ClusterGeometryLabel(StrEnum):
+    """Names of the scene and search geometries displayed with the clusters."""
+
+    SCENE_CLOUD = "Cloud"
+    CLUSTER_CLOUD = "Visualization cloud PCE"
+    PLANE_BOUNDING_BOX = "Plane OBB"
+    PLANE_NORMAL = "Plane Normal"
+    ABOVE_PLANE_BOUNDING_BOX = "On Plane OBB"
 
 
 @dataclass(kw_only=True)
@@ -372,11 +383,23 @@ class PointCloudClustering:
         output = get_output()
         output.set_geometries(
             geometries=[
-                {"name": "Visualization cloud PCE", "geometry": visualization_cloud},
-                {"name": "Plane OBB", "geometry": above_plane.plane_box},
-                {"name": "Plane Normal", "geometry": plane_normal},
-                {"name": "On Plane OBB", "geometry": above_plane.above_plane_box},
-                {"name": "Cloud", "geometry": cloud},
+                {
+                    "name": ClusterGeometryLabel.CLUSTER_CLOUD.value,
+                    "geometry": visualization_cloud,
+                },
+                {
+                    "name": ClusterGeometryLabel.PLANE_BOUNDING_BOX.value,
+                    "geometry": above_plane.plane_box,
+                },
+                {
+                    "name": ClusterGeometryLabel.PLANE_NORMAL.value,
+                    "geometry": plane_normal,
+                },
+                {
+                    "name": ClusterGeometryLabel.ABOVE_PLANE_BOUNDING_BOX.value,
+                    "geometry": above_plane.above_plane_box,
+                },
+                {"name": ClusterGeometryLabel.SCENE_CLOUD.value, "geometry": cloud},
             ],
         )
 
@@ -597,7 +620,10 @@ class NaivePointCloudClusterExtractor(
         visualization_cloud = concatenate_clouds(all_vis_clouds)
 
         x = [
-            {"name": "Visualization cloud PCE", "geometry": visualization_cloud},
+            {
+                "name": ClusterGeometryLabel.CLUSTER_CLOUD.value,
+                "geometry": visualization_cloud,
+            },
         ]
 
         self.get_annotator_output_struct().set_geometries(geometries=x)
