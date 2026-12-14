@@ -682,6 +682,24 @@ def test_a_self_collision_matrix_saved_to_a_new_file_is_loaded_again(
     assert collision_srdf.load_self_collision_matrix(world=pr2_world_copy) == matrix
 
 
+def test_a_self_collision_matrix_is_saved_to_an_empty_file(
+    pr2_world_copy: World, tmp_path: Path
+) -> None:
+    """
+    A file without any content is filled like one that does not exist yet.
+    """
+    matrix = SelfCollisionMatrixRule(
+        allowed_collision_bodies={pr2_world_copy.get_body_by_name(name="base_link")}
+    )
+    empty_file = tmp_path / "empty.srdf"
+    empty_file.touch()
+    collision_srdf = CollisionSRDF(srdf_file=empty_file)
+
+    collision_srdf.save_self_collision_matrix(rule=matrix, robot_name="pr2")
+
+    assert collision_srdf.load_self_collision_matrix(world=pr2_world_copy) == matrix
+
+
 def test_the_pr2_links_have_the_spheres_of_its_srdf_file(pr2_world_copy: World):
     """
     Exactly the links of the PR2 its SRDF file saves spheres for have spheres, with the

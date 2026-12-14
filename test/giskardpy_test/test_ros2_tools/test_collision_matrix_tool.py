@@ -7,12 +7,16 @@ import sys
 import time
 from contextlib import ExitStack, contextmanager
 from importlib.resources import files
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from lxml import etree
 from typing_extensions import Any, Iterator
 
 from krrood.patterns.called_positionally import called_positionally
+from semantic_digital_twin.adapters.srdf import SRDFAttribute, SRDFElement
+from semantic_digital_twin.exceptions import WorldEntityNotFoundError
 from semantic_digital_twin.robots.pr2 import PR2
 
 # Mock PyQt5
@@ -199,6 +203,60 @@ def test_loading_another_robot_forgets_the_spheres(interface):
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
 
     assert spheres_of_robot(interface) == {}
+
+
+@pytest.mark.parametrize(
+    "element",
+    [SRDFElement.DISABLE_ALL_COLLISIONS, SRDFElement.LINK_SPHERE_APPROXIMATION],
+)
+def test_a_failed_load_keeps_the_matrix_and_the_spheres(
+    interface: SelfCollisionMatrixInterface, tmp_path: Path, element: SRDFElement
+) -> None:
+    """
+    A file that names a link the robot does not have changes neither the matrix nor the
+    spheres, whichever of them names the link.
+    """
+    broken_file = tmp_path / "broken.srdf"
+    tree = etree.parse(PR2.collision_srdf_file)
+    etree.SubElement(tree.getroot(), element, {SRDFAttribute.LINK: "missing_link"})
+    tree.write(broken_file)
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    previous_matrix = interface.self_collision_matrix_rule
+
+    with pytest.raises(WorldEntityNotFoundError):
+        interface.load_srdf(srdf_path=str(broken_file))
+
+    assert spheres_of_robot(interface) == {}
+    assert interface.self_collision_matrix_rule is previous_matrix
+
+
+def test_a_failed_save_is_reported_and_keeps_the_file(
+    interface: SelfCollisionMatrixInterface, tmp_path: Path
+) -> None:
+    """
+    Saving over a file that is not valid XML shows an error instead of ending the tool.
+    """
+    truncated_file = tmp_path / "truncated.srdf"
+    truncated_file.write_text(f"<{SRDFElement.ROBOT}>")
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    with patch.object(tool.Application, "init_ui_components"):
+        application = tool.Application()
+    application.self_collision_matrix_interface = interface
+    application.progress = MagicMock()
+
+    with (
+        patch.object(
+            application,
+            "popup_srdf_path_with_dialog",
+            return_value=str(truncated_file),
+        ),
+        patch.object(tool, "QMessageBox") as message_box,
+    ):
+        application._save_srdf_button_callback()
+
+    message_box.critical.assert_called_once()
+    application.progress.set_progress.assert_not_called()
+    assert truncated_file.read_text() == f"<{SRDFElement.ROBOT}>"
 
 
 def test_add_remove_pair(interface):

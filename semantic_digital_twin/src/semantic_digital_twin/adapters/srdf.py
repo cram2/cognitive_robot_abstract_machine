@@ -174,14 +174,14 @@ class CollisionSRDF:
     ) -> None:
         """
         Replace the self-collision matrix saved in the file, and keep everything else.
-        The file is created if it does not exist.
+        The file is created if it does not exist, and may be empty.
 
         :param rule: The rule holding the matrix.
         :param robot_name: The name the file gives the robot.
         """
         tree = (
             self._parse_for_saving()
-            if self.srdf_file.exists()
+            if self.srdf_file.exists() and self.srdf_file.stat().st_size > 0
             else etree.ElementTree(etree.Element(SRDFElement.ROBOT))
         )
         root = tree.getroot()
