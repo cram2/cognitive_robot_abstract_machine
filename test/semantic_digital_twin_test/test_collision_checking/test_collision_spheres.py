@@ -24,7 +24,7 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidExternalCollisions,
     SelfCollisionMatrixRule,
 )
-from semantic_digital_twin.collision_checking.collision_srdf import (
+from semantic_digital_twin.adapters.srdf import (
     CollisionSRDF,
     SRDFAttribute,
     SRDFElement,

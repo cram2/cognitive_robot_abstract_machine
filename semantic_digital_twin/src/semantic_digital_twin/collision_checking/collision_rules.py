@@ -813,7 +813,7 @@ class SelfCollisionMatrixRule(AllowCollisionRule, SubclassJSONSerializer):
     """
     The self-collision matrix of a robot: the pairs of bodies, and the bodies, exempt
     from collision checking. :meth:`compute_self_collision_matrix` computes it, and
-    :class:`~semantic_digital_twin.collision_checking.collision_srdf.CollisionSRDF`
+    :class:`~semantic_digital_twin.adapters.srdf.CollisionSRDF`
     loads it from and saves it to an SRDF file.
     """
 

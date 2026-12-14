@@ -35,7 +35,7 @@ from krrood.entity_query_language.factories import a, contains, entity, variable
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import get_generic_type_parameters
-from semantic_digital_twin.collision_checking.collision_srdf import CollisionSRDF
+from semantic_digital_twin.adapters.srdf import CollisionSRDF
 from semantic_digital_twin.datastructures.camera_model import (
     CameraModel,
     CameraModality,

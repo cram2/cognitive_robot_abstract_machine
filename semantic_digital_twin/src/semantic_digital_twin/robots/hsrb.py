@@ -22,7 +22,7 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidExternalCollisions,
     AvoidSelfCollisions,
 )
-from semantic_digital_twin.collision_checking.collision_srdf import CollisionSRDF
+from semantic_digital_twin.adapters.srdf import CollisionSRDF
 from semantic_digital_twin.datastructures.definitions import (
     JointName,
     GripperState,

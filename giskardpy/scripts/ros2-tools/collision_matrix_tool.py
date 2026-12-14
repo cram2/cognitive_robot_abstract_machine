@@ -49,7 +49,7 @@ from semantic_digital_twin.collision_checking.collision_matrix import CollisionC
 from semantic_digital_twin.collision_checking.collision_rules import (
     SelfCollisionMatrixRule,
 )
-from semantic_digital_twin.collision_checking.collision_srdf import CollisionSRDF
+from semantic_digital_twin.adapters.srdf import CollisionSRDF
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from semantic_digital_twin.robots.minimal_robot import MinimalRobot
