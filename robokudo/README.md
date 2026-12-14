@@ -52,13 +52,6 @@ in their package's `descriptors/analysis_engines` directory. Use `_ae` and
 `_ros_pkg` to select the descriptor.
 the pipeline ends.
 
-Once the runner logs its camera subscriptions, replay the bag in another terminal
-with the same ROS environment:
-
-```bash
-ros2 bag play "$HOME/bags/test"
-```
-
 ### Optional requirements
 
 Annotators built on large machine learning libraries need extra packages that a plain `robokudo` install leaves out,
