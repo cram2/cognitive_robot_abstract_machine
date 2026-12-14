@@ -20,7 +20,7 @@ def _product_circuit(*variables: Continuous) -> ProbabilisticCircuit:
     product = ProductUnit(probabilistic_circuit=circuit)
     for variable in variables:
         product.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 UniformDistribution(
                     variable=variable,
                     interval=SimpleInterval.from_data(lower=0, upper=1),
@@ -35,7 +35,7 @@ def _product_circuit(*variables: Continuous) -> ProbabilisticCircuit:
 def test_renaming_with_prefix_namespaces_every_variable() -> None:
     circuit = _product_circuit(Continuous(name="x"), Continuous(name="y"))
 
-    circuit.rename_variables_with_prefix("part")
+    circuit.rename_variables_with_prefix(prefix="part")
 
     assert sorted(variable.name for variable in circuit.variables) == [
         "part.x",
@@ -50,7 +50,7 @@ def test_renaming_with_prefix_leaves_variables_already_in_the_namespace() -> Non
     """
     circuit = _product_circuit(Continuous(name="x"), Continuous(name="part.inner[0].y"))
 
-    circuit.rename_variables_with_prefix("part")
+    circuit.rename_variables_with_prefix(prefix="part")
 
     assert sorted(variable.name for variable in circuit.variables) == [
         "part.inner[0].y",
@@ -62,7 +62,7 @@ def test_renaming_with_prefix_leaves_excluded_variables() -> None:
     latent = Continuous(name="count")
     circuit = _product_circuit(Continuous(name="x"), latent)
 
-    circuit.rename_variables_with_prefix("part", excluded_variables=[latent])
+    circuit.rename_variables_with_prefix(prefix="part", excluded_variables=[latent])
 
     assert sorted(variable.name for variable in circuit.variables) == [
         "count",

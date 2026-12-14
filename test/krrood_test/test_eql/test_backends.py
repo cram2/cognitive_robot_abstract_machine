@@ -389,7 +389,7 @@ def rectangle_model() -> ProbabilisticCircuit:
     for rectangle_width, rectangle_height in RECTANGLE_SIDES:
         sides = ProductUnit(probabilistic_circuit=model)
         sides.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 DiracDeltaDistribution(
                     variable=width, location=rectangle_width, density_cap=1.0
                 ),
@@ -397,14 +397,16 @@ def rectangle_model() -> ProbabilisticCircuit:
             )
         )
         sides.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 DiracDeltaDistribution(
                     variable=height, location=rectangle_height, density_cap=1.0
                 ),
                 model,
             )
         )
-        root.add_subcircuit(sides, np.log(1 / len(RECTANGLE_SIDES)))
+        root.add_subcircuit(
+            subcircuit=sides, log_weight=np.log(1 / len(RECTANGLE_SIDES))
+        )
     return model
 
 

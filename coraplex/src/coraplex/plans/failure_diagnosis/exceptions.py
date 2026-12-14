@@ -231,7 +231,7 @@ class DeclaredCause:
                 endpoint=cause.endpoint,
                 action=cause.action,
                 effects=tuple(
-                    successor.endpoint for successor in graph.successors(cause)
+                    successor.endpoint for successor in graph.successors(node=cause)
                 ),
             )
             for cause in graph.causes_of(effect=effect)

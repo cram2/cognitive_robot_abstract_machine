@@ -121,7 +121,9 @@ def test_parameters_of_another_backend_are_loaded_as_numpy_arrays(
     Parameters of another array backend are stored with their values and loaded as numpy
     arrays.
     """
-    jax_circuit = circuit.to_namespace(jnp, floating_point_type=jnp.result_type(float))
+    jax_circuit = circuit.to_namespace(
+        namespace=jnp, floating_point_type=jnp.result_type(float)
+    )
 
     loaded = store_and_load(circuit=jax_circuit, session=session)
 

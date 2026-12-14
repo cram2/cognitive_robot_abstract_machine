@@ -55,7 +55,7 @@ def as_type(
     """
     if circuit_type is ProbabilisticCircuit:
         return circuit
-    return RustworkxCircuitToLayeredCircuitConverter.convert(circuit)
+    return RustworkxCircuitToLayeredCircuitConverter.convert(data=circuit)
 
 
 @pytest.fixture
@@ -67,10 +67,10 @@ def two_independent_mixtures(x, y) -> ProbabilisticCircuit:
     circuit = ProbabilisticCircuit()
     root = ProductUnit(probabilistic_circuit=circuit)
     root.add_subcircuit(
-        mixture_of_intervals(circuit, x, [(0.6, 0.0, 1.0), (0.4, 1.0, 2.0)])
+        subcircuit=mixture_of_intervals(circuit, x, [(0.6, 0.0, 1.0), (0.4, 1.0, 2.0)])
     )
     root.add_subcircuit(
-        mixture_of_intervals(circuit, y, [(0.5, 0.0, 1.0), (0.5, 1.0, 2.0)])
+        subcircuit=mixture_of_intervals(circuit, y, [(0.5, 0.0, 1.0), (0.5, 1.0, 2.0)])
     )
     return circuit
 
@@ -130,7 +130,7 @@ def supports_per_variable(
     """
     return sorted(
         (mixture.variable.name, mixture.component_supports)
-        for mixture in circuit.mixtures_over(variables)
+        for mixture in circuit.mixtures_over(variables=variables)
     )
 
 
@@ -158,14 +158,17 @@ def test_a_mixture_reports_the_support_of_every_component(
 def test_a_mixture_of_one_component_is_not_reported(circuit_type, x):
     circuit = ProbabilisticCircuit()
     mixture_of_intervals(circuit, x, [(1.0, 0.0, 1.0)])
-    assert as_type(circuit, circuit_type).mixtures_over(SortedSet([x])) == []
+    assert as_type(circuit, circuit_type).mixtures_over(variables=SortedSet([x])) == []
 
 
 def test_a_variable_the_circuit_does_not_model_reports_nothing(
     circuit_type, two_independent_mixtures
 ):
     circuit = as_type(two_independent_mixtures, circuit_type)
-    assert circuit.mixtures_over(SortedSet([Continuous(name="unmodelled")])) == []
+    assert (
+        circuit.mixtures_over(variables=SortedSet([Continuous(name="unmodelled")]))
+        == []
+    )
 
 
 def test_overlapping_components_are_reported_with_their_overlap(circuit_type, x):
@@ -194,7 +197,7 @@ def test_restriction_keeps_the_named_variables(
     circuit_type, two_independent_mixtures, x
 ):
     restricted = as_type(two_independent_mixtures, circuit_type).restrict_to_variables(
-        [x]
+        variables=[x]
     )
     assert list(restricted.variables) == [x]
 
@@ -203,7 +206,7 @@ def test_restriction_keeps_the_branches_of_the_mixtures_it_restricts_to(
     circuit_type, two_independent_mixtures, x
 ):
     circuit = as_type(two_independent_mixtures, circuit_type)
-    restricted = circuit.restrict_to_variables([x])
+    restricted = circuit.restrict_to_variables(variables=[x])
     assert supports_per_variable(restricted, SortedSet([x])) == supports_per_variable(
         circuit, SortedSet([x])
     )
@@ -213,10 +216,10 @@ def test_restriction_keeps_the_distribution_of_the_variables_it_keeps(
     circuit_type, two_independent_mixtures, x
 ):
     circuit = as_type(two_independent_mixtures, circuit_type)
-    restricted = circuit.restrict_to_variables([x])
-    assert restricted.probability(interval_event(x, 0.0, 1.0)) == pytest.approx(
+    restricted = circuit.restrict_to_variables(variables=[x])
+    assert restricted.probability(event=interval_event(x, 0.0, 1.0)) == pytest.approx(
         circuit.probability(
-            interval_event(x, 0.0, 1.0).fill_missing_variables_pure(
+            event=interval_event(x, 0.0, 1.0).fill_missing_variables_pure(
                 variables=circuit.variables
             )
         )
@@ -227,4 +230,6 @@ def test_restriction_to_a_variable_the_circuit_does_not_model_gives_nothing(
     circuit_type, two_independent_mixtures
 ):
     circuit = as_type(two_independent_mixtures, circuit_type)
-    assert circuit.restrict_to_variables([Continuous(name="unmodelled")]) is None
+    assert (
+        circuit.restrict_to_variables(variables=[Continuous(name="unmodelled")]) is None
+    )

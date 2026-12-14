@@ -46,7 +46,7 @@ def set_up_impurity(
     )
     impurity = tree.construct_impurity()
     impurity.setup(
-        np.ascontiguousarray(tree.preprocess_data(data)),
+        np.ascontiguousarray(tree.preprocess_data(data=data)),
         np.arange(len(data), dtype=np.int64),
     )
     return impurity

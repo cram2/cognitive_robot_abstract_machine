@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SampleRowsOfNode:
     """
     The rows of the sample array that one node has to fill.
@@ -33,7 +33,7 @@ class SampleRowsOfNode:
     The chunks of rows received so far.
     """
 
-    def add(self, rows: SampleRows):
+    def add(self, *, rows: SampleRows) -> None:
         """
         :param rows: Rows the node has to fill as well.
         """
@@ -51,7 +51,7 @@ class SampleRowsOfNode:
         return np.concatenate(self.chunks)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ForwardSampleAssignment:
     """
     Bookkeeping for a top-down sampling pass over a circuit.
@@ -67,19 +67,19 @@ class ForwardSampleAssignment:
     """
 
     @classmethod
-    def for_layers(cls, layers: Iterable[Layer]) -> Self:
+    def from_layers(cls, *, layers: Iterable[Layer]) -> Self:
         """
         :param layers: Every layer that will be visited during the pass.
         :return: An assignment without any rows for every node of every layer.
         """
         return cls(
-            {
+            rows_by_layer={
                 id(layer): [SampleRowsOfNode() for _ in range(layer.number_of_nodes)]
                 for layer in layers
             }
         )
 
-    def assign(self, layer: Layer, node: int, rows: SampleRows):
+    def assign(self, *, layer: Layer, node: int, rows: SampleRows) -> None:
         """
         Route output rows to one node of a layer.
 
@@ -87,9 +87,9 @@ class ForwardSampleAssignment:
         :param node: The index of the node within that layer.
         :param rows: The output rows drawn from that node.
         """
-        self.rows_by_layer[id(layer)][node].add(rows)
+        self.rows_by_layer[id(layer)][node].add(rows=rows)
 
-    def rows_of(self, layer: Layer) -> list[SampleRowsOfNode]:
+    def rows_of(self, *, layer: Layer) -> list[SampleRowsOfNode]:
         """
         :param layer: The layer to read the assignment of.
         :return: The rows assigned to every node of that layer so far.

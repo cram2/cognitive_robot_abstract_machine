@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 # %% reading a graph
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnknownGraphNode(ProbabilisticModelException):
     """
     Raised when a graph is asked for a node it does not have.
@@ -48,7 +48,7 @@ class UnknownGraphNode(ProbabilisticModelException):
         return "Name a node by the name of its variable."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NotAPartAttribute(ProbabilisticModelException):
     """
     Raised when a node that does not stand for an attribute of a collection's parts is
@@ -114,7 +114,7 @@ class NotAnEndOfTheEdge(ProbabilisticModelException):
 # %% the graphs an equivalence class stands for
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InconsistentGraph(ProbabilisticModelException):
     """
     Raised when no way of orienting a graph's undirected edges gives a directed acyclic
@@ -136,7 +136,7 @@ class InconsistentGraph(ProbabilisticModelException):
         return "Check the directed edges the background knowledge requires."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class EquivalenceClassTooLarge(ProbabilisticModelException):
     """
     Raised when a graph stands for more directed acyclic graphs than are listed.
@@ -163,7 +163,7 @@ class EquivalenceClassTooLarge(ProbabilisticModelException):
 # %% learning a graph
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TooFewVariablesToScore(ProbabilisticModelException):
     """
     Raised when a graph is to be learned by its score over fewer variables than the
@@ -365,7 +365,7 @@ class RequiredEdgesFormACycle(ProbabilisticModelException):
 # %% adjustment sets
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InvalidAdjustmentSet(ProbabilisticModelException):
     """
     Raised when a declared adjustment set does not identify the effect of the cause on

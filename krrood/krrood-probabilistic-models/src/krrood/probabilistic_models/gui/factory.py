@@ -16,7 +16,7 @@ from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 from .main_window import MainWindow
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GUIFactory:
     """
     Factory for creating and starting the Probabilistic Model GUI.

@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LayerWithDepth:
     """
     A layer of a circuit together with its distance from the root.

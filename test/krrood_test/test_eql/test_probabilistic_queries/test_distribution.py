@@ -30,14 +30,14 @@ def test_distribution_conditions_and_truncates():
     assert {v.name for v in result.variables} == {"Coin.a", "Coin.b", "Coin.c"}
 
     a_range = SimpleEvent.from_data({var_a: closed(0.2, 1)}).as_composite_set()
-    assert result.probability(a_range) == pytest.approx(1.0)
+    assert result.probability(event=a_range) == pytest.approx(1.0)
 
     # b is independent of a/c, so truncating/conditioning on them leaves it unchanged
     b_range = SimpleEvent.from_data({var_b: closed(0, 1)}).as_composite_set()
-    assert result.probability(b_range) == pytest.approx(0.5)
+    assert result.probability(event=b_range) == pytest.approx(0.5)
 
     c_point = SimpleEvent.from_data({var_c: closed(1.5, 1.5)}).as_composite_set()
-    assert result.probability(c_point) == pytest.approx(1.0)
+    assert result.probability(event=c_point) == pytest.approx(1.0)
 
 
 def test_distribution_narrowed_to_selected_variables():
@@ -50,7 +50,7 @@ def test_distribution_narrowed_to_selected_variables():
 
     assert {v.name for v in result.variables} == {"Coin.a"}
     a_range = SimpleEvent.from_data({var_a: closed(0.2, 1)}).as_composite_set()
-    assert result.probability(a_range) == pytest.approx(1.0)
+    assert result.probability(event=a_range) == pytest.approx(1.0)
 
 
 def test_distribution_no_conditions_or_where_is_the_full_joint():
@@ -62,4 +62,4 @@ def test_distribution_no_conditions_or_where_is_the_full_joint():
 
     assert {v.name for v in result.variables} == {"Coin.a", "Coin.b", "Coin.c"}
     a_range = SimpleEvent.from_data({var_a: closed(0, 0.5)}).as_composite_set()
-    assert result.probability(a_range) == pytest.approx(0.5)
+    assert result.probability(event=a_range) == pytest.approx(0.5)

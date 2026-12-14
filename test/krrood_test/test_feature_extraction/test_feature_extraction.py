@@ -121,7 +121,7 @@ def test_feature_extraction_with_aggregations(scenario):
         objects=[a(SceneObject)(type=...) for _ in range(4)],
     )
     room_query.resolve()
-    model = relational_probabilistic_circuit.ground(room_query)
+    model = relational_probabilistic_circuit.ground(query=room_query)
     model = model.simplify()
 
     assert model.is_valid()

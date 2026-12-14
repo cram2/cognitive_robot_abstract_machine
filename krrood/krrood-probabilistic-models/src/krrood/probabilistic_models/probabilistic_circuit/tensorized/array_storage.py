@@ -209,7 +209,7 @@ class ArrayStorage:
         # converted on the host and moved through DLPack: jax.numpy.asarray compiles a
         # conversion for every new shape, which takes milliseconds
         host = np.ascontiguousarray(
-            HasParameterArrays.host_copy(array),
+            HasParameterArrays.host_copy(array=array),
             dtype=self.floating_point_type.library_type(namespace=np),
         )
         return self.namespace.from_dlpack(host, device=self.device_object, copy=True)
