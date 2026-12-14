@@ -510,6 +510,9 @@ class DifferentialDriveBaseGoal(DrivenBaseGoal):
     1. Turn towards the goal position, without driving
     2. Drive to goal position, steering towards it
     3. Turn to the goal orientation, without driving
+
+    The base is within :attr:`position_threshold` of the goal position once step 2
+    succeeds; step 3 does not check the position again.
     """
 
     mobile_base: MobileBase[DifferentialDrive]
