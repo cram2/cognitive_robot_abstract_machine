@@ -62,7 +62,10 @@ from krrood_spatial_math.spatial_types import (
     Vector3Dimensional,
 )
 from semantic_digital_twin.utils import camel_case_split
-from semantic_digital_twin.world_description.geometry import Mesh
+from semantic_digital_twin.world_description.exceptions import (
+    CollisionShapeIsNotASphereError,
+)
+from semantic_digital_twin.world_description.geometry import Mesh, Sphere
 from semantic_digital_twin.world_description.contact import ContactParameters
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.shape_collection import (
@@ -703,7 +706,11 @@ class Body(KinematicStructureEntity):
 
         :param collision_spheres: Spheres only, taken like the shapes of
             :meth:`update_shapes`.
+        :raises CollisionShapeIsNotASphereError: If one of them is not a sphere.
         """
+        for shape in collision_spheres:
+            if not isinstance(shape, Sphere):
+                raise CollisionShapeIsNotASphereError(shape=shape)
         collision_spheres.reference_frame = self
         collision_spheres.transform_all_shapes_to_own_frame()
         self.collision_spheres = collision_spheres

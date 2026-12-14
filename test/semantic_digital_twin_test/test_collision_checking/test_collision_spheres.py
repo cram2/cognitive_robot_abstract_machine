@@ -35,6 +35,9 @@ from semantic_digital_twin.robots.minimal_robot import MinimalRobot
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
+from semantic_digital_twin.world_description.exceptions import (
+    CollisionShapeIsNotASphereError,
+)
 from semantic_digital_twin.world_description.geometry import (
     Box,
     Mesh,
@@ -184,7 +187,7 @@ def test_every_sphere_has_a_contact_of_its_own(
     """
     surface_of_environment = 0.75
 
-    distances = [c.distance for c in contacts_with(sphere_world, "environment")]
+    distances = [contact.distance for contact in contacts_with(sphere_world, "environment")]
 
     assert np.allclose(
         distances,
@@ -223,11 +226,11 @@ def test_spheres_follow_the_robot(sphere_world: World):
     it by the distance driven.
     """
     driven_distance = 0.2
-    before = [c.distance for c in contacts_with(sphere_world, "environment")]
+    before = [contact.distance for contact in contacts_with(sphere_world, "environment")]
 
     place_robot(sphere_world, x=driven_distance)
 
-    after = [c.distance for c in contacts_with(sphere_world, "environment")]
+    after = [contact.distance for contact in contacts_with(sphere_world, "environment")]
     assert np.allclose(np.array(before) - after, driven_distance, atol=2e-3)
 
 
@@ -261,7 +264,7 @@ def test_spheres_are_checked_against_a_moving_obstacle(
         )
 
         assert np.allclose(
-            [c.distance for c in contacts_with(sphere_world, "obstacle")],
+            [contact.distance for contact in contacts_with(sphere_world, "obstacle")],
             [
                 -obstacle_x - half_width - sphere.radius
                 for sphere in (upper_sphere, lower_sphere)
@@ -282,15 +285,28 @@ def test_spheres_are_checked_after_the_world_model_changed(
     or not the collision matrix is updated for it.
     """
     place_robot(sphere_world, x=0.1)
-    before = [c.distance for c in contacts_with(sphere_world, "environment")]
+    before = [contact.distance for contact in contacts_with(sphere_world, "environment")]
 
     add_obstacle(sphere_world, shape=Box(scale=Scale(x=0.1, y=0.1, z=0.1)), x=-2)
     if update_collision_matrix:
         sphere_world.collision_manager.update_collision_matrix()
 
-    after = [c.distance for c in contacts_with(sphere_world, "environment")]
+    after = [contact.distance for contact in contacts_with(sphere_world, "environment")]
     assert len(after) == len(before)
     assert np.allclose(after, before)
+
+
+def test_a_collision_sphere_that_is_not_a_sphere_is_refused(sphere_world: World):
+    """
+    A body cannot be given a box as a collision sphere.
+    """
+    with pytest.raises(CollisionShapeIsNotASphereError):
+        with sphere_world.modify_world():
+            sphere_world.get_body_by_name(name="bot").update_collision_spheres(
+                collision_spheres=ShapeCollection(
+                    shapes=[Box(scale=Scale(x=0.1, y=0.1, z=0.1))]
+                )
+            )
 
 
 def test_rolling_back_the_spheres_restores_the_exact_shape(sphere_world: World):
@@ -303,7 +319,7 @@ def test_rolling_back_the_spheres_restores_the_exact_shape(sphere_world: World):
     sphere_world.rollback_modification_blocks()
 
     assert np.allclose(
-        [c.distance for c in contacts_with(sphere_world, "environment")],
+        [contact.distance for contact in contacts_with(sphere_world, "environment")],
         [0.75 - radius_of_robot],
         atol=2e-3,
     )
@@ -341,7 +357,7 @@ def test_changed_collision_spheres_are_checked(
         update_collision_spheres(sphere_world, spheres=[wider_sphere])
 
     assert np.allclose(
-        [c.distance for c in contacts_with(sphere_world, "environment")],
+        [contact.distance for contact in contacts_with(sphere_world, "environment")],
         [surface_of_environment - wider_sphere.radius],
         atol=2e-3,
     )
@@ -453,8 +469,8 @@ def test_a_copied_world_checks_the_same_spheres(sphere_world: World):
     copied_world.collision_manager.update_collision_matrix()
 
     assert np.allclose(
-        [c.distance for c in contacts_with(copied_world, "environment")],
-        [c.distance for c in contacts_with(sphere_world, "environment")],
+        [contact.distance for contact in contacts_with(copied_world, "environment")],
+        [contact.distance for contact in contacts_with(sphere_world, "environment")],
     )
 
 
