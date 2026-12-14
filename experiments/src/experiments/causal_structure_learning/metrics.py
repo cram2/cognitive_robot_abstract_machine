@@ -105,10 +105,15 @@ class GraphScores(ExperimentResult):
         :param learned: The learned graph over the observed nodes.
         :param truth: The truth of the dataset it was learned from.
         :param knowledge: What its learner was told in advance.
-        :return: Its scores.
+        :return: Its scores over the truth's scored nodes.
         """
-        learned_graph = learned.to_causal_learn_graph()
-        maximal = truth.maximal_ancestral_graph.to_causal_learn_graph()
+        scored_names = [node.name for node in truth.scored_nodes]
+        learned_graph = learned.induced_subgraph(
+            names=scored_names
+        ).to_causal_learn_graph()
+        maximal = truth.maximal_ancestral_graph.induced_subgraph(
+            names=scored_names
+        ).to_causal_learn_graph()
         adjacencies = AdjacencyConfusion(maximal, learned_graph)
         arrowheads = ArrowConfusion(maximal, learned_graph)
         target = truth.graph_in_class_of(learned=learned, knowledge=knowledge)
@@ -130,7 +135,10 @@ class GraphScores(ExperimentResult):
             structural_hamming_distance=(
                 None
                 if target is None
-                else SHD(target.to_causal_learn_graph(), learned_graph).get_shd()
+                else SHD(
+                    target.induced_subgraph(names=scored_names).to_causal_learn_graph(),
+                    learned_graph,
+                ).get_shd()
             ),
         )
 
@@ -464,19 +472,21 @@ class InterventionalEstimator:
             method=JointProbabilityTree(
                 minimum_samples_per_leaf=self.minimum_samples_per_leaf
             ),
-        ).fit(rows[columns], annotated_variables)
+        ).fit(data=rows[columns], variables=annotated_variables)
         causal_circuit = CausalCircuit.from_probabilistic_circuit(
-            circuit,
-            MarginalDeterminismTreeNode.from_variable_order(causes),
-            causes,
-            [variable_of[effect]],
+            circuit=circuit,
+            marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+                causal_variables=causes
+            ),
+            causal_variables=causes,
+            effect_variables=[variable_of[effect]],
         )
         return [
             self.table_of(
                 interventional=causal_circuit.backdoor_adjustment(
-                    variable_of[cause],
-                    variable_of[effect],
-                    [variable_of[name] for name in adjustment],
+                    cause_variable=variable_of[cause],
+                    effect_variable=variable_of[effect],
+                    adjustment_variables=[variable_of[name] for name in adjustment],
                 ),
                 cause=variable_of[cause],
                 effect=variable_of[effect],
@@ -506,8 +516,10 @@ class InterventionalEstimator:
         [outcome_effect] = ConditionParameters(
             condition=outcome.effect == 0
         ).variables.values()
-        circuit = interventional.marginal([cause, effect])
-        circuit.update_variables({cause: outcome_cause, effect: outcome_effect})
+        circuit = interventional.marginal(variables=[cause, effect])
+        circuit.update_variables(
+            new_variables={cause: outcome_cause, effect: outcome_effect}
+        )
         backend = ProbabilisticBackend(
             model_registry=DictRegistry(models={InterventionalOutcome: circuit})
         )

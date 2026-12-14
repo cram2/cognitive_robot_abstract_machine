@@ -152,6 +152,24 @@ def omni_drive_world() -> World:
 
 
 @pytest.fixture()
+def omni_drive_world_with_cabin(omni_drive_world: World) -> World:
+    """
+    :func:`omni_drive_world` with a cabin that can be moved anywhere, standing apart
+    from the base.
+    """
+    with omni_drive_world.modify_world():
+        cabin = Body(name=PrefixedName(name="cabin"))
+        cabin_connection = Connection6DoF.create_with_dofs(
+            world=omni_drive_world, parent=omni_drive_world.root, child=cabin
+        )
+        omni_drive_world.add_connection(connection=cabin_connection)
+    cabin_connection.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        x=0.5, y=3.0, reference_frame=omni_drive_world.root
+    )
+    return omni_drive_world
+
+
+@pytest.fixture()
 def world_with_two_connections() -> tuple[
     World, ActiveConnection1DOF, ActiveConnection1DOF
 ]:
@@ -683,6 +701,79 @@ def test_odometry_synchronizer_writes_the_pose_into_the_drive(
     assert synchronizer.apply() is True
     assert_allclose(
         connection.origin.to_np().astype(float),
+        expected_pose.to_np().astype(float),
+        atol=1e-9,
+    )
+
+
+def test_odometry_follows_a_base_moved_under_another_parent(
+    rclpy_node, omni_drive_world_with_cabin: World
+):
+    """
+    Moving the base under another parent, as boarding an elevator cabin does, moves its
+    drive, so the odometry still reaches the drive it was given.
+    """
+    world = omni_drive_world_with_cabin
+    base = world.get_body_by_name(name="base")
+    synchronizer = OdometrySynchronizer(
+        world=world,
+        node=rclpy_node,
+        topic_name="odom",
+        connection=base.parent_connection,
+    )
+    with world.modify_world():
+        world.move_branch(
+            branch_root=base, new_parent=world.get_body_by_name(name="cabin")
+        )
+    reported_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        x=0.5, y=2.5, yaw=1.5
+    )
+    synchronizer.latest_message = odometry_message(reported_pose)
+
+    assert synchronizer.apply() is True
+    assert_allclose(
+        base.global_transform.to_np().astype(float),
+        reported_pose.to_np().astype(float),
+        atol=1e-9,
+    )
+
+
+def test_odometry_of_a_base_moved_under_another_parent_moves_with_that_parent(
+    rclpy_node, omni_drive_world_with_cabin: World
+):
+    """
+    The odometry stays relative to where the new parent was when the base was moved
+    under it, so the base rides along when that parent moves.
+    """
+    world = omni_drive_world_with_cabin
+    base = world.get_body_by_name(name="base")
+    cabin = world.get_body_by_name(name="cabin")
+    synchronizer = OdometrySynchronizer(
+        world=world,
+        node=rclpy_node,
+        topic_name="odom",
+        connection=base.parent_connection,
+    )
+    with world.modify_world():
+        world.move_branch(branch_root=base, new_parent=cabin)
+    root_T_cabin_on_boarding = cabin.global_transform
+    cabin.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=0.5, y=3.0, z=4.0, reference_frame=world.root
+        )
+    )
+    reported_pose = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        x=0.5, y=2.5, yaw=1.5
+    )
+    synchronizer.latest_message = odometry_message(reported_pose)
+
+    synchronizer.apply()
+
+    expected_pose = (
+        cabin.global_transform @ root_T_cabin_on_boarding.inverse() @ reported_pose
+    )
+    assert_allclose(
+        base.global_transform.to_np().astype(float),
         expected_pose.to_np().astype(float),
         atol=1e-9,
     )

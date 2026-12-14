@@ -71,6 +71,20 @@ class QueryCache:
         """
         return self.results[QueryCacheKey.from_query(query=query, layer=layer)]
 
+    known_rows: dict[int, Any] = field(default_factory=dict)
+    """
+    Whether the value of every node of a layer is known in every row, by the :func:`id`
+    of the layer, for the layers that integrated an unknown value out in this pass.
+    """
+
+    def record_known_rows(self, *, layer: Any, known: Any) -> None:
+        """
+        :param layer: A layer evaluated in this pass.
+        :param known: Whether the value of every node of the layer is known in every
+            row, shape (#events, 1) or (#events, #nodes).
+        """
+        self.known_rows[id(layer)] = known
+
     def stored_result(self, *, key: QueryCacheKey, result: Any) -> Any:
         """
         :param key: Which query, evaluated for which layer, gave the result.

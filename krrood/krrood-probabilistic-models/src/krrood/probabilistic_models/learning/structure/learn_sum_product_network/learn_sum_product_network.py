@@ -614,7 +614,7 @@ class LearnSumProductNetwork(
             )
         )
         return CircuitRepresentations().convert(
-            self.circuit, LayeredProbabilisticCircuit
+            circuit=self.circuit, representation=LayeredProbabilisticCircuit
         )
 
     def expand(
@@ -710,7 +710,7 @@ class LearnSumProductNetwork(
                 circuit=self.circuit,
                 variable=variable,
                 indices=SymbolicEncoding(variable=variable)
-                .indices_of_hashes(values)
+                .indices_of_hashes(values=values)
                 .astype(np.int64),
             )
         if isinstance(variable, Integer):

@@ -15,7 +15,7 @@ from krrood.probabilistic_models.learning.structure.gaussian_mixture.covariance_
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MeasurementBlock(ABC):
     """
     Columns that StepMix models with one measurement model.
@@ -49,7 +49,7 @@ class MeasurementBlock(ABC):
         return {"model": self.model, "n_columns": self.number_of_columns}
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GaussianBlock(MeasurementBlock):
     """
     The continuous variables, modelled by one Gaussian per component.
@@ -86,7 +86,7 @@ class GaussianBlock(MeasurementBlock):
         return super().to_stepmix() | {"reg_covar": self.covariance_regularization}
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CategoricalBlock(MeasurementBlock):
     """
     One symbolic or integer variable, modelled by one categorical distribution per
@@ -111,7 +111,7 @@ class CategoricalBlock(MeasurementBlock):
         return 1
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Measurement:
     """
     All columns of the data, as StepMix's ``measurement`` parameter describes them.

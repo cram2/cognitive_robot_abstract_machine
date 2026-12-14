@@ -169,3 +169,38 @@ class UnorderableOrmInterfacesError(DataclassException):
             "Make each generator import only the interfaces of packages in the "
             "workspace, and none that builds on it."
         )
+
+
+@dataclass(kw_only=True)
+class NoFreeRosDomainError(DataclassException, RuntimeError):
+    """
+    Raised when a test process finds every ROS domain id of its range held by other
+    processes.
+    """
+
+    lowest: int
+    """
+    The lowest domain id of the range.
+    """
+
+    highest: int
+    """
+    The highest domain id of the range.
+    """
+
+    lock_directory: Path
+    """
+    Where the lock files of the held domain ids are.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"Other processes hold every ROS domain id from {self.lowest} to "
+            f"{self.highest}, according to the lock files in {self.lock_directory}."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Wait for other test runs to finish, run with fewer xdist workers, or widen "
+            "the range of domain ids."
+        )

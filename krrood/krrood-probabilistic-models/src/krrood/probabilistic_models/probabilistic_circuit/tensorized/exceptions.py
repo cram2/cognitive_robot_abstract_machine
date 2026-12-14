@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UndefinedCumulativeDistributionError(ProbabilisticModelException, TypeError):
     """
     Exception raised when the cumulative distribution function of a layer over an
@@ -42,7 +42,7 @@ class UndefinedCumulativeDistributionError(ProbabilisticModelException, TypeErro
         return "Query the cumulative distribution only over ordered variables."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NonPositiveScaleError(ProbabilisticModelException, ValueError):
     """
     Exception raised when a layer has a scale that is not positive.
@@ -60,7 +60,7 @@ class NonPositiveScaleError(ProbabilisticModelException, ValueError):
         return "Give every node a positive scale."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CopiesNotAlignedError(ProbabilisticModelException, ValueError):
     """
     Exception raised when copies of a layer graph that are to be stacked differ in their
@@ -69,8 +69,8 @@ class CopiesNotAlignedError(ProbabilisticModelException, ValueError):
 
     copies: tuple[Layer, ...]
     """
-    The layer at the same position in every copy of the layer graph, in the order of
-    the copies.
+    The layer at the same position in every copy of the layer graph, in the order of the
+    copies.
     """
 
     path: tuple[int, ...]
@@ -97,7 +97,7 @@ class CopiesNotAlignedError(ProbabilisticModelException, ValueError):
             if structure != structures[0]
         )
 
-    def structure_of_copy(self, index: int) -> str:
+    def structure_of_copy(self, *, index: int) -> str:
         """
         :param index: The index of a copy.
         :return: The type, number of nodes and number of child layers of the layer in
@@ -114,7 +114,8 @@ class CopiesNotAlignedError(ProbabilisticModelException, ValueError):
             f"The layers reached from the roots through the child layers "
             f"{list(self.path)} differ in their structure: "
             + "; ".join(
-                self.structure_of_copy(index) for index in (0, *self.misaligned_copies)
+                self.structure_of_copy(index=index)
+                for index in (0, *self.misaligned_copies)
             )
             + "."
         )
@@ -126,7 +127,7 @@ class CopiesNotAlignedError(ProbabilisticModelException, ValueError):
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnsupportedArrayBackendError(ProbabilisticModelException, TypeError):
     """
     Exception raised when a numeric query needs the normal distribution functions of an

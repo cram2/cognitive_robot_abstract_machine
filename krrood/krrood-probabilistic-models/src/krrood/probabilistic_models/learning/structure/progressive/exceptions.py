@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ColumnStructureMismatchError(ProbabilisticModelException, ValueError):
     """
     Exception raised when two columns of a progressive circuit differ in structure.
@@ -47,7 +47,7 @@ class ColumnStructureMismatchError(ProbabilisticModelException, ValueError):
         return "Build every column from the same template circuit."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class EarlierColumnShareOutOfRangeError(ProbabilisticModelException, ValueError):
     """
     Exception raised when the start weight share of earlier columns is not in
@@ -69,7 +69,7 @@ class EarlierColumnShareOutOfRangeError(ProbabilisticModelException, ValueError)
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnregisteredColumnError(ProbabilisticModelException, ValueError):
     """
     Exception raised when a column is used with a progressive circuit it does not belong

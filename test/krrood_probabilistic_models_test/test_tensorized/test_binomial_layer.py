@@ -128,7 +128,7 @@ def test_cumulative_distribution_is_that_of_the_distributions(
     """
     expected = np.stack(
         [
-            distribution.cumulative_distribution_function(values)
+            distribution.cumulative_distribution_function(events=values)
             for distribution in distributions
         ],
         axis=1,
@@ -148,7 +148,7 @@ def test_probability_of_an_event_is_that_of_the_distributions(
             event=event, variables=SortedSet([count])
         ),
         [
-            distribution.probability_of_simple_event(event)
+            distribution.probability_of_simple_event(event=event)
             for distribution in distributions
         ],
     )
@@ -158,13 +158,15 @@ def test_moments_are_those_of_the_distributions(layer, distributions, count):
     """
     The second moment around a half of every node is that of its distribution.
     """
-    query = MomentQuery.from_maps({count: 2}, {count: 0.5}, SortedSet([count]))
+    query = MomentQuery.from_maps(
+        order={count: 2}, center={count: 0.5}, variables=SortedSet([count])
+    )
     assert np.allclose(
-        layer.moment_of_nodes(query, SortedSet([count]))[:, 0],
+        layer.moment_of_nodes(query=query, variables=SortedSet([count]))[:, 0],
         [
-            distribution.moment(VariableMap({count: 2}), VariableMap({count: 0.5}))[
-                count
-            ]
+            distribution.moment(
+                order=VariableMap({count: 2}), center=VariableMap({count: 0.5})
+            )[count]
             for distribution in distributions
         ],
     )
@@ -201,7 +203,9 @@ def test_a_truncated_layer_holds_the_truncated_distributions(
         truncation = layer.log_truncated_of_assignment(
             assignment=assignment, variable=count, singleton_allowed=False
         )
-        expected = [distribution.log_truncated(event) for distribution in distributions]
+        expected = [
+            distribution.log_truncated(event=event) for distribution in distributions
+        ]
 
     assert type(truncation.layer) is TruncatedBinomialLayer
     assert np.allclose(
@@ -248,7 +252,7 @@ def test_truncating_twice_restricts_to_both_assignments(layer, distributions, co
         twice.node_distributions(variables=SortedSet([count])), distributions
     ):
         assert dict(node.probabilities) == pytest.approx(
-            dict(distribution.log_truncated(event).distribution.probabilities)
+            dict(distribution.log_truncated(event=event).distribution.probabilities)
         )
 
 
@@ -417,7 +421,7 @@ def test_a_circuit_of_binomial_leaves_converts_to_binomial_layers():
     circuit = RowKernelMixture(bandwidth=0.5).fit(rows)
     events = np.array([[0.2, 1], [1.0, 4], [3.0, 8], [0.0, 20]], dtype=float)
 
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(circuit)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=circuit)
 
     assert any(isinstance(each, BinomialLayer) for each in layered.root.all_layers())
     assert np.allclose(
@@ -434,11 +438,13 @@ def test_a_truncated_circuit_of_binomial_leaves_converts_to_binomial_layers():
     circuit = RowKernelMixture(bandwidth=0.5).fit(rows)
     count = next(each for each in circuit.variables if each.name == "count")
     truncated = circuit.truncated(
-        SimpleEvent.from_data({count: closed(0, 2) | closed(5, 6)}).as_composite_set()
+        event=SimpleEvent.from_data(
+            {count: closed(0, 2) | closed(5, 6)}
+        ).as_composite_set()
     ).distribution
     events = np.array([[0.2, 1], [1.0, 4], [2.0, 5], [0.0, 20]], dtype=float)
 
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(truncated)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=truncated)
 
     assert np.allclose(
         layered.log_likelihood(events=events), truncated.log_likelihood(events=events)

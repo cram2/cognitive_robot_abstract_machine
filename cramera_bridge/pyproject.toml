@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cramera-bridge"
+description = "Publish a running CRAM world to the cramera viewer, record runs into scene bundles, onboard demos, answer questions in the entity query language and perform plan builder plans."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "BSD-3-Clause"
+dynamic = ["version"]
+authors = [{ name = "Vanessa Hassouna" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+# cramera and cramera-protocol are not on an index: the workspace's [tool.uv.sources]
+# names the cramera repository they are installed from.
+dependencies = [
+    "cramera==1.0.0",
+    "cramera-protocol==1.0.0",
+    "coraplex>=26.11.0",
+    "cramph>=26.11.0",
+    "giskardpy>=26.11.0",
+    "krrood-core>=26.11.0",
+    "krrood-eql>=26.11.0",
+    "krrood-ormatic>=26.11.0",
+    "krrood-symbolic-math>=26.11.0",
+    "krrood_spatial_math>=26.11.0",
+    "segmind>=26.11.0",
+    "semantic_digital_twin>=26.11.0",
+    "numpy",
+    "pillow",
+    "scipy",
+    "sqlalchemy>=2.0",
+    "trimesh",
+    "typing_extensions>=4.8",
+    "xacro",
+]
+
+[project.optional-dependencies]
+# Reading uploaded USD models, through semantic_digital_twin's USD parser; optional there
+# as well, so the workspace installs usd-core only where the USD tests run.
+usd = ["usd-core>=24.11"]
+
+[project.scripts]
+cramera-live = "cramera_bridge.command_line:live"
+cramera-onboard = "cramera_bridge.command_line:onboard"
+cramera-record-answers = "cramera_bridge.questions.answer_recording:main"
+cramera-record-classes = "cramera_bridge.scenes.bundle_classes:main"
+cramera-replay-run = "cramera_bridge.stored_runs.command:main"
+
+[project.urls]
+Source = "https://github.com/cram2/cognitive_robot_abstract_machine"
+Changelog = "https://github.com/cram2/cognitive_robot_abstract_machine/blob/main/CHANGELOG.md"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["cramera_bridge*"]
+
+[tool.setuptools.dynamic]
+version = {attr = "cramera_bridge._version.__version__"}
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "setup.py" },
+    { file = "setup.cfg" },
+    { file = "src/cramera_bridge/_version.py" },
+]
