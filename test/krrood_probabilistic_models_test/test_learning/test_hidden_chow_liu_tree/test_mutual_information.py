@@ -6,11 +6,13 @@ from __future__ import annotations
 
 # %% imports
 import numpy as np
+import pandas as pd
 import pytest
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Continuous, Symbolic
 from sortedcontainers import SortedSet
 
+from krrood.probabilistic_models.causal_structure.discretization import Discretizer
 from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedMutualInformationVariableError,
 )
@@ -91,6 +93,19 @@ def test_symbolic_column_keeps_a_level_per_state_however_many_states_it_has():
     assert sorted(levels[:, 0].tolist()) == list(range(len(states)))
 
 
+def test_symbolic_levels_are_those_the_discretizer_gives_the_values_as_text():
+    """
+    A symbolic column gets the levels the discretizer gives the text of its values,
+    which orders them by their text rather than by their number.
+    """
+    values = np.array([2.0, 10.0, 2.0, 9.0, -1.5, 10.0, 1e17])
+
+    levels = BinnedMutualInformation.symbolic_levels(values=values)
+
+    expected = Discretizer().fit_transform(pd.DataFrame({"a": values.astype(str)}))
+    assert levels.tolist() == expected["a"].tolist()
+
+
 def test_binned_mutual_information_of_a_copy_is_its_entropy_and_of_noise_is_small():
     """
     A column shares its entropy with its copy and nearly nothing with noise.
@@ -122,6 +137,23 @@ def test_binned_mutual_information_counted_in_chunks_is_that_of_all_rows_at_once
     )
 
     np.testing.assert_allclose(in_chunks, at_once)
+
+
+def test_binned_mutual_information_of_counted_rows_is_that_of_the_repeated_rows():
+    """
+    Counting a row several times gives the estimate of repeating it that often.
+    """
+    generator = np.random.default_rng(0)
+    levels = generator.integers(0, 3, (50, 4))
+    row_counts = generator.integers(1, 5, 50)
+    estimator = BinnedMutualInformation(rows_per_chunk=7)
+
+    counted = estimator.estimate_from_levels(levels=levels, row_counts=row_counts)
+    repeated = estimator.estimate_from_levels(
+        levels=np.repeat(levels, row_counts, axis=0)
+    )
+
+    np.testing.assert_allclose(counted, repeated)
 
 
 # %% Gaussian
