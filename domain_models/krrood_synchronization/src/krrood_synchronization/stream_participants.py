@@ -7,8 +7,12 @@ from __future__ import annotations
 
 import threading
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 
+from typing_extensions import Callable, Iterator
+
+from krrood.exceptions import DataclassException
 from krrood_synchronization.exceptions import DivergedFromPublisherError
 from krrood_synchronization.messages import (
     Message,
@@ -84,11 +88,22 @@ class StreamPublisher(PublicationProgress, ABC):
 
         Call it right before ``message`` is sent, in the order the messages are sent.
         """
+        with self.numbering_as_next(message=message):
+            pass
+
+    @contextmanager
+    def numbering_as_next(self, *, message: Message) -> Iterator[None]:
+        """
+        Give ``message`` the position after the message numbered last, and count it as
+        numbered only once the block ends without raising, so that a message that could
+        not be sent leaves its position to the next one.
+        """
         with self._publication_lock:
-            self.published_sequence_number += 1
             message.position = replace(
-                message.position, sequence_number=self.published_sequence_number
+                message.position, sequence_number=self.published_sequence_number + 1
             )
+            yield
+            self.published_sequence_number = message.position.sequence_number
 
 
 # %% receiving
@@ -233,6 +248,34 @@ class StreamReceiver:
         with self._reception_lock:
             self._divergences.setdefault(divergence.position.origin, divergence)
 
+    def apply_or_record_divergence(
+        self, *, received: ReceivedMessage, apply: Callable[..., None]
+    ) -> DivergedFromPublisherError | None:
+        """
+        Apply `received` unless this copy :meth:`contains` it already, and remember it
+        as a divergence from its publisher if it cannot be applied, see
+        :meth:`record_divergence`.
+
+        .. warning:: A message that fails part-way stays applied as far as it got.
+
+        :param received: A message of another publisher.
+        :param apply: Applies the message, called with ``received=``; raises a
+            :class:`~krrood.exceptions.DataclassException` if it cannot.
+        :return: The divergence the message caused, or ``None`` if it was applied or
+            this copy already contained it.
+        """
+        if self.contains(position=received.position):
+            return None
+        try:
+            apply(received=received)
+        except DataclassException as error:
+            divergence = DivergedFromPublisherError(
+                position=received.position, raised_from=error
+            )
+            self.record_divergence(divergence=divergence)
+            return divergence
+        return None
+
     def divergence_from(
         self, *, publisher: MessageOrigin
     ) -> DivergedFromPublisherError | None:
@@ -251,6 +294,14 @@ class StreamReceiver:
         """
         with self._reception_lock:
             self._divergences.pop(publisher, None)
+
+    def forget_divergences(self) -> None:
+        """
+        Count every publisher as caught up with again, once this copy was replaced by
+        one that every publisher holds as well.
+        """
+        with self._reception_lock:
+            self._divergences.clear()
 
     def forget_divergences_from_same_model(self, *, publisher: MessageOrigin) -> None:
         """
@@ -298,6 +349,24 @@ class StreamParticipant(StreamPublisher, StreamReceiver, ABC):
         return self.has_applied(position=position)
 
 
+@dataclass(kw_only=True)
+class ReceivingParticipant(StreamParticipant, ABC):
+    """
+    A participant that is handed the messages the copies of its model in other processes
+    publish.
+    """
+
+    @abstractmethod
+    def receive(self, *, received: ReceivedMessage) -> None:
+        """
+        Apply `received`, now or once it can be.
+
+        :param received: A message of another copy, not yet built against the model.
+        :raises DataclassException: If the message cannot be applied to this copy.
+        """
+        raise NotImplementedError
+
+
 # %% holding messages back
 
 
@@ -307,7 +376,7 @@ class HeldBackMessages:
     Holds received messages back until the participants of the process caught up with
     every position they require, see
     :attr:`~krrood_synchronization.messages.Message.required_positions`, and releases
-    them in the order they were received.
+    them one at a time, in the order they were received.
 
     Thread-safe: messages may be held on one thread while they are released on another.
     """
@@ -334,27 +403,24 @@ class HeldBackMessages:
 
     def hold(self, *, received: ReceivedMessage) -> None:
         """
-        Hold ``received`` back until it is released by :meth:`release_ready_messages`.
+        Hold ``received`` back until it is released by
+        :meth:`release_next_ready_message`.
         """
         with self._lock:
             self._messages.append(received)
 
-    def release_ready_messages(self) -> list[ReceivedMessage]:
+    def release_next_ready_message(self) -> ReceivedMessage | None:
         """
-        :return: The messages held back whose required positions the participants caught
-            up with, up to the first one whose they did not, which keeps waiting with
-            every message received after it.
+        :return: The message held back longest, if the participants caught up with its
+            required positions, or ``None``, in which case every message received after
+            it keeps waiting too.
         """
         with self._lock:
-            released = []
-            for message in self._messages:
-                if not self._has_caught_up_with_all(
-                    positions=message.required_positions
-                ):
-                    break
-                released.append(message)
-            del self._messages[: len(released)]
-        return released
+            if not self._messages or not self._has_caught_up_with_all(
+                positions=self._messages[0].required_positions
+            ):
+                return None
+            return self._messages.pop(0)
 
     def _has_caught_up_with_all(self, *, positions: list[StreamPosition]) -> bool:
         """

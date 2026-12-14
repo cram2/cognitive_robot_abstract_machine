@@ -823,8 +823,10 @@ class TestFactories(unittest.TestCase):
         )
         [object_variable, x_variable, y_variable] = sampler.variables
         for object in objects_of_interest:
-            conditional = sampler.conditional({object_variable: object}).distribution
-            expectation = conditional.expectation([x_variable, y_variable])
+            conditional = sampler.conditional(
+                point={object_variable: object}
+            ).distribution
+            expectation = conditional.expectation(variables=[x_variable, y_variable])
             surface_T_object = world.transform(
                 spatial_object=object.global_transform,
                 target_frame=table.supporting_surface,

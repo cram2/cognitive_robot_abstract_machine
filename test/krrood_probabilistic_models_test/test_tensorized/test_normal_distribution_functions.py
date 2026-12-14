@@ -103,7 +103,7 @@ def test_numpy_log_density_is_that_of_scipy(values, location, scale):
     """
     np.testing.assert_array_equal(
         NormalDistributionFunctions.from_arrays(location).log_density(
-            values, location, scale
+            values=values, location=location, scale=scale
         ),
         norm.logpdf(values, loc=location, scale=scale),
     )
@@ -116,7 +116,7 @@ def test_numpy_cumulative_distribution_is_that_of_scipy(values, location, scale)
     """
     np.testing.assert_array_equal(
         NormalDistributionFunctions.from_arrays(location).cumulative_distribution(
-            values, location, scale
+            values=values, location=location, scale=scale
         ),
         norm.cdf(values, loc=location, scale=scale),
     )
@@ -131,7 +131,7 @@ def test_jax_log_density_is_that_of_scipy(float64_jax, values, location, scale):
     """
     jax_location, jax_scale = jnp.asarray(location), jnp.asarray(scale)
     result = jax.jit(NormalDistributionFunctions.from_arrays(jax_location).log_density)(
-        jnp.asarray(values), jax_location, jax_scale
+        values=jnp.asarray(values), location=jax_location, scale=jax_scale
     )
     np.testing.assert_allclose(
         np.asarray(result), norm.logpdf(values, loc=location, scale=scale)
@@ -148,7 +148,7 @@ def test_jax_cumulative_distribution_is_that_of_scipy(
     jax_location, jax_scale = jnp.asarray(location), jnp.asarray(scale)
     result = jax.jit(
         NormalDistributionFunctions.from_arrays(jax_location).cumulative_distribution
-    )(jnp.asarray(values), jax_location, jax_scale)
+    )(values=jnp.asarray(values), location=jax_location, scale=jax_scale)
     np.testing.assert_allclose(
         np.asarray(result), norm.cdf(values, loc=location, scale=scale)
     )

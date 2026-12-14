@@ -203,7 +203,7 @@ class StructureLearningRunExecution:
         rows = dataset.rows
         started = time.perf_counter()
         learned = self.run.learner.learner().learn(
-            rows, truth.observed_nodes, knowledge
+            rows=rows, nodes=truth.observed_nodes, domain_knowledge=knowledge
         )
         learning_seconds = time.perf_counter() - started
         selector = AdjustmentSelector(
@@ -211,7 +211,10 @@ class StructureLearningRunExecution:
         )
         identifications = {
             (cause, effect): selector.identify(
-                cause, effect, set(truth.observed_nodes), rows
+                cause=cause,
+                effect=effect,
+                eligible=set(truth.observed_nodes),
+                training_rows=rows,
             )
             for cause, effect in self.asked_pairs(truth=truth)
         }

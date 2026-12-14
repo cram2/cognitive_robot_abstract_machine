@@ -161,6 +161,16 @@ def test_the_kernel_test_runs_on_at_most_its_maximum_rows(extra_rows: int, runs:
     )
 
 
+def test_the_exact_search_assumes_only_linear_gaussian_columns():
+    assert {
+        mechanism
+        for mechanism in Mechanism
+        if BenchmarkLearner.EXACT_SEARCH_INFORMATION_CRITERION.assumptions_hold(
+            specification=dataset_of(mechanism=mechanism, sample_count=1000)
+        )
+    } == {Mechanism.LINEAR_GAUSSIAN}
+
+
 # %% paired tests
 
 

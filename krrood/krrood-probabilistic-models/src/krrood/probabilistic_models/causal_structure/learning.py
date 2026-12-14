@@ -1,7 +1,7 @@
 """
 Learning a causal graph from the rows a model is fitted on, with the Peter-Clark
 algorithm, greedy equivalence search, greedy relaxations of the sparsest permutation,
-best order score search or fast causal inference of causal-learn
+best order score search, exact search or fast causal inference of causal-learn
 :cite:p:`zheng2024causal`, from a flat table or from the tables a relational circuit is
 fitted on.
 """
@@ -20,6 +20,7 @@ from enum import IntEnum, StrEnum
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
+from causallearn.graph.Dag import Dag
 from causallearn.graph.GeneralGraph import GeneralGraph
 from causallearn.graph.GraphClass import CausalGraph as CausalLearnGraph
 from causallearn.graph.GraphNode import GraphNode as CausalLearnNode
@@ -29,6 +30,7 @@ from causallearn.search.PermutationBased.BOSS import boss as best_order_score_se
 from causallearn.search.PermutationBased.GRaSP import (
     grasp as greedy_relaxations_of_the_sparsest_permutation,
 )
+from causallearn.search.ScoreBased.ExactSearch import bic_exact_search
 from causallearn.search.ScoreBased.GES import ges as greedy_equivalence_search
 from causallearn.score.LocalScoreFunction import (
     local_score_BDeu,
@@ -76,6 +78,7 @@ from krrood.parametrization.feature_extraction.feature_extractor import (
 from krrood.probabilistic_models.causal_structure.ancestral_graph import AncestralGraph
 from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DomainCausalKnowledge,
+    KnownEdge,
 )
 from krrood.probabilistic_models.causal_structure.discretization import Discretizer
 from krrood.probabilistic_models.causal_structure.exceptions import (
@@ -84,8 +87,13 @@ from krrood.probabilistic_models.causal_structure.exceptions import (
     LearnedGraphViolatesEdgeConstraints,
     NonNumericColumns,
     QuerySpansSeveralParts,
+    RequiredEdgesFormACycle,
     TooFewVariablesToScore,
+    TooManyVariablesToSearchExactly,
     UnsupportedKnowledgeUnderLatentConfounding,
+)
+from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
+    DirectedGraphWithHiddenNodes,
 )
 from krrood.probabilistic_models.causal_structure.graph import (
     CausalGraph,
@@ -289,6 +297,7 @@ class CausalStructureLearner(ABC):
     @abstractmethod
     def learn(
         self,
+        *,
         rows: pd.DataFrame,
         nodes: list[GraphNode],
         domain_knowledge: DomainCausalKnowledge,
@@ -301,7 +310,7 @@ class CausalStructureLearner(ABC):
         """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DiscretizedTableStructureLearner(
     CausalStructureLearner, Generic[MarkedGraphType], SubClassSafeGeneric, ABC
 ):
@@ -326,6 +335,7 @@ class DiscretizedTableStructureLearner(
 
     def learn(
         self,
+        *,
         rows: pd.DataFrame,
         nodes: list[GraphNode],
         domain_knowledge: DomainCausalKnowledge,
@@ -336,7 +346,7 @@ class DiscretizedTableStructureLearner(
         edges.
         """
         node_of = {node.name: node for node in nodes}
-        domain_knowledge.check_names(list(node_of))
+        domain_knowledge.check_names(known_names=list(node_of))
         copies = {copy.copy for copy in domain_knowledge.deterministic_copies}
         tested = [
             node
@@ -350,11 +360,13 @@ class DiscretizedTableStructureLearner(
                 levels=self.encode(columns=rows[tested_names]),
                 nodes=tested,
                 domain_knowledge=self.to_causal_learn_knowledge(
-                    domain_knowledge=domain_knowledge.restricted_to(tested_names)
+                    domain_knowledge=domain_knowledge.restricted_to(names=tested_names)
                 ),
             )
             + [
-                GraphEdge.directed_edge(node_of[copy.source], node_of[copy.copy])
+                GraphEdge.directed_edge(
+                    parent=node_of[copy.source], child=node_of[copy.copy]
+                )
                 for copy in domain_knowledge.deterministic_copies
             ],
         )
@@ -446,7 +458,9 @@ class DiscretizedTableStructureLearner(
         graph = CausalLearnGraph(len(nodes), [node.name for node in nodes])
         graph.G = equivalence_class
         orient_by_background_knowledge(graph, domain_knowledge)
-        edges = cls.read_adjacency_matrix(meek(graph, domain_knowledge).G.graph, nodes)
+        edges = cls.read_adjacency_matrix(
+            graph=meek(graph, domain_knowledge).G.graph, nodes=nodes
+        )
         violations = cls.edge_constraint_violations(
             edges=edges, nodes=nodes, domain_knowledge=domain_knowledge
         )
@@ -514,7 +528,7 @@ class DiscretizedTableStructureLearner(
 
     @staticmethod
     def read_adjacency_matrix(
-        graph: npt.NDArray[np.integer], nodes: list[GraphNode]
+        *, graph: npt.NDArray[np.integer], nodes: list[GraphNode]
     ) -> list[GraphEdge]:
         """
         :param graph: causal-learn's adjacency matrix over the nodes.
@@ -583,7 +597,7 @@ class PeterClarkStructureLearner(
             node_names=[node.name for node in nodes],
             background_knowledge=domain_knowledge,
         ).G.graph
-        return self.read_adjacency_matrix(graph, nodes)
+        return self.read_adjacency_matrix(graph=graph, nodes=nodes)
 
 
 @dataclass(kw_only=True)
@@ -645,7 +659,10 @@ class ScoreBasedStructureLearner(DiscretizedTableStructureLearner[CausalGraph], 
             required or forbidden edges.
         """
         if len(nodes) < self.minimum_variable_count:
-            raise TooFewVariablesToScore(len(nodes), self.minimum_variable_count)
+            raise TooFewVariablesToScore(
+                variable_count=len(nodes),
+                minimum_variable_count=self.minimum_variable_count,
+            )
         return self.edges_oriented_by_knowledge(
             equivalence_class=self.search(
                 levels=levels, names=[node.name for node in nodes]
@@ -852,6 +869,136 @@ class BestOrderScoreSearchStructureLearner(PermutationBasedStructureLearner):
         )
 
 
+class ExactSearchMethod(StrEnum):
+    """
+    How an exact search finds the graph of the best score, by the name causal-learn
+    gives it.
+    """
+
+    A_STAR = "astar"
+    """
+    The A* search for a shortest path through the orders of the variables
+    :cite:p:`yuan2013learning`.
+    """
+
+    DYNAMIC_PROGRAMMING = "dp"
+    """
+    Dynamic programming over the subsets of the variables :cite:p:`silander2006simple`.
+    """
+
+
+@dataclass(kw_only=True)
+class ExactScoreSearchStructureLearner(DiscretizedTableStructureLearner[CausalGraph]):
+    """
+    Exact search for the directed acyclic graph of the best Bayesian information
+    criterion among those obeying the tiers and the required and forbidden edges, and
+    its equivalence class oriented by them :cite:p:`yuan2013learning,silander2006simple`.
+
+    .. note::
+        The search finds the score's global optimum; the criterion, whose penalty is
+        always Schwarz's, is consistent for linear Gaussian columns without hidden
+        common causes. Time and memory grow exponentially with the variables.
+    """
+
+    search_method: ExactSearchMethod = ExactSearchMethod.A_STAR
+    """
+    How the best graph is found.
+    """
+
+    maximum_parent_count: int | None = None
+    """
+    The most parents a variable may have; with a cap the graph is the best only among
+    the graphs that obey it.
+    """
+
+    maximum_variable_count: int = 15
+    """
+    The most variables a search is attempted over.
+    """
+
+    @property
+    def needs_levels(self) -> bool:
+        """
+        :return: False: the criterion rates linear models of numbers.
+        """
+        return False
+
+    def learn_edges(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :raises TooManyVariablesToSearchExactly: If there are more nodes than
+            :attr:`maximum_variable_count`.
+        :raises RequiredEdgesFormACycle: If the required edges contain a directed cycle.
+        """
+        if len(nodes) > self.maximum_variable_count:
+            raise TooManyVariablesToSearchExactly(
+                variable_count=len(nodes),
+                maximum_variable_count=self.maximum_variable_count,
+            )
+        index_of = {node.name: index for index, node in enumerate(nodes)}
+        required = np.zeros((len(nodes), len(nodes)))
+        for parent, child in domain_knowledge.required_rules_specs:
+            required[index_of[parent.get_name()], index_of[child.get_name()]] = 1
+        if not Dag.is_dag(required):
+            raise RequiredEdgesFormACycle(
+                required_edges=[
+                    KnownEdge(parent=parent.get_name(), child=child.get_name())
+                    for parent, child in domain_knowledge.required_rules_specs
+                ]
+            )
+        dag, _ = bic_exact_search(
+            levels,
+            super_graph=self.allowed_edges(
+                domain_knowledge=domain_knowledge, index_of=index_of
+            ),
+            include_graph=required,
+            search_method=self.search_method,
+            max_parents=self.maximum_parent_count,
+        )
+        return self.edges_oriented_by_knowledge(
+            equivalence_class=dag2cpdag(
+                DirectedGraphWithHiddenNodes(
+                    directed=[
+                        (nodes[parent].name, nodes[child].name)
+                        for parent, child in np.argwhere(dag != 0)
+                    ],
+                    isolated=[node.name for node in nodes],
+                ).causal_learn_graph()
+            ),
+            nodes=nodes,
+            domain_knowledge=domain_knowledge,
+        )
+
+    @staticmethod
+    def allowed_edges(
+        *, domain_knowledge: CausalLearnKnowledge, index_of: dict[str, int]
+    ) -> npt.NDArray:
+        """
+        :param domain_knowledge: What is known about the nodes in advance.
+        :param index_of: Each node's position, by its name.
+        :return: Entry ``[i, j]`` is one where node ``i`` may be a parent of node ``j``:
+            never itself, a node of a later tier or the parent of a forbidden edge.
+        """
+        allowed = np.ones((len(index_of), len(index_of)))
+        np.fill_diagonal(allowed, 0)
+        for parent, child in domain_knowledge.forbidden_rules_specs:
+            allowed[index_of[parent.get_name()], index_of[child.get_name()]] = 0
+        tier_of = {
+            node.get_name(): tier
+            for node, tier in domain_knowledge.tier_value_map.items()
+        }
+        for parent, parent_tier in tier_of.items():
+            for child, child_tier in tier_of.items():
+                if parent_tier > child_tier:
+                    allowed[index_of[parent], index_of[child]] = 0
+        return allowed
+
+
 @dataclass(kw_only=True)
 class FastCausalInferenceStructureLearner(
     HasIndependenceTest, DiscretizedTableStructureLearner[AncestralGraph]
@@ -911,7 +1058,8 @@ class FastCausalInferenceStructureLearner(
             )
         return (
             AncestralGraph.from_edges(
-                nodes=nodes, edges=self.read_adjacency_matrix(graph.graph, nodes)
+                nodes=nodes,
+                edges=self.read_adjacency_matrix(graph=graph.graph, nodes=nodes),
             )
             .weaken_contradicted_arrows()
             .edges()
@@ -970,7 +1118,7 @@ class PartOfCollection:
         return f"{self.collection}[{self.index}]"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LearnedCausalStructure:
     """
     The causal structure learned for one class, ready to choose the variables a causal
@@ -1037,7 +1185,7 @@ class LearnedCausalStructure:
             else [node for node in self.nodes if node.collection in (None, scope)]
         )
         return AdjustmentSelector(
-            self.relations.causal_graph(
+            graph=self.relations.causal_graph(
                 nodes=nodes, graph_class=self.graph_class, scope=scope
             )
         )
@@ -1054,7 +1202,7 @@ class LearnedCausalStructure:
             PartOfCollection(collection=node.collection, index=index)
             for name in variable_names
             for node in self.nodes
-            if (index := node.part_index_of(name)) is not None
+            if (index := node.part_index_of(variable_name=name)) is not None
         }
         if not parts:
             return None
@@ -1070,7 +1218,7 @@ class LearnedCausalStructure:
 # %% learning from a relational circuit's tables
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RelationalCausalStructureLearner:
     """
     Learns a causal graph over a relational circuit's variables: over the instances'
@@ -1116,6 +1264,7 @@ class RelationalCausalStructureLearner:
 
     def learn(
         self,
+        *,
         circuit: RelationalProbabilisticCircuit,
         instances: list[Any],
         domain_knowledge: DomainCausalKnowledge | None = None,
@@ -1156,27 +1305,32 @@ class RelationalCausalStructureLearner:
         example_graph = self.learner.learn(
             rows=tables.example_rows,
             nodes=example_nodes,
-            domain_knowledge=domain_knowledge.restricted_to(example_names),
+            domain_knowledge=domain_knowledge.restricted_to(names=example_names),
         )
         nodes, edges = list(example_nodes), example_graph.edges()
         for part, table in tables.part_tables.items():
             part_node_of_column = self.part_node_of_column(
-                part, self.create_part_nodes(circuit, part)
+                part=part, part_nodes=self.create_part_nodes(circuit=circuit, part=part)
             )
             part_edges = self.learn_part_edges(
-                table.rows, part_node_of_column, example_nodes, domain_knowledge
+                rows=table.rows,
+                part_node_of_column=part_node_of_column,
+                example_nodes=example_nodes,
+                domain_knowledge=domain_knowledge,
             )
             nodes += part_node_of_column.values()
             edges += part_edges + self.learn_example_to_part_edges(
-                part,
-                tables,
-                part_node_of_column,
-                part_edges,
-                example_nodes,
-                domain_knowledge,
+                part=part,
+                tables=tables,
+                part_node_of_column=part_node_of_column,
+                part_edges=part_edges,
+                example_nodes=example_nodes,
+                domain_knowledge=domain_knowledge,
             )
         return LearnedCausalStructure(
-            relations=self.record_in_class_diagram(circuit, {None: edges}),
+            relations=self.record_in_class_diagram(
+                circuit=circuit, edges_by_scope={None: edges}
+            ),
             nodes=nodes,
             training_rows=tables.example_rows,
         )
@@ -1210,13 +1364,13 @@ class RelationalCausalStructureLearner:
             None: self.learner.learn(
                 rows=tables.example_rows,
                 nodes=example_nodes,
-                domain_knowledge=domain_knowledge.restricted_to(example_names),
+                domain_knowledge=domain_knowledge.restricted_to(names=example_names),
             ).edges()
         }
         nodes = list(example_nodes)
         for part, table in tables.part_tables.items():
             part_node_of_column = self.part_node_of_column(
-                part, self.create_part_nodes(circuit, part)
+                part=part, part_nodes=self.create_part_nodes(circuit=circuit, part=part)
             )
             part_nodes = list(part_node_of_column.values())
             scope_nodes = example_nodes + part_nodes
@@ -1228,12 +1382,14 @@ class RelationalCausalStructureLearner:
                 ),
                 nodes=scope_nodes,
                 domain_knowledge=domain_knowledge.restricted_to(
-                    [node.name for node in scope_nodes]
+                    names=[node.name for node in scope_nodes]
                 ),
             ).edges()
             nodes += part_nodes
         return LearnedCausalStructure(
-            relations=self.record_in_class_diagram(circuit, edges_by_scope),
+            relations=self.record_in_class_diagram(
+                circuit=circuit, edges_by_scope=edges_by_scope
+            ),
             nodes=nodes,
             training_rows=tables.example_rows,
             graph_class=self.learner.graph_class,
@@ -1267,6 +1423,7 @@ class RelationalCausalStructureLearner:
 
     def record_in_class_diagram(
         self,
+        *,
         circuit: RelationalProbabilisticCircuit,
         edges_by_scope: dict[str | None, list[GraphEdge]],
     ) -> CausalRelationsOfClass:
@@ -1353,7 +1510,7 @@ class RelationalCausalStructureLearner:
 
     @staticmethod
     def create_part_nodes(
-        circuit: RelationalProbabilisticCircuit, part: str
+        *, circuit: RelationalProbabilisticCircuit, part: str
     ) -> list[GraphNode]:
         """
         :param circuit: A fitted relational circuit.
@@ -1377,7 +1534,7 @@ class RelationalCausalStructureLearner:
 
     @staticmethod
     def part_node_of_column(
-        part: str, part_nodes: list[GraphNode]
+        *, part: str, part_nodes: list[GraphNode]
     ) -> dict[str, GraphNode]:
         """
         :param part: An exchangeable part.
@@ -1389,6 +1546,7 @@ class RelationalCausalStructureLearner:
 
     def learn_part_edges(
         self,
+        *,
         rows: pd.DataFrame,
         part_node_of_column: dict[str, GraphNode],
         example_nodes: list[GraphNode],
@@ -1410,7 +1568,7 @@ class RelationalCausalStructureLearner:
         graph = self.learner.learn(
             rows=renamed,
             nodes=statistic_nodes + part_nodes,
-            domain_knowledge=domain_knowledge.restricted_to(names),
+            domain_knowledge=domain_knowledge.restricted_to(names=names),
         )
         return [
             edge
@@ -1420,6 +1578,7 @@ class RelationalCausalStructureLearner:
 
     def learn_example_to_part_edges(
         self,
+        *,
         part: str,
         tables: RelationalTrainingTables,
         part_node_of_column: dict[str, GraphNode],
@@ -1444,13 +1603,15 @@ class RelationalCausalStructureLearner:
         example_node_of = {node.name: node for node in example_nodes}
         return [
             domain_knowledge.orient_edge(
-                example_node_of[dependence.example_attribute],
-                part_node_of_column[dependence.part_attribute],
+                cause=example_node_of[dependence.example_attribute],
+                adjacent=part_node_of_column[dependence.part_attribute],
             )
             for dependence in self.example_to_part_check.dependences_given_another_attribute(
-                tables.example_rows,
-                part,
-                tables.part_tables[part],
-                PartAttributeAdjacency.from_part_edges(part_edges, part_node_of_column),
+                example_rows=tables.example_rows,
+                part_collection=part,
+                table=tables.part_tables[part],
+                adjacency=PartAttributeAdjacency.from_part_edges(
+                    part_edges=part_edges, part_node_of_column=part_node_of_column
+                ),
             )
         ]

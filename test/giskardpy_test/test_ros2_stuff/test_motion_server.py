@@ -2,7 +2,11 @@
 Tests of the goal life cycle of :class:`MotionServer`.
 """
 
-from cramph.reported_statechart import NodeStatesPublisher, StatechartPayloadKey
+from cramph.reported_statechart import (
+    NodeStatesPublisher,
+    ReportedNodeStates,
+    StatechartPayloadKey,
+)
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,6 +30,7 @@ from giskardpy.middleware.ros2.exceptions import (
 )
 from giskardpy.middleware.ros2.feedback_publisher import (
     ActionFeedbackPublisher,
+    MotionStatechartPayloadKey,
 )
 from giskardpy.middleware.ros2.cycle_counter import CycleCounter
 from semantic_digital_twin.input_synchronization import (
@@ -60,6 +65,9 @@ from cramph.context import StatechartContext
 from cramph.executor import ExecutorExtension, StatechartExecutor
 
 
+from ...cramph_test.dataset.statechart_stream_mimics import (
+    SynchronizerPublishingIntoList,
+)
 from .test_client_presence import SteppingClock, heartbeat_of, let_heartbeats_stop
 
 # %% mimics of the ros facing collaborators
@@ -711,6 +719,20 @@ class MotionServerFixture:
 
     cycle_counter: CycleCounter
 
+    statechart_synchronizer: SynchronizerPublishingIntoList
+    """
+    Publishes the changes of the motion statechart of every goal.
+    """
+
+
+def giskard_statechart_synchronizer() -> SynchronizerPublishingIntoList:
+    """
+    :return: A synchronizer of Giskard's motion statecharts that publishes into a list.
+    """
+    return SynchronizerPublishingIntoList(
+        sender=Sender(node_name="giskard", process_id=0)
+    )
+
 
 @pytest.fixture()
 def motion_server(init_background_node, tmp_path: Path) -> MotionServerFixture:
@@ -721,7 +743,10 @@ def motion_server(init_background_node, tmp_path: Path) -> MotionServerFixture:
         ros_node=background_node.get_node(), publishes_markers=False
     )
     trajectory_recording = WorldStateTrajectoryRecording(appends_every_tick=False)
-    executor = create_executor(trajectory_recording, debug_expression_publishing)
+    statechart_synchronizer = giskard_statechart_synchronizer()
+    executor = create_executor(
+        trajectory_recording, debug_expression_publishing, statechart_synchronizer
+    )
     world = executor.context.world
     action_server = GoalQueueMimic()
     world_updates = WorldUpdatesMimic(executor=executor)
@@ -734,6 +759,7 @@ def motion_server(init_background_node, tmp_path: Path) -> MotionServerFixture:
         action_server=action_server,
         outgoing_world_updates=outgoing_world_updates,
         node_states_publisher=giskard_node_states_publisher(),
+        statechart_synchronizer=statechart_synchronizer,
     )
     command_publisher = RecordingCommandPublisher(world=world)
     control_input = RecordingInputSynchronizer(world=world, executor=executor)
@@ -767,6 +793,7 @@ def motion_server(init_background_node, tmp_path: Path) -> MotionServerFixture:
         cycle_counter=cycle_counter,
         debug_expression_publishing=debug_expression_publishing,
         trajectory_recording=trajectory_recording,
+        statechart_synchronizer=statechart_synchronizer,
         plot_directory=RunPlotDirectory(path=tmp_path),
     )
     return MotionServerFixture(
@@ -784,6 +811,7 @@ def motion_server(init_background_node, tmp_path: Path) -> MotionServerFixture:
         debug_expression_publishing=debug_expression_publishing,
         trajectory_recording=trajectory_recording,
         cycle_counter=cycle_counter,
+        statechart_synchronizer=statechart_synchronizer,
     )
 
 
@@ -1318,6 +1346,63 @@ class TestGoalStructureFeedback:
             if StatechartPayloadKey.STATECHART in feedback_data(message)
         ]
         assert goal_ids_with_structure == [0, 1]
+
+
+class TestStatechartStream:
+    """
+    The client follows the motion statechart on the statechart topic, so it is told how
+    far the stream reached when it reads the states or the result.
+    """
+
+    def test_the_result_names_the_update_with_the_final_states(
+        self, *, motion_server: MotionServerFixture
+    ) -> None:
+        motion_server.action_server.goal_json = create_goal_json()
+
+        motion_server.motion_server.run_idle_cycle()
+
+        result = json.loads(motion_server.action_server.sent_results[0].result)
+        last_update = from_json(
+            motion_server.statechart_synchronizer.take_published()[-1]
+        )
+        assert (
+            from_json(result[MotionStatechartPayloadKey.STATECHART_POSITION])
+            == last_update.position
+        )
+        assert last_update.node_states.reports_same_states_as(
+            other=ReportedNodeStates.from_statechart(
+                statechart=motion_server.executor.statechart,
+                tick_count=motion_server.executor.tick_count,
+                position=last_update.position,
+            )
+        )
+
+    def test_the_feedback_names_how_far_the_stream_reached(
+        self, *, motion_server: MotionServerFixture
+    ) -> None:
+        """
+        The client answers a node waiting for a child only once its copy holds that
+        node.
+        """
+        motion_server.action_server.goal_json = create_goal_json()
+
+        motion_server.motion_server.run_idle_cycle()
+
+        last_feedback = feedback_data(motion_server.action_server.feedback_messages[-1])
+        assert (
+            from_json(last_feedback[MotionStatechartPayloadKey.STATECHART_POSITION])
+            == motion_server.statechart_synchronizer.latest_published_position
+        )
+
+    def test_a_goal_failing_before_it_compiled_names_no_position(
+        self, *, motion_server: MotionServerFixture
+    ) -> None:
+        motion_server.action_server.goal_json = "not a goal"
+
+        motion_server.motion_server.run_idle_cycle()
+
+        result = json.loads(motion_server.action_server.sent_results[-1].result)
+        assert MotionStatechartPayloadKey.STATECHART_POSITION not in result
 
 
 # %% input synchronization

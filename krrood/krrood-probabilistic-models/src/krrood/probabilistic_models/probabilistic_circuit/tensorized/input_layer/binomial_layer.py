@@ -115,8 +115,11 @@ class BinomialLayer(UnivariateInputLayer):
         """
         for other in (self.success_probability, self.offset):
             if self.number_of_trials.shape != other.shape:
-                raise ShapeMismatchError(self.number_of_trials.shape, other.shape)
-        success_probability = self.host_copy(self.success_probability)
+                raise ShapeMismatchError(
+                    received_shape=self.number_of_trials.shape,
+                    expected_shape=other.shape,
+                )
+        success_probability = self.host_copy(array=self.success_probability)
         # the negated comparison also catches a success probability that is nan
         outside = ~((success_probability >= 0) & (success_probability <= 1))
         if outside.any():
@@ -347,7 +350,8 @@ class BinomialLayer(UnivariateInputLayer):
         successes of every entry from the probabilities of its node, all nodes at once.
         """
         cumulative = np.cumsum(
-            np.exp(self.host_copy(self.log_probabilities_of_successes()))[nodes], axis=1
+            np.exp(self.host_copy(array=self.log_probabilities_of_successes()))[nodes],
+            axis=1,
         )
         drawn = np.random.random((len(nodes), 1)) * cumulative[:, -1:]
         successes = np.minimum(
@@ -381,16 +385,18 @@ class BinomialLayer(UnivariateInputLayer):
         :return: The nodes restricted to these numbers of successes and renormalized,
             and the log-probability of these numbers under every node.
         """
-        probabilities = np.exp(self.host_copy(self.log_probabilities_of_successes()))
+        probabilities = np.exp(
+            self.host_copy(array=self.log_probabilities_of_successes())
+        )
         with np.errstate(divide="ignore"):
             log_probabilities = np.log(
                 np.where(selected, probabilities, 0.0).sum(axis=1)
             )
         return LayerWithLogProbabilities(
-            TruncatedBinomialLayer.from_binomial_layer(
+            layer=TruncatedBinomialLayer.from_binomial_layer(
                 layer=self, allowed_successes=self.possible_successes() & selected
             ),
-            log_probabilities,
+            log_probabilities=log_probabilities,
         )
 
     def log_conditional_of_value(self, *, value: Any) -> LayerWithLogProbabilities:
@@ -414,7 +420,9 @@ class BinomialLayer(UnivariateInputLayer):
         return BinomialDistribution(
             variable=variable,
             number_of_trials=int(self.number_of_trials[index]),
-            success_probability=float(self.host_copy(self.success_probability)[index]),
+            success_probability=float(
+                self.host_copy(array=self.success_probability)[index]
+            ),
             offset=int(self.offset[index]),
         )
 
@@ -465,8 +473,8 @@ class BinomialLayer(UnivariateInputLayer):
             np.array_equal(self.number_of_trials, other.number_of_trials)
             and np.array_equal(self.offset, other.offset)
             and np.array_equal(
-                self.host_copy(self.success_probability),
-                self.host_copy(other.success_probability),
+                self.host_copy(array=self.success_probability),
+                self.host_copy(array=other.success_probability),
             )
         )
 
@@ -501,7 +509,7 @@ class TruncatedBinomialLayer(BinomialLayer):
         return cls(
             node_variables=layer.node_variables.copy(),
             number_of_trials=layer.number_of_trials.copy(),
-            success_probability=layer.host_copy(layer.success_probability).copy(),
+            success_probability=layer.host_copy(array=layer.success_probability).copy(),
             offset=layer.offset.copy(),
             allowed_successes=allowed_successes,
         )
@@ -516,7 +524,10 @@ class TruncatedBinomialLayer(BinomialLayer):
         super().validate_own()
         expected_shape = (self.number_of_nodes, len(self.successes))
         if self.allowed_successes.shape != expected_shape:
-            raise ShapeMismatchError(self.allowed_successes.shape, expected_shape)
+            raise ShapeMismatchError(
+                received_shape=self.allowed_successes.shape,
+                expected_shape=expected_shape,
+            )
 
     def possible_successes(self) -> NodeStateMask:
         """

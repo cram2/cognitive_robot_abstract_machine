@@ -151,7 +151,7 @@ class RelationalCircuitRegistry(ModelRegistry):
         grounded = self._ground_and_rename(parameters=parameters)
         if not parameters.search_cause_variables:
             return grounded
-        return self._as_causal_circuit(grounded=grounded, parameters=parameters)
+        return self._to_causal_circuit(grounded=grounded, parameters=parameters)
 
     def _ground_and_rename(
         self, *, parameters: UnderspecifiedParameters
@@ -164,7 +164,7 @@ class RelationalCircuitRegistry(ModelRegistry):
         :return: The grounded, renamed circuit.
         """
         grounded = self.relational_probabilistic_circuit.ground(
-            parameters.statement, self.grounding_mode
+            query=parameters.statement, grounding_mode=self.grounding_mode
         )
         class_prefix = self.relational_probabilistic_circuit.class_.__name__
         rename_map = {}
@@ -174,11 +174,11 @@ class RelationalCircuitRegistry(ModelRegistry):
             )
             if qualified_name in parameters.variables:
                 rename_map[circuit_var] = parameters.variables[qualified_name]
-        grounded.update_variables(rename_map)
+        grounded.update_variables(new_variables=rename_map)
         return grounded
 
     @staticmethod
-    def _as_causal_circuit(
+    def _to_causal_circuit(
         *, grounded: RepresentationType, parameters: UnderspecifiedParameters
     ) -> CausalCircuit[RepresentationType]:
         """
@@ -202,9 +202,9 @@ class RelationalCircuitRegistry(ModelRegistry):
         :return: A verified, support-deterministic ``CausalCircuit``.
         """
         return RelationalCausalCircuit().from_grounded_circuit(
-            grounded,
-            parameters.search_cause_variables,
-            list(parameters.effect_variables_from_causes_effect),
+            grounded_circuit=grounded,
+            causal_variables=parameters.search_cause_variables,
+            effect_variables=list(parameters.effect_variables_from_causes_effect),
             adjustment_variables=parameters.adjustment_variables,
             trim_to_registered_variables=True,
         )

@@ -1,7 +1,8 @@
 """
 Tests for expectation maximization of layered circuits with jax and torch: it learns the
 parameters the host expectation maximization learns, on every type of edge matrix, and
-blends its updates on mini-batches with a step size.
+blends its updates on mini-batches with a step size, uniform or scaled by the flow of
+every node relative to its top-down probability, of statistics averaged with momentum.
 """
 
 from __future__ import annotations
@@ -27,11 +28,13 @@ from array_api_compat import array_namespace
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Symbolic
 from sortedcontainers import SortedSet
+from typing_extensions import Any
 
 from krrood.probabilistic_models.adapters.circuit_representations import (
     CircuitRepresentations,
 )
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.exceptions import (
+    MomentumOutOfRangeError,
     UnsupportedLayerError,
 )
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.expectation_maximization import (
@@ -44,7 +47,16 @@ from krrood.probabilistic_models.learning.parameters.expectation_maximization.ja
 from krrood.probabilistic_models.learning.structure.region_graph.region_graph import (
     RegionGraph,
 )
+from krrood.probabilistic_models.learning.parameters.expectation_maximization.layer_maximization import (
+    EdgeCounts,
+    GaussianStatistics,
+    StateCounts,
+    SufficientStatistics,
+)
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.tensorized_expectation_maximization import (
+    StatisticsAverage,
+    StatisticsMomentum,
+    StepSizeScaling,
     TensorizedExpectationMaximization,
 )
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
@@ -52,7 +64,9 @@ from krrood.probabilistic_models.learning.parameters.training_schedule import (
     MiniBatches,
 )
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
+    LeafUnit,
     ProbabilisticCircuit,
+    SumUnit,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.has_parameter_arrays import (
     HasParameterArrays,
@@ -63,6 +77,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.ba
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     BlockEdgeMatrix,
     EdgeMatrix,
+    RowReduction,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
     SumLayer,
@@ -115,9 +130,9 @@ class RandomSumProductNetworkCase:
         """
         return (
             CircuitRepresentations()
-            .convert(host, LayeredProbabilisticCircuit)
-            .store_edges_as(edge_matrix_type)
-            .to_namespace(namespace)
+            .convert(circuit=host, representation=LayeredProbabilisticCircuit)
+            .store_edges_as(edge_matrix_type=edge_matrix_type)
+            .to_namespace(namespace=namespace)
         )
 
     def host_after(self, *, iterations: int) -> ProbabilisticCircuit:
@@ -128,7 +143,10 @@ class RandomSumProductNetworkCase:
         """
         learned = copy.deepcopy(self.host)
         ExpectationMaximization().learn(
-            learned, self.rows, LearnableUnits.from_units(learned.nodes()), iterations
+            circuit=learned,
+            data=self.rows,
+            learnable_units=LearnableUnits.from_units(units=learned.nodes()),
+            iterations=iterations,
         )
         return learned
 
@@ -193,7 +211,9 @@ def random_sum_product_network(request) -> RandomSumProductNetworkCase:
         .to_probabilistic_circuit(input_units=3, sum_units=2)
     )
     return RandomSumProductNetworkCase(
-        host=CircuitRepresentations().convert(layered, ProbabilisticCircuit),
+        host=CircuitRepresentations().convert(
+            circuit=layered, representation=ProbabilisticCircuit
+        ),
         rows=rows,
     )
 
@@ -205,7 +225,7 @@ def comparable_parameters(root: Layer) -> list[np.ndarray]:
         other layer, on the host.
     """
     return [
-        HasParameterArrays.host_copy(parameter)
+        HasParameterArrays.host_copy(array=parameter)
         for layer in root.all_layers()
         for parameter in (
             [layer.normalized_log_weights]
@@ -267,7 +287,7 @@ def test_full_batch_iterations_learn_the_parameters_of_host_expectation_maximiza
     run = learner_of(
         layer=circuit.root, namespace=differentiable_backend
     ).minimize_until_converged(
-        differentiable_backend.asarray(circuit.encoded(case.rows)),
+        differentiable_backend.asarray(circuit.encoded(events=case.rows)),
         convergence=epochs_of(iterations),
         mini_batches=MiniBatches(batch_size=batch_size),
     )
@@ -301,12 +321,15 @@ def test_the_loss_of_an_epoch_is_the_negative_average_log_likelihood_before_it(
     )
     learned = copy.deepcopy(case.host)
     expected = ExpectationMaximization().learn(
-        learned, case.rows, LearnableUnits.from_units(learned.nodes()), iterations
+        circuit=learned,
+        data=case.rows,
+        learnable_units=LearnableUnits.from_units(units=learned.nodes()),
+        iterations=iterations,
     )
     run = learner_of(
         layer=circuit.root, namespace=differentiable_backend
     ).minimize_until_converged(
-        differentiable_backend.asarray(circuit.encoded(case.rows)),
+        differentiable_backend.asarray(circuit.encoded(events=case.rows)),
         convergence=epochs_of(iterations),
     )
 
@@ -337,12 +360,15 @@ def test_rows_impossible_under_the_circuit_are_left_out_as_by_the_host(
     run = learner_of(
         layer=circuit.root, namespace=differentiable_backend
     ).minimize_until_converged(
-        differentiable_backend.asarray(circuit.encoded(rows)),
+        differentiable_backend.asarray(circuit.encoded(events=rows)),
         convergence=epochs_of(1),
     )
     learned = copy.deepcopy(case.host)
     ExpectationMaximization().learn(
-        learned, rows, LearnableUnits.from_units(learned.nodes()), 1
+        circuit=learned,
+        data=rows,
+        learnable_units=LearnableUnits.from_units(units=learned.nodes()),
+        iterations=1,
     )
     expected = case.layered(
         host=learned, namespace=np, edge_matrix_type=BlockEdgeMatrix
@@ -387,7 +413,7 @@ def test_an_update_after_as_many_batches_as_an_epoch_has_is_a_full_batch_update(
             namespace=differentiable_backend,
             batches_per_update=batches_per_update,
         ).minimize_until_converged(
-            differentiable_backend.asarray(circuit.encoded(case.rows)),
+            differentiable_backend.asarray(circuit.encoded(events=case.rows)),
             convergence=epochs_of(2),
             mini_batches=MiniBatches(batch_size=batch_size),
         )
@@ -430,7 +456,7 @@ def test_a_step_size_blends_the_weights_and_moments_toward_the_full_update(
                 step_size=step,
             )
             .minimize_until_converged(
-                differentiable_backend.asarray(circuit.encoded(case.rows)),
+                differentiable_backend.asarray(circuit.encoded(events=case.rows)),
                 convergence=epochs_of(1),
             )
             .trained_root
@@ -446,39 +472,41 @@ def test_a_step_size_blends_the_weights_and_moments_toward_the_full_update(
     ):
         if isinstance(layer_before, SumLayer):
             np.testing.assert_allclose(
-                HasParameterArrays.host_copy(layer_blended.normalized_weights),
+                HasParameterArrays.host_copy(array=layer_blended.normalized_weights),
                 (1 - step_size) * layer_before.normalized_weights
                 + step_size
-                * HasParameterArrays.host_copy(layer_full.normalized_weights),
+                * HasParameterArrays.host_copy(array=layer_full.normalized_weights),
                 rtol=1e-10,
                 atol=1e-13,
             )
         if isinstance(layer_before, DiscreteLayer):
             np.testing.assert_allclose(
                 HasParameterArrays.host_copy(
-                    layer_blended.table.normalized_probabilities
+                    array=layer_blended.table.normalized_probabilities
                 ),
                 (1 - step_size) * layer_before.table.normalized_probabilities
                 + step_size
                 * HasParameterArrays.host_copy(
-                    layer_full.table.normalized_probabilities
+                    array=layer_full.table.normalized_probabilities
                 ),
                 rtol=1e-10,
                 atol=1e-13,
             )
         if isinstance(layer_before, GaussianLayer):
-            mean_full = HasParameterArrays.host_copy(layer_full.location)
+            mean_full = HasParameterArrays.host_copy(array=layer_full.location)
             mean = (1 - step_size) * layer_before.location + step_size * mean_full
             second_moment = (1 - step_size) * (
                 layer_before.location**2 + layer_before.scale**2
             ) + step_size * (
-                mean_full**2 + HasParameterArrays.host_copy(layer_full.scale) ** 2
+                mean_full**2 + HasParameterArrays.host_copy(array=layer_full.scale) ** 2
             )
             np.testing.assert_allclose(
-                HasParameterArrays.host_copy(layer_blended.location), mean, rtol=1e-10
+                HasParameterArrays.host_copy(array=layer_blended.location),
+                mean,
+                rtol=1e-10,
             )
             np.testing.assert_allclose(
-                HasParameterArrays.host_copy(layer_blended.scale),
+                HasParameterArrays.host_copy(array=layer_blended.scale),
                 np.sqrt(second_moment - mean**2),
                 rtol=1e-10,
             )
@@ -497,7 +525,7 @@ def test_steps_on_rows_learn_what_steps_on_the_batches_of_those_rows_learn(
         namespace=differentiable_backend,
         edge_matrix_type=BlockEdgeMatrix,
     )
-    data = differentiable_backend.asarray(circuit.encoded(case.rows))
+    data = differentiable_backend.asarray(circuit.encoded(events=case.rows))
     row_indices = list(
         MiniBatches(batch_size=16).row_indices_of_epoch(
             number_of_rows=data.shape[0],
@@ -528,6 +556,382 @@ def test_steps_on_rows_learn_what_steps_on_the_batches_of_those_rows_learn(
         np.testing.assert_allclose(on_rows, on_batches, rtol=1e-10, atol=1e-13)
 
 
+# %% steps scaled by the relative flow of every node
+
+
+def host_top_down_probabilities(*, circuit: ProbabilisticCircuit) -> list[float]:
+    """
+    :param circuit: A circuit as rustworkx units with normalized weights.
+    :return: The top-down probability of every sum and leaf unit, sorted, by the
+        recursion that defines it from the root down :cite:`liu2025rethinking`.
+    """
+    probabilities = {circuit.root: 1.0}
+    for unit in (unit for layer in circuit.layers for unit in layer):
+        if isinstance(unit, LeafUnit):
+            continue
+        children = (
+            unit.log_weighted_subcircuits
+            if isinstance(unit, SumUnit)
+            else [(0.0, child) for child in unit.subcircuits]
+        )
+        for log_weight, child in children:
+            probabilities[child] = probabilities.get(child, 0.0) + probabilities[
+                unit
+            ] * math.exp(log_weight)
+    return sorted(
+        probability
+        for unit, probability in probabilities.items()
+        if isinstance(unit, (SumUnit, LeafUnit))
+    )
+
+
+def test_the_partition_function_counts_every_node_by_its_top_down_probability(
+    random_sum_product_network,
+):
+    """
+    The circuit integrates to one, and the derivative of its log-integral by the
+    log-value of every sum and input node is the top-down probability of the node.
+    """
+    case = random_sum_product_network
+    with jax.enable_x64(True):
+        circuit = case.layered(
+            host=case.host, namespace=jnp, edge_matrix_type=BlockEdgeMatrix
+        )
+        learner = JaxExpectationMaximization(layer=circuit.root)
+        log_partition_function, node_counts = jax.value_and_grad(
+            lambda offsets: learner.log_partition_function(
+                parameters=circuit.root.circuit_parameters, node_offsets=offsets
+            )
+        )(learner.zero_node_counts())
+
+    assert float(log_partition_function) == pytest.approx(0.0, abs=1e-12)
+    np.testing.assert_allclose(
+        np.sort(np.concatenate([np.asarray(counts) for counts in node_counts])),
+        host_top_down_probabilities(circuit=case.host),
+        rtol=1e-12,
+    )
+
+
+def node_flows(*, layer: Layer, statistics: SufficientStatistics) -> np.ndarray:
+    """
+    :param layer: A learned layer, with numpy arrays.
+    :param statistics: Its sufficient statistics.
+    :return: The expected number of rows of every node of the layer.
+    """
+    if isinstance(statistics, EdgeCounts):
+        return layer.edges.reduce_by_row(
+            values=HasParameterArrays.host_copy(statistics.counts),
+            reduction=RowReduction.SUM,
+        )
+    if isinstance(statistics, StateCounts):
+        return HasParameterArrays.host_copy(statistics.counts).sum(axis=1)
+    return HasParameterArrays.host_copy(statistics.counts)
+
+
+def test_steps_scaled_by_relative_flow_blend_the_statistics_with_the_top_down_ones(
+    random_sum_product_network, differentiable_backend
+):
+    """
+    One update by relative flow gives every sum and table the normalized blend of
+    ``1 - a`` times its top-down statistics and ``a`` times its flows per row (equation
+    10 of :cite:`liu2025rethinking`), and moves every Gaussian ``a f / (a f + (1 - a) t)``
+    of the way to a full update, for flow ``f``, top-down probability ``t``, step ``a``.
+    """
+    case = random_sum_product_network
+    step_size = 0.4
+    rows = len(case.rows)
+    circuit = case.layered(
+        host=case.host,
+        namespace=differentiable_backend,
+        edge_matrix_type=BlockEdgeMatrix,
+    )
+    data = differentiable_backend.asarray(circuit.encoded(case.rows))
+    learner = learner_of(
+        layer=circuit.root,
+        namespace=differentiable_backend,
+        batches_per_update=1,
+        step_size=step_size,
+        step_size_scaling=StepSizeScaling.BY_RELATIVE_FLOW,
+    )
+    counted = learner.start_training(
+        arguments=(data,), mini_batches=MiniBatches()
+    ).statistics_of_every_row()
+    top_down = learner.statistics_of_log_likelihood(
+        parameters=circuit.root.circuit_parameters,
+        log_likelihood=learner.log_partition_function,
+    ).statistics
+    learned = learner.minimize_until_converged(
+        data, convergence=epochs_of(1)
+    ).trained_root
+    before = case.layered(
+        host=case.host, namespace=np, edge_matrix_type=BlockEdgeMatrix
+    ).root
+
+    for layer_before, layer_learned, layer_counted, layer_top_down in zip(
+        TensorizedExpectationMaximization.learned_layers(root=before),
+        TensorizedExpectationMaximization.learned_layers(root=learned),
+        counted,
+        top_down,
+        strict=True,
+    ):
+        if isinstance(layer_before, GaussianLayer):
+            flows = node_flows(layer=layer_before, statistics=layer_counted)
+            share = (step_size * flows / rows) / (
+                step_size * flows / rows
+                + (1 - step_size)
+                * node_flows(layer=layer_before, statistics=layer_top_down)
+            )
+            shift = HasParameterArrays.host_copy(layer_counted.centered_sums) / flows
+            full_variance = (
+                HasParameterArrays.host_copy(layer_counted.centered_squared_sums)
+                / flows
+                - shift**2
+            )
+            centered_second_moment = (1 - share) * layer_before.scale**2 + share * (
+                shift**2 + full_variance
+            )
+            np.testing.assert_allclose(
+                HasParameterArrays.host_copy(layer_learned.location),
+                layer_before.location + share * shift,
+                rtol=1e-10,
+            )
+            np.testing.assert_allclose(
+                HasParameterArrays.host_copy(layer_learned.scale),
+                np.sqrt(centered_second_moment - (share * shift) ** 2),
+                rtol=1e-10,
+            )
+            continue
+        blended = (1 - step_size) * HasParameterArrays.host_copy(
+            layer_top_down.counts
+        ) + step_size * HasParameterArrays.host_copy(layer_counted.counts) / rows
+        if isinstance(layer_before, SumLayer):
+            totals = layer_before.edges.values_of_rows(
+                values=layer_before.edges.reduce_by_row(
+                    values=blended, reduction=RowReduction.SUM
+                )
+            )
+            learned_values = layer_learned.normalized_weights
+        else:
+            totals = blended.sum(axis=1, keepdims=True)
+            learned_values = layer_learned.table.normalized_probabilities
+        np.testing.assert_allclose(
+            HasParameterArrays.host_copy(learned_values),
+            blended / totals,
+            rtol=1e-6,
+            atol=1e-12,
+        )
+
+
+# %% momentum
+
+
+def edge_counts(*values: float) -> EdgeCounts:
+    """
+    :param values: Counts of edges.
+    :return: Edge counts with these values.
+    """
+    return EdgeCounts(counts=np.array(values))
+
+
+def test_the_momentum_of_the_statistics_is_a_bias_corrected_average_per_row():
+    """
+    After two updates, the average is the exponential moving average of the statistics
+    per row of each, divided by one minus the momentum to the power of the updates; after
+    one update, it is the statistics per row of that update alone.
+    """
+    momentum = StatisticsMomentum(momentum=0.8)
+    first, second = edge_counts(2.0, 6.0), edge_counts(9.0, 3.0)
+    first_rows, second_rows = 8.0, 12.0
+    average = StatisticsAverage(
+        statistics=[edge_counts(0.0, 0.0)], updates=np.zeros(())
+    )
+
+    after_first = momentum.averaged(
+        average=average, statistics=[first], rows=first_rows
+    )
+    after_second = momentum.averaged(
+        average=after_first, statistics=[second], rows=second_rows
+    )
+
+    [first_estimate] = momentum.bias_corrected(average=after_first)
+    [second_estimate] = momentum.bias_corrected(average=after_second)
+    np.testing.assert_allclose(first_estimate.counts, first.counts / first_rows)
+    np.testing.assert_allclose(
+        second_estimate.counts,
+        (
+            momentum.momentum * (1 - momentum.momentum) * first.counts / first_rows
+            + (1 - momentum.momentum) * second.counts / second_rows
+        )
+        / (1 - momentum.momentum**2),
+    )
+    assert float(after_second.updates) == 2.0
+
+
+@pytest.mark.parametrize("momentum", [-0.1, 1.0])
+def test_a_momentum_outside_of_zero_to_one_raises(momentum):
+    """
+    A momentum below zero, or of one, which would never let new statistics in, is
+    refused.
+    """
+    with pytest.raises(MomentumOutOfRangeError):
+        StatisticsMomentum(momentum=momentum)
+
+
+def kept_statistics_average(training: Any) -> StatisticsAverage:
+    """
+    :param training: A training by tensorized expectation maximization with momentum.
+    :return: Its running average of the statistics.
+    """
+    if isinstance(training.learning, JaxExpectationMaximization):
+        return training.state.statistics_average
+    return training.statistics_average
+
+
+def moments_about_zero(
+    *, statistics: SufficientStatistics, layer: Layer
+) -> list[np.ndarray]:
+    """
+    :param statistics: The statistics of a learned layer.
+    :param layer: The layer at the parameters the statistics are centered on.
+    :return: The arrays of the statistics, those of a Gaussian layer as the node counts
+        and the weighted sums of the values and of their squares, which no location
+        changes.
+    """
+    arrays = [HasParameterArrays.host_copy(array) for array in statistics.arrays]
+    if not isinstance(statistics, GaussianStatistics):
+        return arrays
+    counts, centered_sums, centered_squared_sums = arrays
+    location = HasParameterArrays.host_copy(layer.location)
+    return [
+        counts,
+        centered_sums + counts * location,
+        centered_squared_sums + 2 * location * centered_sums + counts * location**2,
+    ]
+
+
+def moments_about_zero_of_every_layer(
+    *, statistics: list[SufficientStatistics], training: Any
+) -> list[list[np.ndarray]]:
+    """
+    :param statistics: The statistics of every learned layer.
+    :param training: The training at the parameters they are centered on.
+    :return: :func:`moments_about_zero` of every learned layer.
+    """
+    return [
+        moments_about_zero(statistics=layer_statistics, layer=layer)
+        for layer_statistics, layer in zip(
+            statistics,
+            TensorizedExpectationMaximization.learned_layers(
+                root=training.trained_root()
+            ),
+            strict=True,
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "random_sum_product_network", [VariableKinds.MIXED], indirect=True
+)
+def test_every_update_adds_its_statistics_per_row_to_the_running_average(
+    random_sum_product_network, differentiable_backend
+):
+    """
+    Over two updates on batches of different sizes, the training keeps the exponential
+    moving average of the statistics per row of each update, the moments of every
+    Gaussian about zero, so that no move of its location shifts them.
+    """
+    case = random_sum_product_network
+    momentum = StatisticsMomentum(momentum=0.7)
+    circuit = case.layered(
+        host=case.host,
+        namespace=differentiable_backend,
+        edge_matrix_type=BlockEdgeMatrix,
+    )
+    data = differentiable_backend.asarray(circuit.encoded(case.rows))
+    training = learner_of(
+        layer=circuit.root,
+        namespace=differentiable_backend,
+        statistics_momentum=momentum,
+    ).start_training(arguments=(data,), mini_batches=MiniBatches())
+    expected = [
+        [np.zeros_like(array) for array in layer_arrays]
+        for layer_arrays in moments_about_zero_of_every_layer(
+            statistics=training.accumulated_statistics, training=training
+        )
+    ]
+
+    for batch in (data[:16], data[16:]):
+        training.accumulate_statistics(batch=(batch,))
+        counted = moments_about_zero_of_every_layer(
+            statistics=training.accumulated_statistics, training=training
+        )
+        expected = [
+            [
+                momentum.momentum * averaged
+                + (1 - momentum.momentum) * added / batch.shape[0]
+                for averaged, added in zip(averaged_arrays, added_arrays)
+            ]
+            for averaged_arrays, added_arrays in zip(expected, counted)
+        ]
+        training.update_parameters()
+
+    kept = kept_statistics_average(training)
+    assert float(kept.updates) == 2.0
+    for kept_arrays, expected_arrays in zip(
+        moments_about_zero_of_every_layer(
+            statistics=kept.statistics, training=training
+        ),
+        expected,
+        strict=True,
+    ):
+        for kept_array, expected_array in zip(
+            kept_arrays, expected_arrays, strict=True
+        ):
+            np.testing.assert_allclose(
+                kept_array, expected_array, rtol=1e-10, atol=1e-12
+            )
+
+
+def test_a_first_update_with_momentum_is_an_update_without_it(
+    random_sum_product_network, differentiable_backend
+):
+    """
+    The bias correction makes the average of one update its statistics per row, so a
+    first update with momentum learns what an update without it learns.
+    """
+    case = random_sum_product_network
+
+    def parameters_after_one_update(
+        statistics_momentum: StatisticsMomentum | None,
+    ) -> list[np.ndarray]:
+        """
+        :param statistics_momentum: The momentum of the statistics, if any.
+        :return: The parameters after one update on all rows.
+        """
+        circuit = case.layered(
+            host=case.host,
+            namespace=differentiable_backend,
+            edge_matrix_type=BlockEdgeMatrix,
+        )
+        run = learner_of(
+            layer=circuit.root,
+            namespace=differentiable_backend,
+            step_size=0.3,
+            statistics_momentum=statistics_momentum,
+        ).minimize_until_converged(
+            differentiable_backend.asarray(circuit.encoded(case.rows)),
+            convergence=epochs_of(1),
+        )
+        return comparable_parameters(run.trained_root)
+
+    for with_momentum, without in zip(
+        parameters_after_one_update(StatisticsMomentum()),
+        parameters_after_one_update(None),
+        strict=True,
+    ):
+        np.testing.assert_allclose(with_momentum, without, rtol=1e-10, atol=1e-13)
+
+
 # %% steps recorded as CUDA graphs
 
 
@@ -549,23 +953,23 @@ def torch_parameters_after_learning(
         "krrood.probabilistic_models.learning.parameters.expectation_maximization.torch_expectation_maximization"
     )
     np.random.seed(0)
-    host = case.circuit(np, edge_matrix_type)
+    host = case.circuit(namespace=np, edge_matrix_type=edge_matrix_type)
     namespace = array_namespace(torch.zeros(0))
-    circuit = host.to_namespace(namespace, device="cuda")
+    circuit = host.to_namespace(namespace=namespace, device="cuda")
     run = torch_expectation_maximization.TorchExpectationMaximization(
         layer=circuit.root,
         batches_per_update=1,
         step_size=0.5,
         records_cuda_graphs=records_cuda_graphs,
     ).minimize_until_converged(
-        namespace.asarray(host.sample(450), device="cuda"),
+        namespace.asarray(host.sample(amount=450), device="cuda"),
         convergence=epochs_of(4),
         mini_batches=MiniBatches(
             batch_size=100, seed_sequence=ComparableSeedSequence(entropy=(0,))
         ),
     )
     return [
-        HasParameterArrays.host_copy(parameter)
+        HasParameterArrays.host_copy(array=parameter)
         for parameter in run.trained_root.circuit_parameters
     ]
 
@@ -649,11 +1053,11 @@ def test_a_circuit_with_a_layer_that_cannot_be_learned_raises():
     """
     with jax.enable_x64(True):
         layer = TruncatedGaussianLayer(
-            np.zeros(1, dtype=np.int64),
-            jnp.array([[0.0, 1.0]]),
-            np.array([[1, 1]], dtype=np.int64),
-            jnp.zeros(1),
-            jnp.zeros(1),
+            node_variables=np.zeros(1, dtype=np.int64),
+            interval=jnp.array([[0.0, 1.0]]),
+            bounds=np.array([[1, 1]], dtype=np.int64),
+            location=jnp.zeros(1),
+            log_scale=jnp.zeros(1),
         )
         with pytest.raises(UnsupportedLayerError):
             JaxExpectationMaximization(layer=layer)

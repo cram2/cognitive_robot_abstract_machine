@@ -167,3 +167,22 @@ def nonlinear_collider(row_count: int = 300, seed: int = 0) -> pd.DataFrame:
             + 0.3 * random_state.standard_normal(row_count),
         }
     )
+
+
+def linear_gaussian_network(row_count: int = 300, seed: int = 0) -> pd.DataFrame:
+    """
+    :return: Rows of A → C ← B, C → D, B → E, each child linear in its parents plus
+        Gaussian noise.
+    """
+    random_state = np.random.default_rng(seed)
+    a, b = random_state.standard_normal((2, row_count))
+    c = 0.8 * a - 0.6 * b + random_state.standard_normal(row_count)
+    return pd.DataFrame(
+        {
+            "A": a,
+            "B": b,
+            "C": c,
+            "D": 0.7 * c + random_state.standard_normal(row_count),
+            "E": -0.9 * b + random_state.standard_normal(row_count),
+        }
+    )

@@ -103,7 +103,7 @@ class CorrelatedNormalTreeFactory:
         return JointProbabilityTree(
             annotated_variables=variables,
             minimum_samples_per_leaf=self.minimum_samples_per_leaf,
-        ).fit(frame)
+        ).fit(data=frame)
 
 
 @dataclass(kw_only=True)
@@ -354,7 +354,7 @@ def measure_query_durations(
     results = []
 
     for amount in (100, 1000, 10000):
-        samples = rustworkx_circuit.sample(amount)
+        samples = rustworkx_circuit.sample(amount=amount)
         rustworkx_call = TimedCall.measure(
             function=lambda: rustworkx_circuit.log_likelihood(events=samples)
         )
@@ -378,9 +378,11 @@ def measure_query_durations(
                 stage=stage,
                 query=f"sample, {amount}",
                 rustworkx_call=TimedCall.measure(
-                    function=lambda: rustworkx_circuit.sample(amount)
+                    function=lambda: rustworkx_circuit.sample(amount=amount)
                 ),
-                layered_call=TimedCall.measure(function=lambda: layered.sample(amount)),
+                layered_call=TimedCall.measure(
+                    function=lambda: layered.sample(amount=amount)
+                ),
             )
         )
 
@@ -391,11 +393,11 @@ def measure_query_durations(
             query="probability_of_simple_event",
             rustworkx_call=TimedCall.measure(
                 function=lambda: rustworkx_circuit.probability_of_simple_event(
-                    bounding_box
+                    event=bounding_box
                 )
             ),
             layered_call=TimedCall.measure(
-                function=lambda: layered.probability_of_simple_event(bounding_box)
+                function=lambda: layered.probability_of_simple_event(event=bounding_box)
             ),
         )
     )
@@ -505,10 +507,10 @@ def measure_truncation_scaling(
         )
 
         rustworkx_call = TimedCall.measure(
-            function=lambda: rustworkx_circuit.truncated(event.__deepcopy__())
+            function=lambda: rustworkx_circuit.truncated(event=event.__deepcopy__())
         )
         layered_call = TimedCall.measure(
-            function=lambda: layered.truncated(event.__deepcopy__())
+            function=lambda: layered.truncated(event=event.__deepcopy__())
         )
         rustworkx_truncated = rustworkx_call.result.distribution
         layered_truncated = layered_call.result.distribution
@@ -581,7 +583,7 @@ def measure_conditioning(
     :param layered: The layered circuit it was converted from.
     :return: One result per number of conditioned variables.
     """
-    sample = rustworkx_circuit.sample(1)[0]
+    sample = rustworkx_circuit.sample(amount=1)[0]
     variables = layered.variables
     results = []
 
@@ -591,18 +593,20 @@ def measure_conditioning(
         }
         conditioned_variables = list(point.keys())
 
-        marginal_check = layered.marginal(conditioned_variables)
+        marginal_check = layered.marginal(variables=conditioned_variables)
         row = np.array([[point[variable] for variable in conditioned_variables]])
         expected_log_probability = float(marginal_check.log_likelihood(events=row)[0])
 
         rustworkx_call = TimedCall.measure(
             function=lambda: rustworkx_circuit.__deepcopy__().log_conditional_in_place(
-                point
+                point=point
             ),
             repeats=5,
         )
         layered_call = TimedCall.measure(
-            function=lambda: layered.__deepcopy__().log_conditional_in_place(point),
+            function=lambda: layered.__deepcopy__().log_conditional_in_place(
+                point=point
+            ),
             repeats=5,
         )
         raise_if_answers_disagree(
@@ -628,7 +632,7 @@ def main() -> None:
     Print the query durations of the layered circuit before and while truncating it.
     """
     rustworkx_circuit = CorrelatedNormalTreeFactory().learn_circuit()
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(rustworkx_circuit)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=rustworkx_circuit)
 
     before_table = ExperimentsTable(
         experiments=measure_query_durations(
