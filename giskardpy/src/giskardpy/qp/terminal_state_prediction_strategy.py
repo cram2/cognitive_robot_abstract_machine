@@ -251,12 +251,6 @@ class TerminalStatePredictionConstraint(GiskardEqualityConstraint):
     control horizon.
     """
 
-    stopping_velocity: float | None = None
-    """
-    How fast the state may be brought back against the change it makes on its own, in
-    state units per second; ``None`` uses the cruise velocity.
-    """
-
     coupled_states: list[CoupledState] = field(default_factory=list)
     """
     Passive states the rate depends on that keep evolving while the joints are held;
@@ -378,32 +372,13 @@ class TerminalStatePredictionRow:
         r"""
         :return: The terminal prediction error :math:`x_\mathrm{goal} -
             x_\mathrm{free}`, capped to what the cruise velocity reaches within the
-            window; undoing the state's own change :math:`x_\mathrm{free} - x_0` is
-            capped by the stopping velocity instead.
+            window.
         """
-        free_response = self.constraint.predicted_value(config=self.config)
-        error = sm.Scalar(self.constraint.goal_value) - free_response
-        driving_reach = sm.Scalar(
-            self.constraint.cruise_velocity * self.window_duration
+        error = sm.Scalar(self.constraint.goal_value) - self.constraint.predicted_value(
+            config=self.config
         )
-        stopping_velocity = (
-            self.constraint.cruise_velocity
-            if self.constraint.stopping_velocity is None
-            else self.constraint.stopping_velocity
-        )
-        stopping_reach = sm.Scalar(stopping_velocity * self.window_duration)
-        free_change = free_response - self.state_model.state_value
-        own_change = abs(free_change)
-        reach_against_own_change = sm.min(own_change, stopping_reach) + sm.max(
-            sm.Scalar(0.0), driving_reach - own_change
-        )
-        lower = sm.if_less(
-            free_change, sm.Scalar(0.0), -driving_reach, -reach_against_own_change
-        )
-        upper = sm.if_less(
-            free_change, sm.Scalar(0.0), reach_against_own_change, driving_reach
-        )
-        return sm.limit(error, lower, upper)
+        reach = sm.Scalar(self.constraint.cruise_velocity * self.window_duration)
+        return sm.limit(error, -reach, reach)
 
     def slack_weight(self) -> Scalar:
         """

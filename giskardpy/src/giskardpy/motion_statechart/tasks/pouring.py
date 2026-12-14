@@ -133,11 +133,6 @@ class TerminalFillConstraintTask(
     cruise_velocity: float = 0.05
     """The rate the normalized fill level is driven at, in fill per second."""
 
-    stopping_velocity: float | None = None
-    """How fast fill predicted beyond the goal may be taken back, in normalized
-    fill per second; ``None`` takes it back no faster than
-    :attr:`cruise_velocity`."""
-
     weight: float = DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE
     """QP constraint weight of the fill row."""
 
@@ -224,7 +219,6 @@ class TerminalFillConstraintTask(
             quadratic_weight=self.weight,
             cruise_velocity=self.cruise_velocity,
             prediction_duration=self.prediction_duration,
-            stopping_velocity=self.stopping_velocity,
             coupled_states=self._coupled_states(),
         )
         controller_config = self.context.require_extension(

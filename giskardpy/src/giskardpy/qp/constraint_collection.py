@@ -223,7 +223,6 @@ class ConstraintCollection:
         cruise_velocity: sm.ScalarData,
         name: str | None = None,
         prediction_duration: float | None = None,
-        stopping_velocity: float | None = None,
         coupled_states: list[CoupledState] | None = None,
     ) -> TerminalStatePredictionConstraint:
         """
@@ -242,8 +241,6 @@ class ConstraintCollection:
         :param name: Name of the constraint, required if a node adds more than one.
         :param prediction_duration: Length of the prediction window in seconds; the
             control horizon if not given.
-        :param stopping_velocity: How fast the state may be brought back against the
-            change it makes on its own; the cruise velocity if not given.
         :param coupled_states: Passive states the rate depends on that keep evolving
             while the joints are held; none if not given.
         :return: The constraint added.
@@ -258,7 +255,6 @@ class ConstraintCollection:
             state_variable=state_variable,
             goal_value=goal_value,
             prediction_duration=prediction_duration,
-            stopping_velocity=stopping_velocity,
             coupled_states=list(coupled_states or []),
         )
         self.add_constraint(constraint=constraint)
