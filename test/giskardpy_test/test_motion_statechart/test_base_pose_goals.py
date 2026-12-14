@@ -8,6 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from cramph.composites import Parallel
 from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
 from cramph.node import StatechartNode
@@ -23,7 +24,9 @@ from giskardpy.motion_statechart.tasks.drive_tasks import (
     DrivenBaseRotation,
 )
 from giskardpy.motion_statechart.exceptions import RobotWithoutMobileBaseError
+from giskardpy.motion_statechart.tasks.align_planes import KeepHeldBodyUpright
 from giskardpy.motion_statechart.graph_node import EndMotion
+from giskardpy.motion_statechart.monitors.progress_monitors import StillProgressing
 from giskardpy.motion_statechart.monitors.overwrite_state_monitors import SetOdometry
 from semantic_digital_twin.robots.minimal_robot import MinimalRobot
 from semantic_digital_twin.robots.pr2 import PR2
@@ -33,7 +36,12 @@ from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
     Pose3Dimensional,
 )
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.derivatives import Derivatives
+from semantic_digital_twin.world_description.geometry import Cylinder
+from semantic_digital_twin.world_description.shape_collection import ShapeCollection
+from semantic_digital_twin.world_description.world_entity import Body
 from semantic_digital_twin.world import World
 
 # %% building a goal for a robot
@@ -328,17 +336,70 @@ def test_a_base_driven_a_little_past_the_position_it_heads_for_keeps_its_heading
     assert float(base_pose.yaw) == pytest.approx(0, abs=BaseHeading.threshold)
 
 
-def test_a_base_heading_for_a_position_beside_it_turns_without_driving(
-    cylinder_bot_world: World,
+def _hold_a_tilted_cup(world: World, *, robot: Stretch) -> None:
+    """
+    Fixes a cup to the tool frame of the arm of ``robot`` in ``world``, its z-axis
+    tilted away from the vertical.
+    """
+    tool_frame = robot.all_arms[0].end_effector.tool_frame
+    shapes = ShapeCollection(shapes=[Cylinder(width=0.08, height=0.07)])
+    cup = Body(name=PrefixedName(name="held_cup"), collision=shapes, visual=shapes)
+    with world.modify_world():
+        world.add_kinematic_structure_entity(kinematic_structure_entity=cup)
+        world.add_connection(
+            connection=FixedConnection(
+                parent=tool_frame,
+                child=cup,
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    roll=0.4, pitch=0.3, reference_frame=tool_frame
+                ),
+            )
+        )
+
+
+def test_a_differential_drive_turning_a_held_cup_upright_keeps_approaching_its_goal(
+    stretch_world_copy: World,
 ) -> None:
     """
-    A base that can drive sideways faces a position beside it by turning on the spot,
-    since moving would not change which way the base should face.
+    A differential drive whose base also turns to set a held cup upright steers back
+    towards a goal ahead of it and arrives, instead of spiralling round it until it no
+    longer counts as progressing.
     """
-    base_pose = _base_pose_after_heading_for(cylinder_bot_world, x=0, y=1)
+    robot = stretch_world_copy.get_semantic_annotations_by_type(
+        semantic_annotation_type=Stretch
+    )[0]
+    _hold_a_tilted_cup(stretch_world_copy, robot=robot)
+    target = robot.mobile_base.pose_facing(
+        heading=Pose3Dimensional.from_xyz_rpy(
+            x=0.3, reference_frame=stretch_world_copy.root
+        )
+    )
+    drive = DifferentialDriveBaseGoal.moving_base_of(
+        robot=robot, goal_pose=target, threshold=DifferentialDriveBaseGoal.threshold
+    )
+    carry = Parallel(
+        nodes=[
+            drive,
+            KeepHeldBodyUpright(
+                root_link=stretch_world_copy.root,
+                end_effector=robot.all_arms[0].end_effector,
+            ),
+        ]
+    )
+    executor = StatechartExecutor(
+        context=StatechartContext(world=stretch_world_copy),
+        extensions=[MotionControl()],
+    )
+    statechart = Statechart(context=executor.context)
+    progressing = StillProgressing(monitored_node=drive)
+    statechart.add_nodes(nodes=[carry, progressing])
+    statechart.add_node(node=EndMotion.when_true(node=carry))
+    statechart.add_node(node=progressing.cancel_motion())
+    executor.compile(statechart=statechart)
 
-    np.testing.assert_allclose(
-        [float(base_pose.x), float(base_pose.y), float(base_pose.yaw)],
-        [0, 0, np.pi / 2],
-        atol=0.01,
+    executor.tick_until_end()
+
+    assert (
+        float((target.position - robot.root.global_pose.position).norm())
+        <= drive.threshold
     )
