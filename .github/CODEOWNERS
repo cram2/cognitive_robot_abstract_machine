@@ -29,3 +29,6 @@
 
 # krrood_compute_resources
 /domain_models/krrood_compute_resources/ @tomsch420
+
+# cramera-bridge
+/cramera_bridge/ @sunava

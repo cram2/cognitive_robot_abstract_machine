@@ -51,6 +51,9 @@ from semantic_digital_twin.semantic_annotations.mixins import (
     IsGraspable,
     HasDrawnGraspsByDefault,
 )
+from semantic_digital_twin.semantic_annotations.part_whole.container_parts import (
+    HasBottleCap,
+)
 from semantic_digital_twin.semantic_annotations.part_whole.furniture_parts import (
     HasCounterTop,
     HasCabinets,
@@ -81,6 +84,16 @@ from semantic_digital_twin.semantic_annotations.part_whole.egg_parts import (
     HasAlbumen,
     HasShell,
     HasYolk,
+)
+from semantic_digital_twin.semantic_annotations.part_whole.airplane_parts import (
+    HasCockpitWindows,
+    HasLandingGear,
+    HasMotorGrills,
+    HasPropellers,
+    HasRearWings,
+    HasUnderBody,
+    HasWheels,
+    HasWings,
 )
 from semantic_digital_twin.semantic_annotations.qualities.quality import (
     MassDensity,
@@ -138,6 +151,9 @@ if TYPE_CHECKING:
     from semantic_digital_twin.world import World
     from semantic_digital_twin.world_description.graph_of_convex_sets.boxes import (
         PlanarGraphOfBoundingBoxes,
+    )
+    from semantic_digital_twin.world_description.world_entity import (
+        KinematicStructureEntity,
     )
 
 
@@ -454,15 +470,44 @@ class Door(HasHandle, HasMovableJoint):
         relationship: IsPartWholeRelationship,
     ) -> None:
         """
-        Extends :meth:`HasRootBody._mount_strategy`: an :attr:`entry_way` that still
-        hangs from the door's previous parent moves with the door, while one already
-        mounted elsewhere, such as in a :class:`Wall`, stays.
+        Extends :meth:`HasRootBody._mount_strategy`. An :attr:`entry_way` that hangs
+        from the door's previous parent moves to the door's new parent. An entry way
+        mounted elsewhere, such as in a :class:`Wall`, stays where it is.
         """
         previous_parent = self.root.parent_kinematic_structure_entity
         super()._mount_strategy(
             main_has_root_body_annotation=main_has_root_body_annotation,
             relationship=relationship,
         )
+        self._move_entry_way_with_door(previous_parent=previous_parent)
+
+    def _unmount_strategy(
+        self,
+        *,
+        main_has_root_body_annotation: HasRootBody,
+        relationship: IsPartWholeRelationship,
+    ) -> None:
+        """
+        Extends :meth:`HasRootBody._unmount_strategy`. An :attr:`entry_way` that hangs
+        from the door's previous parent moves to the door's new parent. An entry way
+        mounted elsewhere, such as in a :class:`Wall`, stays where it is.
+        """
+        previous_parent = self.root.parent_kinematic_structure_entity
+        super()._unmount_strategy(
+            main_has_root_body_annotation=main_has_root_body_annotation,
+            relationship=relationship,
+        )
+        self._move_entry_way_with_door(previous_parent=previous_parent)
+
+    def _move_entry_way_with_door(
+        self, *, previous_parent: KinematicStructureEntity
+    ) -> None:
+        """
+        Move the :attr:`entry_way` to the door's parent and keep its pose. Leave it
+        where it is when it does not hang from ``previous_parent``.
+
+        :param previous_parent: The door's parent before the door moved.
+        """
         if self.entry_way is None:
             return
         if self.entry_way.root.parent_kinematic_structure_entity is not previous_parent:
@@ -1136,7 +1181,7 @@ class Tableware(IsGraspable):
 
 
 @dataclass(eq=False, kw_only=True)
-class Bottle(Container):
+class Bottle(Container, HasBottleCap):
     """
     Abstract class for bottles.
     """
@@ -3217,3 +3262,88 @@ class CoffeeMachine(HasRootBody):
     """
 
     _synonyms = {"coffe"}
+
+
+# %% Airplanes
+
+
+@dataclass(eq=False, kw_only=True)
+class Airplane(
+    HasDrawnGraspsByDefault,
+    HasWings,
+    HasRearWings,
+    HasMotorGrills,
+    HasLandingGear,
+    HasUnderBody,
+    HasWheels,
+    HasPropellers,
+    HasCockpitWindows,
+):
+    """
+    An aircraft with fixed wings, built from parts attached to its upper body or to one
+    another.
+
+    Its root is the upper shell of its hull with the upright fin at its tail, which
+    alone already is an airplane; a piece becomes one of its parts only once attached.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Wing(HasDrawnGraspsByDefault):
+    """
+    A surface of an airplane that lifts it, whether it sits at the top or at the bottom.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class RearWing(HasDrawnGraspsByDefault):
+    """
+    The tail piece of an airplane as one part: its flat tail surface and the strut below
+    it that carries the axle of the rear wheels. It keeps the airplane stable instead of
+    lifting it.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class MotorGrill(HasDrawnGraspsByDefault):
+    """
+    The grill in front of the motor of an airplane.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class UnderBody(HasDrawnGraspsByDefault):
+    """
+    The under shell of the hull of an airplane.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class LandingGear(HasDrawnGraspsByDefault):
+    """
+    The frame under the nose of an airplane whose legs carry the axle of its front
+    wheels.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class CockpitWindow(HasDrawnGraspsByDefault):
+    """
+    The clear dome over the cockpit of an airplane, to look through.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Wheel(HasDrawnGraspsByDefault):
+    """
+    A round part that turns about its axle so that what it belongs to can roll, wherever
+    it sits.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Propeller(HasDrawnGraspsByDefault):
+    """
+    A part with blades that turns about its hub to push air or water, and so drives what
+    it belongs to.
+    """

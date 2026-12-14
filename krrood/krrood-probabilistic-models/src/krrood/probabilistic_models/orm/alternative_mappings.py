@@ -42,9 +42,11 @@ class ProbabilisticCircuitMapping(AlternativeMapping[ProbabilisticCircuit]):
     def from_domain_object(cls, *, obj: ProbabilisticCircuit) -> Self:
         return cls(
             folded_circuit=RustworkxCircuitToLayeredCircuitConverter.convert(
-                obj
+                data=obj
             ).folded()
         )
 
     def to_domain_object(self) -> ProbabilisticCircuit:
-        return LayeredCircuitToRustworkxCircuitConverter.convert(self.folded_circuit)
+        return LayeredCircuitToRustworkxCircuitConverter.convert(
+            data=self.folded_circuit
+        )

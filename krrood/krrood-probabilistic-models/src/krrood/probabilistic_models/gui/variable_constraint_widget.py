@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, InitVar
 from PySide6.QtWidgets import (
+    QLayout,
     QWidget,
     QHBoxLayout,
     QComboBox,
@@ -28,13 +29,14 @@ from .utils import (
 )
 from superqt import QRangeSlider, QDoubleRangeSlider
 
+from krrood.patterns.called_positionally import called_positionally
 from krrood.random_events.variable import Variable, Continuous, Symbolic, Integer
 from krrood.random_events.product_algebra import SimpleEvent, Event, VariableMap
 from krrood.random_events.interval import closed, Interval, SimpleInterval, Bound
 from krrood.random_events.set import Set, SetElement
 
 
-@dataclass(init=False, eq=False, repr=False)
+@dataclass(init=False, eq=False, repr=False, kw_only=True)
 class NumericIntervalWidget(QWidget):
     """
     A widget representing a single interval for a numeric variable.
@@ -178,6 +180,7 @@ class NumericIntervalWidget(QWidget):
         layout.addWidget(self.maximum_spin_box)
         layout.addWidget(self.remove_button)
 
+    @called_positionally
     def _on_slider_changed(self, values: tuple[float, float]):
         """
         Updates the spin boxes when the slider values change.
@@ -223,7 +226,7 @@ class NumericIntervalWidget(QWidget):
         return (self.minimum_spin_box.value(), self.maximum_spin_box.value())
 
 
-@dataclass(init=False, eq=False, repr=False)
+@dataclass(init=False, eq=False, repr=False, kw_only=True)
 class VariableConstraintWidget(QFrame):
     """
     A widget that allows selecting a variable and defining its constraints.
@@ -372,44 +375,46 @@ class VariableConstraintWidget(QFrame):
 
         self.constraint_widget = None
 
+    def delete_widgets(self, *, layout: QLayout) -> None:
+        """
+        Remove every item of the layout and delete their widgets, those of nested
+        layouts included.
+
+        :param layout: The layout to empty.
+        """
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget:
+                # disconnect the signals before hiding, to not react during teardown
+                widget.blockSignals(True)
+                widget.hide()
+                widget.deleteLater()
+            elif item.layout():
+                self.delete_widgets(layout=item.layout())
+
     def on_variable_changed(self):
+        """
+        Replace the constraint input by one for the selected variable.
+        """
         # Clear previous constraint widgets
         self.constraint_layout.setEnabled(False)
         try:
-            while self.constraint_layout.count():
-                item = self.constraint_layout.takeAt(0)
-                widget = item.widget()
-                if widget:
-                    # Disconnect all signals before hiding/deleting to avoid issues during teardown
-                    widget.blockSignals(True)
-                    widget.hide()
-                    widget.deleteLater()
-                else:
-                    # Could be a layout
-                    sub_layout = item.layout()
-                    if sub_layout:
-                        # Clear sub_layout
-                        while sub_layout.count():
-                            sub_item = sub_layout.takeAt(0)
-                            sub_widget = sub_item.widget()
-                            if sub_widget:
-                                sub_widget.blockSignals(True)
-                                sub_widget.hide()
-                                sub_widget.deleteLater()
+            self.delete_widgets(layout=self.constraint_layout)
             self.constraint_widget = None
 
             variable = self.variable_combo.currentData()
             if variable:
-                self.create_constraint_widget(variable)
+                self.create_constraint_widget(variable=variable)
 
             if self._read_only:
-                self.set_read_only(True)
+                self.set_read_only(read_only=True)
         finally:
             self.constraint_layout.setEnabled(True)
 
         self.changed.emit()
 
-    def update_available_variables(self, excluded_variables: set[Variable]):
+    def update_available_variables(self, *, excluded_variables: set[Variable]) -> None:
         """
         Disables variables in the combo box that are in the excluded_variables set,
         except for the currently selected variable.
@@ -429,7 +434,13 @@ class VariableConstraintWidget(QFrame):
             if item:
                 item.setEnabled(not should_disable)
 
-    def create_constraint_widget(self, variable: Variable):
+    def create_constraint_widget(self, *, variable: Variable) -> None:
+        """
+        Create the input for a constraint: intervals for a numeric variable, a choice of
+        values otherwise.
+
+        :param variable: The variable to constrain.
+        """
         if variable.is_numeric:
             # Container for interval rows
             self.intervals_container = QWidget()
@@ -448,7 +459,7 @@ class VariableConstraintWidget(QFrame):
             self.add_range_button.setIcon(QIcon("icon:/primary/checklist.svg"))
             self.add_range_button.setFixedWidth(30)
             self.add_range_button.clicked.connect(
-                lambda: self.add_numeric_interval(variable)
+                lambda: self.add_numeric_interval(variable=variable)
             )
             header_layout.addWidget(self.add_range_button)
 
@@ -466,7 +477,7 @@ class VariableConstraintWidget(QFrame):
             self.interval_widgets: list[NumericIntervalWidget] = []
 
             # Determine bounds
-            minimum, maximum = self._get_variable_bounds(variable)
+            minimum, maximum = self._get_variable_bounds(variable=variable)
             self.slider_min, self.slider_max = minimum, maximum
 
             if self.value_label:
@@ -485,7 +496,7 @@ class VariableConstraintWidget(QFrame):
             self.constraint_layout.addLayout(marks_layout)
 
             # Add initial interval
-            self.add_numeric_interval(variable, (minimum, maximum))
+            self.add_numeric_interval(variable=variable, values=(minimum, maximum))
         else:
             # List Widget for Symbolic (multi-selection)
             if self.value_label:
@@ -506,7 +517,7 @@ class VariableConstraintWidget(QFrame):
 
         self.constraint_layout.addWidget(self.constraint_widget)
 
-    def _get_variable_bounds(self, variable: Variable) -> tuple[float, float]:
+    def _get_variable_bounds(self, *, variable: Variable) -> tuple[float, float]:
         """
         Calculates the minimum and maximum bounds for the variable based on its domain
         and priors.
@@ -547,7 +558,7 @@ class VariableConstraintWidget(QFrame):
         return minimum, maximum
 
     def add_numeric_interval(
-        self, variable: Variable, values: tuple[float, float] | None = None
+        self, *, variable: Variable, values: tuple[float, float] | None = None
     ):
         """
         Adds a new numeric interval row.
@@ -572,18 +583,21 @@ class VariableConstraintWidget(QFrame):
                 values = (self.slider_min, self.slider_max)
 
         interval_widget = NumericIntervalWidget(
-            variable, self.slider_min, self.slider_max, values
+            variable=variable,
+            minimum_bound=self.slider_min,
+            maximum_bound=self.slider_max,
+            initial_values=values,
         )
         interval_widget.changed.connect(self.changed.emit)
         interval_widget.removed.connect(
-            lambda: self.remove_numeric_interval(interval_widget)
+            lambda: self.remove_numeric_interval(widget=interval_widget)
         )
 
         self.interval_widgets.append(interval_widget)
         self.intervals_layout.addWidget(interval_widget)
         self.changed.emit()
 
-    def remove_numeric_interval(self, widget: NumericIntervalWidget):
+    def remove_numeric_interval(self, *, widget: NumericIntervalWidget) -> None:
         """
         Removes a numeric interval row.
         """
@@ -592,7 +606,7 @@ class VariableConstraintWidget(QFrame):
             widget.deleteLater()
             self.changed.emit()
 
-    def set_read_only(self, read_only: bool):
+    def set_read_only(self, *, read_only: bool) -> None:
         """
         Sets the widget to read-only mode.
 
@@ -673,7 +687,7 @@ class VariableConstraintWidget(QFrame):
 
         return None
 
-    def set_constraint(self, variable: Variable, constraint: Interval | Set):
+    def set_constraint(self, *, variable: Variable, constraint: Interval | Set) -> None:
         """
         Sets the variable and its constraint programmatically.
         """
@@ -696,7 +710,7 @@ class VariableConstraintWidget(QFrame):
             sorted_simple_sets = sorted(constraint.simple_sets, key=lambda s: s.lower)
             for simple_set in sorted_simple_sets:
                 self.add_numeric_interval(
-                    variable, (simple_set.lower, simple_set.upper)
+                    variable=variable, values=(simple_set.lower, simple_set.upper)
                 )
 
         elif isinstance(variable, Symbolic):

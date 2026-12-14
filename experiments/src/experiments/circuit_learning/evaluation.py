@@ -72,14 +72,14 @@ class ChunkedLogLikelihoodEvaluation:
             :attr:`chunk_rows` rows so that every chunk reuses one compiled program.
         """
         parameter = self.circuit.parameters[0]
-        encoded = self.circuit.encoded(chunk)
+        encoded = self.circuit.encoded(events=chunk)
         if self.compiled_log_likelihood is None:
             data = array_namespace(parameter).asarray(
                 encoded, dtype=parameter.dtype, device=device(parameter)
             )
             return np.asarray(
                 HasParameterArrays.host_copy(
-                    self.circuit.root.log_likelihood_of_nodes(events=data)[:, 0]
+                    array=self.circuit.root.log_likelihood_of_nodes(events=data)[:, 0]
                 )
             )
         padded = np.pad(encoded, ((0, self.chunk_rows - len(chunk)), (0, 0)), "edge")

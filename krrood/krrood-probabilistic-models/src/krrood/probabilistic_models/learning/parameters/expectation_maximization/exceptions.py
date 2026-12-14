@@ -95,3 +95,28 @@ class UnsupportedLeafDistributionError(ProbabilisticModelException, TypeError):
 
     def suggest_correction(self) -> str:
         return "Use untruncated Gaussian, discrete or symbolic leaf distributions."
+
+
+@dataclass(kw_only=True)
+class MomentumOutOfRangeError(ProbabilisticModelException, ValueError):
+    """
+    Exception raised when the running average of the statistics is given a momentum that
+    does not weigh the past against the new statistics.
+    """
+
+    momentum: float
+    """
+    The momentum given.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The momentum of the statistics is {self.momentum}, outside of the "
+            f"interval from zero, included, to one, excluded."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Give a momentum of at least zero and less than one, 0.9 as in the "
+            "experiments of Anemone."
+        )

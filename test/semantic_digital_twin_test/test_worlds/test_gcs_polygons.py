@@ -217,7 +217,7 @@ class TestGraphOfConvexPolygons:
         with pytest.raises(UnboundedSearchSpaceError):
             GraphOfConvexPolygons.from_world(world=unit_box_world, search_space=None)
 
-    def test_from_world_rejects_a_multi_box_search_space(self, unit_box_world: World):
+    def test_from_world_rejects_a_multi_box_search_space(self, *, unit_box_world: World):
         origin = HomogeneousTransformationMatrix3Dimensional(
             reference_frame=unit_box_world.root
         )
