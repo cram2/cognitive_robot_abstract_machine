@@ -84,7 +84,7 @@ class DerivedGenericParameter:
     The type parameter whose bound type binds :attr:`parameter`.
     """
 
-    def type_fixed_by(self, *, source_type: ResolvableType) -> ResolvableType | None:
+    def derived_type(self, *, source_type: ResolvableType) -> ResolvableType | None:
         """
         :param source_type: The type :attr:`source` is bound to.
         :return: The concrete type ``source_type`` fixes :attr:`parameter` to, by its
@@ -96,17 +96,17 @@ class DerivedGenericParameter:
             isclass(source_class) and issubclass(source_class, SubClassSafeGeneric)
         ):
             return None
-        fixed_type = source_class._get_generic_type_substitutions().get(
+        derived_type = source_class._get_generic_type_substitutions().get(
             self.parameter, self.parameter
         )
         if source_class is not source_type:
             type_arguments = dict(
                 zip(source_class.__parameters__, get_args(source_type))
             )
-            fixed_type = type_arguments.get(fixed_type, fixed_type)
-        if fixed_type is None or isinstance(fixed_type, (TypeVar, TypeVarTuple)):
+            derived_type = type_arguments.get(derived_type, derived_type)
+        if derived_type is None or isinstance(derived_type, (TypeVar, TypeVarTuple)):
             return None
-        return fixed_type
+        return derived_type
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -121,9 +121,9 @@ class MemberTypeDerivedGenericParameter(DerivedGenericParameter):
     Reads the type :attr:`parameter` is bound to from the type bound to :attr:`source`.
     """
 
-    def type_fixed_by(self, *, source_type: ResolvableType) -> ResolvableType | None:
+    def derived_type(self, *, source_type: ResolvableType) -> ResolvableType | None:
         """
-        Differs from :meth:`DerivedGenericParameter.type_fixed_by` in reading
+        Differs from :meth:`DerivedGenericParameter.derived_type` in reading
         :attr:`member_type` of any class ``source_type`` is.
         """
         if not isclass(source_type):
@@ -257,7 +257,7 @@ class SubClassSafeGeneric(ABC):
         """
         derived = {}
         for derived_parameter in cls._inherited_derived_generic_parameters():
-            derived_type = derived_parameter.type_fixed_by(
+            derived_type = derived_parameter.derived_type(
                 source_type=substitutions.get(derived_parameter.source)
             )
             if derived_type is None:
