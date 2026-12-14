@@ -69,11 +69,17 @@ class NodeCountQueryCache(QueryCache):
     def stored_result(self, *, key: QueryCacheKey, result: Any) -> Any:
         """
         The result shifted by the offsets of its layer, if it is the log-likelihood of a
-        layer with offsets, see :meth:`QueryCache.stored_result`.
+        layer with offsets, see :meth:`QueryCache.stored_result`, in the rows the layer
+        knows its values in only, so a node counts no row it integrated out.
         """
         if key not in self.node_offsets:
             return result
-        return result + self.node_offsets[key]
+        offset = self.node_offsets[key]
+        known = self.known_rows.get(key.layer_id)
+        if known is None:
+            return result + offset
+        namespace = array_namespace(result)
+        return result + namespace.where(known, offset, namespace.zeros_like(offset))
 
 
 @dataclass(kw_only=True)

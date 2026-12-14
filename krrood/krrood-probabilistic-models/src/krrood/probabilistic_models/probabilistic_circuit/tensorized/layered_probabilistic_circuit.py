@@ -5,7 +5,7 @@ as arrays of any Array API backend, and the queries they answer.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from types import ModuleType
 
 import contextlib
@@ -66,6 +66,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.su
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.base import (
     UnivariateInputLayer,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.multivariate_gaussian.base import (
+    AbstractMultivariateGaussianLayer,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.dirac_delta_layer import (
     DiracDeltaLayer,
 )
@@ -112,6 +115,7 @@ from krrood.probabilistic_models.probabilistic_circuit.probabilistic_circuit_rep
     UnnormalizedMixture,
 )
 from krrood.probabilistic_models.probabilistic_model import (
+    EventsOverVariables,
     CenterType,
     MomentType,
     OrderType,
@@ -204,6 +208,33 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         """
         return self.root.number_of_parameters
 
+    def log_likelihoods_under_marginals(
+        self, *, event_groups: Sequence[EventsOverVariables]
+    ) -> list[np.ndarray]:
+        """
+        Like :meth:`ProbabilisticModel.log_likelihoods_under_marginals`, but in one pass
+        over this circuit for every group, unless it has multivariate layers.
+        """
+        if any(
+            isinstance(layer, AbstractMultivariateGaussianLayer)
+            for layer in self.layers
+        ):
+            return super().log_likelihoods_under_marginals(event_groups=event_groups)
+        rows = []
+        for group in event_groups:
+            known = np.asarray(group.events, dtype=float)
+            group_rows = np.full((len(known), len(self.variables)), np.nan)
+            for column, variable in enumerate(group.variables):
+                group_rows[:, self.variables.index(variable)] = known[:, column]
+            rows.append(group_rows)
+        if not rows:
+            return []
+        log_likelihoods = HasParameterArrays.host_copy(
+            array=self.log_likelihood(events=np.concatenate(rows))
+        )
+        boundaries = np.cumsum([len(group_rows) for group_rows in rows])[:-1]
+        return np.split(log_likelihoods, boundaries)
+
     @property
     def layers(self) -> list[Layer]:
         """
@@ -255,7 +286,11 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             return events
         events = np.array(events, dtype=float)
         for column, encoding in encodings.items():
-            events[:, column] = encoding.indices_of_hashes(values=events[:, column])
+            events[:, column] = np.where(
+                np.isnan(events[:, column]),
+                np.nan,
+                encoding.indices_of_hashes(values=events[:, column]),
+            )
         return events
 
     def decoded(self, *, samples: SampleArray) -> SampleArray:
@@ -880,7 +915,9 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         :param variables: The variables to keep.
         :return: The marginal, or ``None`` if the circuit models none of the variables.
         """
-        result = copy.deepcopy(self)
+        # restricting builds new layers and replaces the root of the copy, so a shallow
+        # copy leaves this circuit as it is
+        result = copy.copy(self)
         if result.marginal_in_place(variables=variables) is None:
             return None
         return result
