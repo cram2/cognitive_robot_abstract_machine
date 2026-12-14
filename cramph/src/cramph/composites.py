@@ -321,6 +321,37 @@ class ControlStructureNode(CompositeNode, ABC):
         if self.statechart.compiler.latest_compile_covers(node=self):
             self.statechart.request_rebuild(node=self)
 
+    def rebuilt_by(self, *, rebuild: NodeRebuild) -> Self | None:
+        """
+        Differs from :meth:`~cramph.node.StatechartNode.rebuilt_by` in also handing the
+        node built anew, built anew, every child that is no constructor argument and
+        that :meth:`expand` did not create; it creates the others again as it expands.
+
+        .. note:: Those children come before the ones its expansion appends.
+        """
+        rebuilt = super().rebuilt_by(rebuild=rebuild)
+        if rebuilt is None:
+            return None
+        constructed = [
+            node
+            for value in self.constructor_arguments.values()
+            for node in (value if isinstance(value, list) else [value])
+            if isinstance(node, StatechartNode)
+        ]
+        handed = [
+            child
+            for child in self.nodes
+            if not any(
+                child is other
+                for other in [*constructed, *self.children_created_by_expansion]
+            )
+        ]
+        if not handed:
+            return rebuilt
+        for child in rebuild.rebuilt_children(owner=self, children=handed):
+            rebuilt.add_node(node=child)
+        return rebuilt
+
 
 @dataclass(repr=False, eq=False, kw_only=True)
 class ControlStructureNodeRunningItsChildrenInTurn(

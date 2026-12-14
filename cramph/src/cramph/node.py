@@ -2345,6 +2345,18 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
         """
         return f"{self.name}#{self.index}"
 
+    @property
+    def constructor_arguments(self) -> dict[str, Any]:
+        """
+        :return: The value of every field this node is constructed with, by its name.
+        """
+        return {
+            # a field known only by its name can only be read with getattr
+            constructor_field.name: getattr(self, constructor_field.name)
+            for constructor_field in fields(self)
+            if constructor_field.init
+        }
+
     def rebuilt_by(self, *, rebuild: NodeRebuild) -> Self | None:
         """
         :param rebuild: Builds the nodes this node holds anew and rebinds what it refers
@@ -2353,12 +2365,7 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
             and every list of nodes among its constructor arguments built anew, or None
             if `rebuild` leaves out such a node or every node of such a list.
         """
-        arguments = {
-            # a field known only by its name can only be read with getattr
-            constructor_field.name: getattr(self, constructor_field.name)
-            for constructor_field in fields(self)
-            if constructor_field.init
-        }
+        arguments = self.constructor_arguments
         held_nodes = {
             name: rebuild.rebuilt(node=value)
             for name, value in arguments.items()
@@ -2630,6 +2637,14 @@ class CompositeNode(StatechartNode):
     nodes: list[StatechartNode] = field(default_factory=list, init=False)
     """
     The children of this node.
+    """
+
+    children_created_by_expansion: list[StatechartNode] = field(
+        default_factory=list, init=False, repr=False
+    )
+    """
+    The children :meth:`expand` created, which a node built anew from this one creates
+    again when it expands.
     """
 
     structuring_framework: Framework | None = None
@@ -2914,13 +2929,18 @@ class CompositeNode(StatechartNode):
         the statechart as it is.
 
         :param child: One of :attr:`nodes`.
-        :param substitute: The node to list in its place.
+        :param substitute: The node to list in its place, which counts as created by
+            :meth:`expand` if `child` does, see :attr:`children_created_by_expansion`.
         """
         self.set_children(
             children=[
                 substitute if listed is child else listed for listed in self.nodes
             ]
         )
+        self.children_created_by_expansion = [
+            substitute if created is child else created
+            for created in self.children_created_by_expansion
+        ]
 
     def take_over(self, *, node: StatechartNode) -> None:
         """

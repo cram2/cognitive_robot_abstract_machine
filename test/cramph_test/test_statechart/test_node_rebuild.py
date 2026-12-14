@@ -7,9 +7,11 @@ from cramph.monitors import CountNodeResets
 from cramph.node import DerivedConditionVariable, EndStatechart
 from cramph.nodes_for_testing import (
     ConstFalseNode,
+    ConstTrueNode,
     NodeFailingOnObservingFalse,
     NodeObservingLastObservation,
     NodeSucceedingOnObservingTrue,
+    SequenceCreatingItsSteps,
 )
 from cramph.statechart import Statechart
 from cramph.context import StatechartContext
@@ -227,6 +229,69 @@ def test_a_sequence_keeps_its_children_that_are_not_left_out() -> None:
     rebuilt = rebuild.rebuilt(node=Sequence(nodes=[first, second]))
 
     assert rebuilt.nodes == [rebuild.built[second]]
+
+
+# %% children a node holds beyond those it creates
+
+
+def test_a_node_creating_its_children_is_built_anew_holding_those_it_was_handed(
+    statechart_context: StatechartContext,
+) -> None:
+    handed = _succeeding("handed")
+    sequence = SequenceCreatingItsSteps(name="steps")
+    sequence.add_node(node=handed)
+    Statechart(context=statechart_context).add_node(node=sequence)
+    rebuild = RebuildLeavingNodesOut()
+
+    rebuilt = rebuild.rebuilt(node=sequence)
+
+    assert rebuilt.nodes == [rebuild.built[handed]]
+
+
+def test_a_node_creating_its_children_is_built_anew_holding_those_added_later(
+    statechart_context: StatechartContext,
+) -> None:
+    sequence = SequenceCreatingItsSteps(name="steps")
+    Statechart(context=statechart_context).add_node(node=sequence)
+    added = _succeeding("added")
+    sequence.add_node(node=added)
+    rebuild = RebuildLeavingNodesOut()
+
+    rebuilt = rebuild.rebuilt(node=sequence)
+
+    assert rebuilt.nodes == [rebuild.built[added]]
+
+
+def test_a_node_built_anew_creates_its_children_again_when_it_joins(
+    statechart_context: StatechartContext,
+) -> None:
+    sequence = SequenceCreatingItsSteps(name="steps")
+    sequence.add_node(node=_succeeding("handed"))
+    Statechart(context=statechart_context).add_node(node=sequence)
+    rebuilt = RebuildLeavingNodesOut().rebuilt(node=sequence)
+
+    Statechart(context=statechart_context).add_node(node=rebuilt)
+
+    assert [type(child) for child in rebuilt.nodes] == [
+        type(child) for child in sequence.nodes
+    ]
+
+
+def test_a_created_child_that_was_replaced_is_created_again_rather_than_handed(
+    statechart_context: StatechartContext,
+) -> None:
+    """
+    The node built anew creates the child its expansion created, so the replacement is
+    not handed to it as well.
+    """
+    sequence = SequenceCreatingItsSteps(name="steps")
+    statechart = Statechart(context=statechart_context)
+    statechart.add_node(node=sequence)
+    statechart.replace(node=sequence.nodes[0], replacement=ConstTrueNode())
+
+    rebuilt = RebuildLeavingNodesOut().rebuilt(node=sequence)
+
+    assert rebuilt.nodes == []
 
 
 # %% a condition reading the counterparts of the nodes it reads
