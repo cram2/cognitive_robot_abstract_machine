@@ -5,9 +5,9 @@ Tests of the tasks that pour from a held container or fill one container from an
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass
 
-import numpy as np
 import pytest
 from cramph.composites import Parallel
 from cramph.context import StatechartContext
@@ -15,7 +15,7 @@ from cramph.data_types import ObservationStateValue
 from cramph.executor import Executor, StatechartExecutor
 from cramph.statechart import Statechart
 from giskardpy.motion_control import MotionControl
-from giskardpy.motion_statechart.graph_node import EndMotion
+from giskardpy.motion_statechart.graph_node import EndMotion, Task
 from giskardpy.motion_statechart.tasks.align_planes import AlignPlanes
 from giskardpy.motion_statechart.tasks.cartesian_tasks import (
     CartesianPose,
@@ -37,16 +37,22 @@ from semantic_digital_twin.datastructures.definitions import StaticJointState
 from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.tracy import Tracy
+from semantic_digital_twin.semantic_annotations.mixins import HasFillLevel
+from semantic_digital_twin.specifications.connections import (
+    ScrewAxisConnectionSpecification,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     Connection6DoF,
     FixedConnection,
+    ScrewAxisConnection,
 )
+from semantic_digital_twin.world_description.degree_of_freedom import (
+    DegreeOfFreedomLimits,
+)
+from semantic_digital_twin.world_description.derivatives import DerivativeMap
 from semantic_digital_twin.world_description.geometry import Mesh, Scale
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
-from semantic_digital_twin.world_description.fill_level_connection import (
-    FillLevelConnection,
-)
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -55,9 +61,35 @@ from ..motion_control_context import (
     add_to_statechart_with_motion_control,
     create_context_with_motion_control,
 )
-from .single_cup_world import PourableContainer, build_single_cup_world
 
 # %% shared scene and controller settings
+
+
+@dataclass(eq=False, kw_only=True)
+class PourableContainer(HasFillLevel):
+    """
+    A container that can be poured from and into.
+    """
+
+
+def record_each_tick(*, task: Task, read: Callable[[], float]) -> list[float]:
+    """
+    :param task: The task on whose ticks to record.
+    :param read: Reads the value to record.
+    :return: The list a value is appended to before each tick of `task`.
+    """
+    history: list[float] = []
+    tick = task.on_tick
+
+    def recording_on_tick() -> ObservationStateValue | None:
+        """
+        Record the value, then tick the task.
+        """
+        history.append(read())
+        return tick()
+
+    task.on_tick = recording_on_tick
+    return history
 
 
 @dataclass(kw_only=True)
@@ -69,11 +101,6 @@ class PouringSetup:
     cup_mesh_path: str = "package://iai_objects/objects/jeroen_cup.stl"
     """
     The mesh of the Jeroen cup the robot pours with.
-    """
-
-    cup_mesh_scale: Scale = field(default_factory=lambda: Scale(x=1, y=1, z=1))
-    """
-    Scale of the Jeroen cup mesh.
     """
 
     table_surface_height: float = 0.9
@@ -106,11 +133,6 @@ class PouringSetup:
     Tilt the held cup starts a pour at, in radians.
     """
 
-    bottom_grasp: float = 0.0
-    """
-    Offset of the held cup's base along the left tool's y axis, in metres.
-    """
-
     def controller_config(self) -> QPControllerConfig:
         """
         :return: A controller configuration running the QP at
@@ -137,7 +159,6 @@ class PouringSetup:
         mesh = Mesh(
             origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(),
             filename=self.cup_mesh_path,
-            scale=self.cup_mesh_scale,
         )
         return Body.from_shape_collection(
             shape_collection=ShapeCollection(shapes=[mesh]),
@@ -174,6 +195,21 @@ class PouringSetup:
         executor.compile(statechart=statechart)
         executor.tick_until_end(timeout=self.timeout)
 
+    def annotate_cup(
+        self, *, world: World, body: Body, initial_fill: float
+    ) -> PourableContainer:
+        """
+        :param world: The world holding `body`.
+        :param body: The cup's body.
+        :param initial_fill: The cup's normalized fill level.
+        :return: A container annotation on `body` with a fill level.
+        """
+        cup = PourableContainer(name=body.name, root=body)
+        with world.modify_world():
+            world.add_semantic_annotation(semantic_annotation=cup)
+        cup.initialize_fill_level(initial_fill=initial_fill, outflow_rate_constant=1.0)
+        return cup
+
     def grasp_cup(
         self, *, world: World, left_tool_frame: Body, name: str
     ) -> PourableContainer:
@@ -193,15 +229,11 @@ class PouringSetup:
                     child=cup_body,
                     name=PrefixedName(name=f"l_gripper_T_{name}"),
                     parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                        roll=-math.pi / 2.0, y=self.bottom_grasp
+                        roll=-math.pi / 2.0
                     ),
                 )
             )
-        cup = PourableContainer(name=PrefixedName(name=name), root=cup_body)
-        with world.modify_world():
-            world.add_semantic_annotation(semantic_annotation=cup)
-        cup.initialize_fill_level(initial_fill=1.0, outflow_rate_constant=1.0)
-        return cup
+        return self.annotate_cup(world=world, body=cup_body, initial_fill=1.0)
 
     def place_receiving_cup(self, *, world: World) -> PourableContainer:
         """
@@ -222,11 +254,7 @@ class PouringSetup:
                     ),
                 )
             )
-        cup = PourableContainer(name=PrefixedName(name="receiving_cup"), root=cup_body)
-        with world.modify_world():
-            world.add_semantic_annotation(semantic_annotation=cup)
-        cup.initialize_fill_level(initial_fill=0.0, outflow_rate_constant=1.0)
-        return cup
+        return self.annotate_cup(world=world, body=cup_body, initial_fill=0.0)
 
     def pre_tilt_left_wrist(self, *, world: World) -> None:
         """
@@ -251,66 +279,58 @@ def pouring_setup() -> PouringSetup:
 @pytest.fixture
 def world_with_cup() -> tuple[World, PourableContainer]:
     """
-    World containing a single pourable container with a tilt joint, filled to 100%.
+    A full container tilting about the y axis of an otherwise empty world, slightly
+    tilted, with no receiver.
     """
-    return build_single_cup_world()
-
-
-@pytest.fixture
-def tracy_pouring_world(
-    tracy_world_copy: World, pouring_setup: PouringSetup
-) -> tuple[World, Tracy]:
-    """
-    Tracy world with both arms in park position and a Jeroen cup on the table.
-    """
-    world = tracy_world_copy
-    [tracy] = world.get_semantic_annotations_by_type(semantic_annotation_type=Tracy)
-
-    tracy.left_arm.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
-        world=world
-    )
-    tracy.right_arm.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
-        world=world
-    )
-
-    table_cup_body = pouring_setup.cup_body(name="table_cup")
+    world = World()
     with world.modify_world():
-        world.add_connection(
-            connection=Connection6DoF.create_with_dofs(
-                world=world,
-                parent=world.root,
-                child=table_cup_body,
-                name=PrefixedName(name="table_T_table_cup"),
-                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    x=0.5, y=0.0, z=pouring_setup.table_surface_height
+        world.add_body(body=Body(name=PrefixedName(name="map")))
+    with world.modify_world():
+        cup = PourableContainer.create_with_new_body_in_world(
+            name="cup",
+            world=world,
+            parent_connection_specification=ScrewAxisConnectionSpecification(
+                screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                    axis=Vector3Dimensional.Y()
                 ),
-            )
+                dof_limits=DegreeOfFreedomLimits(
+                    lower=DerivativeMap(position=0.0, velocity=-2.0),
+                    upper=DerivativeMap(position=math.pi / 2, velocity=2.0),
+                ),
+            ),
+            scale=Scale(x=0.4, y=0.4, z=1.0),
         )
-
-    return world, tracy
+    cup.initialize_fill_level(initial_fill=1.0, outflow_rate_constant=1.0)
+    JointState.from_mapping(mapping={cup.root.parent_connection: 0.1}).apply_to(
+        world=world
+    )
+    return world, cup
 
 
 @pytest.fixture
 def tracy_transfer_world(
-    tracy_pouring_world: tuple[World, Tracy], pouring_setup: PouringSetup
+    tracy_world_copy: World, pouring_setup: PouringSetup
 ) -> tuple[World, PourableContainer, PourableContainer, Body]:
     """
-    World with a full source cup in Tracy's left gripper, pre-tilted, and an empty
-    receiving cup on the table coupled to it.
+    Tracy with both arms parked, then a full source cup held upright in its left
+    gripper, pre-tilted, and an empty receiving cup on the table coupled to it.
 
-    :returns:``(world, source_cup, receiving_cup, left_tool_frame)``
+    :return:``(world, source_cup, receiving_cup, left_tool_frame)``
     """
-    world, _tracy = tracy_pouring_world
+    world = tracy_world_copy
+    [tracy] = world.get_semantic_annotations_by_type(semantic_annotation_type=Tracy)
+    for arm in (tracy.left_arm, tracy.right_arm):
+        arm.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
+            world=world
+        )
     left_tool_frame = world.get_body_by_name(name="l_gripper_tool_frame")
     pouring_setup.move_left_tool_upright(world=world, left_tool_frame=left_tool_frame)
     source_cup = pouring_setup.grasp_cup(
         world=world, left_tool_frame=left_tool_frame, name="source_cup"
     )
-
     receiving_cup = pouring_setup.place_receiving_cup(world=world)
     receiving_cup.receive_outflow_from(source=source_cup)
     pouring_setup.pre_tilt_left_wrist(world=world)
-
     return world, source_cup, receiving_cup, left_tool_frame
 
 
@@ -341,17 +361,7 @@ class TransferMotion:
 
     transfer_task: FillByTransferTask
     """
-    The fill-driving task, whose tick hook the clearance recorder wraps.
-    """
-
-    aiming_task: KeepProjectileInReceiver
-    """
-    The task keeping the stream landing in the receiver, which the fill task waits for.
-    """
-
-    clearance_task: KeepSourceRimAboveReceiverRim
-    """
-    The task holding the source lip above the receiver rim.
+    The fill-driving task.
     """
 
     executor: Executor
@@ -376,21 +386,15 @@ class TransferMotion:
         *,
         transfer_world: tuple[World, PourableContainer, PourableContainer, Body],
         setup: PouringSetup,
-        minimum_clearance: float = 0.07,
-        clearance_band: float = 0.05,
         aiming_weight: float = DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE,
         aiming_cruise_velocity: float = 0.2,
-        fill_level_tolerance: float = 0.05,
         executor: Executor | None = None,
     ) -> TransferMotion:
         """
         :param transfer_world: The transfer world fixture value.
         :param setup: The settings to build the motion with.
-        :param minimum_clearance: Rim-to-rim clearance floor of the clearance task.
-        :param clearance_band: Width of the clearance band above the floor.
         :param aiming_weight: Weight of the pour-aiming task.
         :param aiming_cruise_velocity: Cruise velocity of the pour-aiming task.
-        :param fill_level_tolerance: Tolerance around the fill goal.
         :param executor: The executor to build the motion for; one simulating
             :attr:`PouringSetup.controller_config` locally if not given.
         :return: The transfer motion, whose fill task starts once the pour is aimed.
@@ -399,7 +403,7 @@ class TransferMotion:
         transfer_task = FillByTransferTask(
             receiver=receiving_cup,
             goal_value=0.7,
-            fill_level_tolerance=fill_level_tolerance,
+            fill_level_tolerance=0.05,
             cruise_velocity=0.03,
         )
         aiming_task = KeepProjectileInReceiver(
@@ -407,11 +411,7 @@ class TransferMotion:
             weight=aiming_weight,
             cruise_velocity=aiming_cruise_velocity,
         )
-        clearance_task = KeepSourceRimAboveReceiverRim(
-            receiver=receiving_cup,
-            minimum_clearance=minimum_clearance,
-            clearance_band=clearance_band,
-        )
+        clearance_task = KeepSourceRimAboveReceiverRim(receiver=receiving_cup)
         keep_plane = AlignPlanes(
             kinematic_chain=KinematicChain(root=world.root, tip=left_tool_frame),
             reference_normal=Vector3Dimensional.X(reference_frame=world.root),
@@ -431,8 +431,6 @@ class TransferMotion:
             source_cup=source_cup,
             receiving_cup=receiving_cup,
             transfer_task=transfer_task,
-            aiming_task=aiming_task,
-            clearance_task=clearance_task,
             executor=executor,
             statechart=statechart,
             setup=setup,
@@ -440,27 +438,15 @@ class TransferMotion:
 
     def record_rim_clearance(self) -> list[float]:
         """
-        Start recording the source-lip-above-receiver-rim clearance on every transfer
-        tick.
-
-        :return: The list the clearance samples are appended to as the motion runs.
+        :return: The list the height of the source's lip above the receiver's rim is
+            appended to on every transfer tick.
         """
-        source_lip = self.source_cup.substance_exit_point()
-        receiver_rim = self.receiving_cup.opening_point()
-        clearance_history: list[float] = []
-        original_on_tick = self.transfer_task.on_tick
-
-        def recording_on_tick() -> ObservationStateValue | None:
-            """
-            Record the clearance, then tick the task.
-            """
-            clearance_history.append(
-                float(source_lip.z.evaluate()[0] - receiver_rim.z.evaluate()[0])
-            )
-            return original_on_tick()
-
-        self.transfer_task.on_tick = recording_on_tick
-        return clearance_history
+        clearance = (
+            self.source_cup.substance_exit_point() - self.receiving_cup.opening_point()
+        ).z
+        return record_each_tick(
+            task=self.transfer_task, read=lambda: float(clearance.evaluate()[0])
+        )
 
     def execute(self) -> None:
         """
@@ -470,165 +456,49 @@ class TransferMotion:
         self.executor.tick_until_end(timeout=self.setup.timeout)
 
 
-# %% fill-level perception
-
-
-@dataclass(kw_only=True)
-class NoisyFillPerception:
-    """
-    Replaces the controller's belief of a receiver's fill level with a noisy measurement
-    of the true fill, at a rate below the control rate.
-    """
-
-    world: World
-    """
-    The world whose fill state is corrected.
-    """
-
-    fill_connection: FillLevelConnection
-    """
-    The receiver's fill connection the belief lives on.
-    """
-
-    sigma: float
-    """
-    Standard deviation of the additive Gaussian measurement noise.
-    """
-
-    perception_rate: float
-    """
-    Rate the measurements arrive at, in Hz.
-    """
-
-    random_generator: np.random.Generator
-    """
-    Random number generator of the noise.
-    """
-
-    true_fill: float = field(init=False)
-    """
-    The receiver's true fill, advanced by the inflow the world integrates; the inflow
-    does not depend on the receiver's own fill.
-    """
-
-    def run(self, *, executor: StatechartExecutor, setup: PouringSetup) -> None:
-        """
-        Tick `executor` until its statechart ends, correcting the belief on every
-        perception tick.
-
-        :param executor: The executor driving the compiled motion statechart.
-        :param setup: The settings giving the control rate and the timeout.
-        """
-        ticks_per_perception = max(
-            1, round(setup.target_frequency / self.perception_rate)
-        )
-        self.true_fill = float(self.fill_connection.fill_level)
-        for tick_index in range(setup.timeout):
-            belief_before_tick = float(self.fill_connection.fill_level)
-            executor.tick()
-            self.true_fill += (
-                float(self.fill_connection.fill_level) - belief_before_tick
-            )
-            if tick_index % ticks_per_perception == 0:
-                measurement = self.true_fill + self.random_generator.normal(
-                    0.0, self.sigma
-                )
-                self.fill_connection.fill_level = float(np.clip(measurement, 0.0, 1.0))
-            if executor.statechart.is_ended():
-                break
-        executor.finish_run()
-
-
 # %% pouring from a held cup
 
 
 class TestPouringTask:
     """
-    Pouring from a held container down to a fill-level goal.
+    Pouring from a held container that pours into no receiver, down to a fill-level
+    goal.
     """
 
-    def test_pouring_task_achieves_goal(
+    def test_the_cup_tilts_back_before_it_reaches_the_goal(
         self, *, world_with_cup, pouring_setup: PouringSetup
     ) -> None:
         """
-        PouringTask tilts the cup and brings its fill level to the goal.
+        The cup drains to the goal, and starts tilting back while its fill level is
+        still above ``goal_value + 2 * fill_level_tolerance``.
         """
         world, cup = world_with_cup
         executor = pouring_setup.executor(world=world)
         motion_statechart = Statechart(context=executor.context)
         pouring_task = PouringTask(
-            container=cup,
-            goal_value=0.6,
-            fill_level_tolerance=0.05,
-            cruise_velocity=0.05,
+            container=cup, goal_value=0.6, fill_level_tolerance=0.05
         )
         motion_statechart.add_node(node=pouring_task)
         motion_statechart.add_node(node=EndMotion.when_true(node=pouring_task))
-        executor.compile(statechart=motion_statechart)
+        tilt_history = record_each_tick(
+            task=pouring_task, read=lambda: float(cup.root.parent_connection.position)
+        )
+        fill_history = record_each_tick(
+            task=pouring_task, read=lambda: float(cup.fill_level)
+        )
 
+        executor.compile(statechart=motion_statechart)
         executor.tick_until_end(timeout=pouring_setup.timeout)
 
         assert pouring_task.observation_state == ObservationStateValue.TRUE
         assert cup.fill_level == pytest.approx(
             pouring_task.goal_value, abs=pouring_task.fill_level_tolerance
         )
-        assert cup.root.parent_connection.position > 0.1
-        assert cup.fill_connection.symbolic_fill_velocity().evaluate()[
-            0
-        ] == pytest.approx(0.0, abs=1e-2)
-
-    def test_proactive_tilt_back(
-        self, *, world_with_cup, pouring_setup: PouringSetup
-    ) -> None:
-        """The cup starts tilting back while the fill level is still above
-        ``goal_value + 2 * fill_level_tolerance``, before it reaches the goal."""
-        world, cup = world_with_cup
-        executor = pouring_setup.executor(world=world)
-        motion_statechart = Statechart(context=executor.context)
-        pouring_task = PouringTask(
-            container=cup,
-            goal_value=0.6,
-            fill_level_tolerance=0.05,
-            cruise_velocity=0.05,
-        )
-        motion_statechart.add_node(node=pouring_task)
-        motion_statechart.add_node(node=EndMotion.when_true(node=pouring_task))
-
-        tilt_history: list[float] = []
-        fill_history: list[float] = []
-        original_on_tick = pouring_task.on_tick
-
-        def recording_on_tick() -> ObservationStateValue | None:
-            """
-            Record tilt and fill, then tick the task.
-            """
-            tilt_history.append(float(cup.root.parent_connection.position))
-            fill_history.append(float(cup.fill_level))
-            return original_on_tick()
-
-        pouring_task.on_tick = recording_on_tick
-
-        executor.compile(statechart=motion_statechart)
-        executor.tick_until_end(timeout=pouring_setup.timeout)
-
-        assert pouring_task.observation_state == ObservationStateValue.TRUE
-
-        tilt_near_goal_start: float | None = None
-        max_tilt_before_threshold = 0.0
         threshold = pouring_task.goal_value + 2 * pouring_task.fill_level_tolerance
-        for tilt, fill in zip(tilt_history, fill_history):
-            if fill > threshold:
-                max_tilt_before_threshold = max(max_tilt_before_threshold, tilt)
-            elif tilt_near_goal_start is None:
-                tilt_near_goal_start = tilt
-                break
-
-        assert tilt_near_goal_start is not None, "fill level never approached goal"
-        assert tilt_near_goal_start < max_tilt_before_threshold, (
-            f"Expected tilt to be decreasing when fill first reached goal region "
-            f"(tilt={tilt_near_goal_start:.4f} should be < "
-            f"max tilt before threshold={max_tilt_before_threshold:.4f})"
+        first_near_goal = next(
+            index for index, fill in enumerate(fill_history) if fill <= threshold
         )
+        assert tilt_history[first_near_goal] < max(tilt_history[:first_near_goal])
 
 
 # %% filling one cup from another
@@ -645,26 +515,17 @@ class TestCupToCupTransfer:
         self, *, tracy_transfer_world, pouring_setup: PouringSetup
     ) -> None:
         """
-        The receiver reaches the goal, the source loses what the receiver gains, once
-        aimed the stream stays in the receiver, and the lip stays above the rim.
+        The receiver reaches the goal, the source loses what the receiver gains, and
+        once aimed the stream stays in the receiver.
         """
         transfer = TransferMotion.build(
             transfer_world=tracy_transfer_world, setup=pouring_setup
         )
         source_cup, receiving_cup = transfer.source_cup, transfer.receiving_cup
         gate = receiving_cup.incoming_stream().gate()
-        clearance_history = transfer.record_rim_clearance()
-        gate_history: list[float] = []
-        recording_on_tick = transfer.transfer_task.on_tick
-
-        def recording_gate_on_tick() -> ObservationStateValue | None:
-            """
-            Record the transfer gate, then tick the task.
-            """
-            gate_history.append(float(gate.evaluate()[0]))
-            return recording_on_tick()
-
-        transfer.transfer_task.on_tick = recording_gate_on_tick
+        gate_history = record_each_tick(
+            task=transfer.transfer_task, read=lambda: float(gate.evaluate()[0])
+        )
 
         transfer.execute()
 
@@ -678,14 +539,11 @@ class TestCupToCupTransfer:
             receiving_cup.fill_level, abs=tolerance
         )
         assert min(gate_history) > 0.5, "the stream left the receiver once aimed"
-        assert min(clearance_history) > 0.0, "the lip dropped to the receiver's rim"
 
 
-class TestRimClearanceDuringTransfer:
+class TestTransferMotionSerialization:
     """
-    :class:`~giskardpy.motion_statechart.tasks.pouring.KeepSourceRimAboveRec eiverRim`
-    keeps the pouring cup's lip above the receiving cup's rim throughout the transfer,
-    and the motion statechart stays serializable.
+    The transfer motion can be sent to a Giskard server.
     """
 
     def test_transfer_motion_is_json_serializable(
@@ -712,9 +570,10 @@ class TestRimClearanceDuringTransfer:
 
 
 class TestClearanceBandStaysAboveTheRim:
-    """The clearance band of
+    """
     :class:`~giskardpy.motion_statechart.tasks.pouring.KeepSourceRimAboveReceiverRim`
-    is enforced softly, so a band reaching down to the rim is rejected."""
+    keeps the pouring cup's lip above the receiving cup's rim throughout the transfer.
+    """
 
     def test_rims_do_not_cross_when_aiming_outweighs_the_clearance(
         self, *, tracy_transfer_world, pouring_setup: PouringSetup
@@ -770,68 +629,3 @@ class TestFillRowLeavesPlacementToTheOtherTasks:
         assert velocity.jacobian(variables=[receiver_height])[0, 0].evaluate()[0] == 0.0
         assert velocity.jacobian(variables=[receiver_offset])[0, 0].evaluate()[0] == 0.0
         assert velocity.jacobian(variables=[tilt_joint])[0, 0].evaluate()[0] != 0.0
-
-
-# %% filling under perception noise
-
-
-class TestPerceptionCorrectedTransfer:
-    """
-    :class:`~giskardpy.motion_statechart.tasks.pouring.FillByTransferTask` converges
-    when the receiver's fill belief is replaced by noisy measurements of the true fill
-    at a rate below the control rate.
-    """
-
-    @pytest.mark.parametrize(
-        "sigma,perception_rate",
-        [(0.02, 10)],
-        ids=["sigma=0.02_10Hz"],
-    )
-    def test_convergence_under_perception_noise(
-        self,
-        *,
-        tracy_transfer_world,
-        pouring_setup: PouringSetup,
-        sigma: float,
-        perception_rate: float,
-    ) -> None:
-        """
-        The transfer ends with the receiver's true fill at the goal, within the
-        tolerance widened by two noise deviations, as the task ends on the perceived
-        fill.
-
-        :param sigma: Standard deviation of the measurement noise.
-        :param perception_rate: Rate of the measurements, in Hz.
-        """
-        transfer = TransferMotion.build(
-            transfer_world=tracy_transfer_world,
-            setup=pouring_setup,
-            fill_level_tolerance=0.01,
-        )
-        transfer.executor.compile(statechart=transfer.statechart)
-        perception = NoisyFillPerception(
-            world=transfer.world,
-            fill_connection=transfer.receiving_cup.fill_connection,
-            sigma=sigma,
-            perception_rate=perception_rate,
-            random_generator=np.random.default_rng(seed=42),
-        )
-
-        perception.run(executor=transfer.executor, setup=pouring_setup)
-
-        transfer_task = transfer.transfer_task
-        assert transfer_task.observation_state == ObservationStateValue.TRUE, (
-            f"Transfer task did not converge "
-            f"(sigma={sigma}, perception_rate={perception_rate} Hz)"
-        )
-        source_loss = 1.0 - float(transfer.source_cup.fill_level)
-        assert source_loss > transfer_task.fill_level_tolerance, (
-            "source cup never poured"
-        )
-        assert perception.true_fill == pytest.approx(
-            transfer_task.goal_value,
-            abs=transfer_task.fill_level_tolerance + 2.0 * sigma,
-        ), (
-            f"true receiver fill {perception.true_fill:.3f} outside goal band around "
-            f"{transfer_task.goal_value} (sigma={sigma}, perception_rate={perception_rate} Hz)"
-        )

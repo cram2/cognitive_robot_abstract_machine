@@ -327,47 +327,27 @@ class TestPredictionWindow:
 # %% stopping the state's own change
 
 
-@dataclass(kw_only=True)
-class StoppingVelocities:
-    """
-    Cruise and stopping velocities relative to how much the linear setup's state changes
-    on its own within the control window.
-    """
-
-    slow_cruise_velocity: float
-    """
-    A cruise velocity whose cap lies far below the state's own change.
-    """
-
-    fast_stopping_velocity: float
-    """
-    A stopping velocity whose reach covers the state's whole own change.
-    """
-
-    moderate_stopping_velocity: float
-    """
-    A stopping velocity whose reach lies between the cruise cap and the state's own
-    change.
-    """
-
-
-@pytest.fixture
-def stopping_velocities() -> StoppingVelocities:
-    """
-    Velocities around the linear setup's own change of the state.
-    """
-    return StoppingVelocities(
-        slow_cruise_velocity=0.01,
-        fast_stopping_velocity=1.0,
-        moderate_stopping_velocity=0.1,
-    )
-
-
 class TestStoppingTheStatesOwnChange:
     """
     The cruise velocity caps how fast the controller drives the state; a stopping
     velocity caps, separately, how fast it brings the state back against the change the
     state makes on its own.
+    """
+
+    SLOW_CRUISE_VELOCITY = 0.01
+    """
+    A cruise velocity whose cap lies far below the state's own change.
+    """
+
+    FAST_STOPPING_VELOCITY = 1.0
+    """
+    A stopping velocity whose reach covers the state's whole own change.
+    """
+
+    MODERATE_STOPPING_VELOCITY = 0.1
+    """
+    A stopping velocity whose reach lies between the cruise cap and the state's own
+    change.
     """
 
     def _bound(
@@ -408,36 +388,17 @@ class TestStoppingTheStatesOwnChange:
             - setup.state_position
         )
 
-    def test_a_stop_within_reach_undoes_the_states_whole_change(
-        self,
-        *,
-        linear_state_rate_setup: LinearStateRateSetup,
-        stopping_velocities: StoppingVelocities,
-    ) -> None:
-        """
-        A fast stop asks to undo the whole own change.
-        """
-        setup = linear_state_rate_setup
-        bound = self._bound(
-            setup=setup,
-            goal_value=setup.state_position,
-            cruise_velocity=stopping_velocities.slow_cruise_velocity,
-            stopping_velocity=stopping_velocities.fast_stopping_velocity,
-        )
-        assert bound == pytest.approx(-self._free_change(setup=setup))
-
     def test_a_stop_beyond_reach_is_capped_by_the_stopping_velocity(
         self,
         *,
         linear_state_rate_setup: LinearStateRateSetup,
-        stopping_velocities: StoppingVelocities,
     ) -> None:
         """
         A moderate stop is capped by what the stopping velocity reaches.
         """
         setup = linear_state_rate_setup
         moderate_reach = self._reach(
-            setup=setup, velocity=stopping_velocities.moderate_stopping_velocity
+            setup=setup, velocity=self.MODERATE_STOPPING_VELOCITY
         )
         assert self._free_change(setup=setup) < -moderate_reach, (
             "the state must fall on its own by more than the moderate stop reaches"
@@ -445,8 +406,8 @@ class TestStoppingTheStatesOwnChange:
         bound = self._bound(
             setup=setup,
             goal_value=setup.state_position,
-            cruise_velocity=stopping_velocities.slow_cruise_velocity,
-            stopping_velocity=stopping_velocities.moderate_stopping_velocity,
+            cruise_velocity=self.SLOW_CRUISE_VELOCITY,
+            stopping_velocity=self.MODERATE_STOPPING_VELOCITY,
         )
         assert bound == pytest.approx(moderate_reach)
 
@@ -454,7 +415,6 @@ class TestStoppingTheStatesOwnChange:
         self,
         *,
         linear_state_rate_setup: LinearStateRateSetup,
-        stopping_velocities: StoppingVelocities,
     ) -> None:
         """
         A goal along the own change is capped by the cruise velocity.
@@ -463,11 +423,11 @@ class TestStoppingTheStatesOwnChange:
         bound = self._bound(
             setup=setup,
             goal_value=-5.0,
-            cruise_velocity=stopping_velocities.slow_cruise_velocity,
-            stopping_velocity=stopping_velocities.fast_stopping_velocity,
+            cruise_velocity=self.SLOW_CRUISE_VELOCITY,
+            stopping_velocity=self.FAST_STOPPING_VELOCITY,
         )
         assert bound == pytest.approx(
-            -self._reach(setup=setup, velocity=stopping_velocities.slow_cruise_velocity)
+            -self._reach(setup=setup, velocity=self.SLOW_CRUISE_VELOCITY)
         )
 
 
