@@ -299,11 +299,6 @@ class FillByTransferTask(TerminalFillConstraintTask, PourStreamTask):
     :class:`KeepSourceRimAboveReceiverRim`.
     """
 
-    couple_source_fill: bool = True
-    """Whether the prediction lets the source's fill level drain along with the
-    receiver's, instead of holding the source's current outflow over the whole
-    window."""
-
     _gate_value: FloatVariable = field(init=False, repr=False)
     """The transfer gate's value at the last tick, standing in for the symbolic
     gate in the fill velocity."""
@@ -353,8 +348,6 @@ class FillByTransferTask(TerminalFillConstraintTask, PourStreamTask):
         :return: The source's fill level, changing by its own fill equation, so a
             source that empties is not predicted to pour on at its current rate.
         """
-        if not self.couple_source_fill:
-            return []
         source_connection = self.source.fill_connection
         return [
             CoupledState(

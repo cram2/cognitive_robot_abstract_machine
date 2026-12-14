@@ -77,7 +77,7 @@ class LinearizedScalarStateModel:
         :return: The predicted terminal state with the joints held at their current
             positions; the state keeps evolving at the held control.
         """
-        decay_to_horizon = self._decay_power(exponent=self.prediction_steps)
+        decay_to_horizon = self.decay**self.prediction_steps
         series = self._decay_series(highest_power=self.prediction_steps - 1)
         return decay_to_horizon * self.state_value + series * sm.Scalar(
             self.time_step
@@ -150,16 +150,6 @@ class LinearizedScalarStateModel:
             total = total + power
             power = power * self.decay
         return total
-
-    def _decay_power(self, *, exponent: int) -> Scalar:
-        r"""
-        :param exponent: Non-negative integer exponent.
-        :return: Symbolic :math:`\lambda^n`, with :math:`n` the ``exponent``.
-        """
-        result = sm.Scalar(1.0)
-        for _ in range(exponent):
-            result = result * self.decay
-        return result
 
 
 @dataclass(kw_only=True)
