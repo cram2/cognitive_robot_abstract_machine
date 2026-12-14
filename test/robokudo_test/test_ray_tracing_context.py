@@ -4,26 +4,29 @@ pose.
 """
 
 from __future__ import annotations
+
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
-
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
-    RuntimeRobotWorldSource,
     RayTracingCameraConfiguration,
+    RuntimeRobotWorldSource,
     WorldDescriptorSource,
 )
 from robokudo.descriptors.worlds.world_semdt_raytracer_cylinders import WorldDescriptor
-from robokudo.io.ray_tracing_context import (
-    RayTracingContext,
-    RayTracingContextResolver,
-)
 from robokudo.io.exceptions import (
     CameraAnnotationMissing,
     CameraPoseOverrideUnavailable,
     RobotAnnotationAmbiguous,
     RobotAnnotationMissing,
+)
+from robokudo.io.ray_tracing_context import (
+    RayTracingContext,
+    RayTracingContextResolver,
 )
 from semantic_digital_twin.datastructures.camera_model import (
     FieldOfViewCameraModel,
@@ -31,9 +34,6 @@ from semantic_digital_twin.datastructures.camera_model import (
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, Camera, RobotCamera
-from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix3Dimensional,
-)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -90,7 +90,9 @@ def test_resolver_uses_runtime_robots_default_camera() -> None:
     robot.get_default_camera.return_value = camera
     world.get_semantic_annotations_by_type.return_value = [robot]
     resolver = RayTracingContextResolver(
-        camera_config=RayTracingCameraConfiguration(source=RuntimeRobotWorldSource())
+        camera_configuration=RayTracingCameraConfiguration(
+            source=RuntimeRobotWorldSource()
+        )
     )
 
     context = resolver.resolve(perception_world=world)
@@ -113,7 +115,9 @@ def test_resolver_retries_runtime_lookup_after_world_becomes_available() -> None
     robot.get_default_camera.return_value = camera
     available_world.get_semantic_annotations_by_type.return_value = [robot]
     resolver = RayTracingContextResolver(
-        camera_config=RayTracingCameraConfiguration(source=RuntimeRobotWorldSource())
+        camera_configuration=RayTracingCameraConfiguration(
+            source=RuntimeRobotWorldSource()
+        )
     )
 
     with pytest.raises(RobotAnnotationMissing):
@@ -182,7 +186,9 @@ def test_resolver_preserves_camera_pose_without_override(
     module_loader = Mock()
     module_loader.load_world_descriptor.return_value = descriptor
     resolver = RayTracingContextResolver(
-        camera_config=RayTracingCameraConfiguration(source=WorldDescriptorSource()),
+        camera_configuration=RayTracingCameraConfiguration(
+            source=WorldDescriptorSource()
+        ),
         module_loader=module_loader,
     )
     apply_camera_pose = Mock(wraps=RayTracingContextResolver._apply_camera_pose)
@@ -215,7 +221,7 @@ def test_resolver_applies_camera_pose_override_once() -> None:
     module_loader = Mock()
     module_loader.load_world_descriptor.return_value = descriptor
     resolver = RayTracingContextResolver(
-        camera_config=config, module_loader=module_loader
+        camera_configuration=config, module_loader=module_loader
     )
 
     context = resolver.resolve(perception_world=World())

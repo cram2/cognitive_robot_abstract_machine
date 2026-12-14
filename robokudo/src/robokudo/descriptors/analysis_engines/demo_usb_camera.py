@@ -16,7 +16,9 @@ serving as a starting point for more complex video processing applications.
     modified to use other video sources by changing the device parameter.
 """
 
+# %% Imports
 from robokudo.analysis_engine import AnalysisEngineInterface
+from robokudo.datastructures.annotator_parameters import AnnotatorPredefinedParameters
 
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.object_hypothesis_visualizer import ObjectHypothesisVisualizer
@@ -29,6 +31,7 @@ from robokudo.descriptors.factories.cr_descriptor_factory import (
 from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
+# %% Analysis engine
 class AnalysisEngine(AnalysisEngineInterface):
     """
     Analysis engine for basic video capture and visualization.
@@ -57,31 +60,23 @@ class AnalysisEngine(AnalysisEngineInterface):
         return "demo_usb_camera"
 
     def implementation(self) -> Pipeline:
-        """Basic demo to read video data from a local usb webcam.
-
-        This method constructs a simple processing pipeline that reads video data
-        from a configured source and visualizes it. The source can be configured
-        by modifying the device parameter in the camera configuration.
-
-        Example device configurations:
-        - USB webcam: device = 0
-        - Video file: device = "/path/to/video.webm"
-        - Image file: device = "/path/to/image.jpg"
-        - Network stream: device = "https://example.com/video.gif"
-
-        :return: The configured pipeline for video processing
         """
+        Create a pipeline that captures and visualizes video through OpenCV.
 
+        Set the local ``device`` value to select a camera, file, or network stream::
+
+            device = 0  # USB camera index
+            device = "/path/to/video.webm"
+            device = "/path/to/image.jpg"
+            device = "https://example.com/video.gif"
+        """
+        AnnotatorPredefinedParameters().global_with_depth = False
         device = 0
-        # device = "/home/user_name/Videos/my_video.webm"
-        # device = "/home/user_name/Pictures/my_image.jpg"
-        # device = "https://raw.githubusercontent.com/cram2/coraplex/refs/heads/dev/doc/images/boxy.gif"
 
         cv_config = CollectionReaderDescriptorFactory.create_descriptor(
             camera="opencv",
             device=device,
             loop_mode=1,
-            update_global_with_depth_parameter=True,
         )
 
         seq = Pipeline("RWPipeline")

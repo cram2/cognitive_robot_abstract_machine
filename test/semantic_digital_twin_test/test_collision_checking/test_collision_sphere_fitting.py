@@ -22,10 +22,6 @@ from semantic_digital_twin.collision_checking.collision_sphere_fitting import (
     SphereFitOptions,
     SphereFitTarget,
 )
-from semantic_digital_twin.collision_checking.collision_spheres import (
-    CollisionSphere,
-    RobotCollisionSpheres,
-)
 from semantic_digital_twin.collision_checking.exceptions import (
     InvalidSphereFitGoal,
 )
@@ -33,7 +29,15 @@ from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.spatial_computations.sphere_approximation import (
     SphereApproximationFocus,
 )
-from semantic_digital_twin.world_description.geometry import Box, Mesh, Scale, Shape
+from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.connections import FixedConnection
+from semantic_digital_twin.world_description.geometry import (
+    Box,
+    Mesh,
+    Scale,
+    Shape,
+    Sphere,
+)
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -75,11 +79,11 @@ def unreachable_goal() -> SphereFitAccuracy:
     return SphereFitAccuracy(uncovered_depth=1e-9, protrusion=1e-9)
 
 
-def unit_sphere(*, radius: float = 1.0) -> CollisionSphere:
+def unit_sphere(*, radius: float = 1.0) -> Sphere:
     """
     :return: A sphere around the origin.
     """
-    return CollisionSphere(x=0, y=0, z=0, radius=radius)
+    return Sphere(radius=radius)
 
 
 # %% the shape spheres are fitted to
@@ -186,7 +190,8 @@ def test_spheres_are_fitted_in_the_frame_of_the_body():
     )
 
     (sphere,) = fit.spheres
-    assert (sphere.x, sphere.y, sphere.z) == pytest.approx((5, 0, 0), abs=0.1)
+    assert sphere.origin.reference_frame is body
+    assert sphere.origin.to_np()[:3, 3] == pytest.approx((5, 0, 0), abs=0.1)
 
 
 def test_fitting_stops_at_the_fewest_spheres_that_reach_the_goal(cube_body: Body):
@@ -471,7 +476,7 @@ def test_fitting_a_group_reports_progress(
     assert reported_progress == [1]
 
 
-def test_only_the_selected_spheres_of_the_given_bodies_are_exported(
+def test_the_selected_spheres_are_those_of_the_given_bodies(
     left_right_and_base: list[Body],
 ):
     left, right, base = left_right_and_base
@@ -479,6 +484,35 @@ def test_only_the_selected_spheres_of_the_given_bodies_are_exported(
     for body in (left, right):
         editor.add_spheres(body=body, spheres=[unit_sphere()])
 
-    assert editor.create_collision_spheres(
-        bodies=[left, base]
-    ) == RobotCollisionSpheres(spheres_of_links={"left": [unit_sphere()]})
+    assert editor.selected_spheres(bodies=[left, base]) == {left: [unit_sphere()]}
+
+
+def test_bodies_with_the_same_fit_are_checked_by_spheres_of_their_own(
+    left_right_and_base: list[Body], single_sphere_options: SphereFitOptions
+):
+    """
+    A body without selected spheres loses those it had.
+    """
+    left, right, base = left_right_and_base
+    world = World()
+    with world.modify_world():
+        world.add_body(body=base)
+        for body in (left, right):
+            world.add_connection(connection=FixedConnection(parent=base, child=body))
+        base.update_collision_spheres(
+            collision_spheres=ShapeCollection(shapes=[unit_sphere()])
+        )
+    editor = SphereEditor.from_bodies(bodies=left_right_and_base)
+    editor.fit_group(bodies=[left, right], options=single_sphere_options)
+
+    editor.update_collision_spheres(world=world)
+
+    fitted_spheres = editor.histories[left].selected_fit.spheres
+    assert [body.collision_spheres.shapes for body in left_right_and_base] == [
+        fitted_spheres,
+        fitted_spheres,
+        [],
+    ]
+    assert [
+        body.collision_spheres[0].origin.reference_frame for body in (left, right)
+    ] == [left, right]

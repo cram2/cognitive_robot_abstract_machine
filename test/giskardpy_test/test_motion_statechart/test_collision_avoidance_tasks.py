@@ -12,16 +12,38 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from cramph.composites import Sequence, Parallel
+from cramph.context import StatechartContext
+from cramph.data_types import LifeCycleValue, ObservationStateValue
+from cramph.exceptions import TickLimitReachedError
 from cramph.executor import SimulationPacer
-from giskardpy.motion_statechart.weights import (
-    DefaultWeights,
+from cramph.executor import StatechartExecutor
+from cramph.monitors import CountTicks
+from cramph.node import CancelStatechart, StatechartNode
+from cramph.nodes_for_testing import ConstFalseNode
+from cramph.statechart import (
+    Statechart,
 )
-from giskardpy.motion_statechart.exceptions import CollisionViolatedError
+from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.context import MotionControlContext
+from giskardpy.motion_statechart.exceptions import CollisionViolatedError
+from giskardpy.motion_statechart.graph_node import EndMotion, Task
 from giskardpy.motion_statechart.monitors.collision_monitors import (
     ExternalCollisionDistanceMonitor,
     SelfCollisionDistanceMonitor,
+)
+from giskardpy.motion_statechart.monitors.monitors import LocalMinimumReached
+from giskardpy.motion_statechart.monitors.overwrite_state_monitors import (
+    SetSeedConfiguration,
+    SetOdometry,
+)
+from giskardpy.motion_statechart.tasks.align_planes import AlignPlanes
+from giskardpy.motion_statechart.tasks.cartesian_tasks import (
+    CartesianPose,
+    CartesianPosition,
 )
 from giskardpy.motion_statechart.tasks.collision_avoidance import (
     _CancelBecauseExternalCollisionViolated,
@@ -33,35 +55,22 @@ from giskardpy.motion_statechart.tasks.collision_avoidance import (
     SelfCollisionAvoidance,
     UpdateTemporaryCollisionRules,
 )
-from cramph.composites import Sequence, Parallel
-from cramph.data_types import LifeCycleValue, ObservationStateValue
-from cramph.nodes_for_testing import ConstFalseNode
-from giskardpy.motion_statechart.graph_node import EndMotion, Task
-from cramph.node import CancelStatechart, StatechartNode
-from krrood.ormatic.data_access_objects.helper import to_dao
-from krrood.patterns.called_positionally import called_positionally
-from krrood.ormatic.utils import create_engine
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-from giskardpy.motion_statechart.monitors.monitors import LocalMinimumReached
-from giskardpy.motion_statechart.monitors.overwrite_state_monitors import (
-    SetSeedConfiguration,
-    SetOdometry,
-)
-from cramph.monitors import CountTicks
-from cramph.statechart import (
-    Statechart,
-)
-from giskardpy.motion_statechart.tasks.cartesian_tasks import (
-    CartesianPose,
-    CartesianPosition,
-)
-from giskardpy.motion_statechart.tasks.align_planes import AlignPlanes
 from giskardpy.motion_statechart.tasks.joint_tasks import JointPositionList, JointState
-from giskardpy.qp.qp_controller_config import QPControllerConfig
-from semantic_digital_twin.adapters.ros.visualization.viz_marker import (
-    VizMarkerPublisher,
+from giskardpy.motion_statechart.weights import (
+    DefaultWeights,
 )
+from giskardpy.qp.qp_controller_config import QPControllerConfig
+from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.utils import create_engine
+from krrood.patterns.called_positionally import called_positionally
+from krrood_image.color import Color
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Vector3Dimensional,
+    Point3Dimensional,
+    RotationMatrix,
+)
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.collision_checking.collision_detector import (
     CollisionCheckingResult,
 )
@@ -79,25 +88,16 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidAllCollisions,
     AllowAllCollisions,
     AllowCollisionForEndEffector,
-    SubstituteSpheresInExternalChecks,
 )
-from semantic_digital_twin.collision_checking.collision_spheres import CollisionSphere
 from semantic_digital_twin.datastructures.definitions import StaticJointState
-from semantic_digital_twin.exceptions import TemporaryCollisionRulesDependOnOrder
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.robots.minimal_robot import MinimalRobot
+from semantic_digital_twin.exceptions import TemporaryCollisionRulesDependOnOrder
+from semantic_digital_twin.robots.daisy import DAiSy
 from semantic_digital_twin.robots.hsrb import HSRB, HSRBJoint
+from semantic_digital_twin.robots.minimal_robot import MinimalRobot
 from semantic_digital_twin.robots.pr2 import PR2, PR2Joint
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from semantic_digital_twin.robots.tracy import Tracy
-from semantic_digital_twin.robots.daisy import DAiSy
-from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix3Dimensional,
-    Vector3Dimensional,
-    Point3Dimensional,
-    RotationMatrix,
-)
-from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     FixedConnection,
@@ -108,22 +108,19 @@ from semantic_digital_twin.world_description.geometry import (
     Cylinder,
     Box,
     Scale,
+    Sphere,
 )
-from krrood_image.color import Color
+from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import (
     Body,
     KinematicStructureEntity,
 )
-from giskardpy.motion_control import MotionControl
-from cramph.context import StatechartContext
-from cramph.executor import StatechartExecutor
 from ..motion_control_context import (
     BuiltForTheExecutor,
     SentThroughJSON,
     StatechartOrigin,
 )
-from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 
 
 @pytest.fixture(
@@ -204,24 +201,19 @@ def test_external_collision_avoidance(
 
 
 @pytest.fixture()
-def wide_sphere_rule(cylinder_bot_world: World) -> SubstituteSpheresInExternalChecks:
+def wide_sphere(cylinder_bot_world: World) -> Sphere:
     """
-    :return: A rule putting one sphere in place of the bot that reaches further out than
-        its exact shape.
+    :return: The collision sphere the bot is given, which reaches further out than its
+        exact shape.
     """
     bot = cylinder_bot_world.get_body_by_name(name="bot")
-    return SubstituteSpheresInExternalChecks(
-        robot=cylinder_bot_world.get_semantic_annotations_by_type(
-            semantic_annotation_type=AbstractRobot
-        )[0],
-        spheres_of_bodies={
-            bot: [
-                CollisionSphere(
-                    x=0.0, y=0.0, z=0.0, radius=2 * bot.collision.shapes[0].radius
-                )
-            ]
-        },
-    )
+    with cylinder_bot_world.modify_world():
+        bot.update_collision_spheres(
+            collision_spheres=ShapeCollection(
+                shapes=[Sphere(radius=2 * bot.collision.shapes[0].radius)]
+            )
+        )
+    return bot.collision_spheres[0]
 
 
 def drive_bot_at_environment(
@@ -259,6 +251,20 @@ def drive_bot_at_environment(
     executor.tick_until_end(timeout=500)
 
 
+def gap_between_exact_shape_and_environment(world: World) -> float:
+    """
+    :return: How far the exact shape of the bot is from the first obstacle, whose
+        surface faces it at x = 0.75.
+    """
+    surface_of_environment = 0.75
+    bot = world.get_body_by_name(name="bot")
+    return (
+        surface_of_environment
+        - bot.global_pose.to_np()[0, 3]
+        - bot.collision.shapes[0].radius
+    )
+
+
 def environment_rule(world: World) -> AvoidCollisionBetweenGroups:
     """
     :return: A rule avoiding only collisions of the bot with the first obstacle.
@@ -272,7 +278,7 @@ def environment_rule(world: World) -> AvoidCollisionBetweenGroups:
 
 
 def test_external_collision_avoidance_keeps_spheres_out_of_the_buffer_zone(
-    cylinder_bot_world: World, wide_sphere_rule: SubstituteSpheresInExternalChecks
+    cylinder_bot_world: World, wide_sphere: Sphere
 ) -> None:
     """
     The sphere standing in for the bot stays outside the buffer zone, so its exact shape
@@ -280,26 +286,19 @@ def test_external_collision_avoidance_keeps_spheres_out_of_the_buffer_zone(
     """
     bot = cylinder_bot_world.get_body_by_name(name="bot")
     avoidance_rule = environment_rule(cylinder_bot_world)
-    (sphere,) = wide_sphere_rule.spheres_of_bodies[bot]
-    reach = sphere.radius - bot.collision.shapes[0].radius
+    reach = wide_sphere.radius - bot.collision.shapes[0].radius
 
-    drive_bot_at_environment(
-        cylinder_bot_world, start_x=0.0, rules=[avoidance_rule, wide_sphere_rule]
-    )
+    drive_bot_at_environment(cylinder_bot_world, start_x=0.0, rules=[avoidance_rule])
 
-    detector = cylinder_bot_world.collision_manager.collision_detector
-    contact = detector.check_collision_between_bodies(
-        body_a=bot,
-        body_b=cylinder_bot_world.get_body_by_name(name="environment"),
-        distance=1.0,
-    )
     assert np.isclose(
-        contact.distance, avoidance_rule.buffer_zone_distance + reach, atol=5e-3
+        gap_between_exact_shape_and_environment(cylinder_bot_world),
+        avoidance_rule.buffer_zone_distance + reach,
+        atol=5e-3,
     )
 
 
 def test_a_sphere_in_collision_cancels_the_motion(
-    cylinder_bot_world: World, wide_sphere_rule: SubstituteSpheresInExternalChecks
+    cylinder_bot_world: World, wide_sphere: Sphere
 ) -> None:
     """
     The motion is cancelled because the sphere standing in for the bot is in collision,
@@ -307,25 +306,18 @@ def test_a_sphere_in_collision_cancels_the_motion(
     """
     surface_of_environment = 0.75
     bot = cylinder_bot_world.get_body_by_name(name="bot")
-    (sphere,) = wide_sphere_rule.spheres_of_bodies[bot]
     between_sphere_and_exact_shape = (
-        sphere.radius + bot.collision.shapes[0].radius
+        wide_sphere.radius + bot.collision.shapes[0].radius
     ) / 2
 
     with pytest.raises(CollisionViolatedError):
         drive_bot_at_environment(
             cylinder_bot_world,
             start_x=surface_of_environment - between_sphere_and_exact_shape,
-            rules=[environment_rule(cylinder_bot_world), wide_sphere_rule],
+            rules=[environment_rule(cylinder_bot_world)],
         )
 
-    detector = cylinder_bot_world.collision_manager.collision_detector
-    assert (
-        detector.check_collision_between_bodies(
-            body_a=bot, body_b=cylinder_bot_world.get_body_by_name(name="environment")
-        )
-        is None
-    )
+    assert gap_between_exact_shape_and_environment(cylinder_bot_world) > 0
 
 
 # %% avoidance weights
@@ -965,14 +957,11 @@ def test_avoid_collision_go_around_corner(pr2_with_box):
     executor.tick_until_end(timeout=500)
 
 
-def test_avoid_self_collision_with_l_arm(pr2_with_box, rclpy_node):
+def test_avoid_self_collision_with_l_arm(pr2_with_box):
     """
     The PR2's right arm moves past its left arm without the two touching, which would
     cancel the motion.
     """
-    VizMarkerPublisher(
-        _world=pr2_with_box, node=rclpy_node
-    ).with_collision_visualization()
     r_tip = pr2_with_box.get_kinematic_structure_entity_by_name(
         name="r_gripper_tool_frame"
     )
@@ -2397,9 +2386,11 @@ def test_avoid_self_collision_specific_link(
     JointState.from_str_dict(mapping=default_pr2_pose, world=pr2_world_copy).apply_to(
         world=pr2_world_copy
     )
+    # The right gripper starts 2 cm from the collision spheres of the left forearm,
+    # inside the buffer zone of the rule.
     JointState.from_str_dict(
         mapping={
-            PR2Joint.RIGHT_SHOULDER_PAN: -0.0672581793019,
+            PR2Joint.RIGHT_SHOULDER_PAN: -0.0972581793019,
             PR2Joint.RIGHT_SHOULDER_LIFT: 0.429650469244,
             PR2Joint.RIGHT_UPPER_ARM_ROLL: -0.580889703636,
             PR2Joint.RIGHT_FOREARM_ROLL: -101.948215412,
@@ -2643,15 +2634,36 @@ def test_avoid_collision_box_between_3_boxes(
     )
 
 
-def test_the_pr2_base_comes_to_rest_in_front_of_a_wall(pr2_world_copy: World) -> None:
+# %% spheres compared with exact shapes on the PR2
+
+
+def check_the_pr2_by_its_exact_shapes(world: World) -> None:
     """
-    Driving the PR2 with collision spheres at a low wall that stands between it and its
-    goal ends in a local minimum, instead of the base rocking from side to side.
+    Check the PR2 of `world` as before it had collision spheres: remove them, and the
+    rule that lets its links with spheres avoid several collisions at once.
     """
-    robot = pr2_world_copy.get_semantic_annotations_by_type(
-        semantic_annotation_type=PR2
-    )[0]
-    base = pr2_world_copy.get_body_by_name(name="base_link")
+    collision_manager = world.collision_manager
+    links_with_spheres = {
+        body for body in world.bodies_with_collision if body.collision_spheres
+    }
+    (links_rule,) = [
+        rule
+        for rule in collision_manager.max_avoided_bodies_rules
+        if isinstance(rule, MaxAvoidedCollisionsOverride)
+        and rule.bodies == links_with_spheres
+    ]
+    collision_manager.max_avoided_bodies_rules.remove(links_rule)
+    with world.modify_world():
+        for body in links_with_spheres:
+            body.update_collision_spheres(collision_spheres=ShapeCollection())
+
+
+@pytest.fixture()
+def pr2_in_front_of_a_low_wall(pr2_world_copy: World) -> World:
+    """
+    :return: A PR2 world with a wall, lower than the PR2's base, between the base and a
+        goal one and a half metres ahead of it.
+    """
     wall_height = 0.45
     attach_box(
         pr2_world_copy,
@@ -2662,17 +2674,27 @@ def test_the_pr2_base_comes_to_rest_in_front_of_a_wall(pr2_world_copy: World) ->
             x=1.0, z=wall_height / 2, reference_frame=pr2_world_copy.root
         ),
     )
-    with pr2_world_copy.modify_world():
-        robot.substitute_spheres_in_external_checks()
-    local_min = LocalMinimumReached()
+    return pr2_world_copy
 
+
+def drive_the_pr2_base_into_the_wall(world: World) -> None:
+    """
+    Drives the PR2's base towards a goal behind the wall of
+    :func:`pr2_in_front_of_a_low_wall` until it reaches a local minimum.
+
+    :raises TickLimitReachedError: If the base never comes to rest.
+    """
+    robot = world.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[0]
+    local_min = LocalMinimumReached()
     run_to_end(
-        pr2_world_copy,
+        world,
         [
             CartesianPose(
-                kinematic_chain=KinematicChain(root=pr2_world_copy.root, tip=base),
+                kinematic_chain=KinematicChain(
+                    root=world.root, tip=world.get_body_by_name(name="base_link")
+                ),
                 goal_pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    x=1.5, reference_frame=pr2_world_copy.root
+                    x=1.5, reference_frame=world.root
                 ),
             ),
             ExternalCollisionAvoidance(robot=robot),
@@ -2680,6 +2702,168 @@ def test_the_pr2_base_comes_to_rest_in_front_of_a_wall(pr2_world_copy: World) ->
         ],
         end_when=local_min,
     )
+
+
+def test_the_pr2_base_comes_to_rest_in_front_of_a_wall(
+    pr2_in_front_of_a_low_wall: World,
+) -> None:
+    """
+    Driving the PR2 with collision spheres at a low wall that stands between it and its
+    goal ends in a local minimum, instead of the base rocking from side to side.
+    """
+    drive_the_pr2_base_into_the_wall(pr2_in_front_of_a_low_wall)
+
+
+def test_the_pr2_base_keeps_rocking_in_front_of_a_wall_without_spheres(
+    pr2_in_front_of_a_low_wall: World,
+) -> None:
+    """
+    Without collision spheres, the PR2's base driven at a low wall rocks from side to
+    side and never comes to rest.
+    """
+    check_the_pr2_by_its_exact_shapes(pr2_in_front_of_a_low_wall)
+
+    with pytest.raises(TickLimitReachedError):
+        drive_the_pr2_base_into_the_wall(pr2_in_front_of_a_low_wall)
+
+
+@pytest.fixture()
+def pr2_reaching_through_a_window(pr2_world_copy: World) -> World:
+    """
+    :return: A PR2 world with the base fixed sideways to a wall, and the right arm in
+        the wall's window, pressed against its frame on the way to a goal behind it.
+    """
+    window_x = 1.0283
+    wall_thickness = 0.04
+    wall_half_width = 1.7
+    wall_height = 1.9
+    window_bottom, window_top = 0.7545, 1.1601
+    window_right, window_left = -0.229, 0.2916
+    for name, size, y, z in [
+        (
+            "below_the_window",
+            (wall_thickness, 2 * wall_half_width, window_bottom),
+            0.0,
+            window_bottom / 2,
+        ),
+        (
+            "above_the_window",
+            (wall_thickness, 2 * wall_half_width, wall_height - window_top),
+            0.0,
+            (window_top + wall_height) / 2,
+        ),
+        (
+            "left_of_the_window",
+            (wall_thickness, wall_half_width - window_left, window_top - window_bottom),
+            (window_left + wall_half_width) / 2,
+            (window_bottom + window_top) / 2,
+        ),
+        (
+            "right_of_the_window",
+            (
+                wall_thickness,
+                wall_half_width + window_right,
+                window_top - window_bottom,
+            ),
+            (window_right - wall_half_width) / 2,
+            (window_bottom + window_top) / 2,
+        ),
+    ]:
+        attach_box(
+            pr2_world_copy,
+            name=name,
+            size=size,
+            parent=pr2_world_copy.root,
+            pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=window_x, y=y, z=z, reference_frame=pr2_world_copy.root
+            ),
+        )
+    base_footprint = pr2_world_copy.get_body_by_name(name="base_footprint")
+    base_footprint.parent_connection.origin = (
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=0.3968, y=-0.1964, yaw=np.pi / 2, reference_frame=pr2_world_copy.root
+        )
+    )
+    with pr2_world_copy.modify_world():
+        pr2_world_copy.move_branch_with_fixed_connection(
+            branch_root=base_footprint, new_parent=pr2_world_copy.root
+        )
+    assert isinstance(base_footprint.parent_connection, FixedConnection)
+    JointState.from_str_dict(
+        mapping={
+            PR2Joint.TORSO_LIFT: 0.2786,
+            PR2Joint.RIGHT_SHOULDER_PAN: -0.8756,
+            PR2Joint.RIGHT_SHOULDER_LIFT: 1.0233,
+            PR2Joint.RIGHT_UPPER_ARM_ROLL: 0.6463,
+            PR2Joint.RIGHT_ELBOW_FLEX: -1.9621,
+            PR2Joint.RIGHT_FOREARM_ROLL: -2.6925,
+            PR2Joint.RIGHT_WRIST_FLEX: -0.3201,
+            PR2Joint.RIGHT_WRIST_ROLL: 2.0373,
+            PR2Joint.LEFT_SHOULDER_PAN: 0.7346,
+            PR2Joint.LEFT_SHOULDER_LIFT: 1.2032,
+            PR2Joint.LEFT_UPPER_ARM_ROLL: 0.7079,
+            PR2Joint.LEFT_ELBOW_FLEX: -1.2961,
+            PR2Joint.LEFT_FOREARM_ROLL: 0.0302,
+            PR2Joint.LEFT_WRIST_FLEX: -0.1008,
+            PR2Joint.LEFT_WRIST_ROLL: -0.2583,
+        },
+        world=pr2_world_copy,
+    ).apply_to(world=pr2_world_copy)
+    return pr2_world_copy
+
+
+def reach_through_the_window(world: World) -> None:
+    """
+    Moves the PR2's right gripper towards a goal behind the window of
+    :func:`pr2_reaching_through_a_window` until it reaches a local minimum.
+
+    :raises TickLimitReachedError: If the arm never comes to rest.
+    """
+    robot = world.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[0]
+    local_min = LocalMinimumReached()
+    run_to_end(
+        world,
+        [
+            CartesianPosition(
+                kinematic_chain=KinematicChain(
+                    root=world.root,
+                    tip=world.get_kinematic_structure_entity_by_name(
+                        name="r_gripper_tool_frame"
+                    ),
+                ),
+                goal_point=Point3Dimensional(
+                    x=1.4364, y=-0.2424, z=1.132, reference_frame=world.root
+                ),
+            ),
+            ExternalCollisionAvoidance(robot=robot),
+            SelfCollisionAvoidance(robot=robot),
+            local_min,
+        ],
+        end_when=local_min,
+    )
+
+
+def test_the_pr2_arm_pressed_against_a_window_frame_comes_to_rest(
+    pr2_reaching_through_a_window: World,
+) -> None:
+    """
+    With collision spheres, the PR2's arm pressed against a window frame on the way to a
+    goal it cannot reach comes to rest in a local minimum.
+    """
+    reach_through_the_window(pr2_reaching_through_a_window)
+
+
+def test_the_pr2_arm_pressed_against_a_window_frame_keeps_swinging_without_spheres(
+    pr2_reaching_through_a_window: World,
+) -> None:
+    """
+    Without collision spheres, the PR2's arm pressed against a window frame swings back
+    and forth and never comes to rest.
+    """
+    check_the_pr2_by_its_exact_shapes(pr2_reaching_through_a_window)
+
+    with pytest.raises(TickLimitReachedError):
+        reach_through_the_window(pr2_reaching_through_a_window)
 
 
 # %% HSR self collision

@@ -7,17 +7,24 @@ from __future__ import annotations
 import logging
 import math
 from abc import ABC, abstractmethod
+from copy import copy
 from dataclasses import dataclass, field
-from enum import StrEnum
+from enum import Enum, StrEnum
 from pathlib import Path
 from types import NoneType
 
 import numpy as np
 import trimesh
+from trimesh.visual.color import linear_to_srgb
 from numpy.typing import NDArray
-from typing_extensions import Self, Sequence
+from typing_extensions import Any, Generic, Self, Sequence, TypeVar
 
 from krrood.class_diagrams.mocking import MockedClass, MockedModule
+from krrood.patterns.classproperty import classproperty
+from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
+from krrood.random_events.interval import Bound, SimpleInterval
+from krrood.utils import recursive_subclasses
+from krrood_image.color import Color
 
 from semantic_digital_twin.adapters.package_resolver import (
     CompositePathResolver,
@@ -75,12 +82,8 @@ logger = logging.getLogger(__name__)
 
 # %% pxr fallbacks
 #
-# Usd.Prim, Usd.Stage, and Gf.Matrix4d are used below as dataclass field types.
-# Leaving Usd/Gf unbound when usd-core is missing crashes any code that resolves
-# this module's type hints (e.g. ORM/class-diagram generation), not just code that
-# actually parses a USD stage. Binding them to these mocks keeps every annotation
-# resolvable; actually parsing a stage still fails loudly, via
-# krrood.class_diagrams.mocking.MockedClass.
+# Without usd-core, the pxr types this module annotates fields with are bound to mocks,
+# so ORM generation can still resolve its type hints; parsing a stage fails loudly.
 
 
 @dataclass(kw_only=True)
@@ -123,6 +126,25 @@ class _MockedGfModule(MockedModule):
     Matrix4d: type[_MockedGfMatrix4d] = _MockedGfMatrix4d
 
 
+@dataclass(kw_only=True)
+class _MockedUsdShadeShader(MockedClass):
+    """
+    Mocked class for UsdShade.Shader in pxr.
+    """
+
+
+@dataclass(kw_only=True)
+class _MockedUsdShadeModule(MockedModule):
+    """
+    Mocked module for pxr.UsdShade.
+    """
+
+    Shader: type[_MockedUsdShadeShader] = _MockedUsdShadeShader
+    """
+    Stands in for :class:`pxr.UsdShade.Shader` in the type hints of the material readers.
+    """
+
+
 try:
     from pxr import Gf, Kind, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
 except ImportError:
@@ -132,6 +154,7 @@ except ImportError:
     )
     Usd = _MockedUSDModule()
     Gf = _MockedGfModule()
+    UsdShade = _MockedUsdShadeModule()
 
 try:
     from pxr import UsdSemantics
@@ -272,6 +295,699 @@ class USDAxis(StrEnum):
         return Vector3Dimensional(*unit_vectors[self], reference_frame=reference_frame)
 
 
+# %% materials
+
+
+class USDRenderContext(StrEnum):
+    """
+    The render contexts whose surface output a material's colour is read from, in the
+    order they are tried.
+    """
+
+    UNIVERSAL = ""
+    """
+    The output every renderer reads unless it has one of its own.
+    """
+
+    MATERIAL_DEFINITION_LANGUAGE = "mdl"
+    """
+    The output of NVIDIA's Material Definition Language, which Omniverse writes.
+    """
+
+
+@dataclass(frozen=True, kw_only=True)
+class LinearColor:
+    """
+    A colour as the red, green and blue light a shader states: linear, where
+    :class:`~krrood_image.color.Color` holds channels encoded as sRGB.
+    """
+
+    red: float
+    """
+    The red light.
+    """
+
+    green: float
+    """
+    The green light.
+    """
+
+    blue: float
+    """
+    The blue light.
+    """
+
+    @classmethod
+    def from_usd_value(cls, *, usd_value: Sequence[float]) -> Self:
+        """
+        :param usd_value: A ``color3f`` value as USD stores it.
+        """
+        red, green, blue = usd_value
+        return cls(red=float(red), green=float(green), blue=float(blue))
+
+    @classproperty
+    def range_shown_on_screen(cls) -> SimpleInterval:
+        """
+        The values a colour channel or an opacity takes on a screen.
+        """
+        return SimpleInterval.from_data(
+            lower=0.0, upper=1.0, left=Bound.CLOSED, right=Bound.CLOSED
+        )
+
+    @property
+    def mean_channel_value(self) -> float:
+        """
+        The mean of the red, green and blue light.
+        """
+        return (self.red + self.green + self.blue) / 3
+
+    def to_color(self, *, opacity: float) -> Color:
+        """
+        :param opacity: The opacity the colour is shown with.
+        :return: This colour encoded as sRGB, shown with the opacity; channels and
+            opacity are limited to :attr:`range_shown_on_screen`.
+        """
+        red, green, blue = (
+            self.range_shown_on_screen.nearest_contained_value(value=float(channel))
+            for channel in linear_to_srgb([self.red, self.green, self.blue])
+        )
+        return Color.from_red_green_blue(
+            red=red,
+            green=green,
+            blue=blue,
+            opacity=self.range_shown_on_screen.nearest_contained_value(value=opacity),
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class TextureAxisValues:
+    """
+    One value per axis of a texture image: u runs along its width, v along its height.
+    """
+
+    u: float
+    """
+    The value along the u axis.
+    """
+
+    v: float
+    """
+    The value along the v axis.
+    """
+
+    @classmethod
+    def from_usd_value(cls, *, usd_value: Sequence[float]) -> Self:
+        """
+        :param usd_value: A ``float2`` value as USD stores it.
+        """
+        u, v = usd_value
+        return cls(u=float(u), v=float(v))
+
+    def to_array(self) -> NDArray[np.float64]:
+        """
+        :return: The values as an array of u, then v.
+        """
+        return np.array([self.u, self.v])
+
+
+@dataclass(kw_only=True)
+class ShaderInput:
+    """
+    An input of a shader the parser reads.
+    """
+
+    base_name: str
+    """
+    The input's name in the file, without its ``inputs:`` namespace.
+    """
+
+    def authored_value(self, *, shader: UsdShade.Shader) -> Any:
+        """
+        :return: The value of the input on the shader, its own or the one an input of
+            the material it is connected to holds; ``None`` if it has none.
+        """
+        usd_input = shader.GetInput(self.base_name)
+        if not usd_input:
+            return None
+        return next(
+            (
+                value
+                for attribute in usd_input.GetValueProducingAttributes()
+                if (value := attribute.Get()) is not None
+            ),
+            None,
+        )
+
+
+InputValue = TypeVar("InputValue")
+"""
+The kind of value a shader input holds.
+"""
+
+
+@dataclass(kw_only=True)
+class ShaderInputWithDefault(
+    ShaderInput, Generic[InputValue], SubClassSafeGeneric, ABC
+):
+    """
+    A shader input the shader gives a value where the file leaves it unauthored.
+    """
+
+    default: InputValue
+    """
+    The shader's value where the input is not authored.
+    """
+
+    def read(self, *, shader: UsdShade.Shader) -> InputValue:
+        """
+        :return: The value of the input on the shader, or :attr:`default`.
+        """
+        usd_value = self.authored_value(shader=shader)
+        if usd_value is None:
+            return self.default
+        return self._convert_usd_value(usd_value=usd_value)
+
+    @abstractmethod
+    def _convert_usd_value(self, *, usd_value: Any) -> InputValue:
+        """
+        :param usd_value: The value as USD stores it.
+        :return: The value as the parser reads it.
+        """
+
+
+@dataclass(kw_only=True)
+class ColorInput(ShaderInputWithDefault[LinearColor]):
+    """
+    A ``color3f`` input.
+    """
+
+    def _convert_usd_value(self, *, usd_value: Any) -> LinearColor:
+        return LinearColor.from_usd_value(usd_value=usd_value)
+
+
+@dataclass(kw_only=True)
+class TextureAxisValuesInput(ShaderInputWithDefault[TextureAxisValues]):
+    """
+    A ``float2`` input holding one value per texture axis.
+    """
+
+    def _convert_usd_value(self, *, usd_value: Any) -> TextureAxisValues:
+        return TextureAxisValues.from_usd_value(usd_value=usd_value)
+
+
+@dataclass(kw_only=True)
+class NumberInput(ShaderInputWithDefault[float]):
+    """
+    A ``float`` input.
+    """
+
+    def _convert_usd_value(self, *, usd_value: Any) -> float:
+        return float(usd_value)
+
+
+@dataclass(kw_only=True)
+class SwitchInput(ShaderInputWithDefault[bool]):
+    """
+    A ``bool`` input that turns a feature of the shader on or off.
+    """
+
+    def _convert_usd_value(self, *, usd_value: Any) -> bool:
+        return bool(usd_value)
+
+
+@dataclass(kw_only=True)
+class ImageInput(ShaderInput):
+    """
+    An ``asset`` input naming an image, which the shader does without where it is not
+    authored.
+    """
+
+    def read_resolved_path(self, *, shader: UsdShade.Shader) -> str | None:
+        """
+        :return: The resolved path of the image the input names on the shader, ``None``
+            if it names none or the image cannot be found.
+        """
+        asset_path = self.authored_value(shader=shader)
+        if asset_path is None or not asset_path.resolvedPath:
+            return None
+        return asset_path.resolvedPath
+
+
+class SurfaceShaderInput(Enum):
+    """
+    An input of a surface shader; each subclass lists the inputs of one kind of
+    surface shader.
+    """
+
+    @classproperty
+    @abstractmethod
+    def shader_identifier(cls) -> str:
+        """
+        The identifier of the kind of shader these are the inputs of or, for an MDL
+        material, its name in its MDL module.
+        """
+
+
+ShaderInputs = TypeVar("ShaderInputs", bound=SurfaceShaderInput)
+"""
+The inputs of one kind of surface shader.
+"""
+
+
+class PreviewSurfaceInput(SurfaceShaderInput):
+    """
+    The inputs of a UsdPreviewSurface the parser reads, with the defaults of its
+    specification.
+    """
+
+    @classproperty
+    def shader_identifier(cls) -> str:
+        """
+        The shader id the USD specification gives a UsdPreviewSurface.
+        """
+        return "UsdPreviewSurface"
+
+    DIFFUSE_COLOR = ColorInput(
+        base_name="diffuseColor",
+        default=LinearColor(red=0.18, green=0.18, blue=0.18),
+    )
+    """
+    The diffuse colour, flat or connected to a UsdUVTexture.
+    """
+
+    OPACITY = NumberInput(base_name="opacity", default=1.0)
+    """
+    The opacity.
+    """
+
+    OPACITY_THRESHOLD = NumberInput(base_name="opacityThreshold", default=0.0)
+    """
+    The opacity threshold, see :meth:`SurfaceShaderReader._shown_opacity`.
+    """
+
+
+class UVTextureInput(Enum):
+    """
+    The inputs of a UsdUVTexture the parser reads.
+    """
+
+    FILE = ImageInput(base_name="file")
+    """
+    The image the texture reads.
+    """
+
+
+class OmniPBRInput(SurfaceShaderInput):
+    """
+    The inputs of Omniverse's OmniPBR MDL material the parser reads, with the defaults
+    of ``OmniPBR.mdl``.
+    """
+
+    @classproperty
+    def shader_identifier(cls) -> str:
+        """
+        The material's name in ``OmniPBR.mdl``.
+        """
+        return "OmniPBR"
+
+    DIFFUSE_COLOR_CONSTANT = ColorInput(
+        base_name="diffuse_color_constant",
+        default=LinearColor(red=0.2, green=0.2, blue=0.2),
+    )
+    """
+    The flat diffuse colour, shown where the material has no diffuse texture.
+    """
+
+    DIFFUSE_TEXTURE = ImageInput(base_name="diffuse_texture")
+    """
+    The diffuse texture image.
+    """
+
+    TEXTURE_SCALE = TextureAxisValuesInput(
+        base_name="texture_scale", default=TextureAxisValues(u=1.0, v=1.0)
+    )
+    """
+    The factor on a corner's texture coordinates before the texture lookup.
+    """
+
+    TEXTURE_TRANSLATE = TextureAxisValuesInput(
+        base_name="texture_translate", default=TextureAxisValues(u=0.0, v=0.0)
+    )
+    """
+    The offset added to a corner's scaled texture coordinates before the texture
+    lookup.
+    """
+
+    ENABLE_OPACITY = SwitchInput(base_name="enable_opacity", default=False)
+    """
+    Whether the material reads its opacity inputs at all.
+    """
+
+    ENABLE_OPACITY_TEXTURE = SwitchInput(
+        base_name="enable_opacity_texture", default=False
+    )
+    """
+    Whether the material reads its opacity per pixel from an opacity texture.
+    """
+
+    OPACITY_CONSTANT = NumberInput(base_name="opacity_constant", default=1.0)
+    """
+    The opacity where the material has no opacity texture.
+    """
+
+    OPACITY_THRESHOLD = NumberInput(base_name="opacity_threshold", default=0.0)
+    """
+    The opacity threshold, see :meth:`SurfaceShaderReader._shown_opacity`.
+    """
+
+
+class OmniGlassInput(SurfaceShaderInput):
+    """
+    The inputs of Omniverse's OmniGlass MDL material the parser reads, with the
+    defaults of ``OmniGlass.mdl``.
+    """
+
+    @classproperty
+    def shader_identifier(cls) -> str:
+        """
+        The material's name in ``OmniGlass.mdl``.
+        """
+        return "OmniGlass"
+
+    GLASS_COLOR = ColorInput(
+        base_name="glass_color", default=LinearColor(red=1.0, green=1.0, blue=1.0)
+    )
+    """
+    The colour of the light the glass lets through.
+    """
+
+    GLASS_INDEX_OF_REFRACTION = NumberInput(base_name="glass_ior", default=1.491)
+    """
+    The index of refraction of the glass.
+    """
+
+
+@dataclass(frozen=True, kw_only=True)
+class TextureTransform:
+    """
+    The map from a face corner's texture coordinates to the point of the texture image
+    shown there: scaled per axis, then translated.
+    """
+
+    scale: TextureAxisValues = field(
+        default_factory=lambda: TextureAxisValues(u=1.0, v=1.0)
+    )
+    """
+    The factor on each texture coordinate.
+    """
+
+    translation: TextureAxisValues = field(
+        default_factory=lambda: TextureAxisValues(u=0.0, v=0.0)
+    )
+    """
+    The offset added to each scaled texture coordinate.
+    """
+
+    def map_to_texture(
+        self, *, texture_coordinates: NDArray[np.float64]
+    ) -> NDArray[np.float64]:
+        """
+        :param texture_coordinates: An ``(n, 2)`` array of face corners' texture
+            coordinates.
+        :return: The ``(n, 2)`` texture coordinates the corners are looked up at.
+        """
+        return texture_coordinates * self.scale.to_array() + self.translation.to_array()
+
+
+@dataclass(frozen=True, kw_only=True)
+class DiffuseColor(ABC):
+    """
+    The colour a material reflects under even light, which is what a viewer that
+    ignores the scene's lights shows of it, and how opaque it shows it.
+    """
+
+    @abstractmethod
+    def create_mesh(
+        self, *, part: trimesh.Trimesh, texture_coordinates: NDArray[np.float64] | None
+    ) -> Mesh:
+        """
+        :param part: Faces of a USD mesh that show this colour.
+        :param texture_coordinates: The texture coordinates of the part's face corners,
+            ``None`` if the mesh has none.
+        :return: The part as a shape that shows this colour.
+        """
+
+
+@dataclass(frozen=True, kw_only=True)
+class UnstatedDiffuseColor(DiffuseColor):
+    """
+    No material the parser reads states the colour, so the shape keeps its default.
+    """
+
+    def create_mesh(
+        self, *, part: trimesh.Trimesh, texture_coordinates: NDArray[np.float64] | None
+    ) -> Mesh:
+        return Mesh.from_trimesh(mesh=part)
+
+
+@dataclass(frozen=True, kw_only=True)
+class FlatDiffuseColor(DiffuseColor):
+    """
+    One colour over the whole surface.
+    """
+
+    color: Color
+    """
+    The colour.
+    """
+
+    def create_mesh(
+        self, *, part: trimesh.Trimesh, texture_coordinates: NDArray[np.float64] | None
+    ) -> Mesh:
+        mesh = Mesh.from_trimesh(mesh=part)
+        mesh.color = copy(self.color)
+        return mesh
+
+
+@dataclass(frozen=True, kw_only=True)
+class TexturedDiffuseColor(DiffuseColor):
+    """
+    A texture image laid over the surface by the face corners' texture coordinates.
+    """
+
+    texture_file_path: str
+    """
+    The resolved path of the image.
+    """
+
+    texture_transform: TextureTransform = field(default_factory=TextureTransform)
+    """
+    Where a corner's texture coordinates look the image up.
+    """
+
+    def create_mesh(
+        self, *, part: trimesh.Trimesh, texture_coordinates: NDArray[np.float64] | None
+    ) -> Mesh:
+        """
+        :meth:`DiffuseColor.create_mesh`, where a part without texture coordinates
+        cannot be laid out on the image and keeps the default colour.
+        """
+        if texture_coordinates is None:
+            return UnstatedDiffuseColor().create_mesh(
+                part=part, texture_coordinates=texture_coordinates
+            )
+        return Mesh.from_trimesh(
+            mesh=part,
+            uv=self.texture_transform.map_to_texture(
+                texture_coordinates=texture_coordinates
+            ),
+            texture_file_path=self.texture_file_path,
+        )
+
+
+@dataclass(kw_only=True)
+class SurfaceShaderReader(Generic[ShaderInputs], SubClassSafeGeneric, ABC):
+    """
+    Reads the diffuse colour of a material from its surface shader, one subclass per
+    kind of shader.
+    """
+
+    shader: UsdShade.Shader
+    """
+    The surface shader.
+    """
+
+    @classproperty
+    def shader_inputs(cls) -> type[ShaderInputs]:
+        """
+        The inputs of the kind of shader the reader reads.
+        """
+        return cls.get_type_of_generic_parameter(parameter=ShaderInputs)
+
+    @classmethod
+    def from_shader(cls, *, shader: UsdShade.Shader) -> SurfaceShaderReader | None:
+        """
+        :return: The reader of the shader's kind, ``None`` if the parser reads no
+            shader of that kind.
+        """
+        shader_identifier = shader.GetShaderId() or shader.GetSourceAssetSubIdentifier(
+            USDRenderContext.MATERIAL_DEFINITION_LANGUAGE
+        )
+        reader_type = next(
+            (
+                reader_type
+                for reader_type in recursive_subclasses(SurfaceShaderReader)
+                if reader_type.shader_inputs.shader_identifier == shader_identifier
+            ),
+            None,
+        )
+        if reader_type is None:
+            return None
+        return reader_type(shader=shader)
+
+    @abstractmethod
+    def read_diffuse_color(self) -> DiffuseColor:
+        """
+        :return: The diffuse colour the shader gives its material, its default where
+            the shader leaves it unauthored.
+        """
+
+    @staticmethod
+    def _shown_opacity(*, opacity: float, threshold: float) -> float:
+        """
+        :param opacity: The opacity the shader states.
+        :param threshold: ``0`` to show ``opacity`` as it is; otherwise the surface is
+            fully opaque where ``opacity`` reaches it and fully transparent elsewhere.
+        :return: The opacity the surface is shown with.
+        """
+        if threshold == 0.0:
+            return opacity
+        return 1.0 if opacity >= threshold else 0.0
+
+
+@dataclass(kw_only=True)
+class PreviewSurfaceShaderReader(SurfaceShaderReader[PreviewSurfaceInput]):
+    """
+    Reads a UsdPreviewSurface, whose diffuse colour is flat or connected to a
+    UsdUVTexture.
+    """
+
+    def read_diffuse_color(self) -> DiffuseColor:
+        diffuse_input = self.shader.GetInput(
+            self.shader_inputs.DIFFUSE_COLOR.value.base_name
+        )
+        texture_outputs = (
+            diffuse_input.GetValueProducingAttributes(shaderOutputsOnly=True)
+            if diffuse_input
+            else []
+        )
+        if not texture_outputs:
+            diffuse_color = self.shader_inputs.DIFFUSE_COLOR.value.read(
+                shader=self.shader
+            )
+            return FlatDiffuseColor(
+                color=diffuse_color.to_color(
+                    opacity=self._shown_opacity(
+                        opacity=self.shader_inputs.OPACITY.value.read(
+                            shader=self.shader
+                        ),
+                        threshold=self.shader_inputs.OPACITY_THRESHOLD.value.read(
+                            shader=self.shader
+                        ),
+                    )
+                )
+            )
+        texture_file_path = UVTextureInput.FILE.value.read_resolved_path(
+            shader=UsdShade.Shader(texture_outputs[0].GetPrim())
+        )
+        if texture_file_path is None:
+            return UnstatedDiffuseColor()
+        return TexturedDiffuseColor(texture_file_path=texture_file_path)
+
+
+@dataclass(kw_only=True)
+class OmniPBRShaderReader(SurfaceShaderReader[OmniPBRInput]):
+    """
+    Reads Omniverse's OmniPBR MDL material, whose diffuse texture, if it has one,
+    replaces its flat diffuse colour.
+    """
+
+    def read_diffuse_color(self) -> DiffuseColor:
+        texture_file_path = self.shader_inputs.DIFFUSE_TEXTURE.value.read_resolved_path(
+            shader=self.shader
+        )
+        if texture_file_path is None:
+            diffuse_color = self.shader_inputs.DIFFUSE_COLOR_CONSTANT.value.read(
+                shader=self.shader
+            )
+            return FlatDiffuseColor(
+                color=diffuse_color.to_color(opacity=self._read_opacity())
+            )
+        return TexturedDiffuseColor(
+            texture_file_path=texture_file_path,
+            texture_transform=TextureTransform(
+                scale=self.shader_inputs.TEXTURE_SCALE.value.read(shader=self.shader),
+                translation=self.shader_inputs.TEXTURE_TRANSLATE.value.read(
+                    shader=self.shader
+                ),
+            ),
+        )
+
+    def _read_opacity(self) -> float:
+        """
+        :return: The opacity of the material's flat colour, fully opaque where the
+            material reads its opacity per pixel from an opacity texture.
+        """
+        is_opacity_enabled = self.shader_inputs.ENABLE_OPACITY.value.read(
+            shader=self.shader
+        )
+        is_opacity_per_pixel = self.shader_inputs.ENABLE_OPACITY_TEXTURE.value.read(
+            shader=self.shader
+        )
+        if not is_opacity_enabled or is_opacity_per_pixel:
+            return 1.0
+        return self._shown_opacity(
+            opacity=self.shader_inputs.OPACITY_CONSTANT.value.read(shader=self.shader),
+            threshold=self.shader_inputs.OPACITY_THRESHOLD.value.read(
+                shader=self.shader
+            ),
+        )
+
+
+@dataclass(kw_only=True)
+class OmniGlassShaderReader(SurfaceShaderReader[OmniGlassInput]):
+    """
+    Reads Omniverse's OmniGlass MDL material as the flat colour of its glass, as opaque
+    as the share of the light behind the pane that the pane holds back.
+    """
+
+    @classproperty
+    def physical_index_of_refraction(cls) -> SimpleInterval:
+        """
+        The indices of refraction a glass can have: none slows light below its speed
+        in vacuum.
+        """
+        return SimpleInterval.from_data(
+            lower=1.0, upper=math.inf, left=Bound.CLOSED, right=Bound.OPEN
+        )
+
+    def read_diffuse_color(self) -> DiffuseColor:
+        glass_color = self.shader_inputs.GLASS_COLOR.value.read(shader=self.shader)
+        index_of_refraction = self.physical_index_of_refraction.nearest_contained_value(
+            value=self.shader_inputs.GLASS_INDEX_OF_REFRACTION.value.read(
+                shader=self.shader
+            )
+        )
+        surface_reflectance = (
+            (index_of_refraction - 1) / (index_of_refraction + 1)
+        ) ** 2
+        transmittance = (1 - surface_reflectance) ** 2 * glass_color.mean_channel_value
+        return FlatDiffuseColor(color=glass_color.to_color(opacity=1 - transmittance))
+
+
+# %% shapes
+
+
 @dataclass(kw_only=True)
 class USDShapeBuilder(ABC):
     """
@@ -372,7 +1088,7 @@ class USDCylinderShapeBuilder(USDShapeBuilder):
 @dataclass(kw_only=True)
 class USDMeshShapeBuilder(USDShapeBuilder):
     """
-    Builds the Mesh shapes one USD mesh prim describes, one per diffuse texture its
+    Builds the Mesh shapes one USD mesh prim describes, one per diffuse colour its
     faces show, positioned relative to its link. The mesh's local-to-link transform is
     applied to the points themselves, so a non-uniform scale or shear is kept exactly.
     """
@@ -403,13 +1119,13 @@ class USDMeshShapeBuilder(USDShapeBuilder):
         triangle_faces = np.repeat(
             np.arange(len(face_vertex_counts)), np.maximum(face_vertex_counts - 2, 0)
         )
-        uv_per_corner = self._uv_coordinates(mesh_prim=self.prim)
+        texture_coordinates_per_corner = self._uv_coordinates(mesh_prim=self.prim)
 
         shapes = []
-        faces_by_texture = self._faces_by_diffuse_texture(
+        faces_by_color = self._faces_by_diffuse_color(
             face_count=len(face_vertex_counts)
         )
-        for texture_file_path, face_mask in faces_by_texture.items():
+        for diffuse_color, face_mask in faces_by_color.items():
             corners = triangle_corners[face_mask[triangle_faces]]
             part = trimesh.Trimesh(
                 vertices=vertices, faces=face_vertex_indices[corners], process=False
@@ -417,47 +1133,47 @@ class USDMeshShapeBuilder(USDShapeBuilder):
             if part.area == 0.0:
                 continue
             part.remove_unreferenced_vertices()
-            is_textured = texture_file_path is not None and uv_per_corner is not None
             shapes.append(
-                Mesh.from_trimesh(
-                    mesh=part,
-                    origin=HomogeneousTransformationMatrix3Dimensional(),
-                    uv=uv_per_corner[corners.reshape(-1)] if is_textured else None,
-                    texture_file_path=texture_file_path if is_textured else None,
+                diffuse_color.create_mesh(
+                    part=part,
+                    texture_coordinates=(
+                        None
+                        if texture_coordinates_per_corner is None
+                        else texture_coordinates_per_corner[corners.reshape(-1)]
+                    ),
                 )
             )
         return shapes
 
-    def _faces_by_diffuse_texture(
+    def _faces_by_diffuse_color(
         self, *, face_count: int
-    ) -> dict[str | None, NDArray[np.bool_]]:
+    ) -> dict[DiffuseColor, NDArray[np.bool_]]:
         """
-        Groups the mesh's faces by the diffuse texture of their material: a face in a
+        Groups the mesh's faces by the diffuse colour of their material: a face in a
         ``materialBind`` subset shows the subset's material, any other face the mesh's.
 
         :param face_count: The number of faces of the mesh.
-        :return: For every diffuse texture the faces show, ``None`` standing for no
-            texture, a mask of the faces that show it.
+        :return: For every diffuse colour the faces show, a mask of the faces that
+            show it.
         """
-        faces_by_texture: dict[str | None, NDArray[np.bool_]] = {}
+        faces_by_color: dict[DiffuseColor, NDArray[np.bool_]] = {}
         in_a_subset = np.zeros(face_count, dtype=bool)
         subsets = UsdShade.MaterialBindingAPI(self.prim).GetMaterialBindSubsets()
         for subset in subsets:
             face_indices = np.array(subset.GetIndicesAttr().Get(), dtype=np.int64)
-            texture_file_path = self._diffuse_texture_path(mesh_prim=subset.GetPrim())
-            face_mask = faces_by_texture.setdefault(
-                texture_file_path, np.zeros(face_count, dtype=bool)
+            face_mask = faces_by_color.setdefault(
+                self._diffuse_color(mesh_prim=subset.GetPrim()),
+                np.zeros(face_count, dtype=bool),
             )
             face_mask[face_indices] = True
             in_a_subset[face_indices] = True
-        mesh_face_mask = faces_by_texture.setdefault(
-            self._diffuse_texture_path(mesh_prim=self.prim),
-            np.zeros(face_count, dtype=bool),
+        mesh_face_mask = faces_by_color.setdefault(
+            self._diffuse_color(mesh_prim=self.prim), np.zeros(face_count, dtype=bool)
         )
         mesh_face_mask[~in_a_subset] = True
         return {
-            texture_file_path: face_mask
-            for texture_file_path, face_mask in faces_by_texture.items()
+            diffuse_color: face_mask
+            for diffuse_color, face_mask in faces_by_color.items()
             if face_mask.any()
         }
 
@@ -476,35 +1192,29 @@ class USDMeshShapeBuilder(USDShapeBuilder):
         return (points_homogeneous @ np.array(matrix))[:, :3]
 
     @staticmethod
-    def _diffuse_texture_path(*, mesh_prim: Usd.Prim) -> str | None:
+    def _diffuse_color(*, mesh_prim: Usd.Prim) -> DiffuseColor:
         """
-        Resolves the file path of the diffuse texture bound to a mesh prim's material.
-
         :param mesh_prim: The mesh prim, or one of its face subsets, to look up.
-        :return: The resolved path to the diffuse texture image, or ``None`` if the prim
-            has no bound material, its surface shader has no ``diffuseColor`` input, or
-            that input is not connected to a texture (e.g. a flat colour).
+        :return: The diffuse colour of the material bound to the prim, read from the
+            first render context whose surface shader a :class:`SurfaceShaderReader`
+            reads; unstated if the prim has no material or no such shader.
         """
         material, _ = UsdShade.MaterialBindingAPI(mesh_prim).ComputeBoundMaterial()
         if not material:
-            return None
-
-        surface_source = material.GetSurfaceOutput().GetConnectedSource()
-        if surface_source is None:
-            return None
-        surface_shader = UsdShade.Shader(surface_source[0])
-
-        diffuse_input = surface_shader.GetInput("diffuseColor")
-        diffuse_source = diffuse_input.GetConnectedSource() if diffuse_input else None
-        if diffuse_source is None:
-            return None
-        texture_shader = UsdShade.Shader(diffuse_source[0])
-
-        file_input = texture_shader.GetInput("file")
-        asset_path = file_input.Get() if file_input else None
-        if asset_path is None or not asset_path.resolvedPath:
-            return None
-        return asset_path.resolvedPath
+            return UnstatedDiffuseColor()
+        surface_shaders = (
+            material.ComputeSurfaceSource(render_context)[0]
+            for render_context in USDRenderContext
+        )
+        readers = (
+            SurfaceShaderReader.from_shader(shader=shader)
+            for shader in surface_shaders
+            if shader
+        )
+        reader = next((reader for reader in readers if reader is not None), None)
+        if reader is None:
+            return UnstatedDiffuseColor()
+        return reader.read_diffuse_color()
 
     @staticmethod
     def _uv_coordinates(*, mesh_prim: Usd.Prim) -> NDArray[np.float64] | None:

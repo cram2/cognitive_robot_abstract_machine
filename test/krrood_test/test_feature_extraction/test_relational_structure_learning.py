@@ -25,7 +25,10 @@ from krrood.probabilistic_models.causal_structure.graph import (
     NodeLevel,
 )
 from krrood.probabilistic_models.causal_structure.learning import (
+    BestOrderScoreSearchStructureLearner,
     CausalStructureLearner,
+    GreedyRelaxationsOfTheSparsestPermutationStructureLearner,
+    LearnedCausalStructure,
     RelationalCausalStructureLearner,
 )
 from krrood.probabilistic_models.causal_structure.relational_checks import (
@@ -164,6 +167,26 @@ def test_learned_graph_variables_match_query_variables(
     assert example_names <= grounded_names | {
         variable.name for variable in circuit.class_probabilistic_circuit.variables
     }
+
+
+def test_greedy_relaxations_learn_a_relational_structure(
+    relational_probabilistic_circuit, scenario, class_diagram
+):
+    structure = RelationalCausalStructureLearner(
+        class_diagram, GreedyRelaxationsOfTheSparsestPermutationStructureLearner()
+    ).learn(relational_probabilistic_circuit, list(scenario))
+
+    assert isinstance(structure, LearnedCausalStructure)
+
+
+def test_best_order_score_search_learns_a_relational_structure(
+    relational_probabilistic_circuit, scenario, class_diagram
+):
+    structure = RelationalCausalStructureLearner(
+        class_diagram, BestOrderScoreSearchStructureLearner()
+    ).learn(relational_probabilistic_circuit, list(scenario))
+
+    assert isinstance(structure, LearnedCausalStructure)
 
 
 def test_statistics_are_aggregation_nodes(

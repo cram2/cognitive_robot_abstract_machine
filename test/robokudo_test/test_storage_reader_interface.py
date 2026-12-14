@@ -8,7 +8,6 @@ from __future__ import annotations
 from unittest.mock import Mock
 
 import pytest
-
 from robokudo.cas import CAS
 from robokudo.io.exceptions import ReplayWorldShared
 from robokudo.io.storage_reader_interface import StorageReaderInterface

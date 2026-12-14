@@ -10,7 +10,6 @@ import numpy
 import open3d
 import pytest
 from py_trees.common import Status
-
 from robokudo.annotators.cluster_position import ClusterPositionAnnotator
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap
 from robokudo.cas import CASViews

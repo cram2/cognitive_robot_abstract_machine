@@ -347,6 +347,7 @@ class InsideRegion(Triple[TBody, TRegion]):
     def compute_contained_fraction(self) -> float:
         """
         :return: The fraction (0.0..1.0) of the body's volume lying in the region.
+            An empty intersection has a contained fraction of 0.0.
         """
         # Retrieve meshes in local frames
         local_body_mesh = self.body.collision.combined_mesh
@@ -360,6 +361,8 @@ class InsideRegion(Triple[TBody, TRegion]):
             self.region.global_transform.to_np()
         )
         intersection = trimesh.boolean.intersection([body_mesh, region_mesh])
+        if intersection.is_empty:
+            return 0.0
 
         # no body volume -> zero fraction
         body_volume = body_mesh.volume

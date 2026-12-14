@@ -5,10 +5,8 @@ Shared ROS image encodings preserve image conversion contracts.
 from __future__ import annotations
 
 # %% Imports
-
 import numpy as np
 import pytest
-
 from robokudo.datastructures.ros_image_encoding import ROSImageEncoding
 from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
 

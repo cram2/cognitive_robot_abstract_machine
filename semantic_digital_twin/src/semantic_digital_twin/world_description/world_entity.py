@@ -63,6 +63,7 @@ from krrood_spatial_math.spatial_types import (
 )
 from semantic_digital_twin.utils import camel_case_split
 from semantic_digital_twin.world_description.geometry import Mesh
+from semantic_digital_twin.world_description.contact import ContactParameters
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.shape_collection import (
     ShapeCollection,
@@ -626,6 +627,17 @@ class Body(KinematicStructureEntity):
     The poses of the shapes are relative to the link.
     """
 
+    collision_spheres: ShapeCollection = field(
+        default_factory=ShapeCollection, repr=False
+    )
+    """
+    Spheres that approximate :attr:`collision`, relative to the link. Bullet checks a
+    body by them in place of :attr:`collision`, with a contact per sphere.
+
+    .. note:: FCL ignores them, a body whose :meth:`has_collision` is false is not
+        checked despite them, and they are not updated when :attr:`collision` changes.
+    """
+
     index: int | None = field(default=None, init=False)
     """
     The index of the entity in `_world.kinematic_structure`.
@@ -639,15 +651,15 @@ class Body(KinematicStructureEntity):
     def __post_init__(self) -> None:
         """
         Name the body after its id when it has no name, and make it the reference frame of
-        its visual and collision shapes, each expressed in the body's own frame.
+        its visual and collision shapes and its collision spheres, each expressed in the
+        body's own frame.
         """
         if not self.name:
             self.name = PrefixedName(name=f"body_{self.id}")
 
-        self.visual.reference_frame = self
-        self.collision.reference_frame = self
-        self.collision.transform_all_shapes_to_own_frame()
-        self.visual.transform_all_shapes_to_own_frame()
+        for shapes in (self.visual, self.collision, self.collision_spheres):
+            shapes.reference_frame = self
+            shapes.transform_all_shapes_to_own_frame()
 
     @classmethod
     def from_shape_collection(
@@ -683,6 +695,19 @@ class Body(KinematicStructureEntity):
         self.visual = visual
         self.collision = collision
 
+    @synchronized_attribute_modification
+    def update_collision_spheres(self, *, collision_spheres: ShapeCollection) -> None:
+        """
+        Replace the :attr:`collision_spheres` of this body, recorded in the world's
+        modification history like :meth:`update_shapes`.
+
+        :param collision_spheres: Spheres only, taken like the shapes of
+            :meth:`update_shapes`.
+        """
+        collision_spheres.reference_frame = self
+        collision_spheres.transform_all_shapes_to_own_frame()
+        self.collision_spheres = collision_spheres
+
     @property
     def combined_mesh(self) -> trimesh.Trimesh | None:
         """
@@ -717,6 +742,25 @@ class Body(KinematicStructureEntity):
             if shape.mesh.area > surface_threshold:
                 return True
         return False
+
+    @property
+    def sliding_friction(self) -> float | None:
+        """
+        :return: The smallest sliding friction the contact parameters of this body's
+            collision shapes declare, the least a grasp of it can rely on; ``None`` if
+            none declares one.
+        """
+        frictions = [
+            parameters.friction.sliding
+            for shape in self.collision
+            if (
+                parameters := shape.get_simulator_property_of_type(
+                    property_type=ContactParameters
+                )
+            )
+            is not None
+        ]
+        return min(frictions, default=None)
 
     def get_semantic_annotations_by_type(
         self, *, type_: type[GenericSemanticAnnotation]
@@ -1398,10 +1442,12 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
         parent: KinematicStructureEntity,
         child: KinematicStructureEntity,
         name: PrefixedName | None = None,
-        parent_T_connection_expression: HomogeneousTransformationMatrix3Dimensional
-        | None = None,
-        connection_T_child_expression: HomogeneousTransformationMatrix3Dimensional
-        | None = None,
+        parent_T_connection_expression: (
+            HomogeneousTransformationMatrix3Dimensional | None
+        ) = None,
+        connection_T_child_expression: (
+            HomogeneousTransformationMatrix3Dimensional | None
+        ) = None,
     ) -> Self:
         """
         Generates the degrees of freedom for this connection into the given world and

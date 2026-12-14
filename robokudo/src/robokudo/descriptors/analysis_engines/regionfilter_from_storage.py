@@ -92,7 +92,7 @@ class AnalysisEngine(AnalysisEngineInterface):
         cr_storage_config = CollectionReaderDescriptorFactory.create_descriptor(
             camera="mongo"
         )
-        bootstrap = WorldDescriptorBootstrapAnnotator.Descriptor()
+        bootstrap = WorldDescriptorBootstrapAnnotator.descriptor_type()
         bootstrap.parameters.world_descriptor_name = "world_iai_kitchen20"
 
         seq = Pipeline("StoragePipeline")
@@ -102,7 +102,7 @@ class AnalysisEngine(AnalysisEngineInterface):
                 pipeline_init(),
                 CollectionReaderAnnotator(descriptor=cr_storage_config),
                 WorldDescriptorBootstrapAnnotator(descriptor=bootstrap),
-                ImagePreprocessorAnnotator("ImagePreprocessor"),
+                ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 RegionFilter(),
                 # CameraViewpointVisualizer(),
                 WorldUpdatingAnnotator(),

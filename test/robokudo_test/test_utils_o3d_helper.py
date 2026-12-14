@@ -1,32 +1,31 @@
 """
-Tests of the Open3D helper utilities.
+Verify point cloud geometry operations preserve their spatial contracts.
 """
 
 # %% Imports
-
 from __future__ import annotations
+
 import numpy as np
 import open3d
 import pytest
-
-from robokudo.types.cv import ColorToDepthRatio
 import robokudo.cas
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from robokudo.cas import CAS, CASViews
 from robokudo.exceptions import PointCloudCameraModelMissing
+from robokudo.types.cv import ColorToDepthRatio
 from robokudo.utils.o3d_helper import (
+    concatenate_clouds,
+    create_line_for_visualization,
+    create_oriented_bounding_box,
+    create_sphere_from_translation,
+    draw_bounding_box_wireframe,
+    get_2d_bounding_rect_from_3d_bb,
+    get_2d_corner_points_from_3d_bb,
+    get_cloud_from_rgb_depth_and_mask,
+    get_mask_from_pointcloud,
     place_bounding_box_on_target,
     position_bounding_box_relative_to_target,
-    create_oriented_bounding_box,
-    get_2d_corner_points_from_3d_bb,
-    get_2d_bounding_rect_from_3d_bb,
-    draw_bounding_box_wireframe,
-    get_mask_from_pointcloud,
-    concatenate_clouds,
-    get_cloud_from_rgb_depth_and_mask,
-    create_line_for_visualization,
-    create_sphere_from_translation,
 )
-from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 
@@ -34,7 +33,7 @@ from semantic_digital_twin.datastructures.camera_resolution import CameraResolut
 # %% Point cloud geometry
 class TestUtilsO3DHelper(object):
     """
-    Tests of the Open3D helpers for bounding boxes, masks and point clouds.
+    Check spatial properties of point cloud transformations and geometry helpers.
     """
 
     @pytest.fixture
@@ -535,7 +534,7 @@ class TestUtilsO3DHelper(object):
         mask[100:200, 100:200] = 255
 
         pc = get_cloud_from_rgb_depth_and_mask(
-            rgb_image, depth_image, mask, camera_model, depth_truncate=0.2
+            rgb_image, depth_image, mask, camera_model, depth_truncation=0.2
         )  # truncate from 200 mm
 
         assert len(pc.points) == 0

@@ -16,7 +16,6 @@ import numpy as np
 from lxml import etree
 
 from krrood.adapters.json_serializer import SubclassJSONSerializer, to_json, from_json
-from krrood.patterns.called_positionally import called_positionally
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
 )
@@ -27,10 +26,6 @@ from semantic_digital_twin.collision_checking.collision_matrix import (
     CollisionRule,
     CollisionMatrix,
     CollisionCheck,
-)
-from semantic_digital_twin.collision_checking.collision_spheres import (
-    CollisionSphere,
-    SphereSubstitution,
 )
 from semantic_digital_twin.collision_checking.srdf_disabled_pairs import (
     DisableCollisionReason,
@@ -652,22 +647,28 @@ class AllowNeverInCollision(AllowCollisionRule):
         distance_ranges: dict[CollisionCheck, list[float]],
     ) -> None:
         """
-        Record the distance of every contact in ``closest_points`` in ``distance_ranges``.
+        Record the distance of the closest contact of every pair in ``closest_points`` in
+        ``distance_ranges``.
 
         A pair closer than :attr:`distance_threshold_min` leaves ``collision_matrix`` and
         ``distance_ranges``, so it is never allowed.
         """
-        contact_keys = set()
+        closest_distances: dict[CollisionCheck, float] = {}
         for contact in closest_points.contacts:
             collision_check = CollisionCheck(
                 body_a=contact.body_a, body_b=contact.body_b
             )
-            contact_keys.add(collision_check)
-            distance_ranges[collision_check].append(contact.distance)
-            if contact.distance < self.distance_threshold_min:
-                collision_matrix.collision_checks.discard(collision_check)
-                self.robot._world.collision_manager.collision_detector.reset_cache()
-                del distance_ranges[collision_check]
+            closest_distances[collision_check] = min(
+                contact.distance,
+                closest_distances.get(collision_check, contact.distance),
+            )
+        for collision_check, distance in closest_distances.items():
+            if distance >= self.distance_threshold_min:
+                distance_ranges[collision_check].append(distance)
+                continue
+            collision_matrix.collision_checks.discard(collision_check)
+            self.robot._world.collision_manager.collision_detector.reset_cache()
+            distance_ranges.pop(collision_check, None)
 
     def _allow_close_but_never_pairs(
         self, *, distances_cache: dict[CollisionCheck, list[float]]
@@ -1116,74 +1117,4 @@ class SelfCollisionMatrixRule(AllowCollisionRule, SubclassJSONSerializer):
             pretty_print=True,
             xml_declaration=True,
             encoding=tree.docinfo.encoding,
-        )
-
-
-# %% spheres in place of exact shapes
-
-
-@dataclass(kw_only=True)
-class SubstituteSpheresInExternalChecks(CollisionRule, SubclassJSONSerializer):
-    """
-    Puts spheres in place of bodies of a robot wherever these are checked against bodies
-    that do not belong to it.
-
-    Each sphere has a contact of its own. The rule neither adds nor removes checks.
-    """
-
-    robot: AbstractRobot
-    """
-    The robot whose bodies are replaced.
-    """
-
-    spheres_of_bodies: dict[Body, list[CollisionSphere]]
-    """
-    The spheres standing in for each body; a body that is missing keeps its exact shape.
-    """
-
-    substitution: SphereSubstitution = field(
-        default_factory=SphereSubstitution, init=False, compare=False
-    )
-    """
-    The substitution computed by the last update of the rule.
-    """
-
-    @called_positionally
-    def _update(self, world: World) -> None:
-        self.substitution = SphereSubstitution(
-            group=set(self.robot.bodies_with_collision),
-            spheres_of_bodies=self.spheres_of_bodies,
-        )
-
-    @called_positionally
-    def apply_to_collision_matrix(self, collision_matrix: CollisionMatrix) -> None:
-        collision_matrix.sphere_substitutions.append(self.substitution)
-
-    def to_json(self, **kwargs: Any) -> dict[str, Any]:
-        """
-        Overrides :meth:`SubclassJSONSerializer.to_json` to write the robot and the
-        bodies as their ids.
-        """
-        return {
-            **super().to_json(**kwargs),
-            "robot": to_json(self.robot.id, **kwargs),
-            "bodies": to_json([body.id for body in self.spheres_of_bodies], **kwargs),
-            "spheres": to_json(list(self.spheres_of_bodies.values()), **kwargs),
-        }
-
-    @classmethod
-    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
-        """
-        Overrides :meth:`SubclassJSONSerializer._from_json` to look up the robot and the
-        bodies by their ids.
-        """
-        tracker = WorldEntityWithIDKwargsTracker.from_kwargs(from_json_kwargs=kwargs)
-        bodies = [
-            tracker.get(key=body_id) for body_id in from_json(data["bodies"], **kwargs)
-        ]
-        return cls(
-            robot=tracker.get(key=from_json(data["robot"], **kwargs)),
-            spheres_of_bodies=dict(
-                zip(bodies, from_json(data["spheres"], **kwargs), strict=True)
-            ),
         )

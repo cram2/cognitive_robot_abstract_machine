@@ -10,20 +10,18 @@ from dataclasses import dataclass
 import numpy as np
 import open3d
 import pytest
-from typing_extensions import TYPE_CHECKING
-
-from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap
-from robokudo.annotators.static_object_detector import StaticObjectDetectorAnnotator
-from robokudo.cas import CASViews
-from robokudo.pipeline import Pipeline
-from robokudo.types.cv import ColorToDepthRatio
-from robokudo.types.annotation import BoundingBox3DAnnotation, PoseAnnotation
-from robokudo.types.camera import CameraObservation
-from robokudo.types.scene import ObjectHypothesis
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
 from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
+from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap
+from robokudo.annotators.static_object_detector import StaticObjectDetectorAnnotator
+from robokudo.cas import CASViews
+from robokudo.pipeline import Pipeline
+from robokudo.types.annotation import BoundingBox3DAnnotation, PoseAnnotation
+from robokudo.types.camera import CameraObservation
+from robokudo.types.cv import ColorToDepthRatio
+from robokudo.types.scene import ObjectHypothesis
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -32,6 +30,7 @@ from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.geometry import Box, Scale
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
+from typing_extensions import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from semantic_digital_twin.world import World
@@ -111,7 +110,7 @@ class ObservedOffsetBody:
     The box of the body, offset from the body's origin.
     """
 
-    world_T_camera: HomogeneousTransformationMatrix
+    world_T_camera: HomogeneousTransformationMatrix3Dimensional
     """
     The pose of the camera's optical frame in the world.
     """

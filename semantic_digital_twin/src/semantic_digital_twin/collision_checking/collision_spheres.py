@@ -1,21 +1,23 @@
 """
-Spheres that stand in for the collision shapes of bodies.
+The collision spheres of the links of a robot, as its SRDF file saves them.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from lxml import etree
-from typing_extensions import TYPE_CHECKING, Self
+from typing_extensions import Iterable
 
-if TYPE_CHECKING:
-    from semantic_digital_twin.collision_checking.collision_matrix import (
-        CollisionCheck,
-    )
-    from semantic_digital_twin.world_description.world_entity import Body
+from semantic_digital_twin.exceptions import WorldEntityNotFoundError
+from semantic_digital_twin.world_description.geometry import Sphere
+from semantic_digital_twin.world_description.shape_collection import ShapeCollection
+from semantic_digital_twin.world_description.world_entity import Body
 
 # %% names the SRDF format uses for spheres
 
@@ -57,136 +59,98 @@ class SphereAttribute(StrEnum):
     """
 
 
-# %% spheres of one body
-
-
-@dataclass(kw_only=True, frozen=True)
-class CollisionSphere:
-    """
-    A sphere that stands in for a part of a body.
-    """
-
-    x: float
-    """
-    The x-coordinate of the center in the frame of the body, in meters.
-    """
-
-    y: float
-    """
-    The y-coordinate of the center in the frame of the body, in meters.
-    """
-
-    z: float
-    """
-    The z-coordinate of the center in the frame of the body, in meters.
-    """
-
-    radius: float
-    """
-    The radius in meters.
-    """
-
-    @classmethod
-    def from_srdf_element(cls, *, element: etree._Element) -> Self:
-        """
-        :param element: A :attr:`SphereElement.SPHERE` of an SRDF file.
-        :return: The sphere it describes.
-        """
-        x, y, z = map(float, element.attrib[SphereAttribute.CENTER].split())
-        return cls(x=x, y=y, z=z, radius=float(element.attrib[SphereAttribute.RADIUS]))
-
-    def to_srdf_element(self) -> etree._Element:
-        """
-        :return: A :attr:`SphereElement.SPHERE` of an SRDF file.
-        """
-        element = etree.Element(SphereElement.SPHERE)
-        element.set(SphereAttribute.CENTER, f"{self.x} {self.y} {self.z}")
-        element.set(SphereAttribute.RADIUS, str(self.radius))
-        return element
-
-
-# %% spheres in place of the bodies of a group
+# %% spheres saved in an SRDF file
 
 
 @dataclass(kw_only=True)
-class SphereSubstitution:
+class SRDFCollisionSpheres:
     """
-    Spheres that stand in for bodies of a group when these are checked against bodies
-    outside of that group.
-    """
-
-    group: set[Body] = field(default_factory=set)
-    """
-    The bodies that are checked against one another by their exact shapes.
+    The collision spheres an SRDF file holds for the links of a robot, read onto and
+    written from the bodies of those links.
     """
 
-    spheres_of_bodies: dict[Body, list[CollisionSphere]] = field(default_factory=dict)
+    srdf_file: Path
     """
-    The spheres standing in for each body; a body that is missing keeps its exact shape.
+    The SRDF file that holds the spheres.
     """
 
-    def find_spheres(
-        self, *, body: Body, collision_check: CollisionCheck
-    ) -> list[CollisionSphere]:
+    def load_collision_spheres(self, *, bodies: Iterable[Body]) -> None:
         """
-        :param body: One of the two bodies of `collision_check`.
-        :param collision_check: The check `body` is part of.
-        :return: The spheres standing in for `body` in this check, empty if it keeps its
-            exact shape.
+        Replace the collision spheres of the bodies by those the file saves for them, in
+        the frame of each body. A body the file saves none for has none afterwards.
+
+        :param bodies: The bodies of the robot, matched to the links by name.
+        :raises WorldEntityNotFoundError: If the file saves spheres for a link that none
+            of them is named like.
         """
-        if self.group.issuperset(collision_check.bodies()) or body not in self.group:
-            return []
-        return self.spheres_of_bodies.get(body, [])
-
-
-# %% spheres saved with a robot
-
-
-@dataclass(kw_only=True)
-class RobotCollisionSpheres:
-    """
-    The spheres the SRDF file of a robot holds for its links.
-    """
-
-    spheres_of_links: dict[str, list[CollisionSphere]] = field(default_factory=dict)
-    """
-    The spheres of each link, by its name in the description of the robot.
-    """
-
-    @classmethod
-    def from_srdf(cls, *, path: Path) -> Self:
-        """
-        :param path: An SRDF file.
-        :return: The spheres saved in that file, empty if it holds none.
-        """
-        root = etree.parse(path).getroot()
-        return cls(
-            spheres_of_links={
-                link.attrib[SphereAttribute.LINK]: [
-                    CollisionSphere.from_srdf_element(element=sphere)
+        bodies_by_name = {body.name.name: body for body in bodies}
+        saved_spheres: dict[str, ShapeCollection] = {}
+        for link in (
+            etree.parse(self.srdf_file)
+            .getroot()
+            .iterfind(SphereElement.LINK_SPHERE_APPROXIMATION)
+        ):
+            link_name = link.attrib[SphereAttribute.LINK]
+            if link_name not in bodies_by_name:
+                raise WorldEntityNotFoundError(name_or_hash=link_name)
+            saved_spheres[link_name] = ShapeCollection(
+                shapes=[
+                    self._sphere_from_element(element=sphere)
                     for sphere in link.iterfind(SphereElement.SPHERE)
                 ]
-                for link in root.iterfind(SphereElement.LINK_SPHERE_APPROXIMATION)
-            }
+            )
+        for link_name, body in bodies_by_name.items():
+            spheres = saved_spheres.get(link_name, ShapeCollection())
+            if spheres or body.collision_spheres:
+                body.update_collision_spheres(collision_spheres=spheres)
+
+    @staticmethod
+    def _sphere_from_element(*, element: etree._Element) -> Sphere:
+        """
+        :param element: A :attr:`SphereElement.SPHERE` of an SRDF file.
+        :return: The sphere it describes, whose origin has no reference frame yet.
+        """
+        x, y, z = map(float, element.attrib[SphereAttribute.CENTER].split())
+        return Sphere(
+            origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=x, y=y, z=z
+            ),
+            radius=float(element.attrib[SphereAttribute.RADIUS]),
         )
 
-    def save_to_srdf(self, *, path: Path) -> None:
+    def save_collision_spheres(self, *, bodies: Iterable[Body]) -> None:
         """
-        Replace the spheres saved in an SRDF file by these, and keep everything else.
-
-        :param path: An existing SRDF file.
+        Replace the spheres saved in the file by the collision spheres of these bodies,
+        and keep everything else. The file has to exist.
         """
-        tree = etree.parse(path, etree.XMLParser(remove_blank_text=True))
+        tree = etree.parse(self.srdf_file, etree.XMLParser(remove_blank_text=True))
         root = tree.getroot()
         for link in root.findall(SphereElement.LINK_SPHERE_APPROXIMATION):
             root.remove(link)
-        for link_name, spheres in self.spheres_of_links.items():
+        for body in bodies:
+            if not body.collision_spheres:
+                continue
             link = etree.SubElement(root, SphereElement.LINK_SPHERE_APPROXIMATION)
-            link.set(SphereAttribute.LINK, link_name)
-            link.extend(sphere.to_srdf_element() for sphere in spheres)
+            link.set(SphereAttribute.LINK, body.name.name)
+            link.extend(
+                self._element_from_sphere(sphere=sphere)
+                for sphere in body.collision_spheres
+            )
         tree.write(
-            path,
+            self.srdf_file,
             pretty_print=True,
             xml_declaration=True,
             encoding=tree.docinfo.encoding,
         )
+
+    @staticmethod
+    def _element_from_sphere(*, sphere: Sphere) -> etree._Element:
+        """
+        :param sphere: A sphere in the frame of its body.
+        :return: A :attr:`SphereElement.SPHERE` of an SRDF file.
+        """
+        x, y, z = sphere.origin.to_np()[:3, 3]
+        element = etree.Element(SphereElement.SPHERE)
+        element.set(SphereAttribute.CENTER, f"{x} {y} {z}")
+        element.set(SphereAttribute.RADIUS, str(sphere.radius))
+        return element

@@ -86,8 +86,8 @@ class AnalysisEngine(AnalysisEngineInterface):
             PipelineTrigger(),
             pipeline_init(),
             CollectionReaderAnnotator(descriptor=kinect_config),
-            ImagePreprocessorAnnotator("ImagePreprocessor"),
-            SlowAnnotator("SlowAnnotator"),
+            ImagePreprocessorAnnotator(name="ImagePreprocessor"),
+            SlowAnnotator(name="SlowAnnotator"),
             WorldUpdatingAnnotator(),
         ]:
             seq.add_child(annotator)

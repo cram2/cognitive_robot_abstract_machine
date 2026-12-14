@@ -7,29 +7,31 @@ weights are downloaded.
 
 from __future__ import annotations
 
+# %% Imports
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 import pytest
-from py_trees.common import Status
-from ultralytics.utils.plotting import colors
-
-import robokudo
 import robokudo.annotators.yolo_annotator
-from robokudo.annotators.yolo_annotator import YoloAnnotator
+from py_trees.common import Status
+from robokudo.annotators.yolo_annotator import YoloAnnotator, YoloDescriptor
 from robokudo.exceptions import DetectionModelNotConfigured
 from robokudo.types.annotation import Classification
 from robokudo.types.scene import HumanHypothesis, ObjectHypothesis
 from robokudo.utils.annotator_helper import draw_bounding_boxes_from_object_hypotheses
 from robokudo.utils.file_loader import FileLoader
+from ultralytics.utils.plotting import colors
+
+import robokudo
+
 from ._black_wall_scene import BlackWallScene
 from ._yolo_mock import (
-    NormalizedBox,
     MockDetection,
     MockDetectionModel,
     MockModelLoader,
+    NormalizedBox,
 )
 
 # %% scene setup
@@ -43,7 +45,7 @@ class CupScene(BlackWallScene):
 
     class_names: dict[int, str] = field(
         default_factory=lambda: {
-            0: YoloAnnotator.Descriptor.Parameters().person_class_name,
+            0: YoloAnnotator.descriptor_type.parameters_type().person_class_name,
             41: "cup",
             46: "banana",
         }
@@ -79,11 +81,11 @@ class CupScene(BlackWallScene):
             int(corner) for corner in self.cup_box.corners_in(image=self.color_image())
         ]
 
-    def descriptor(self) -> YoloAnnotator.Descriptor:
+    def descriptor(self) -> YoloDescriptor:
         """
         :return: A descriptor loading the pretrained model and ignoring depth.
         """
-        descriptor = YoloAnnotator.Descriptor()
+        descriptor = YoloAnnotator.descriptor_type()
         descriptor.parameters.models_directory = self.models_directory
         descriptor.parameters.pretrained_model = self.pretrained_model
         descriptor.parameters.threshold = 0.5
@@ -91,7 +93,7 @@ class CupScene(BlackWallScene):
         return descriptor
 
     def annotator_in_pipeline(
-        self, descriptor: YoloAnnotator.Descriptor, color_to_depth_ratio: float = 1.0
+        self, descriptor: YoloDescriptor, color_to_depth_ratio: float = 1.0
     ) -> YoloAnnotator:
         """
         :param color_to_depth_ratio: Size of the depth image relative to the color
@@ -144,7 +146,10 @@ def model_loader(monkeypatch, scene: CupScene) -> MockModelLoader:
     return model_loader
 
 
-def _depth_descriptor(scene: CupScene) -> YoloAnnotator.Descriptor:
+def _depth_descriptor(scene: CupScene) -> YoloDescriptor:
+    """
+    Enable depth processing for the scene configuration.
+    """
     descriptor = scene.descriptor()
     descriptor.parameters.global_with_depth = True
     return descriptor
@@ -186,7 +191,10 @@ def _hypothesis_at(x: int, y: int, width: int, height: int) -> ObjectHypothesis:
 
 
 def test_models_directory_defaults_to_models_folder_of_robokudo_package():
-    parameters = YoloAnnotator.Descriptor.Parameters()
+    """
+    Default model paths resolve to the models directory in the RoboKudo package.
+    """
+    parameters = YoloAnnotator.descriptor_type.parameters_type()
 
     assert parameters.models_directory == Path(robokudo.__file__).parent / "models"
 
@@ -218,22 +226,34 @@ def test_setup_creates_missing_models_directory(model_loader, scene):
     assert scene.models_directory.is_dir()
 
 
-def test_annotator_without_model_raises(model_loader, scene):
+def test_setup_without_model_raises(
+    model_loader: MockModelLoader, scene: CupScene
+) -> None:
+    """
+    Missing model configuration is rejected when loading resources during setup.
+    """
     descriptor = scene.descriptor()
     descriptor.parameters.pretrained_model = None
 
+    annotator = YoloAnnotator(descriptor=descriptor)
+
     with pytest.raises(DetectionModelNotConfigured):
-        YoloAnnotator(descriptor=descriptor)
+        annotator.setup()
 
 
 def test_custom_weights_and_class_names_are_read_from_ros_package(
     model_loader, scene, monkeypatch, tmp_path
 ):
+    """
+    Configured ROS package assets supply the detection model and its class labels.
+    """
     monkeypatch.setattr(
         FileLoader,
         "get_path_to_file_in_ros_package",
         staticmethod(
-            lambda ros_pkg_name, relative_path: tmp_path / ros_pkg_name / relative_path
+            lambda ros_package_name, relative_path: (
+                tmp_path / ros_package_name / relative_path
+            )
         ),
     )
     descriptor = scene.descriptor()
@@ -367,7 +387,10 @@ def test_mask_fills_bounding_box_without_precision_mode(model_loader, scene):
     )
 
 
-def _precision_descriptor(scene: CupScene) -> YoloAnnotator.Descriptor:
+def _precision_descriptor(scene: CupScene) -> YoloDescriptor:
+    """
+    Enable segmentation-based masks for detections in the scene.
+    """
     descriptor = scene.descriptor()
     descriptor.parameters.precision_mode = True
     return descriptor
@@ -480,15 +503,21 @@ def test_region_detected_on_smaller_depth_resolution_is_in_color_pixels(
 # %% existing hypotheses
 
 
-def _existing_hypothesis_descriptor(scene: CupScene) -> YoloAnnotator.Descriptor:
+def _existing_hypothesis_descriptor(scene: CupScene) -> YoloDescriptor:
+    """
+    Enable classification of hypotheses already present in the CAS.
+    """
     descriptor = scene.descriptor()
     descriptor.parameters.classify_existing_hypotheses = True
     return descriptor
 
 
 def _annotator_with_existing_hypothesis(
-    scene: CupScene, descriptor: YoloAnnotator.Descriptor, existing: ObjectHypothesis
+    scene: CupScene, descriptor: YoloDescriptor, existing: ObjectHypothesis
 ) -> YoloAnnotator:
+    """
+    Construct a scene annotator whose CAS contains the supplied hypothesis.
+    """
     annotator = scene.annotator_in_pipeline(descriptor)
     annotator.get_cas().annotations.append(existing)
     return annotator

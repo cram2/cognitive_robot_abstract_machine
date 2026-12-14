@@ -5,13 +5,13 @@ Consume rectified stereo depth independently of its inference backend.
 from __future__ import annotations
 
 # %% imports
-
 from copy import deepcopy
 from dataclasses import dataclass, field
 from enum import StrEnum
 from threading import Lock
 
 import numpy as np
+from krrood.patterns.called_positionally import called_positionally
 from message_filters import (
     ApproximateTimeSynchronizer,
     SimpleFilter,
@@ -20,28 +20,28 @@ from message_filters import (
 )
 from rclpy.qos import QoSProfile
 from rclpy.time import Time
-from sensor_msgs.msg import CameraInfo, Image as ROSImage
-from typing_extensions import TYPE_CHECKING
-
-from robokudo.cas import CASViews
-from robokudo.datastructures.ros_image_encoding import ROSImageEncoding
-from robokudo.io.camera_interface import ROSCameraInterface
-from robokudo.exceptions import InvalidCameraObservation
-from robokudo.io.camera_model_adapters import RosCameraModelAdapter
 from semantic_digital_twin.datastructures.camera_model import (
     CameraDistortionModel,
     CameraModality,
 )
 from semantic_digital_twin.spatial_computations.raytracer import RayTracer
-from krrood.patterns.called_positionally import called_positionally
+from sensor_msgs.msg import CameraInfo
+from sensor_msgs.msg import Image as ROSImage
+from typing_extensions import TYPE_CHECKING
+
+from robokudo.cas import CASViews
+from robokudo.datastructures.ros_image_encoding import ROSImageEncoding
+from robokudo.exceptions import InvalidCameraObservation
+from robokudo.io.camera_interface import ROSCameraInterface
+from robokudo.io.camera_model_adapters import RosCameraModelAdapter
 from robokudo.types.cv import ColorToDepthRatio
 from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
 
 if TYPE_CHECKING:
     import numpy.typing as npt
     from rclpy.node import Node
-    from std_msgs.msg import Header
     from semantic_digital_twin.world import World
+    from std_msgs.msg import Header
 
     from robokudo.cas import CAS
     from robokudo.descriptors.camera_configs.config_stereo import (
@@ -218,7 +218,7 @@ class RectifiedDepthCameraInterface(ROSCameraInterface):
     Deliver rectified images with aligned depth converted to millimeters.
     """
 
-    camera_config: StereoCameraConfig
+    camera_configuration: StereoCameraConfig
     """
     Topic, synchronization and transform configuration.
     """
@@ -277,8 +277,8 @@ class RectifiedDepthCameraInterface(ROSCameraInterface):
         """
         Subscribe with bounded histories and acquisition-based matching.
         """
-        super().__init__(self.camera_config, node=self.node)
-        configuration = self.camera_config
+        super().__init__(self.camera_configuration, node=self.node)
+        configuration = self.camera_configuration
         self.color_subscriber = Subscriber(
             self.node,
             ROSImage,
@@ -368,9 +368,9 @@ class RectifiedDepthCameraInterface(ROSCameraInterface):
         if frame is None:
             return False
         timestamp = Time.from_msg(frame.images.header.stamp)
-        frame.validate(optical_frame=self.camera_config.tf_from)
+        frame.validate(optical_frame=self.camera_configuration.tf_from)
         if (
-            not self.camera_config.static_camera_transform_enabled
+            not self.camera_configuration.static_camera_transform_enabled
             and not self.lookup_transform(timestamp=timestamp)
         ):
             self.statistics.missing_transforms += 1
@@ -391,7 +391,7 @@ class RectifiedDepthCameraInterface(ROSCameraInterface):
             )
         )
         depth = frame.millimeter_depth(
-            bridge=self.bridge, max_depth=self.camera_config.max_depth
+            bridge=self.bridge, max_depth=self.camera_configuration.max_depth
         )
         cas.set(view_name=CASViews.COLOR_IMAGE, value=color)
         cas.set(view_name=CASViews.DEPTH_IMAGE, value=depth)

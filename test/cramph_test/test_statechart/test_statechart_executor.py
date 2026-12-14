@@ -259,6 +259,27 @@ class ExtensionRecordingItsStages(
 
 
 @dataclass(kw_only=True)
+class ExtensionNotingTheStatechartBeforeItCompiles(ExecutorExtension):
+    """
+    An executor extension that notes the statechart its executor is about to compile.
+    """
+
+    noted_statechart: Statechart | None = None
+    """
+    The statechart of the executor when it was about to compile.
+    """
+
+    was_compiled: bool | None = None
+    """
+    Whether :attr:`noted_statechart` was compiled already at that point.
+    """
+
+    def before_compile(self, *, executor: Executor) -> None:
+        self.noted_statechart = executor.statechart
+        self.was_compiled = executor.statechart.compiler.is_compiled
+
+
+@dataclass(kw_only=True)
 class ExecutorRunningWithoutTicks(Executor):
     """
     An executor that runs a statechart without ticking it, as one that hands the
@@ -382,6 +403,33 @@ def test_an_extension_is_called_at_every_stage_of_a_run(
         ExecutorStage.AFTER_TICK,
         ExecutorStage.AFTER_RUN,
     ]
+
+
+def test_an_extension_learns_the_statechart_before_it_compiles(
+    statechart_context: StatechartContext,
+) -> None:
+    extension = ExtensionNotingTheStatechartBeforeItCompiles()
+    executor = StatechartExecutor(context=statechart_context, extensions=[extension])
+    statechart = _statechart_ending_after_one_node(executor)
+
+    executor.compile(statechart=statechart)
+
+    assert extension.noted_statechart is statechart
+    assert extension.was_compiled is False
+
+
+def test_an_executor_that_does_not_tick_tells_the_statechart_before_it_compiles(
+    statechart_context: StatechartContext,
+) -> None:
+    extension = ExtensionNotingTheStatechartBeforeItCompiles()
+    executor = ExecutorRunningWithoutTicks(
+        context=statechart_context, extensions=[extension]
+    )
+    statechart = _statechart_ending_after_one_node(executor)
+
+    executor.compile(statechart=statechart)
+
+    assert extension.noted_statechart is statechart
 
 
 def test_an_executor_that_does_not_tick_calls_the_stages_around_its_run(

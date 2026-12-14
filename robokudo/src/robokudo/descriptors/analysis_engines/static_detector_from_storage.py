@@ -18,17 +18,19 @@ The pipeline implements the following functionality:
     in the camera view.
 """
 
+from __future__ import annotations
+
 from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.annotators.object_hypothesis_visualizer import ObjectHypothesisVisualizer
 from robokudo.annotators.static_object_detector import StaticObjectDetectorAnnotator
+from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
 from robokudo.idioms import pipeline_init
 from robokudo.pipeline import Pipeline
-from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 
 
 class AnalysisEngine(AnalysisEngineInterface):
@@ -79,7 +81,7 @@ class AnalysisEngine(AnalysisEngineInterface):
             camera="mongo"
         )
 
-        sod = StaticObjectDetectorAnnotator.Descriptor()
+        sod = StaticObjectDetectorAnnotator.descriptor_type()
         sod.parameters.bounding_box_x = 40
         sod.parameters.bounding_box_y = 40
         sod.parameters.bounding_box_width = 100
@@ -90,7 +92,7 @@ class AnalysisEngine(AnalysisEngineInterface):
             [
                 pipeline_init(),
                 CollectionReaderAnnotator(descriptor=cr_storage_config),
-                ImagePreprocessorAnnotator("ImagePreprocessor"),
+                ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 StaticObjectDetectorAnnotator(descriptor=sod),
                 ObjectHypothesisVisualizer(),
                 WorldUpdatingAnnotator(),

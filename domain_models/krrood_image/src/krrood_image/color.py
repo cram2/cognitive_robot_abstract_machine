@@ -22,8 +22,8 @@ from krrood_image.exceptions import MalformedHexadecimalColor
 @dataclass(unsafe_hash=True, kw_only=True)
 class Color:
     """
-    A color stored as hue, saturation and value, with access to its red, green and blue
-    channels and an independent opacity.
+    A color stored as hue, saturation and value, with access to its sRGB-encoded red,
+    green and blue channels, as a screen shows them, and an independent opacity.
 
     Channel values are normalized from zero to one. The default color is opaque white.
     Equality and hashing compare the stored hue, saturation, value and opacity.

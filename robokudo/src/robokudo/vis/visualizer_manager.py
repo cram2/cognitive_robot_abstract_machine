@@ -9,14 +9,14 @@ import copy
 import logging
 from timeit import default_timer
 
-from py_trees.common import Status
 from py_trees.behaviour import Behaviour
 from py_trees.blackboard import Blackboard
+from py_trees.common import Status
 
 from robokudo.pipeline import Pipeline
 from robokudo.vis.cv_visualizer import CVVisualizer
 from robokudo.vis.o3d_visualizer import O3DVisualizer
-from robokudo.vis.ros_visualizer import SharedROSVisualizer, AllAnnotatorROSVisualizer
+from robokudo.vis.ros_visualizer import AllAnnotatorROSVisualizer, SharedROSVisualizer
 from robokudo.vis.visualizer import Visualizer
 
 logger = logging.getLogger(__name__)

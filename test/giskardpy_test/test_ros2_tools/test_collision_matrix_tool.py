@@ -29,13 +29,11 @@ from semantic_digital_twin.collision_checking.collision_sphere_fitting import (
     SphereFitAccuracy,
     SphereFitOptions,
 )
-from semantic_digital_twin.collision_checking.collision_spheres import (
-    RobotCollisionSpheres,
-)
 from semantic_digital_twin.collision_checking.disabled_collision_reasons import (
     DisabledCollisionReasons,
 )
 from semantic_digital_twin.robots.pr2 import PR2
+from semantic_digital_twin.world_description.geometry import Sphere
 
 # Mock PyQt5
 QtWidgets = MagicMock()
@@ -194,43 +192,93 @@ def test_load_urdf(interface):
     assert len(interface.world.bodies) > 0
 
 
+def spheres_of_robot(
+    interface: SelfCollisionMatrixInterface,
+) -> dict[str, list[list[float]]]:
+    """
+    :return: The center and the radius of each collision sphere of the robot of the
+        tool, in the frame of its link, by the name of the link.
+    """
+    return {
+        body.name.name: [
+            [*sphere.origin.to_np()[:3, 3], sphere.radius]
+            for sphere in body.collision_spheres
+        ]
+        for body in interface.robot.bodies
+        if body.collision_spheres
+    }
+
+
 def test_saving_to_another_srdf_file_keeps_the_loaded_spheres(interface, tmp_path):
     """
-    The tool writes the spheres it loaded, although it does not edit them.
+    The tool writes the spheres it loaded if they are not edited.
     """
     saved_file = tmp_path / "saved.srdf"
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
-    interface.load_srdf(srdf_path=str(PR2.srdf_file))
+    interface.load_srdf(srdf_path=str(PR2.collision_spheres_file))
+    loaded_spheres = spheres_of_robot(interface)
 
     interface.safe_srdf(file_path=str(saved_file))
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    interface.load_srdf(srdf_path=str(saved_file))
 
-    assert RobotCollisionSpheres.from_srdf(
-        path=saved_file
-    ) == RobotCollisionSpheres.from_srdf(path=PR2.srdf_file)
+    assert spheres_of_robot(interface) == loaded_spheres
 
 
 def test_loading_another_robot_forgets_the_spheres(interface):
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
-    interface.load_srdf(srdf_path=str(PR2.srdf_file))
+    interface.load_srdf(srdf_path=str(PR2.collision_spheres_file))
 
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
 
-    assert interface.collision_spheres == RobotCollisionSpheres()
+    assert spheres_of_robot(interface) == {}
 
 
 def test_spheres_of_disabled_links_are_not_saved(interface, tmp_path):
     saved_file = tmp_path / "saved.srdf"
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
-    interface.load_srdf(srdf_path=str(PR2.srdf_file))
-    links_with_spheres = interface.collision_spheres.spheres_of_links.keys()
+    interface.load_srdf(srdf_path=str(PR2.collision_spheres_file))
+    loaded_spheres = spheres_of_robot(interface)
     disabled_link = "r_forearm_link"
 
     interface.remove_body(body=interface.world.get_body_by_name(name=disabled_link))
     interface.safe_srdf(file_path=str(saved_file))
+    interface.load_srdf(srdf_path=str(saved_file))
 
-    assert RobotCollisionSpheres.from_srdf(
-        path=saved_file
-    ).spheres_of_links.keys() == links_with_spheres - {disabled_link}
+    del loaded_spheres[disabled_link]
+    assert spheres_of_robot(interface) == loaded_spheres
+
+
+def test_the_matrix_is_computed_with_the_selected_spheres(interface_with_spheres):
+    """
+    A link whose spheres were removed is checked by its exact shape again, and one with
+    other spheres by these.
+    """
+    expected_spheres = spheres_of_robot(interface_with_spheres)
+    editor = interface_with_spheres.sphere_editor
+    without_spheres, with_other_spheres = (
+        interface_with_spheres.world.get_body_by_name(name=link_name)
+        for link_name in ("r_forearm_link", "l_forearm_link")
+    )
+    editor.histories[without_spheres].add_fit(fit=None)
+    del expected_spheres[without_spheres.name.name]
+    editor.add_spheres(body=with_other_spheres, spheres=[Sphere(radius=0.2)])
+    expected_spheres[with_other_spheres.name.name] = [[0, 0, 0, 0.2]]
+
+    checked_spheres = {}
+
+    def record_checked_spheres(**_: Any) -> dict[CollisionCheck, Any]:
+        checked_spheres.update(spheres_of_robot(interface_with_spheres))
+        return {}
+
+    with patch.object(
+        SelfCollisionMatrixRule,
+        "compute_self_collision_matrix",
+        side_effect=record_checked_spheres,
+    ):
+        interface_with_spheres.compute_self_collision_matrix(progress_bar=MagicMock())
+
+    assert checked_spheres == expected_spheres
 
 
 @pytest.fixture
@@ -239,7 +287,7 @@ def interface_with_spheres(interface):
     :return: An interface that loaded the PR2 and its spheres.
     """
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
-    interface.load_srdf(srdf_path=str(PR2.srdf_file))
+    interface.load_srdf(srdf_path=str(PR2.collision_spheres_file))
     return interface
 
 
@@ -258,10 +306,8 @@ def test_spheres_are_shown_inside_transparent_meshes(interface_with_spheres):
         )
     }
     assert shown_spheres == {
-        link_name: len(spheres)
-        for link_name, spheres in (
-            interface_with_spheres.collision_spheres.spheres_of_links.items()
-        )
+        body.name.name: len(spheres)
+        for body, spheres in interface_with_spheres.spheres_of_bodies.items()
     }
     assert {
         shape.color.opacity

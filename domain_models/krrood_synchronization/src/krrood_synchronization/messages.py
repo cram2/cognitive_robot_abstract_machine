@@ -21,6 +21,7 @@ from krrood.adapters.json_serializer import (
     SubclassJSONSerializer,
     from_json,
 )
+from krrood.adapters.json_field import JSONField
 from krrood.patterns.caching import memoize
 
 # %% sender, origin and position
@@ -141,6 +142,13 @@ class Message(ABC):
     A message that was never published sits at the start of the stream.
     """
 
+    required_positions: list[StreamPosition] = field(default_factory=list)
+    """
+    The positions in other streams a receiver has to have caught up with before it
+    applies this message, such as the change of a world that added a body the message
+    refers to.
+    """
+
 
 class MessageField(StrEnum):
     """
@@ -150,6 +158,11 @@ class MessageField(StrEnum):
     POSITION = "position"
     """
     Where the message sits in the stream of its publisher.
+    """
+
+    REQUIRED_POSITIONS = "required_positions"
+    """
+    What a receiver has to have caught up with before it applies the message.
     """
 
 
@@ -170,7 +183,7 @@ class StreamPositionField(StrEnum):
 @dataclass(kw_only=True)
 class ReceivedMessage:
     """
-    A message as it arrived: its position read, everything else still json.
+    A message as it arrived: its positions read, everything else still json.
 
     The rest may refer to the model it is applied to, so the receiver builds it only when
     the message is applied, against the model as it is then.
@@ -186,13 +199,24 @@ class ReceivedMessage:
     The position of the message in the stream of its publisher.
     """
 
+    required_positions: list[StreamPosition]
+    """
+    See :attr:`Message.required_positions`.
+    """
+
     @classmethod
     def from_json(cls, *, content: JSONData) -> Self:
         """
         :param content: A serialized message.
-        :return: The message with its position read.
+        :return: The message with its position and its required positions read.
         """
         return cls(
             content=content,
             position=from_json(content[MessageField.POSITION]),
+            required_positions=[
+                from_json(position)
+                for position in content[MessageField.REQUIRED_POSITIONS][
+                    JSONField.ITEMS
+                ]
+            ],
         )

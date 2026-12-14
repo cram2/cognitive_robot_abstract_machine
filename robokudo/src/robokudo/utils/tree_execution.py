@@ -18,7 +18,6 @@ Dependencies:
 from __future__ import annotations
 
 import time
-from typing_extensions import TYPE_CHECKING, Callable, TypeVar
 
 import rclpy
 from py_trees.blackboard import Blackboard
@@ -26,14 +25,16 @@ from py_trees.common import Status
 from py_trees.decorators import OneShot
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
+from typing_extensions import TYPE_CHECKING, Callable, TypeVar
 
 from robokudo.garden import grow_tree
-from robokudo.utils.tree import setup_with_descendants_rk
 from robokudo.identifier import BBIdentifier
+from robokudo.utils.tree import setup_with_descendants_rk
 
 if TYPE_CHECKING:
     from py_trees.behaviour import Behaviour
     from py_trees_ros.trees import BehaviourTree
+
     from robokudo.annotators.query import QueryActionServer
     from robokudo.cas import CAS
 

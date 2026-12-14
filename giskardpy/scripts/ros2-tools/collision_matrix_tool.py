@@ -70,7 +70,7 @@ from semantic_digital_twin.collision_checking.collision_sphere_fitting import (
     SphereFitTarget,
 )
 from semantic_digital_twin.collision_checking.collision_spheres import (
-    RobotCollisionSpheres,
+    SRDFCollisionSpheres,
 )
 from semantic_digital_twin.collision_checking.disabled_collision_reasons import (
     DisabledCollisionReasons,
@@ -90,9 +90,6 @@ from krrood_image.color import Color
 from semantic_digital_twin.world_description.geometry import Shape, Sphere
 from semantic_digital_twin.world_description.world_entity import Body
 from krrood.patterns.called_positionally import called_positionally
-from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix3Dimensional,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -180,11 +177,11 @@ class SelfCollisionMatrixInterface:
         self.sphere_editor = SphereEditor.from_bodies(bodies=[])
 
     @property
-    def collision_spheres(self) -> RobotCollisionSpheres:
+    def spheres_of_bodies(self) -> dict[Body, list[Sphere]]:
         """
         The spheres that are saved, which are those of all links that are not disabled.
         """
-        return self.sphere_editor.create_collision_spheres(bodies=self.enabled_bodies)
+        return self.sphere_editor.selected_spheres(bodies=self.enabled_bodies)
 
     def load_urdf(self, *, urdf_path: str) -> None:
         """
@@ -228,7 +225,6 @@ class SelfCollisionMatrixInterface:
         :param view: How to show the meshes and the spheres.
         """
         shown_bodies = selected_bodies if view.only_selected else self.bodies
-        enabled_bodies = self.enabled_bodies
         for body in self.bodies:
             opacity = view.mesh_opacity if body in shown_bodies else 0.0
             body.collision.dye_shapes(color=Color(opacity=opacity))
@@ -236,22 +232,21 @@ class SelfCollisionMatrixInterface:
         self.sphere_publisher.show_shapes(
             shapes_of_bodies={
                 body: self._create_sphere_shapes(
-                    body=body, is_selected=body in selected_bodies, view=view
+                    spheres=spheres, is_selected=body in selected_bodies, view=view
                 )
-                for body in shown_bodies
-                if body in enabled_bodies
-                and self.sphere_editor.histories[body].selected_fit is not None
+                for body, spheres in self.spheres_of_bodies.items()
+                if body in shown_bodies
             }
         )
 
     def _create_sphere_shapes(
-        self, *, body: Body, is_selected: bool, view: SphereView
+        self, *, spheres: list[Sphere], is_selected: bool, view: SphereView
     ) -> list[Shape]:
         """
-        :param body: A body with spheres.
+        :param spheres: The spheres of a body, which are left unchanged.
         :param is_selected: Whether to highlight the spheres.
         :param view: How to show the spheres.
-        :return: The spheres of the body as shapes for RViz.
+        :return: The spheres as shapes for RViz.
         """
         if is_selected:
             color = Color.from_red_green_blue(
@@ -262,14 +257,8 @@ class SelfCollisionMatrixInterface:
                 red=0.2, green=0.5, blue=1.0, opacity=view.sphere_opacity
             )
         return [
-            Sphere(
-                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                    x=sphere.x, y=sphere.y, z=sphere.z, reference_frame=body
-                ),
-                radius=sphere.radius,
-                color=color,
-            )
-            for sphere in self.sphere_editor.histories[body].selected_fit.spheres
+            Sphere(origin=sphere.origin, radius=sphere.radius, color=color)
+            for sphere in spheres
         ]
 
     def hide_spheres(self) -> None:
@@ -335,12 +324,14 @@ class SelfCollisionMatrixInterface:
         self, *, progress_bar: Callable[[int, str], None], **kwargs: float
     ) -> None:
         """
-        Replace the disabled pairs and their reasons with computed ones.
+        Replace the disabled pairs and their reasons with computed ones, for links that
+        are checked by their selected spheres.
 
         :param progress_bar: Shows a percentage and what is being computed.
         :param kwargs: The thresholds and numbers of tries of
             :meth:`SelfCollisionMatrixRule.compute_self_collision_matrix`.
         """
+        self.sphere_editor.update_collision_spheres(world=self.world)
         reasons = self.self_collision_matrix_rule.compute_self_collision_matrix(
             robot=self.robot, progress_callback=progress_bar, **kwargs
         )
@@ -358,12 +349,16 @@ class SelfCollisionMatrixInterface:
 
         :param srdf_path: The SRDF file that holds them.
         """
-        loaded_spheres = RobotCollisionSpheres.from_srdf(path=Path(srdf_path))
+        with self.world.modify_world():
+            SRDFCollisionSpheres(srdf_file=Path(srdf_path)).load_collision_spheres(
+                bodies=self.robot.bodies
+            )
         self.sphere_editor = SphereEditor.from_bodies(bodies=self.bodies)
-        for link_name, spheres in loaded_spheres.spheres_of_links.items():
-            body = self.world.get_body_by_name(name=link_name)
-            if spheres and body.has_collision():
-                self.sphere_editor.add_spheres(body=body, spheres=spheres)
+        for body in self.bodies:
+            if body.collision_spheres:
+                self.sphere_editor.add_spheres(
+                    body=body, spheres=list(body.collision_spheres)
+                )
         self.self_collision_matrix_rule = SelfCollisionMatrixRule.from_collision_srdf(
             file_path=srdf_path, world=self.world
         )
@@ -396,7 +391,10 @@ class SelfCollisionMatrixInterface:
                 if reason is not None
             }
         ).save_to_srdf(path=Path(file_path))
-        self.collision_spheres.save_to_srdf(path=Path(file_path))
+        self.sphere_editor.update_collision_spheres(world=self.world)
+        SRDFCollisionSpheres(srdf_file=Path(file_path)).save_collision_spheres(
+            bodies=self.enabled_bodies
+        )
 
     def _sync_reasons_to_collision_pairs(self):
         """
@@ -1602,12 +1600,10 @@ class SphereTab(QWidget):
         Show the current spheres in the table, and in RViz while this tab is open.
         """
         self.table.synchronize()
-        spheres_of_links = (
-            self.self_collision_matrix_interface.collision_spheres.spheres_of_links
-        )
-        sphere_count = sum(len(spheres) for spheres in spheres_of_links.values())
+        spheres_of_bodies = self.self_collision_matrix_interface.spheres_of_bodies
+        sphere_count = sum(len(spheres) for spheres in spheres_of_bodies.values())
         self.summary.setText(
-            f"{sphere_count} spheres on {len(spheres_of_links)} of "
+            f"{sphere_count} spheres on {len(spheres_of_bodies)} of "
             f"{len(self.table.shown_bodies)} links. Orange: selected, blue: others."
         )
         self.show_in_rviz()

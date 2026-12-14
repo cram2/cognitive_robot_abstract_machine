@@ -1,7 +1,7 @@
 """
-The causal graph whose vertices are the runs of a plan's nodes: the edges
-:mod:`cramph.causal_edges` reads from the statechart and the conflicts between motion
-tasks.
+The causal graphs of a plan: the one whose vertices are the runs of its nodes, with the
+edges :mod:`cramph.causal_edges` reads from the statechart and the conflicts between
+motion tasks, and the one its actions declare between their variables.
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import cached_property
 
-from typing_extensions import Iterable
+from typing_extensions import Iterable, Self
 
 from coraplex.robot_plans.actions.base import Action
 from cramph.causal_edges import (
@@ -18,6 +18,7 @@ from cramph.causal_edges import (
     ContainmentEdges,
     ConditionEdges,
     CausalEdge,
+    ObservationEdges,
     WorldAccessOfNodes,
     WorldStateEdges,
 )
@@ -26,6 +27,9 @@ from cramph.node_runs import StatechartRuns
 from cramph.state_history import NodeRun
 from cramph.statechart import Statechart
 from giskardpy.motion_statechart.conflict_edges import ConflictEdges
+from krrood.parametrization.causal_relation import CausalEndpoint, OutcomeEndpoint
+from krrood.probabilistic_models.causal_structure.graph import EdgeMark
+from krrood.probabilistic_models.graph import DirectedAcyclicGraph
 
 # %% conflicts between the tasks of different actions
 
@@ -88,6 +92,7 @@ class RunCausalGraph:
             [
                 ContainmentEdges(),
                 ConditionEdges(),
+                ObservationEdges(),
                 WorldStateEdges(),
                 PlanConflictEdges(),
             ]
@@ -135,3 +140,90 @@ class RootCause:
     """
     The edges from :attr:`causing_run` to the run where the failure started, in order.
     """
+
+
+# %% the causal graph the actions of a plan declare
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeclaredVariable:
+    """
+    A variable an action of a plan declares in its causal relations, standing for that
+    one action, so that the same variable of two actions is two variables.
+    """
+
+    action: Action
+    """
+    The action the variable belongs to, see :meth:`DeclaredCausalGraph.variable_of`.
+    """
+
+    endpoint: CausalEndpoint
+    """
+    The variable, as read from :attr:`action`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class DeclaredCausalGraph(DirectedAcyclicGraph[DeclaredVariable]):
+    """
+    The directed causal relations the actions of a statechart declare, each an edge
+    from its cause to its effect, between the variables of those actions.
+    """
+
+    @classmethod
+    def from_statechart(cls, *, statechart: Statechart) -> Self:
+        """
+        :param statechart: A statechart holding a plan.
+        :return: The relations every action of the plan declares, in the order the
+            statechart holds the actions and each action declares them.
+        """
+        graph = cls()
+        for action in statechart.nodes:
+            if not isinstance(action, Action):
+                continue
+            graph.add_edges_from(
+                (
+                    cls.variable_of(action=action, endpoint=relation.first),
+                    cls.variable_of(action=action, endpoint=relation.second),
+                )
+                for relation in type(action).causal_relations
+                if (relation.mark_at_first, relation.mark_at_second)
+                == (EdgeMark.TAIL, EdgeMark.ARROW)
+            )
+        return graph
+
+    @staticmethod
+    def variable_of(*, action: Action, endpoint: CausalEndpoint) -> DeclaredVariable:
+        """
+        :param action: An action declaring ``endpoint``.
+        :param endpoint: A variable in a causal relation of ``action``.
+        :return: The variable of ``action``; an outcome belongs to the nearest action
+            holding ``action`` that declares it as well, such as a grasp holding the
+            step closing its fingers, and to ``action`` itself if none does.
+        """
+        if not isinstance(endpoint, OutcomeEndpoint):
+            return DeclaredVariable(action=action, endpoint=endpoint)
+        owner = next(
+            (
+                holder
+                for holder in action.path
+                if isinstance(holder, Action)
+                and any(
+                    relation.second == endpoint
+                    for relation in type(holder).causal_relations
+                )
+            ),
+            action,
+        )
+        return DeclaredVariable(action=owner, endpoint=endpoint)
+
+    def causes_of(self, *, effect: DeclaredVariable) -> list[DeclaredVariable]:
+        """
+        :param effect: A declared variable.
+        :return: The variables acting on ``effect``, directly or through others, in the
+            order they were declared; empty if no action declares ``effect``.
+        """
+        if effect not in self.indices:
+            return []
+        ancestors = self.ancestors(effect)
+        return [variable for variable in self.nodes() if variable in ancestors]

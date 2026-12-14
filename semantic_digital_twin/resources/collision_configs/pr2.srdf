@@ -888,6 +888,7 @@
   <disable_self_collision link1="l_shoulder_pan_link" link2="r_elbow_flex_link" reason="Never"/>
   <disable_self_collision link1="l_shoulder_pan_link" link2="r_forearm_roll_link" reason="Never"/>
   <disable_self_collision link1="l_shoulder_pan_link" link2="r_shoulder_lift_link" reason="Never"/>
+  <disable_self_collision link1="l_shoulder_pan_link" link2="r_shoulder_pan_link" reason="Never"/>
   <disable_self_collision link1="l_shoulder_pan_link" link2="r_torso_lift_side_item_profile_link" reason="Never"/>
   <disable_self_collision link1="l_shoulder_pan_link" link2="r_upper_arm_link" reason="Never"/>
   <disable_self_collision link1="l_shoulder_pan_link" link2="r_upper_arm_roll_link" reason="Never"/>

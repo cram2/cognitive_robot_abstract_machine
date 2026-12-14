@@ -4,13 +4,14 @@ Tests that a complete analysis engine runs on recorded RGB-D frames.
 
 from __future__ import annotations
 
+from ._perception_process import robokudo_of_its_own as robokudo_of_its_own
+
 # %% Imports
 from pathlib import Path
 
 import numpy as np
 import py_trees
-
-from robokudo.types.cv import ColorToDepthRatio
+import robokudo.behaviours.clear_annotator_outputs
 import robokudo.cas
 import robokudo.defs
 import robokudo.descriptors.camera_configs.config_filereader_playback
@@ -18,13 +19,15 @@ import robokudo.descriptors.camera_configs.config_mongodb_playback
 import robokudo.io.file_reader_interface
 import robokudo.io.ray_tracing_camera_interface
 import robokudo.io.storage_reader_interface
-import robokudo.behaviours.clear_annotator_outputs
 import robokudo.pipeline
 import robokudo.types.annotation
 import robokudo.types.scene
 import robokudo.utils.tree_execution
+from rclpy.node import Node
 from robokudo.annotators.cluster_color import ClusterColorAnnotator
-from robokudo.annotators.cluster_pose_bb import ClusterPoseBBAnnotator
+from robokudo.annotators.cluster_pose_bounding_box import (
+    ClusterPoseBoundingBoxAnnotator,
+)
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.annotators.plane import PlaneAnnotator
@@ -39,8 +42,8 @@ from robokudo.descriptors.camera_configs.config_ray_tracing import (
 from robokudo.descriptors.factories.cr_descriptor_factory import (
     CollectionReaderDescriptorFactory,
 )
+from robokudo.types.cv import ColorToDepthRatio
 from semantic_digital_twin.robots.robot_parts import Camera
-from rclpy.node import Node
 from semantic_digital_twin.semantic_annotations.mixins import IsPerceivable
 
 from ._perception_process import EngineRunningABehaviour, robokudo_of_its_own
@@ -60,25 +63,23 @@ class TestFullAEExecution(object):
         cr_fr_config = CollectionReaderDescriptorFactory.create_descriptor(
             camera="file_reader",
             loop=False,
-            target_dir=cup_on_counter_directory,
+            target_directory=cup_on_counter_directory,
             color_to_depth_ratio=ColorToDepthRatio(horizontal=0.5, vertical=0.5),
             static_camera_transform_enabled=True,
             static_world_frame="map",
         )
 
         # Restrict FOV of pointcloud to robustly get only one object
-        pc_crop_config = (
-            robokudo.annotators.pointcloud_crop.PointcloudCropAnnotator.Descriptor()
-        )
-        pc_crop_config.parameters.min_x = -0.3
-        pc_crop_config.parameters.max_x = 0.3
+        pc_crop_config = robokudo.annotators.pointcloud_crop.PointcloudCropAnnotator.descriptor_type()
+        pc_crop_config.parameters.minimum_x = -0.3
+        pc_crop_config.parameters.maximum_x = 0.3
 
         seq = robokudo.pipeline.Pipeline("TestPipeline")
         seq.add_children(
             [
                 robokudo.behaviours.clear_annotator_outputs.ClearAnnotatorOutputs(),
                 CollectionReaderAnnotator(descriptor=cr_fr_config),
-                ImagePreprocessorAnnotator("ImagePreprocessor"),
+                ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 PointcloudCropAnnotator(descriptor=pc_crop_config),
                 PlaneAnnotator(),
                 PointCloudClusterExtractor(),
@@ -101,28 +102,26 @@ class TestFullAEExecution(object):
         cr_fr_config = CollectionReaderDescriptorFactory.create_descriptor(
             camera="file_reader",
             loop=False,
-            target_dir=cup_on_counter_directory,
+            target_directory=cup_on_counter_directory,
             color_to_depth_ratio=ColorToDepthRatio(horizontal=0.5, vertical=0.5),
             static_camera_transform_enabled=True,
             static_world_frame="map",
         )
 
-        pc_crop_config = (
-            robokudo.annotators.pointcloud_crop.PointcloudCropAnnotator.Descriptor()
-        )
-        pc_crop_config.parameters.min_x = -0.3
-        pc_crop_config.parameters.max_x = 0.3
+        pc_crop_config = robokudo.annotators.pointcloud_crop.PointcloudCropAnnotator.descriptor_type()
+        pc_crop_config.parameters.minimum_x = -0.3
+        pc_crop_config.parameters.maximum_x = 0.3
 
         seq = robokudo.pipeline.Pipeline("SemanticDigitalTwinFileReaderTestPipeline")
         seq.add_children(
             [
                 robokudo.behaviours.clear_annotator_outputs.ClearAnnotatorOutputs(),
                 CollectionReaderAnnotator(descriptor=cr_fr_config),
-                ImagePreprocessorAnnotator("ImagePreprocessor"),
+                ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 PointcloudCropAnnotator(descriptor=pc_crop_config),
                 PlaneAnnotator(),
                 PointCloudClusterExtractor(),
-                ClusterPoseBBAnnotator(),
+                ClusterPoseBoundingBoxAnnotator(),
                 WorldUpdatingAnnotator(),
             ]
         )
@@ -242,17 +241,17 @@ class TestFullAEExecution(object):
             ),
         )
 
-        plane_desc = PlaneAnnotator.Descriptor()
+        plane_desc = PlaneAnnotator.descriptor_type()
         plane_desc.parameters.distance_threshold = 0.01
         plane_desc.parameters.random_seed = 0
 
-        cluster_desc = PointCloudClusterExtractor.Descriptor()
+        cluster_desc = PointCloudClusterExtractor.descriptor_type()
         cluster_desc.parameters.dbscan_min_cluster_count = 8
         cluster_desc.parameters.min_cluster_count = 20
         cluster_desc.parameters.min_on_plane_point_count = 10
         cluster_desc.parameters.eps = 0.05
 
-        shape_desc = ShapeEstimatorAnnotator.Descriptor()
+        shape_desc = ShapeEstimatorAnnotator.descriptor_type()
         shape_desc.parameters.minimum_point_count = 20
         shape_desc.parameters.distance_threshold = 0.015
         shape_desc.parameters.cylinder_minimum_inlier_ratio = 0.5
@@ -265,12 +264,12 @@ class TestFullAEExecution(object):
             [
                 robokudo.behaviours.clear_annotator_outputs.ClearAnnotatorOutputs(),
                 CollectionReaderAnnotator(descriptor=raytracer_config),
-                ImagePreprocessorAnnotator("ImagePreprocessor"),
+                ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 PointcloudCropAnnotator(),
                 PlaneAnnotator(descriptor=plane_desc),
                 PointCloudClusterExtractor(descriptor=cluster_desc),
                 ClusterColorAnnotator(),
-                ClusterPoseBBAnnotator(),
+                ClusterPoseBoundingBoxAnnotator(),
                 ShapeEstimatorAnnotator(descriptor=shape_desc),
             ]
         )
@@ -332,11 +331,11 @@ class TestFullAEExecution(object):
             ),
         )
 
-        plane_desc = PlaneAnnotator.Descriptor()
+        plane_desc = PlaneAnnotator.descriptor_type()
         plane_desc.parameters.distance_threshold = 0.01
         plane_desc.parameters.random_seed = 0
 
-        cluster_desc = PointCloudClusterExtractor.Descriptor()
+        cluster_desc = PointCloudClusterExtractor.descriptor_type()
         cluster_desc.parameters.dbscan_min_cluster_count = 8
         cluster_desc.parameters.min_cluster_count = 20
         cluster_desc.parameters.min_on_plane_point_count = 10
@@ -347,12 +346,12 @@ class TestFullAEExecution(object):
             [
                 robokudo.behaviours.clear_annotator_outputs.ClearAnnotatorOutputs(),
                 CollectionReaderAnnotator(descriptor=raytracer_config),
-                ImagePreprocessorAnnotator("ImagePreprocessor"),
+                ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 PointcloudCropAnnotator(),
                 PlaneAnnotator(descriptor=plane_desc),
                 PointCloudClusterExtractor(descriptor=cluster_desc),
                 ClusterColorAnnotator(),
-                ClusterPoseBBAnnotator(),
+                ClusterPoseBoundingBoxAnnotator(),
             ]
         )
 

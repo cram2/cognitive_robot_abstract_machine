@@ -5,13 +5,14 @@ the CAS, independent of the model that classifies them.
 
 from __future__ import annotations
 
+# %% Imports
 import numpy as np
 import pytest
 from PIL import Image
 from py_trees.common import Status
-
 from robokudo.annotators.zero_shot_classification_annotator import (
     ZeroShotClassificationAnnotator,
+    ZeroShotClassificationDescriptor,
 )
 from robokudo.cas import CASViews
 from robokudo.pipeline import Pipeline
@@ -33,7 +34,9 @@ pytestmark = pytest.mark.usefixtures("annotator_output_buffer")
 # %% channel mean classifier
 
 
-class ChannelMeanClassificationAnnotator(ZeroShotClassificationAnnotator):
+class ChannelMeanClassificationAnnotator(
+    ZeroShotClassificationAnnotator[ZeroShotClassificationDescriptor]
+):
     """
     Ranks each color word of the vocabulary by how strongly the image shows the color it
     names.
@@ -58,27 +61,32 @@ class ChannelMeanClassificationAnnotator(ZeroShotClassificationAnnotator):
         classifications.sort(
             key=lambda classification: classification.confidence, reverse=True
         )
-        return classifications[: self.descriptor.parameters.save_top_k]
+        return classifications[
+            : self.descriptor.parameters.maximum_saved_classifications
+        ]
 
 
-def _color_descriptor() -> ZeroShotClassificationAnnotator.Descriptor:
+def _color_descriptor() -> ZeroShotClassificationDescriptor:
     """
     :return: A descriptor classifying against the color vocabulary.
     """
-    descriptor = ZeroShotClassificationAnnotator.Descriptor()
+    descriptor = ZeroShotClassificationDescriptor()
     descriptor.parameters.vocabulary = COLOR_VOCABULARY
-    descriptor.parameters.save_top_k = len(COLOR_VOCABULARY)
+    descriptor.parameters.maximum_saved_classifications = len(COLOR_VOCABULARY)
     return descriptor
 
 
-def _object_hypothesis_descriptor() -> ZeroShotClassificationAnnotator.Descriptor:
+def _object_hypothesis_descriptor() -> ZeroShotClassificationDescriptor:
+    """
+    Configure zero-shot classification over existing object hypotheses.
+    """
     descriptor = _color_descriptor()
     descriptor.parameters.analysis_scope = ObjectHypothesis
     return descriptor
 
 
 def _annotator_in_pipeline(
-    descriptor: ZeroShotClassificationAnnotator.Descriptor, color_image: np.ndarray
+    descriptor: ZeroShotClassificationDescriptor, color_image: np.ndarray
 ) -> ChannelMeanClassificationAnnotator:
     """
     :return: An annotator whose CAS holds the given color image.
@@ -159,11 +167,11 @@ def test_object_hypothesis_scope_classifies_each_hypothesis_by_its_region():
 
 def test_object_hypothesis_scope_skips_hypotheses_rejected_by_filter():
     """
-    In object hypothesis scope, a hypothesis the filter rejects gets no classification.
+    Rejected hypotheses are excluded from classification and remain unchanged.
     """
     descriptor = _object_hypothesis_descriptor()
     rejected_object = object_hypothesis(x=0, y=0, width=10, height=10)
-    descriptor.parameters.filter_fn = lambda hypothesis: (
+    descriptor.parameters.filter_function = lambda hypothesis: (
         hypothesis is not rejected_object
     )
     annotator = _annotator_in_pipeline(descriptor, two_color_scene())
@@ -174,7 +182,7 @@ def test_object_hypothesis_scope_skips_hypotheses_rejected_by_filter():
 
     assert hypothesis_classifications(rejected_object) == []
     assert len(hypothesis_classifications(accepted_object)) == (
-        descriptor.parameters.save_top_k
+        descriptor.parameters.maximum_saved_classifications
     )
 
 

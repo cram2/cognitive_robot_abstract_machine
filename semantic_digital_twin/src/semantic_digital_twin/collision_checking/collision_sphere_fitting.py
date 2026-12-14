@@ -13,12 +13,11 @@ from functools import cached_property
 import numpy as np
 import numpy.typing as npt
 import trimesh
-from typing_extensions import Callable, Self
-
-from semantic_digital_twin.collision_checking.collision_spheres import (
-    CollisionSphere,
-    RobotCollisionSpheres,
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
 )
+from typing_extensions import TYPE_CHECKING, Callable, Self
+
 from semantic_digital_twin.collision_checking.exceptions import (
     InvalidSphereFitGoal,
 )
@@ -31,8 +30,12 @@ from semantic_digital_twin.spatial_computations.sphere_approximation import (
     SphereApproximationLossWeights,
     SphereSet,
 )
-from semantic_digital_twin.world_description.geometry import Mesh
+from semantic_digital_twin.world_description.geometry import Mesh, Sphere
+from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
+
+if TYPE_CHECKING:
+    from semantic_digital_twin.world import World
 
 # %% options of a fit
 
@@ -166,7 +169,7 @@ class SphereFit:
     Spheres standing in for a body, and how well they fit.
     """
 
-    spheres: list[CollisionSphere]
+    spheres: list[Sphere]
     """
     The spheres in the frame of the body.
     """
@@ -366,10 +369,13 @@ class BodySphereFitter:
             seed=seed,
         ).compute_sphere_set()
         spheres = [
-            CollisionSphere(
-                x=float(center[0]),
-                y=float(center[1]),
-                z=float(center[2]),
+            Sphere(
+                origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=float(center[0]),
+                    y=float(center[1]),
+                    z=float(center[2]),
+                    reference_frame=self.body,
+                ),
                 radius=float(radius),
             )
             for center, radius in zip(sphere_set.centers, sphere_set.radii)
@@ -395,7 +401,7 @@ class BodySphereFitter:
             other=SphereApproximationFocus.SURFACE.value, other_share=surface_share
         )
 
-    def create_fit(self, *, spheres: list[CollisionSphere]) -> SphereFit:
+    def create_fit(self, *, spheres: list[Sphere]) -> SphereFit:
         """
         :param spheres: Spheres in the frame of the body, at least one.
         :return: These spheres and how well they fit.
@@ -404,14 +410,14 @@ class BodySphereFitter:
             spheres=spheres, accuracy=self.measure_accuracy(spheres=spheres)
         )
 
-    def measure_accuracy(self, *, spheres: list[CollisionSphere]) -> SphereFitAccuracy:
+    def measure_accuracy(self, *, spheres: list[Sphere]) -> SphereFitAccuracy:
         """
         :param spheres: Spheres in the frame of the body, at least one.
         :return: How closely they follow the collision shapes, whatever they were fitted
             to.
         """
         sphere_set = SphereSet(
-            centers=np.array([[sphere.x, sphere.y, sphere.z] for sphere in spheres]),
+            centers=np.array([sphere.origin.to_np()[:3, 3] for sphere in spheres]),
             radii=np.array([sphere.radius for sphere in spheres]),
         )
         points_on_spheres = (
@@ -597,7 +603,7 @@ class SphereEditor:
         for body in bodies:
             self.histories[body].add_fit(fit=fit)
 
-    def add_spheres(self, *, body: Body, spheres: list[CollisionSphere]) -> None:
+    def add_spheres(self, *, body: Body, spheres: list[Sphere]) -> None:
         """
         Select spheres that were not fitted here.
 
@@ -607,15 +613,48 @@ class SphereEditor:
         history = self.histories[body]
         history.add_fit(fit=history.fitter.create_fit(spheres=spheres))
 
-    def create_collision_spheres(self, *, bodies: list[Body]) -> RobotCollisionSpheres:
+    def selected_spheres(self, *, bodies: list[Body]) -> dict[Body, list[Sphere]]:
         """
         :param bodies: Bodies of this editor.
-        :return: The selected spheres of those of the given bodies that have any.
+        :return: The selected spheres of those of the given bodies that have any, in the
+            frame of each body.
         """
-        return RobotCollisionSpheres(
-            spheres_of_links={
-                body.name.name: fit.spheres
-                for body in bodies
-                if (fit := self.histories[body].selected_fit) is not None
-            }
-        )
+        return {
+            body: self._copy_spheres(spheres=fit.spheres, body=body)
+            for body in bodies
+            if (fit := self.histories[body].selected_fit) is not None
+        }
+
+    @staticmethod
+    def _copy_spheres(*, spheres: list[Sphere], body: Body) -> list[Sphere]:
+        """
+        :param spheres: The spheres of a fit, which bodies of the same shape share.
+        :param body: One of these bodies.
+        :return: Spheres of its own for that body.
+        """
+        return [
+            Sphere(
+                origin=HomogeneousTransformationMatrix3Dimensional(
+                    data=sphere.origin.to_np(), reference_frame=body
+                ),
+                radius=sphere.radius,
+            )
+            for sphere in spheres
+        ]
+
+    def update_collision_spheres(self, *, world: World) -> None:
+        """
+        Replace :attr:`Body.collision_spheres` of every body of this editor by its
+        selected spheres, so that it is checked by them, or by its exact shape if it has
+        none.
+
+        :param world: The world of the bodies.
+        """
+        selected_spheres = self.selected_spheres(bodies=list(self.histories))
+        with world.modify_world():
+            for body in self.histories:
+                body.update_collision_spheres(
+                    collision_spheres=ShapeCollection(
+                        shapes=selected_spheres.get(body, [])
+                    )
+                )
