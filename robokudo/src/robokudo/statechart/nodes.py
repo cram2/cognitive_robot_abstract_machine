@@ -10,7 +10,6 @@ from __future__ import annotations
 # %% Imports
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from functools import partial
 
 from cramph.composites import ControlStructureNodeRunningItsChildrenInTurn, Sequence
 from cramph.context import ContextExtension
@@ -18,7 +17,7 @@ from cramph.data_types import ObservationStateValue
 from cramph.node import FailsOnObservingFalse, StatechartNode, SucceedsOnObservingTrue
 from cramph.threaded_nodes import ThreadedNode
 from krrood.patterns.classproperty import classproperty
-from typing_extensions import TYPE_CHECKING, Callable
+from typing_extensions import TYPE_CHECKING
 
 from robokudo.cas import CAS
 from robokudo.io.frame_not_read import FrameNotRead
@@ -259,7 +258,7 @@ class AnnotatorNode(
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class ThreadedAnnotatorNode(AnnotatorNode, ThreadedNode, ABC):
+class ThreadedAnnotatorNode(AnnotatorNode, ThreadedNode[CAS], ABC):
     """
     Annotates the CAS of its start in a thread of its own, observing unknown until that
     returned, so a slow annotator does not hold up the ticks.
@@ -268,8 +267,11 @@ class ThreadedAnnotatorNode(AnnotatorNode, ThreadedNode, ABC):
     which a later CAS of its pipeline replaced, and its outcome is discarded.
     """
 
-    def bind_work(self) -> Callable[[], bool]:
-        return partial(self.annotate, cas=self.cas)
+    def capture_work_input(self) -> CAS:
+        return self.cas
+
+    def run(self, *, work_input: CAS) -> bool:
+        return self.annotate(cas=work_input)
 
     def on_tick(self) -> ObservationStateValue:
         """

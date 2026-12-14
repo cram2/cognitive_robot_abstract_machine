@@ -283,15 +283,15 @@ def test_the_outcome_of_a_superseded_call_is_discarded(
     assert function_call.life_cycle_state == LifeCycleValue.SUCCEEDED
 
 
-# %% work bound at the start
+# %% work input captured at the start
 
 
-def test_a_thread_does_the_work_bound_when_its_node_started(
+def test_a_thread_runs_on_the_work_input_captured_when_its_node_started(
     statechart_executor: StatechartExecutor, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
-    A thread that runs only after its node changed does the work the node bound when it
-    started.
+    A thread that runs only after its node's function was replaced calls the function
+    the node had when it started.
     """
     threads = ThreadsHeldByTheTest()
     monkeypatch.setattr(threading, "Thread", threads.create_thread)
