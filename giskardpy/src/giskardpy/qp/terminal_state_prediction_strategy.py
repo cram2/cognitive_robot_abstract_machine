@@ -27,15 +27,18 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class LinearizedScalarStateModel:
     r"""
-    Discrete-time linearization of a scalar ODE at the current operating point:
+    A QP row must be linear in the joint velocities, but the state's rate
+    :math:`f(x, q)` is not; so :math:`f` is linearized at the current state each control
+    cycle and stepped forward in time like the QP steps the joints (forward Euler):
 
     .. math::
 
-        x_{k+1} = \lambda x_k + c + \Delta t \, a \, \delta u_k,
-        \qquad \lambda = 1 + \Delta t \, \frac{\partial f}{\partial x}
+        x_{k+1} = \lambda x_k + c + \Delta t \, a \, \delta u_k, \qquad
+        \lambda = 1 + \Delta t \, \frac{\partial f}{\partial x}, \quad
+        c = \Delta t \Bigl(f_0 - \frac{\partial f}{\partial x} x_0\Bigr), \quad
+        a = \frac{\partial f}{\partial q}
 
-    Control is commanded during the control horizon only; the joints rest for the
-    remaining predicted steps.
+    The joints move during the control horizon only and rest for the remaining steps.
     """
 
     state_value: Scalar
@@ -68,14 +71,21 @@ class LinearizedScalarStateModel:
 
     @property
     def decay(self) -> Scalar:
-        r"""Linearized state decay factor :math:`\lambda = 1 + \Delta t \, \partial f /
-        \partial x`."""
+        r"""
+        How much of a change of the state is left after one step, :math:`\lambda = 1 +
+        \Delta t \, \partial f / \partial x`. It lets the prediction slow down as the
+        state changes, such as a cup pouring slower as it empties, instead of
+        extrapolating the current rate.
+        """
         return sm.Scalar(1.0) + sm.Scalar(self.time_step) * self.state_sensitivity
 
     def free_response(self) -> Scalar:
-        """
-        :return: The predicted terminal state with the joints held at their current
-            positions; the state keeps evolving at the held control.
+        r"""
+        What the state reaches if the robot stopped now: the recursion with the joints
+        held, in closed form :math:`\lambda^N x_0 + c \sum_{k<N} \lambda^k`. The row
+        asks the joints to close the gap between this and the goal.
+
+        :return: The predicted terminal state with the joints held.
         """
         decay_to_horizon = self.decay**self.prediction_steps
         series = self._decay_series(highest_power=self.prediction_steps - 1)
@@ -84,10 +94,12 @@ class LinearizedScalarStateModel:
         ) * (self.state_velocity - self.state_sensitivity * self.state_value)
 
     def lookahead_weights(self) -> list[Scalar]:
-        """
-        :return: The geometric weight :math:`G_{N-2-i}` of each velocity block ``i``,
-            earliest first: the sensitivity of the terminal state to that block's
-            control. A block no state step follows has weight zero.
+        r"""
+        A velocity in block ``i`` moves the joint for every later step, and each step's
+        effect on the terminal state shrinks by :math:`\lambda` per step left, hence a
+        geometric series :math:`G_{N-2-i} = \sum_{k=0}^{N-2-i} \lambda^k`.
+
+        :return: The weight of each velocity block, earliest first.
         """
         return [
             self._decay_series(highest_power=self.prediction_steps - 2 - block)
@@ -112,8 +124,9 @@ class LinearizedScalarStateModel:
     ) -> list[Scalar]:
         """
         Rescale lookahead weights so their sum has the magnitude ``prediction_steps``,
-        keeping each weight's sign, which keeps the row at the scale of the reactive
-        integral row.
+        keeping each weight's sign. Summing to the control horizon instead would ask a
+        short horizon to close the whole error within it and drive the joints into their
+        limits; summing to the window makes the row's gain follow the prediction window.
 
         :param weights: Lookahead weights from :meth:`lookahead_weights`.
         :param prediction_steps: Number of predicted state steps the sum's magnitude is
@@ -139,6 +152,10 @@ class LinearizedScalarStateModel:
 
     def _decay_series(self, *, highest_power: int) -> Scalar:
         r"""
+        Summed term by term rather than as :math:`(1 - \lambda^{n+1}) / (1 - \lambda)`,
+        which divides by zero at :math:`\lambda = 1`, where the rate does not depend on
+        the state.
+
         :param highest_power: Highest power of the decay, inclusive; a negative value
             gives the empty sum zero.
         :return: Symbolic :math:`1 + \lambda + \lambda^2 + \dots + \lambda^n`, with

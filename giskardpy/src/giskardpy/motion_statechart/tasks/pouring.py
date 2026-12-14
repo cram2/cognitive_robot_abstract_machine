@@ -26,6 +26,11 @@ from semantic_digital_twin.world_description.fill_level_connection import (
 )
 
 from giskardpy.motion_statechart.context import MotionControlContext
+from giskardpy.motion_statechart.exceptions import (
+    MissingFillLevelError,
+    MissingSourceError,
+    NonPositiveClearanceError,
+)
 from giskardpy.motion_statechart.graph_node import (
     ConvergingTask,
     DebugExpression,
@@ -35,11 +40,6 @@ from giskardpy.motion_statechart.graph_node import (
 from giskardpy.motion_statechart.mixins import (
     HasCruiseVelocityParameter,
     HasWeightParameter,
-)
-from giskardpy.motion_statechart.tasks.exceptions import (
-    MissingFillLevelError,
-    MissingSourceError,
-    NonPositiveClearanceError,
 )
 from giskardpy.motion_statechart.weights import DefaultWeights
 from giskardpy.qp.terminal_state_prediction_strategy import CoupledState
