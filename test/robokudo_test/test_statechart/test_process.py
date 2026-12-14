@@ -6,13 +6,18 @@ from __future__ import annotations
 
 # %% Imports
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from threading import Event
 from unittest.mock import Mock
 
 import pytest
 from cramph.data_types import LifeCycleValue
+from krrood.patterns.called_positionally import called_positionally
+from semantic_digital_twin.adapters.ros.exceptions import WorldFetchCancelled
 from semantic_digital_twin.adapters.ros.node_registry import ROSNodeRegistry
 from std_msgs.msg import String
+from std_srvs.srv import Trigger
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.descriptors.analysis_engines.statechart_rgbd_demo import AnalysisEngine
@@ -184,3 +189,48 @@ def test_process_passes_the_shared_world_to_its_statechart(
         ]
     finally:
         process.close()
+
+
+def test_process_stops_while_waiting_for_a_shared_world_response(
+    *, node: Node, other_process_node: Node
+) -> None:
+    """
+    A stop request releases startup and the borrowed node before the server replies.
+    """
+    request_received = Event()
+    release_response = Event()
+    fetch_timeout = 10
+
+    @called_positionally
+    def hold_response(
+        request: Trigger.Request, response: Trigger.Response
+    ) -> Trigger.Response:
+        """
+        Hold the reply until the test has checked that startup stopped.
+        """
+        request_received.set()
+        release_response.wait(timeout=fetch_timeout)
+        return response
+
+    other_process_node.create_service(Trigger, "~/fetch_world", hold_response)
+    process = StatechartRoboKudo(
+        node=node,
+        analysis_engine=EngineReportingAnOutcome(succeeds=True),
+        include_gui=False,
+        world_fetch_timeout=fetch_timeout,
+    )
+    original_subscriptions = tuple(node.subscriptions)
+    original_clients = tuple(node.clients)
+    with ThreadPoolExecutor(max_workers=1) as startup:
+        pending_start = startup.submit(process.start)
+        try:
+            assert request_received.wait(timeout=5)
+            process.request_stop()
+            with pytest.raises(WorldFetchCancelled):
+                pending_start.result(timeout=2)
+            assert node.executor is None
+            assert tuple(node.subscriptions) == original_subscriptions
+            assert tuple(node.clients) == original_clients
+        finally:
+            release_response.set()
+    process.close()

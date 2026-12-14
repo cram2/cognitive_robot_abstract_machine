@@ -5,17 +5,23 @@ process serves.
 
 from __future__ import annotations
 
+# %% Imports
+
 import json
 from contextlib import ExitStack
 from dataclasses import dataclass, field
-from time import time, sleep
+from time import monotonic, sleep
 
 from krrood.patterns.called_positionally import called_positionally
 from rclpy.node import Node
-from typing_extensions import Any
 from rclpy.service import Service
 from std_srvs.srv import Trigger
+from typing_extensions import Any, Callable
 
+from semantic_digital_twin.adapters.ros.exceptions import (
+    WorldFetchCancelled,
+    WorldFetchTimedOut,
+)
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
 )
@@ -23,6 +29,9 @@ from semantic_digital_twin.world import World
 from semantic_digital_twin.adapters.ros.messages import WorldModelSnapshot
 from semantic_digital_twin.adapters.ros.ros2_node import HasROS2Node
 from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
+
+
+# %% World server
 
 
 @dataclass(kw_only=True)
@@ -117,6 +126,9 @@ class FetchWorldServer(HasROS2Node):
             self.service = None
 
 
+# %% World discovery and fetch
+
+
 @dataclass(kw_only=True)
 class NoServiceFoundError(Exception):
     """
@@ -127,10 +139,63 @@ class NoServiceFoundError(Exception):
     service_suffix: str
 
 
+@dataclass(kw_only=True, frozen=True)
+class _WorldFetchWait:
+    """
+    Keep world service waits bounded and responsive to a caller's stop request.
+    """
+
+    deadline: float
+    """
+    Monotonic time at which the fetch expires.
+    """
+
+    stop_requested: Callable[[], bool] | None
+    """
+    Whether the caller no longer needs the world.
+    """
+
+    poll_interval: float = 0.1
+    """
+    Maximum interval between checks for a stop request.
+    """
+
+    def check_cancelled(self) -> None:
+        """
+        Raise when the caller has stopped waiting.
+        """
+        if self.stop_requested is not None and self.stop_requested():
+            raise WorldFetchCancelled()
+
+    def wait_to_retry(self) -> bool:
+        """
+        Give ROS time to make progress while there is time for another check.
+        """
+        self.check_cancelled()
+        remaining = self.deadline - monotonic()
+        if remaining <= 0:
+            return False
+        sleep(min(self.poll_interval, remaining))
+        return True
+
+    def wait_until(self, *, ready: Callable[[], bool]) -> bool:
+        """
+        Check readiness until it holds, the deadline expires, or the caller stops.
+        """
+        self.check_cancelled()
+        while not ready():
+            if not self.wait_to_retry():
+                return False
+        self.check_cancelled()
+        return True
+
+
 def find_world_fetcher_service(
     node: Node,
     service_suffix: str = "fetch_world",
     timeout_seconds: float = 10.0,
+    *,
+    stop_requested: Callable[[], bool] | None = None,
 ) -> str | None:
     """
     Find a WorldFetcher service in the ROS2 network.
@@ -139,11 +204,16 @@ def find_world_fetcher_service(
     :param service_suffix: The suffix (last part behind '/') of the WorldFetcher
         services to look for.
     :param timeout_seconds: How long to wait for a service to be discovered.
+    :param stop_requested: Whether to stop waiting and raise
+        :class:`WorldFetchCancelled`.
     :return: The name of the first WorldFetcher service discovered, or None if none was
         discovered within ``timeout_seconds``.
     """
-    deadline = time() + timeout_seconds
+    wait = _WorldFetchWait(
+        deadline=monotonic() + timeout_seconds, stop_requested=stop_requested
+    )
     while True:
+        wait.check_cancelled()
         matching_services = [
             name
             for name, srv_type in node.get_service_names_and_types()
@@ -151,15 +221,16 @@ def find_world_fetcher_service(
         ]
         if matching_services:
             return matching_services[0]
-        if time() >= deadline:
+        if not wait.wait_to_retry():
             return None
-        sleep(0.1)
 
 
 def fetch_world_snapshot_json(
     node: Node,
     service_suffix: str = "fetch_world",
     timeout_seconds: float = 10.0,
+    *,
+    stop_requested: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """
     Fetch the snapshot of the world the first WorldFetcher service found serves.
@@ -168,28 +239,31 @@ def fetch_world_snapshot_json(
     :param service_suffix: The suffix (last part behind '/') of the WorldFetcher
         services to look for.
     :param timeout_seconds: Maximum time to wait for service availability and response.
+    :param stop_requested: Whether to cancel discovery or snapshot retrieval.
     :return: The serialized :class:`WorldModelSnapshot`.
     """
-    deadline = time() + timeout_seconds
-    chosen_service = find_world_fetcher_service(node, service_suffix, timeout_seconds)
+    wait = _WorldFetchWait(
+        deadline=monotonic() + timeout_seconds, stop_requested=stop_requested
+    )
+    chosen_service = find_world_fetcher_service(
+        node, service_suffix, timeout_seconds, stop_requested=stop_requested
+    )
     if chosen_service is None:
         raise NoServiceFoundError(service_suffix=service_suffix)
-    remaining = deadline - time()
-
-    client = node.create_client(Trigger, chosen_service)
-
-    service_available = client.wait_for_service(timeout_sec=remaining)
-    if not service_available:
-        raise TimeoutError(
-            f"WorldFetcher service '{chosen_service}' not available after {timeout_seconds} seconds"
-        )
-
-    response = client.call(Trigger.Request(), timeout_sec=remaining)
-    if response is None:
-        raise TimeoutError(
-            f"WorldFetcher service '{chosen_service}' did not respond after {remaining} seconds"
-        )
-    return json.loads(response.message)
+    with ExitStack() as cleanup:
+        client = node.create_client(Trigger, chosen_service)
+        cleanup.callback(node.destroy_client, client)
+        if not wait.wait_until(ready=client.service_is_ready):
+            raise WorldFetchTimedOut(
+                service_name=chosen_service, timeout_seconds=timeout_seconds
+            )
+        response = client.call_async(Trigger.Request())
+        cleanup.callback(client.remove_pending_request, response)
+        if not wait.wait_until(ready=response.done):
+            raise WorldFetchTimedOut(
+                service_name=chosen_service, timeout_seconds=timeout_seconds
+            )
+        return json.loads(response.result().message)
 
 
 def fetch_world_from_service(
@@ -222,6 +296,8 @@ def join_shared_world(
     node: Node,
     service_suffix: str = "fetch_world",
     timeout_seconds: float = 10.0,
+    *,
+    stop_requested: Callable[[], bool] | None = None,
 ) -> World:
     """
     Fetch the world a WorldFetcher service serves and keep it in step with the served
@@ -233,6 +309,7 @@ def join_shared_world(
     :param service_suffix: The suffix (last part behind '/') of the WorldFetcher
         services to look for.
     :param timeout_seconds: Maximum time to wait for service availability and response.
+    :param stop_requested: Whether to cancel discovery or snapshot retrieval.
     :return: The joined world.
     """
     world = World()
@@ -241,7 +318,9 @@ def join_shared_world(
     )
     with ExitStack() as closing_on_failure:
         closing_on_failure.callback(synchronizer.close)
-        snapshot_json = fetch_world_snapshot_json(node, service_suffix, timeout_seconds)
+        snapshot_json = fetch_world_snapshot_json(
+            node, service_suffix, timeout_seconds, stop_requested=stop_requested
+        )
         synchronizer.pause()
         WorldModelSnapshot.apply_to_json_snapshot_to_world(
             world=world,

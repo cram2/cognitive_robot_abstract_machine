@@ -52,9 +52,7 @@ single pass without opening viewers. `_graph` opens the live statechart graph.
 
 Native engines expose an `AnalysisEngine` subclass of `StatechartAnalysisEngine`
 in their package's `descriptors/analysis_engines` directory. Use `_ae` and
-`_ros_pkg` to select the descriptor. Both `AnnotatorNode` and
-`ThreadedAnnotatorNode` can prepare images and geometry through the
-`visualization_buffer` their `annotate` receives. `RequestRedraw` publishes a preview before
+`_ros_pkg` to select the descriptor. `RequestRedraw` publishes a preview before
 the pipeline ends.
 
 Once the runner logs its camera subscriptions, replay the bag in another terminal
@@ -67,6 +65,19 @@ ros2 bag play "$HOME/bags/test"
 The preview shows the reconstructed color point cloud and the cropped cloud with
 its image overlay. The desktop windows open before the first frame arrives.
 Add `_headless _once` for one headless pass.
+
+### Migrating statechart annotators
+
+The statechart runner now calls both `AnnotatorNode.annotate()` and
+`ThreadedAnnotatorNode.annotate()` with the keyword-only arguments `cas` and
+`visualization_buffer`. An override with the previous `annotate(self, *, cas)`
+signature raises `TypeError` on its first annotation.
+
+Add `visualization_buffer: AnnotatorVisualizationBuffer` to your override, even
+if it produces no viewer output. Import the type from `robokudo.statechart.nodes`.
+Replace calls to `self.get_annotator_output_struct()` with
+`visualization_buffer.get_or_create_output()` to write images and geometry for
+that invocation.
 
 ### Optional requirements
 
