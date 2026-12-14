@@ -124,9 +124,8 @@ class LinearizedScalarStateModel:
     ) -> list[Scalar]:
         """
         Rescale lookahead weights so their sum has the magnitude ``prediction_steps``,
-        keeping each weight's sign. Summing to the control horizon instead would ask a
-        short horizon to close the whole error within it and drive the joints into their
-        limits; summing to the window makes the row's gain follow the prediction window.
+        keeping each weight's sign. The sum sets the row's gain; summing to the
+        prediction window keeps that gain the same whatever the control horizon.
 
         :param weights: Lookahead weights from :meth:`lookahead_weights`.
         :param prediction_steps: Number of predicted state steps the sum's magnitude is
