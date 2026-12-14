@@ -159,8 +159,8 @@ krrood_compute_resources = { workspace = true }
 krrood_synchronization = { workspace = true }
 # The cramera viewer and its protocol, which cramera-bridge builds on, are not published
 # to an index: they are installed from the cramera repository at the commit named here.
-cramera          = { git = "https://github.com/AICOR-Solutions/cramera.git", subdirectory = "packages/viewer", rev = "7b9706ad35bd56aaf2a2fa778305e166ff70eb16" }
-cramera-protocol = { git = "https://github.com/AICOR-Solutions/cramera.git", subdirectory = "packages/protocol", rev = "7b9706ad35bd56aaf2a2fa778305e166ff70eb16" }
+cramera          = { git = "https://github.com/AICOR-Solutions/cramera.git", subdirectory = "packages/viewer", rev = "6949157f6d77e28ef5a9197007e031524a5e8ee7" }
+cramera-protocol = { git = "https://github.com/AICOR-Solutions/cramera.git", subdirectory = "packages/protocol", rev = "6949157f6d77e28ef5a9197007e031524a5e8ee7" }
 krrood_image          = { workspace = true }
 
 [tool.poetry]
