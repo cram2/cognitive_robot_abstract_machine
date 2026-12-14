@@ -1,3 +1,7 @@
+"""
+The lower and upper corner of an axis-aligned region, and positions within it.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -43,3 +47,19 @@ class Bounds(BoundsInterface[T]):
     """
     The corner with the largest coordinate on every axis.
     """
+
+    def denormalize(self, *, normalized_value: float) -> T:
+        """
+        :param normalized_value: A position relative to the bounds, ``0`` at
+            :attr:`lower` and ``1`` at :attr:`upper`.
+        :return: The value at that position; the inverse of :meth:`normalize`.
+        """
+        return self.lower + normalized_value * (self.upper - self.lower)
+
+    def normalize(self, *, value: T) -> T:
+        """
+        :param value: A value.
+        :return: Its position relative to the bounds, ``0`` at :attr:`lower` and ``1``
+            at :attr:`upper`.
+        """
+        return (value - self.lower) / (self.upper - self.lower)

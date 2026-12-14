@@ -8,7 +8,19 @@ import copy
 import enum
 from abc import abstractmethod
 from dataclasses import dataclass, field
-from typing_extensions import Self, Any, Optional, Iterable, Type, Union, assert_never
+from typing_extensions import (
+    Self,
+    Any,
+    Optional,
+    Iterable,
+    Type,
+    Union,
+    assert_never,
+    get_args,
+    get_origin,
+)
+
+from krrood.patterns.specificity_ranking import concrete_subclasses
 
 
 from krrood.random_events import random_events_lib as rl
@@ -167,6 +179,8 @@ class Symbolic(Variable):
         )
 
     def make_value(self, *, value) -> Set:
+        if isinstance(value, Set):
+            return value
         if self.names_one_element(value=value):
             value = [value]
 
@@ -180,15 +194,13 @@ class Symbolic(Variable):
 
             # if not, try to find the matching element
             else:
-                matches = [
-                    elem for elem in self.domain.simple_sets if elem.element == v
-                ]
-                if len(matches) == 0:
+                match = self.domain.set_element_of(element=v)
+                if match is None:
                     raise ValueError(
                         f"Value {value} not in domain of variable {self}. "
                         f"Domain is {self.domain}"
                     )
-                parsed_value += matches
+                parsed_value.append(match)
 
         return Set.from_simple_sets(*parsed_value)
 
@@ -233,15 +245,34 @@ class Integer(Variable):
         return Continuous.make_value(self, value=value)
 
 
+def is_variable_type(type_: Any) -> bool:
+    """
+    :param type_: A type hint.
+    :return: Whether a variable of :func:`variable_from_name_and_type` ranges over
+        values of the type: one of :data:`compatible_types`, or ``type[X]``.
+    """
+    return get_origin(type_) is type or (
+        isinstance(type_, type) and issubclass(type_, compatible_types)
+    )
+
+
 def variable_from_name_and_type(name: str, type_: type) -> Variable:
     """
     Create a variable from a name and type.
+
+    A variable of ``type[X]`` ranges over ``X`` and its concrete subclasses.
 
     :param name: The name of the variable
     :param type_: The type of the variable
     :return: The created variable
     """
-    if issubclass(type_, enum.Enum):
+    if get_origin(type_) is type:
+        [base] = get_args(type_)
+        result = Symbolic(
+            name=name,
+            domain=Set.from_iterable(iterable=[base, *concrete_subclasses(base)]),
+        )
+    elif issubclass(type_, enum.Enum):
         result = Symbolic(name=name, domain=Set.from_iterable(iterable=type_))
     elif issubclass(type_, bool):
         result = Symbolic(name=name, domain=Set.from_iterable(iterable=[True, False]))

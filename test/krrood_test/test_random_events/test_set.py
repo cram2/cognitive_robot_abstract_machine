@@ -177,5 +177,24 @@ def test_simple_sets_of_a_set_follow_its_elements():
     assert tuple(simple_set.element for simple_set in domain.simple_sets) == elements
 
 
+# %% the set element of a value
+
+
+def test_the_set_element_of_a_held_value_is_its_element():
+    domain = Set.from_iterable(iterable=("red", "green", "blue"))
+    element = domain.set_element_of(element="green")
+    assert element == SetElement.from_data(
+        element="green", all_elements=domain.all_elements
+    )
+
+
+def test_a_value_the_set_does_not_hold_has_no_set_element():
+    all_elements = ("red", "green", "blue")
+    domain = Set.from_simple_sets(
+        SetElement.from_data(element="red", all_elements=all_elements)
+    )
+    assert domain.set_element_of(element="green") is None
+
+
 if __name__ == "__main__":
     unittest.main()

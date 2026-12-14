@@ -78,6 +78,33 @@ class SetElement(AbstractSimpleSet):
             instance.element = element
         return instance
 
+    @classmethod
+    def from_index(
+        cls,
+        *,
+        index: int,
+        all_elements: AllElements,
+        hash_map: HashMap,
+        cpp_all_elements: Any,
+    ) -> Self:
+        """
+        Create the set element of the element at a position of all elements whose hashes
+        are already known, which :meth:`from_data` would look up again.
+
+        :param index: The position of the element in ``all_elements``.
+        :param all_elements: The tuple of all elements.
+        :param hash_map: The element of every hash of ``all_elements``.
+        :param cpp_all_elements: The hashes of ``all_elements`` as the C++ object holds
+            them.
+        :return: The set element.
+        """
+        instance = cls.__new__(cls)
+        instance.all_elements = all_elements
+        instance.element = all_elements[index]
+        instance.__dict__["hash_map"] = hash_map
+        instance.cpp_object = rl.SetElement(index, cpp_all_elements)
+        return instance
+
     @cached_property
     def hash_map(self) -> HashMap:
         """
@@ -88,9 +115,11 @@ class SetElement(AbstractSimpleSet):
     def _from_cpp(self, *, cpp_object):
         if cpp_object.element_index == -1:
             return SetElement.from_data(element=None, all_elements=set())
-        return SetElement.from_data(
-            element=self.all_elements[cpp_object.element_index],
+        return SetElement.from_index(
+            index=cpp_object.element_index,
             all_elements=self.all_elements,
+            hash_map=self.hash_map,
+            cpp_all_elements=self.cpp_object.all_elements,
         )
 
     def contains(self, *, item: Self) -> bool:
@@ -130,8 +159,15 @@ class SetElement(AbstractSimpleSet):
         return Set.from_simple_sets(self)
 
     def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
-        return SetElement.from_data(
-            element=self.element, all_elements=self.all_elements
+        if self.cpp_object.element_index == -1:
+            return SetElement.from_data(
+                element=self.element, all_elements=self.all_elements
+            )
+        return SetElement.from_index(
+            index=self.cpp_object.element_index,
+            all_elements=self.all_elements,
+            hash_map=self.hash_map,
+            cpp_all_elements=self.cpp_object.all_elements,
         )
 
 
@@ -173,6 +209,22 @@ class Set(AbstractCompositeSet):
             instance.all_elements = tuple()
         return instance
 
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
+        """
+        Like :meth:`AbstractCompositeSet.__deepcopy__`, but the copy holds the elements
+        of this set, which are never changed once they are made.
+        """
+        if not self.all_elements:
+            return Set.from_simple_sets()
+        instance = Set.__new__(Set)
+        instance.simple_set_example = self.simple_set_example
+        instance.all_elements = self.all_elements
+        instance.cpp_object = rl.Set(
+            set(self.cpp_object.simple_sets),
+            self.simple_set_example.cpp_object.all_elements,
+        )
+        return instance
+
     def _from_cpp(self, *, cpp_object):
         return Set.from_simple_sets(
             *[
@@ -183,12 +235,33 @@ class Set(AbstractCompositeSet):
 
     @classmethod
     def from_iterable(cls, *, iterable: Iterable) -> Self:
+        """
+        :param iterable: The elements, each once, or with repetitions that are one
+            element.
+        :return: The set of every element, over all of them.
+        """
         all_elements = tuple(iterable)
+        if not all_elements:
+            return cls.from_simple_sets()
+        first = SetElement.from_data(element=all_elements[0], all_elements=all_elements)
+        if len(first.hash_map) != len(all_elements):
+            return cls.from_simple_sets(
+                *[
+                    SetElement.from_data(element=elem, all_elements=all_elements)
+                    for elem in all_elements
+                ]
+            )
         return cls.from_simple_sets(
+            first,
             *[
-                SetElement.from_data(element=elem, all_elements=all_elements)
-                for elem in all_elements
-            ]
+                SetElement.from_index(
+                    index=index,
+                    all_elements=all_elements,
+                    hash_map=first.hash_map,
+                    cpp_all_elements=first.cpp_object.all_elements,
+                )
+                for index in range(1, len(all_elements))
+            ],
         )
 
     @cached_property
@@ -197,6 +270,31 @@ class Set(AbstractCompositeSet):
         :return: A map that maps the hashes of each element in all_elements to the element.
         """
         return {hash(elem): elem for elem in self.all_elements}
+
+    @cached_property
+    def positions_of_elements(self) -> dict[Hashable, int]:
+        """
+        The position in :attr:`all_elements` of every element this set holds.
+        """
+        return {
+            self.all_elements[cpp_element.element_index]: cpp_element.element_index
+            for cpp_element in self.cpp_object.simple_sets
+        }
+
+    def set_element_of(self, *, element: Hashable) -> SetElement | None:
+        """
+        :param element: An element.
+        :return: The set element of it, if this set holds it; ``None`` otherwise.
+        """
+        position = self.positions_of_elements.get(element)
+        if position is None:
+            return None
+        return SetElement.from_index(
+            index=position,
+            all_elements=self.all_elements,
+            hash_map=self.hash_map,
+            cpp_all_elements=self.simple_set_example.cpp_object.all_elements,
+        )
 
     def is_singleton(self) -> bool:
         """
