@@ -182,7 +182,7 @@ def test_saving_to_another_srdf_file_keeps_the_loaded_spheres(interface, tmp_pat
     """
     saved_file = tmp_path / "saved.srdf"
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
-    interface.load_srdf(srdf_path=str(PR2.collision_spheres_file))
+    interface.load_srdf(srdf_path=str(PR2.collision_srdf_file))
     loaded_spheres = spheres_of_robot(interface)
 
     interface.safe_srdf(file_path=str(saved_file))
@@ -194,7 +194,7 @@ def test_saving_to_another_srdf_file_keeps_the_loaded_spheres(interface, tmp_pat
 
 def test_loading_another_robot_forgets_the_spheres(interface):
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
-    interface.load_srdf(srdf_path=str(PR2.collision_spheres_file))
+    interface.load_srdf(srdf_path=str(PR2.collision_srdf_file))
 
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
 

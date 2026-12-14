@@ -874,10 +874,9 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
     """
 
     @classproperty
-    def collision_spheres_file(cls) -> Path | None:
+    def collision_srdf_file(cls) -> Path | None:
         """
-        Overrides :meth:`AbstractRobot.collision_spheres_file` with a file that also
-        holds the self-collision matrix.
+        Overrides :meth:`AbstractRobot.collision_srdf_file`.
 
         Its spheres cover the links of both arms that it does not exclude from all
         collision checks, and the two front casters.
@@ -888,6 +887,14 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
             / "collision_configs"
             / "pr2.srdf"
         )
+
+    @classproperty
+    def base_buffer_zone_distance(cls) -> float:
+        """
+        The buffer zone distance, in meters, that keeps the mobile base and its front
+        casters away from obstacles.
+        """
+        return 0.15
 
     @classmethod
     def get_ros_file_path(cls) -> str:
@@ -923,17 +930,13 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
         )
         self.tighten_dof_velocity_limits_of_1dof_connections(new_limits=vel_limits)
 
-    def _setup_collision_rules(self):
-        """
-        Loads the SRDF file for the PR2 robot, if it exists.
-        """
+    def _setup_collision_rules(self) -> None:
         self._world.collision_manager.add_ignore_collision_rule(
             rule=SelfCollisionMatrixRule.from_collision_srdf(
-                file_path=str(self.collision_spheres_file), world=self._world
+                file_path=str(self.collision_srdf_file), world=self._world
             )
         )
 
-        base_buffer_zone_distance = 0.15
         self._world.collision_manager.extend_default_rules(
             rules=[
                 AvoidExternalCollisions(
@@ -957,7 +960,7 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
                     ),
                 ),
                 AvoidExternalCollisions(
-                    buffer_zone_distance=base_buffer_zone_distance,
+                    buffer_zone_distance=self.base_buffer_zone_distance,
                     violated_distance=0.05,
                     robot=self,
                     body_subset={
@@ -969,7 +972,7 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
                 # The front casters reach as far forward as the base, but sit closer to
                 # the floor than the base's violated distance.
                 AvoidExternalCollisions(
-                    buffer_zone_distance=base_buffer_zone_distance,
+                    buffer_zone_distance=self.base_buffer_zone_distance,
                     violated_distance=0.0,
                     robot=self,
                     body_subset={

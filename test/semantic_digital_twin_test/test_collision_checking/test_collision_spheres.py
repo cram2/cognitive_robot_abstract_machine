@@ -511,7 +511,7 @@ def pr2_srdf_copy(tmp_path: Path) -> Path:
     """
     :return: A copy of the SRDF file of the PR2.
     """
-    return Path(shutil.copy(PR2.collision_spheres_file, tmp_path))
+    return Path(shutil.copy(PR2.collision_srdf_file, tmp_path))
 
 
 def spheres_in_srdf_file(path: Path) -> dict[str, list[list[float]]]:
@@ -597,7 +597,7 @@ def test_loading_spheres_of_a_link_without_a_body_fails(sphere_world: World):
     with pytest.raises(WorldEntityNotFoundError):
         with sphere_world.modify_world():
             SRDFCollisionSpheres(
-                srdf_file=PR2.collision_spheres_file
+                srdf_file=PR2.collision_srdf_file
             ).load_collision_spheres(bodies=sphere_world.bodies)
 
 
@@ -630,7 +630,7 @@ def test_the_pr2_links_have_the_spheres_of_its_srdf_file(pr2_world_copy: World):
         body.name.name: center_and_radius(body.collision_spheres)
         for body in pr2_world_copy.bodies
         if body.collision_spheres
-    } == spheres_in_srdf_file(PR2.collision_spheres_file)
+    } == spheres_in_srdf_file(PR2.collision_srdf_file)
 
 
 def test_every_link_with_spheres_is_checked_against_obstacles(

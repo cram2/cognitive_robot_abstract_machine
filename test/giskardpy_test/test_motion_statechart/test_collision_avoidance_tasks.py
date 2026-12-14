@@ -243,10 +243,10 @@ def drive_bot_at_environment(
                 ),
             ),
             ExternalCollisionAvoidance(),
-            local_min := LocalMinimumReached(),
+            local_minimum := LocalMinimumReached(),
         ]
     )
-    statechart.add_node(node=EndMotion.when_true(node=local_min))
+    statechart.add_node(node=EndMotion.when_true(node=local_minimum))
     executor.compile(statechart=statechart)
     executor.tick_until_end(timeout=500)
 
@@ -2685,7 +2685,7 @@ def drive_the_pr2_base_into_the_wall(world: World) -> None:
     :raises TickLimitReachedError: If the base never comes to rest.
     """
     robot = world.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[0]
-    local_min = LocalMinimumReached()
+    local_minimum = LocalMinimumReached()
     run_to_end(
         world,
         [
@@ -2698,9 +2698,9 @@ def drive_the_pr2_base_into_the_wall(world: World) -> None:
                 ),
             ),
             ExternalCollisionAvoidance(robot=robot),
-            local_min,
+            local_minimum,
         ],
-        end_when=local_min,
+        end_when=local_minimum,
     )
 
 
@@ -2820,7 +2820,7 @@ def reach_through_the_window(world: World) -> None:
     :raises TickLimitReachedError: If the arm never comes to rest.
     """
     robot = world.get_semantic_annotations_by_type(semantic_annotation_type=PR2)[0]
-    local_min = LocalMinimumReached()
+    local_minimum = LocalMinimumReached()
     run_to_end(
         world,
         [
@@ -2837,9 +2837,9 @@ def reach_through_the_window(world: World) -> None:
             ),
             ExternalCollisionAvoidance(robot=robot),
             SelfCollisionAvoidance(robot=robot),
-            local_min,
+            local_minimum,
         ],
-        end_when=local_min,
+        end_when=local_minimum,
     )
 
 

@@ -1421,24 +1421,24 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
         return False
 
     @classproperty
-    def collision_spheres_file(cls) -> Path | None:
+    def collision_srdf_file(cls) -> Path | None:
         """
-        :return: The SRDF file holding the collision spheres of this robot,
-            which its links are given when it is created, or None if no spheres are
-            saved for it.
+        :return: The SRDF file holding the collision configuration of this robot, such
+            as its self-collision matrix and the collision spheres its links are given
+            when it is created, or None if none is saved for it.
         """
         return None
 
     def _setup_collision_spheres(self) -> None:
         """
         Give the links of this robot the collision spheres its
-        :attr:`collision_spheres_file` saves for them.
+        :attr:`collision_srdf_file` saves for them.
         """
-        if self.collision_spheres_file is None:
+        if self.collision_srdf_file is None:
             return
-        SRDFCollisionSpheres(
-            srdf_file=self.collision_spheres_file
-        ).load_collision_spheres(bodies=self.bodies)
+        SRDFCollisionSpheres(srdf_file=self.collision_srdf_file).load_collision_spheres(
+            bodies=self.bodies
+        )
 
     @classmethod
     def from_description(cls) -> Self:
