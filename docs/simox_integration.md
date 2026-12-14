@@ -98,11 +98,16 @@ The integration uses upstream `GraspCandidate`; it does not depend on the old
 
 ## External service changes
 
-The paired service checkout captures the force-closure measurement immediately after
-each accepted grasp, preserves it through filtering and sorting, and returns it instead
-of a hardcoded true value. The message schema is unchanged. The old service may still
-return hardcoded flags, so deploy the paired service fix when relying on this metadata.
-The candidate service expects an empty kinematic chain and leaves IK to CoraPlex.
+The published [force-closure fix](https://github.com/zakaria-ouaddi/grasp_planner_service/commit/7d36807b8c369074c467ad529990e7b886ee3e89)
+captures the measurement after each accepted grasp and preserves it through filtering
+and sorting. The message schema is unchanged. The older `simox-zakaria` branch returns
+hardcoded force-closure flags.
+
+The demo is validated with the candidate-only service build and the portable robot
+bundles described in the demo instructions. That build expects an empty kinematic
+chain. The published force-closure fix carries the earlier PR2 XML at
+`grasp_test_files/resources/robots/pr2.xml`. The demo default uses the portable bundle
+at `grasp_test_files/resources/robots/pr2/pr2.xml`.
 
 The service does not receive a full environment or the robot's live joint state.
 By default, CoraPlex handles reachability using its own world. Neither the metadata nor
