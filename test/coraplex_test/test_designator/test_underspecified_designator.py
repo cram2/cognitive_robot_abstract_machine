@@ -242,12 +242,21 @@ class ClaimSlot(FunctionCall):
 
     function: Callable[[], None] | None = None
     """
-    Unused, since :meth:`run` claims the slot.
+    Unused, since :meth:`claim_slot` is called in its place.
     """
 
     failure_types: tuple[type[BaseException], ...] = (PlanFailure,)
 
-    def run(self) -> None:
+    def capture_work_input(self) -> Callable[[], None]:
+        return self.claim_slot
+
+    def claim_slot(self) -> None:
+        """
+        Claim :attr:`slot`, recording the attempt to the probe if there is one.
+
+        :raises PlanFailure: If the slot was claimed first, or this is the attempt this
+            node is told to fail on.
+        """
         world = self.context.world
         state = world.state[self.slot_dof_ids[self.slot]]
         if self.probe_key is not None:
