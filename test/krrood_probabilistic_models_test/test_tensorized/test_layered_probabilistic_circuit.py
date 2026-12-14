@@ -1494,10 +1494,10 @@ def test_log_likelihood_of_a_sparse_symbolic_circuit_agrees_with_rustworkx(
     """
     events = np.array(
         [
-            [1.5, 0],
-            [1.5, 1],
-            [2.5, 2],
-            [1.5, 5],
+            [0, 1.5],
+            [1, 1.5],
+            [2, 2.5],
+            [5, 1.5],
         ]
     )
     np.testing.assert_allclose(

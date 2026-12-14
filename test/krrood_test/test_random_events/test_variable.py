@@ -182,6 +182,26 @@ def test_a_set_given_as_the_value_of_a_symbolic_variable_is_the_value():
     assert variable_.make_value(value=variable_.domain) is variable_.domain
 
 
+def test_a_set_over_other_elements_is_read_as_its_elements_of_the_domain():
+    variable_ = Symbolic(
+        name="colour", domain=Set.from_iterable(iterable=("red", "green", "blue"))
+    )
+    value = variable_.make_value(value=Set.from_iterable(iterable=["blue"]))
+    assert value.all_elements == variable_.domain.all_elements
+    assert [simple_set.element for simple_set in value.simple_sets] == ["blue"]
+
+
+def test_a_set_element_over_other_elements_is_read_as_its_element_of_the_domain():
+    variable_ = Symbolic(
+        name="colour", domain=Set.from_iterable(iterable=("red", "green", "blue"))
+    )
+    value = variable_.make_value(
+        value=[SetElement.from_data(element="blue", all_elements=("blue",))]
+    )
+    assert value.all_elements == variable_.domain.all_elements
+    assert [simple_set.element for simple_set in value.simple_sets] == ["blue"]
+
+
 def test_the_type_of_a_class_is_a_variable_type():
     assert is_variable_type(type[Vessel])
 

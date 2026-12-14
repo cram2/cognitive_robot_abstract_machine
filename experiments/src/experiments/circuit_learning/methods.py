@@ -714,9 +714,7 @@ class RandomTensorizedSumProductNetworkByExpectationMaximization(
             circuit=self.random_circuit(dataset=dataset),
             representation=ProbabilisticCircuit,
         )
-        rows = dataset.train[
-            [variable.name for variable in circuit.variables]
-        ].to_numpy()
+        rows = dataset.encoded(frame=dataset.train)
         history = context.convergence.history_until_converged(
             training=ExpectationMaximizationTraining(
                 arguments=(rows,),

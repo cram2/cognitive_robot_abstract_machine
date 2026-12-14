@@ -178,23 +178,27 @@ class Symbolic(Variable):
             domain=cpp_object.domain._from_cpp(cpp_object=cpp_object.domain),
         )
 
-    def make_value(self, *, value) -> Set:
+    def make_value(self, *, value: Any) -> Set:
+        """
+        Like :meth:`Variable.make_value`; a set or set element over other elements than
+        the domain stands for its elements of the domain.
+        """
         if isinstance(value, Set):
-            return value
+            if self.holds_positions_in_domain(value=value):
+                return value
+            value = [simple_set.element for simple_set in value.simple_sets]
         if self.names_one_element(value=value):
             value = [value]
 
         parsed_value = []
 
-        # try to match the values to the set elements
         for v in value:
-            # if the value is already a SetElement, append it
-            if isinstance(v, SetElement):
+            if isinstance(v, SetElement) and self.holds_positions_in_domain(value=v):
                 parsed_value.append(v)
-
-            # if not, try to find the matching element
             else:
-                match = self.domain.set_element_of(element=v)
+                match = self.domain.set_element_of(
+                    element=v.element if isinstance(v, SetElement) else v
+                )
                 if match is None:
                     raise ValueError(
                         f"Value {value} not in domain of variable {self}. "
@@ -203,6 +207,17 @@ class Symbolic(Variable):
                 parsed_value.append(match)
 
         return Set.from_simple_sets(*parsed_value)
+
+    def holds_positions_in_domain(self, *, value: Set | SetElement) -> bool:
+        """
+        :param value: A set or set element.
+        :return: Whether the value is over the elements of the domain, so that its
+            positions are positions in the domain.
+        """
+        return (
+            value.all_elements is self.domain.all_elements
+            or value.all_elements == self.domain.all_elements
+        )
 
     @staticmethod
     def names_one_element(*, value: Any) -> bool:

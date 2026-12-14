@@ -813,7 +813,7 @@ def _make_indicator_mixture(
                 )
             )
         indicator = SymbolicDistribution.from_probabilities_of_elements(
-            variable=branch_variable, probabilities={element: 1.0}
+            variable=branch_variable, probabilities={element.element: 1.0}
         )
         product.add_subcircuit(subcircuit=leaf(indicator, circuit))
         sum_root.add_subcircuit(subcircuit=product, log_weight=0.0)

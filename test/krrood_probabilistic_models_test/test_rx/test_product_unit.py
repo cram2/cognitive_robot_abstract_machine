@@ -130,10 +130,10 @@ def test_marginal_without_variables_is_none(product):
     assert product.marginal(variables=[]) is None
 
 
-def test_a_product_over_symbolic_and_continuous_variables_reads_domain_elements(x):
+def test_a_product_over_symbolic_and_continuous_variables_reads_positions(x):
     """
-    Rows that hold a domain element for the symbolic variable and a number for the
-    continuous one have the likelihood of both factors.
+    Rows that hold the position of a domain element for the symbolic variable and a
+    number for the continuous one have the likelihood of both factors.
     """
     animal = Symbolic(name="animal", domain=Set.from_iterable(iterable=["cat", "dog"]))
     circuit = ProbabilisticCircuit()
@@ -148,7 +148,12 @@ def test_a_product_over_symbolic_and_continuous_variables_reads_domain_elements(
             circuit,
         )
     )
-    rows = np.array([["dog", 0.5], ["cat", -1.0]], dtype=object)
+    rows = np.array(
+        [
+            [animal.domain.element_indices["dog"], 0.5],
+            [animal.domain.element_indices["cat"], -1.0],
+        ]
+    )
 
     assert circuit.log_likelihood(events=rows) == pytest.approx(
         np.log([0.75, 0.25]) + norm.logpdf([0.5, -1.0])
