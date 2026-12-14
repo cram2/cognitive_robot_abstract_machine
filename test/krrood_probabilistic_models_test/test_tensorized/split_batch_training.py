@@ -49,11 +49,11 @@ def train_on_split_batches() -> SplitBatchTrainingResult:
     of every epoch has a number of rows no number of devices above two divides.
     """
     np.random.seed(0)
-    host = MixtureOfProductsCase(Continuous(name="x"), Continuous(name="y")).circuit(
-        np, BlockEdgeMatrix
-    )
-    circuit = host.to_namespace(jnp)
-    data = jnp.asarray(host.sample(450))
+    host = MixtureOfProductsCase(
+        x=Continuous(name="x"), y=Continuous(name="y")
+    ).circuit(namespace=np, edge_matrix_type=BlockEdgeMatrix)
+    circuit = host.to_namespace(namespace=jnp)
+    data = jnp.asarray(host.sample(amount=450))
     gradient_descent = JaxGradientDescent(
         layer=circuit.root,
         loss=AverageNegativeLogLikelihood(),

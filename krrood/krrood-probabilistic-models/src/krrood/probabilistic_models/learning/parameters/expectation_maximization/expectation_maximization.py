@@ -52,7 +52,7 @@ if TYPE_CHECKING:
 
 
 # %% learning data structures
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class LearnableUnits:
     """
     The units whose parameters expectation maximization updates.
@@ -69,7 +69,7 @@ class LearnableUnits:
     """
 
     @classmethod
-    def from_units(cls, units: Collection[Unit]) -> LearnableUnits:
+    def from_units(cls, *, units: Collection[Unit]) -> LearnableUnits:
         """
         Select the sum and leaf units among some units; product units have no
         parameters.
@@ -81,7 +81,7 @@ class LearnableUnits:
         """
         leaf_units = frozenset(unit for unit in units if isinstance(unit, LeafUnit))
         for leaf_unit in leaf_units:
-            if not cls._can_fit(leaf_unit.distribution):
+            if not cls._can_fit(distribution=leaf_unit.distribution):
                 raise UnsupportedLeafDistributionError(
                     distribution=leaf_unit.distribution
                 )
@@ -89,7 +89,7 @@ class LearnableUnits:
         return cls(sum_units=sum_units, leaf_units=leaf_units)
 
     @staticmethod
-    def _can_fit(distribution: ProbabilisticModel) -> bool:
+    def _can_fit(*, distribution: ProbabilisticModel) -> bool:
         """
         Check whether the maximization step can fit a leaf distribution to weighted
         rows.
@@ -105,7 +105,7 @@ class LearnableUnits:
         return isinstance(distribution, (GaussianDistribution, DiscreteDistribution))
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ExpectationStepResult:
     """
     The posterior statistics of one expectation step.
@@ -167,6 +167,7 @@ class ExpectationMaximization:
 
     def learn(
         self,
+        *,
         circuit: ProbabilisticCircuit,
         data: SampleArray,
         learnable_units: LearnableUnits,
@@ -187,13 +188,18 @@ class ExpectationMaximization:
             return []
         history = []
         for _ in range(iterations):
-            expectation = self._expectation_step(circuit, data)
+            expectation = self._expectation_step(circuit=circuit, data=data)
             history.append(expectation.average_log_likelihood)
-            self._maximization_step(circuit, learnable_units, expectation, data)
+            self._maximization_step(
+                circuit=circuit,
+                learnable_units=learnable_units,
+                expectation=expectation,
+                data=data,
+            )
         return history
 
     def _expectation_step(
-        self, circuit: ProbabilisticCircuit, data: SampleArray
+        self, *, circuit: ProbabilisticCircuit, data: SampleArray
     ) -> ExpectationStepResult:
         """
         Evaluate the whole circuit and pass the responsibilities from the root down to
@@ -210,12 +216,17 @@ class ExpectationMaximization:
         log_responsibilities[:, circuit.root.index] = 0.0
 
         for unit in itertools.chain.from_iterable(circuit.layers):
-            self._add_responsibility_to_children(unit, log_responsibilities)
+            self._add_responsibility_to_children(
+                unit=unit, log_responsibilities=log_responsibilities
+            )
 
-        return ExpectationStepResult(average_log_likelihood, log_responsibilities)
+        return ExpectationStepResult(
+            average_log_likelihood=average_log_likelihood,
+            log_responsibilities=log_responsibilities,
+        )
 
     def _add_responsibility_to_children(
-        self, unit: Unit, log_responsibilities: SampleNodeValues
+        self, *, unit: Unit, log_responsibilities: SampleNodeValues
     ) -> None:
         """
         Add the share of a unit's responsibility for every row to each of its children.
@@ -234,20 +245,26 @@ class ExpectationMaximization:
         if isinstance(unit, SumUnit):
             for log_weight, child in unit.log_weighted_subcircuits:
                 self._accumulate(
-                    log_responsibilities,
-                    child,
-                    self._edge_log_responsibility(
-                        log_responsibilities, unit, log_weight, child
+                    log_responsibilities=log_responsibilities,
+                    unit=child,
+                    log_responsibility=self._edge_log_responsibility(
+                        log_responsibilities=log_responsibilities,
+                        sum_unit=unit,
+                        log_weight=log_weight,
+                        child=child,
                     ),
                 )
             return
         for child in unit.subcircuits:
             self._accumulate(
-                log_responsibilities, child, log_responsibilities[:, unit.index]
+                log_responsibilities=log_responsibilities,
+                unit=child,
+                log_responsibility=log_responsibilities[:, unit.index],
             )
 
     @staticmethod
     def _edge_log_responsibility(
+        *,
         log_responsibilities: SampleNodeValues,
         sum_unit: SumUnit,
         log_weight: float,
@@ -276,6 +293,7 @@ class ExpectationMaximization:
 
     @staticmethod
     def _accumulate(
+        *,
         log_responsibilities: SampleNodeValues,
         unit: Unit,
         log_responsibility: SampleValues,
@@ -294,6 +312,7 @@ class ExpectationMaximization:
 
     def _maximization_step(
         self,
+        *,
         circuit: ProbabilisticCircuit,
         learnable_units: LearnableUnits,
         expectation: ExpectationStepResult,
@@ -314,10 +333,10 @@ class ExpectationMaximization:
                     np.exp(
                         logsumexp(
                             self._edge_log_responsibility(
-                                expectation.log_responsibilities,
-                                sum_unit,
-                                log_weight,
-                                child,
+                                log_responsibilities=expectation.log_responsibilities,
+                                sum_unit=sum_unit,
+                                log_weight=log_weight,
+                                child=child,
                             )
                         )
                     )
@@ -328,9 +347,11 @@ class ExpectationMaximization:
             if float(np.sum(counts)) <= 0.0:
                 continue
             for (_, child), log_weight in zip(
-                log_weighted_children, self._normalized_log_weights(counts)
+                log_weighted_children, self._normalized_log_weights(counts=counts)
             ):
-                circuit.add_edge(sum_unit, child, log_weight=float(log_weight))
+                circuit.add_edge(
+                    parent=sum_unit, child=child, log_weight=float(log_weight)
+                )
             sum_unit.normalize()
 
         variable_to_index_map = circuit.variable_to_index_map
@@ -339,10 +360,13 @@ class ExpectationMaximization:
             if float(np.sum(weights)) <= 0.0:
                 continue
             self._update_leaf_distribution(
-                leaf_unit, data, weights, variable_to_index_map
+                leaf_unit=leaf_unit,
+                data=data,
+                weights=weights,
+                variable_to_index_map=variable_to_index_map,
             )
 
-    def _normalized_log_weights(self, counts: np.ndarray) -> np.ndarray:
+    def _normalized_log_weights(self, *, counts: np.ndarray) -> np.ndarray:
         """
         Turn the expected counts of a sum unit's children into log-weights.
 
@@ -357,6 +381,7 @@ class ExpectationMaximization:
 
     def _update_leaf_distribution(
         self,
+        *,
         leaf_unit: LeafUnit,
         data: SampleArray,
         weights: SampleValues,
@@ -374,12 +399,15 @@ class ExpectationMaximization:
         values = data[:, variable_to_index_map[distribution.variable]]
 
         if isinstance(distribution, GaussianDistribution):
-            self._fit_gaussian(distribution, values, weights)
+            self._fit_gaussian(
+                distribution=distribution, values=values, weights=weights
+            )
             return
-        self._fit_discrete(distribution, values, weights)
+        self._fit_discrete(distribution=distribution, values=values, weights=weights)
 
     def _fit_gaussian(
         self,
+        *,
         distribution: GaussianDistribution,
         values: SampleColumn,
         weights: SampleValues,
@@ -402,6 +430,7 @@ class ExpectationMaximization:
 
     @staticmethod
     def _fit_discrete(
+        *,
         distribution: DiscreteDistribution,
         values: SampleColumn,
         weights: SampleValues,
@@ -450,13 +479,16 @@ class ExpectationMaximizationTraining(MiniBatchTraining):
     def step_on_batch(self, *, batch: tuple[SampleArray, ...]) -> float:
         [data] = batch
         [average_log_likelihood] = self.expectation_maximization.learn(
-            self.circuit, data, self.learnable_units, 1
+            circuit=self.circuit,
+            data=data,
+            learnable_units=self.learnable_units,
+            iterations=1,
         )
         return -average_log_likelihood
 
 
 # %% learning method
-@dataclass
+@dataclass(kw_only=True)
 class ExpectationMaximizationLearning(LearningMethod):
     """
     Fits a copy of a starting circuit on a dataframe by learning all of its parameters
@@ -483,6 +515,7 @@ class ExpectationMaximizationLearning(LearningMethod):
 
     def fit(
         self,
+        *,
         data: pd.DataFrame,
         variables: Iterable[AnnotatedVariable] | None = None,
     ) -> ProbabilisticCircuit:
@@ -506,9 +539,9 @@ class ExpectationMaximizationLearning(LearningMethod):
                     given_variables=frozenset(given_variables),
                 )
         self.expectation_maximization.learn(
-            circuit,
-            data[[variable.name for variable in circuit.variables]].to_numpy(),
-            LearnableUnits.from_units(circuit.nodes()),
-            self.iterations,
+            circuit=circuit,
+            data=data[[variable.name for variable in circuit.variables]].to_numpy(),
+            learnable_units=LearnableUnits.from_units(units=circuit.nodes()),
+            iterations=self.iterations,
         )
         return circuit

@@ -36,8 +36,10 @@ class InstallValue(StrEnum):
     """PyTorch index serving CPU wheels."""
     INDEX_ARGUMENT = "--extra-index-url"
     """Argument adding the CPU package index."""
-    DRAKE = "drake"
-    """Optional Drake distribution."""
+    DIGITAL_TWIN_PROJECT = "semantic_digital_twin/pyproject.toml"
+    """Dependency metadata whose ``iris`` extra declares Drake."""
+    IRIS_EXTRA = "iris"
+    """Extra of the semantic digital twin that installs Drake."""
     VISION_PROJECT = "robokudo/pyproject.toml"
     """Dependency metadata for optional vision requirements."""
     PIP = "pip"
@@ -190,7 +192,11 @@ def test_shared_installer_selects_drake(
         Program.UV,
         InstallValue.PIP,
         InstallValue.INSTALL,
-        InstallValue.DRAKE,
+        InstallValue.REQUIREMENTS,
+        InstallValue.DIGITAL_TWIN_PROJECT,
+        CommandArgument.EXTRA,
+        InstallValue.IRIS_EXTRA,
+        InstallValue.NO_SOURCES,
     ]
 
 

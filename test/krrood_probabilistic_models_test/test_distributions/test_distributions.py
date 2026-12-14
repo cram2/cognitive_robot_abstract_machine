@@ -95,8 +95,8 @@ def dirac_delta(x) -> DiracDeltaDistribution:
 )
 def test_samples_lie_in_the_support(distribution_fixture, request):
     distribution: UnivariateDistribution = request.getfixturevalue(distribution_fixture)
-    samples = distribution.sample(100)
-    assert np.all(distribution.likelihood(samples) > 0)
+    samples = distribution.sample(amount=100)
+    assert np.all(distribution.likelihood(events=samples) > 0)
 
 
 @pytest.mark.parametrize(
@@ -123,13 +123,13 @@ def test_serialization_round_trip(distribution_fixture, request):
 
 
 def test_integer_likelihood(integer_distribution):
-    likelihood = integer_distribution.likelihood(np.array([[1], [2], [3], [4]]))
+    likelihood = integer_distribution.likelihood(events=np.array([[1], [2], [3], [4]]))
     assert likelihood == pytest.approx([4 / 20, 5 / 20, 0, 11 / 20])
 
 
 def test_integer_probability(integer_distribution, integer_variable):
     event = SimpleEvent.from_data({integer_variable: closed(1, 3)}).as_composite_set()
-    assert integer_distribution.probability(event) == pytest.approx(9 / 20)
+    assert integer_distribution.probability(event=event) == pytest.approx(9 / 20)
 
 
 def test_integer_mode(integer_distribution, integer_variable):
@@ -145,7 +145,7 @@ def test_integer_truncation(integer_distribution, integer_variable):
     event = SimpleEvent.from_data(
         {integer_variable: closed(0, 1) | closed(3, 4)}
     ).as_composite_set()
-    truncation = integer_distribution.truncated(event)
+    truncation = integer_distribution.truncated(event=event)
     assert truncation.probability == pytest.approx(15 / 20)
     assert truncation.distribution.probabilities[1] == pytest.approx(4 / 15)
     assert truncation.distribution.probabilities[4] == pytest.approx(11 / 15)
@@ -155,7 +155,7 @@ def test_integer_truncation_to_an_impossible_event(
     integer_distribution, integer_variable
 ):
     event = SimpleEvent.from_data({integer_variable: open(0, 1)}).as_composite_set()
-    truncation = integer_distribution.truncated(event)
+    truncation = integer_distribution.truncated(event=event)
     assert truncation.distribution is None
     assert truncation.probability == 0
 
@@ -165,7 +165,7 @@ def test_integer_truncation_to_a_singleton(integer_variable):
         variable=integer_variable, probabilities=MissingDict(float, {1: 0.3, 2: 0.7})
     )
     event = SimpleEvent.from_data({integer_variable: singleton(1)}).as_composite_set()
-    truncation = distribution.truncated(event, singleton_allowed=True)
+    truncation = distribution.truncated(event=event, singleton_allowed=True)
     assert isinstance(truncation.distribution, IntegerDistribution)
     assert truncation.distribution.probabilities[1] == 1.0
     assert truncation.probability == pytest.approx(0.3)
@@ -189,7 +189,7 @@ def test_integer_likelihood_of_minus_one(integer_variable):
     distribution = IntegerDistribution(
         variable=integer_variable, probabilities=probabilities
     )
-    likelihood = distribution.likelihood(np.array([[-2], [-1], [0]]))
+    likelihood = distribution.likelihood(events=np.array([[-2], [-1], [0]]))
     assert likelihood == pytest.approx(
         [probabilities[-2], probabilities[-1], probabilities[0]]
     )
@@ -218,7 +218,7 @@ def test_integer_support_without_probabilities_is_empty(integer_variable):
 
 def test_integer_cumulative_distribution_function(integer_distribution):
     cdf = integer_distribution.cumulative_distribution_function(
-        np.array([[0], [1], [2], [3], [4]])
+        events=np.array([[0], [1], [2], [3], [4]])
     )
     assert cdf == pytest.approx([0, 4 / 20, 9 / 20, 9 / 20, 1])
 
@@ -250,7 +250,7 @@ def test_symbolic_probability(letter_distribution, letter_variable):
     event = SimpleEvent.from_data(
         {letter_variable: (Letter.A, Letter.C)}
     ).as_composite_set()
-    assert letter_distribution.probability(event) == pytest.approx(7 / 20)
+    assert letter_distribution.probability(event=event) == pytest.approx(7 / 20)
 
 
 def test_symbolic_support(letter_distribution, letter_variable):
@@ -262,11 +262,11 @@ def test_symbolic_support(letter_distribution, letter_variable):
 
 
 def test_symbolic_fit(letter_distribution, letter_variable):
-    letter_distribution.fit_from_indices([Letter.A, Letter.B, Letter.B, Letter.B])
+    letter_distribution.fit_from_indices(data=[Letter.A, Letter.B, Letter.B, Letter.B])
     a = SimpleEvent.from_data({letter_variable: Letter.A}).as_composite_set()
     b = SimpleEvent.from_data({letter_variable: Letter.B}).as_composite_set()
-    assert letter_distribution.probability(a) == 1 / 4
-    assert letter_distribution.probability(b) == 3 / 4
+    assert letter_distribution.probability(event=a) == 1 / 4
+    assert letter_distribution.probability(event=b) == 3 / 4
 
 
 def test_symbolic_truncation_to_a_singleton():
@@ -276,7 +276,7 @@ def test_symbolic_truncation_to_a_singleton():
         probabilities=MissingDict(float, {hash("a"): 0.4, hash("b"): 0.6}),
     )
     event = SimpleEvent.from_data({variable: "a"}).as_composite_set()
-    truncation = distribution.truncated(event, singleton_allowed=True)
+    truncation = distribution.truncated(event=event, singleton_allowed=True)
     assert isinstance(truncation.distribution, SymbolicDistribution)
     assert truncation.probability == pytest.approx(0.4)
 
@@ -306,36 +306,38 @@ def test_symbolic_likelihood_survives_a_category_whose_hash_exceeds_the_modulus(
 
 
 def test_dirac_delta_likelihood(dirac_delta):
-    assert list(dirac_delta.likelihood(np.array([[0], [1]]))) == [2, 0]
+    assert list(dirac_delta.likelihood(events=np.array([[0], [1]]))) == [2, 0]
 
 
 def test_dirac_delta_cumulative_distribution_function(dirac_delta):
-    cdf = dirac_delta.cumulative_distribution_function(np.array([[-1], [0], [1]]))
+    cdf = dirac_delta.cumulative_distribution_function(
+        events=np.array([[-1], [0], [1]])
+    )
     assert list(cdf) == [0, 1, 1]
 
 
 def test_dirac_delta_probability_of_an_event_holding_the_location(dirac_delta, x):
     event = SimpleEvent.from_data({x: closed(0, 1) | closed(1.5, 2)}).as_composite_set()
-    assert dirac_delta.probability(event) == 1
+    assert dirac_delta.probability(event=event) == 1
 
 
 def test_dirac_delta_probability_of_an_event_beside_the_location(dirac_delta, x):
     event = SimpleEvent.from_data(
         {x: open_closed(dirac_delta.tolerance, 1)}
     ).as_composite_set()
-    assert dirac_delta.probability(event) == 0.0
+    assert dirac_delta.probability(event=event) == 0.0
 
 
 def test_dirac_delta_truncation_to_an_event_holding_the_location(dirac_delta, x):
     event = SimpleEvent.from_data({x: closed(-1, 2)}).as_composite_set()
-    truncation = dirac_delta.truncated(event)
+    truncation = dirac_delta.truncated(event=event)
     assert truncation.distribution == dirac_delta
     assert truncation.probability == 1
 
 
 def test_dirac_delta_truncation_to_an_impossible_event(dirac_delta, x):
     event = SimpleEvent.from_data({x: closed(1, 2)}).as_composite_set()
-    truncation = dirac_delta.truncated(event)
+    truncation = dirac_delta.truncated(event=event)
     assert truncation.distribution is None
     assert truncation.probability == 0
 
@@ -352,8 +354,8 @@ def test_dirac_delta_truncation_to_its_own_support_keeps_the_distribution(x):
         {x: distribution.univariate_support}
     ).as_composite_set()
     assert distribution.univariate_support.simple_sets[0].lower != distribution.location
-    assert distribution.probability(support) == 1.0
-    truncation = distribution.truncated(support)
+    assert distribution.probability(event=support) == 1.0
+    truncation = distribution.truncated(event=support)
     assert truncation.distribution == distribution
     assert truncation.probability == 1.0
 
@@ -362,12 +364,12 @@ def test_dirac_delta_truncation_to_a_singleton(x):
     distribution = DiracDeltaDistribution(variable=x, location=1.0, density_cap=2.0)
 
     at_location = SimpleEvent.from_data({x: singleton(1.0)}).as_composite_set()
-    truncation = distribution.truncated(at_location)
+    truncation = distribution.truncated(event=at_location)
     assert truncation.distribution == distribution
     assert truncation.probability == pytest.approx(1.0)
 
     elsewhere = SimpleEvent.from_data({x: singleton(0.0)}).as_composite_set()
-    truncation = distribution.truncated(elsewhere, singleton_allowed=True)
+    truncation = distribution.truncated(event=elsewhere, singleton_allowed=True)
     assert truncation.distribution is None
     assert truncation.probability == 0.0
 
@@ -379,14 +381,14 @@ def test_dirac_delta_mode(dirac_delta):
 
 
 def test_dirac_delta_samples_are_its_location(dirac_delta):
-    assert np.all(dirac_delta.likelihood(dirac_delta.sample(100)) == 2)
+    assert np.all(dirac_delta.likelihood(events=dirac_delta.sample(amount=100)) == 2)
 
 
 def test_dirac_delta_moments(dirac_delta, x):
-    expectation = dirac_delta.expectation([x])
+    expectation = dirac_delta.expectation(variables=[x])
     assert expectation[x] == 0
-    assert dirac_delta.variance([x])[x] == 0
-    assert dirac_delta.moment(VariableMap({x: 3}), expectation)[x] == 0
+    assert dirac_delta.variance(variables=[x])[x] == 0
+    assert dirac_delta.moment(order=VariableMap({x: 3}), center=expectation)[x] == 0
 
 
 def test_dirac_delta_scaling_multiplies_the_location(x):

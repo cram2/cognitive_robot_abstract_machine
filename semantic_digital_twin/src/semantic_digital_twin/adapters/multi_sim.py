@@ -112,6 +112,7 @@ from semantic_digital_twin.world_description.world_modification import (
     AddKinematicStructureEntityModification,
     AddActuatorModification,
     AddConnectionModification,
+    MoveBranchModification,
 )
 from krrood.patterns.called_positionally import called_positionally
 
@@ -4321,10 +4322,17 @@ class MultiSimSynchronizer(ModelChangeCallback, ABC):
                     element_names=self.element_names,
                 )
             elif isinstance(modification, AddConnectionModification):
-                connection = modification.connection
                 self.entity_spawner.spawn(
                     simulator=self.simulator,
-                    entity=connection,
+                    entity=modification.connection,
+                    element_names=self.element_names,
+                )
+            elif isinstance(modification, MoveBranchModification):
+                self.entity_spawner.spawn(
+                    simulator=self.simulator,
+                    entity=self._world.get_parent_connection_by_child_id(
+                        child_id=modification.child_id
+                    ),
                     element_names=self.element_names,
                 )
             elif isinstance(modification, AddActuatorModification):

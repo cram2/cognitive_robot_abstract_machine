@@ -143,7 +143,7 @@ def layered(*, circuit: StructuredDeterministicCircuit) -> LayeredProbabilisticC
     :return: The circuit converted into a layered circuit.
     """
     return CircuitRepresentations().convert(
-        circuit.circuit, LayeredProbabilisticCircuit
+        circuit=circuit.circuit, representation=LayeredProbabilisticCircuit
     )
 
 

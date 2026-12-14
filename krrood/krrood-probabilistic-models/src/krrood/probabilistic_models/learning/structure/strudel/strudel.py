@@ -114,7 +114,7 @@ class SymbolicStates(VariableStates[Symbolic]):
     def states_of_values(
         self, *, values: npt.NDArray[np.float64]
     ) -> npt.NDArray[np.int64]:
-        return SymbolicEncoding(variable=self.variable).indices_of_hashes(values)
+        return SymbolicEncoding(variable=self.variable).indices_of_hashes(values=values)
 
     def leaf_distribution(self, *, state: int) -> SymbolicDistribution:
         element = SymbolicEncoding(variable=self.variable).elements[state]
@@ -557,7 +557,7 @@ class StructuredDeterministicCircuit:
         """
         unit = ProductUnit(probabilistic_circuit=self.circuit)
         for child in children:
-            unit.add_subcircuit(child)
+            unit.add_subcircuit(subcircuit=child)
         self.supports[unit.index] = CubeSupport.product_support(
             supports=[self.supports[child.index] for child in children]
         )
@@ -571,7 +571,7 @@ class StructuredDeterministicCircuit:
         """
         unit = SumUnit(probabilistic_circuit=self.circuit)
         for log_weight, child in log_weighted_children:
-            unit.add_subcircuit(child, log_weight)
+            unit.add_subcircuit(subcircuit=child, log_weight=log_weight)
         self.supports[unit.index] = CubeSupport.union_support(
             supports=[self.supports[child.index] for _, child in log_weighted_children]
         )
@@ -762,8 +762,10 @@ class StructuredDeterministicCircuit:
                 )
                 for child in product.subcircuits
             ]
-            edge.sum_unit.add_subcircuit(self.new_product(children=factors), 0.0)
-        self.circuit.remove_edge(edge.sum_unit, product)
+            edge.sum_unit.add_subcircuit(
+                subcircuit=self.new_product(children=factors), log_weight=0.0
+            )
+        self.circuit.remove_edge(parent=edge.sum_unit, child=product)
         self.remove_unreachable_units(root=root)
 
     def conditioned(
@@ -871,7 +873,7 @@ class StructuredDeterministicCircuit:
         for index in list(self.circuit.graph.node_indices()):
             if index not in reachable:
                 del self.supports[index]
-                self.circuit.remove_node(self.circuit.graph[index])
+                self.circuit.remove_node(unit=self.circuit.graph[index])
 
 
 # %% Strudel
@@ -1010,7 +1012,7 @@ class Strudel:
             )
         return StrudelRun(
             circuit=CircuitRepresentations().convert(
-                searched.circuit, LayeredProbabilisticCircuit
+                circuit=searched.circuit, representation=LayeredProbabilisticCircuit
             ),
             mean_validation_log_likelihoods=scores,
         )
