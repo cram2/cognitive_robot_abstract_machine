@@ -27,10 +27,12 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Table,
 )
 from semantic_digital_twin.world_description.connections import ScrewAxisConnection
+from semantic_digital_twin.world_description.geometry import Box, Color, Scale
 
 from ..dataset.worlds import (
     BRICKS_TEXTURE,
     CUP_MESH,
+    PACKAGED_CUP,
     UV_MAPPED_MESH,
     WrittenSurface,
 )
@@ -166,6 +168,18 @@ def test_a_single_mesh_is_copied_with_its_material_library(kitchen, tmp_path):
     assert description.material_library == f"{BundleFile.OBJECT_MESHES}/{key}/cup.mtl"
 
 
+def test_a_mesh_named_by_its_ros_package_is_copied(kitchen, tmp_path, ros_package):
+    [mesh] = kitchen.cup.visual.shapes
+    mesh.filename = PACKAGED_CUP
+    key = str(kitchen.cup.id)
+    description = ObjectFiles(tmp_path / "bundle").describe(
+        kitchen.cup, key, spawn_of(kitchen.world, kitchen.cup)
+    )
+    assert description.mesh == f"{BundleFile.OBJECT_MESHES}/{key}/{CUP_MESH.name}"
+    copied = tmp_path / "bundle" / description.mesh
+    assert copied.read_bytes() == CUP_MESH.read_bytes()
+
+
 def test_a_missing_mesh_file_is_an_error(kitchen, tmp_path):
     [mesh] = kitchen.cup.visual.shapes
     mesh.filename = str(tmp_path / "absent" / CUP_MESH.name)
@@ -176,14 +190,56 @@ def test_a_missing_mesh_file_is_an_error(kitchen, tmp_path):
 
 
 def test_other_shapes_become_one_combined_mesh(kitchen, tmp_path):
+    cylinder = kitchen.milk.visual.shapes[0]
+    cylinder.color = Color.from_red_green_blue(red=0.2, green=0.4, blue=0.8)
     description = ObjectFiles(tmp_path).describe(
         kitchen.milk, "milk", spawn_of(kitchen.world, kitchen.milk)
     )
-    cylinder = kitchen.milk.visual.shapes[0]
     assert description.mesh.endswith(".obj")
     assert (tmp_path / description.mesh).is_file()
     assert description.height == pytest.approx(cylinder.height)
     assert description.color == PublishedColor(cylinder.color).hexadecimal()
+
+
+def written_materials(path):
+    """
+    :param path: A binary glTF file.
+    :return: The materials of its meshes.
+    """
+    return [
+        mesh.visual.material for mesh in trimesh.load_scene(str(path)).geometry.values()
+    ]
+
+
+def test_a_translucent_shape_keeps_its_opacity(kitchen, tmp_path):
+    description = ObjectFiles(tmp_path).describe(
+        kitchen.milk, "milk", spawn_of(kitchen.world, kitchen.milk)
+    )
+    [material] = written_materials(tmp_path / description.mesh)
+    assert description.mesh.endswith(MeshFormat.GLB)
+    assert material.alphaMode == "BLEND"
+    assert material.baseColorFactor[3] == round(0.5 * 255)
+
+
+def test_only_the_translucent_shapes_of_a_body_blend(kitchen, tmp_path):
+    kitchen.milk.visual.shapes.append(
+        Box(
+            scale=Scale(x=0.1, y=0.1, z=0.1),
+            color=Color.from_red_green_blue(red=0.6, green=0.4, blue=0.2),
+        )
+    )
+    description = ObjectFiles(tmp_path).describe(
+        kitchen.milk, "milk", spawn_of(kitchen.world, kitchen.milk)
+    )
+    materials = written_materials(tmp_path / description.mesh)
+    assert sorted(material.alphaMode for material in materials) == [
+        "BLEND",
+        "OPAQUE",
+    ]
+    assert sorted(material.baseColorFactor[3] for material in materials) == [
+        round(0.5 * 255),
+        255,
+    ]
 
 
 def test_a_textured_box_is_written_with_its_image(textured, tmp_path):

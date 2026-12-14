@@ -22,6 +22,7 @@ from cramera_bridge.geometry import (
     PublishedScale,
 )
 from cramera_bridge.live.world_model import ObjectKey, WorldModelView
+from cramera_bridge.mesh_files import existing_mesh_file
 from cramera_protocol.live import LiveRoute
 from cramera_protocol.live_messages import (
     LiveObject,
@@ -184,12 +185,12 @@ class ShapePublication:
 
     def served_mesh(self) -> ServedMesh:
         """
-        :return: The mesh file of a mesh shape.
+        :return: The mesh file of a mesh shape, a ``package://`` reference resolved.
         :raises MissingMeshFile: When the file does not exist.
         """
-        path = Path(self.shape.filename)
-        if not self.shape.filename or not path.is_file():
-            raise MissingMeshFile(path)
+        path = existing_mesh_file(self.shape)
+        if path is None:
+            raise MissingMeshFile(self.shape.filename)
         return ServedMesh(path.resolve())
 
 
