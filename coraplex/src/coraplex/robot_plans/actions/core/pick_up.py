@@ -7,10 +7,16 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 
+from coraplex.datastructures.enums import GraspOutcome
 from coraplex.robot_plans.actions.base import ParallelAction, SequentialAction
+from krrood.class_diagrams.class_diagram import ClassDiagram
+from krrood.entity_query_language.factories import variable
+from krrood.parametrization.causal_relation import CausalRelation
+from krrood.patterns.classproperty import classproperty
 from cramph.composites import Parallel
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.mixins import (
@@ -253,6 +259,30 @@ class GraspingAction(
     What a pick-up does before it lifts, and the whole of it when the object is meant to
     stay where it is -- a handle being pulled, say.
     """
+
+    @classproperty
+    def causal_relations(cls) -> list[CausalRelation]:
+        """
+        :return: That where the fingers close on the grasped object, its mass, the
+            elasticity of its material, the sliding friction of its surface and
+            :attr:`max_grasp_closing_velocity` each decide whether the fingers hold the
+            object, and that the mass density of its material decides its mass.
+        """
+        grasp = variable(cls, [])
+        graspable = grasp.grasp_candidate.graspable
+        held = GraspOutcome.OBJECT_HELD
+        causes = partial(
+            CausalRelation.between,
+            class_diagram=ClassDiagram(classes=[cls, GraspCandidate, IsGraspable]),
+        )
+        return [
+            causes(cause=graspable.mass, effect=held),
+            causes(cause=graspable.mass_density, effect=graspable.mass),
+            causes(cause=grasp.grasp_candidate.grasp_pose, effect=held),
+            causes(cause=graspable.material_elasticity, effect=held),
+            causes(cause=graspable.root.sliding_friction, effect=held),
+            causes(cause=grasp.max_grasp_closing_velocity, effect=held),
+        ]
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """

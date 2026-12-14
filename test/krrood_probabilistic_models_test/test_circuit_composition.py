@@ -71,7 +71,7 @@ def uniform_circuit(
     )
     if circuit_type is ProbabilisticCircuit:
         return circuit
-    return RustworkxCircuitToLayeredCircuitConverter.convert(circuit)
+    return RustworkxCircuitToLayeredCircuitConverter.convert(data=circuit)
 
 
 def event_of(**ranges: tuple) -> Event:
@@ -104,66 +104,75 @@ def test_a_mixture_weights_every_component(circuit_type, x):
     lower_half = uniform_circuit(circuit_type, x, 0, 1)
     upper_half = uniform_circuit(circuit_type, x, 1, 2)
     mixture = circuit_type.mixture_of(
-        [lower_half, upper_half], [math.log(0.6), math.log(0.4)]
+        components=[lower_half, upper_half], log_weights=[math.log(0.6), math.log(0.4)]
     )
-    assert mixture.probability(event_of(x=(0, 1))) == pytest.approx(0.6)
-    assert mixture.probability(event_of(x=(1, 2))) == pytest.approx(0.4)
+    assert mixture.probability(event=event_of(x=(0, 1))) == pytest.approx(0.6)
+    assert mixture.probability(event=event_of(x=(1, 2))) == pytest.approx(0.4)
 
 
 def test_a_mixture_normalizes_weights_that_do_not_sum_to_one(circuit_type, x):
     mixture = circuit_type.mixture_of(
-        [
+        components=[
             uniform_circuit(circuit_type, x, 0, 1),
             uniform_circuit(circuit_type, x, 1, 2),
         ],
-        [math.log(3.0), math.log(1.0)],
+        log_weights=[math.log(3.0), math.log(1.0)],
     )
-    assert mixture.probability(event_of(x=(0, 1))) == pytest.approx(0.75)
+    assert mixture.probability(event=event_of(x=(0, 1))) == pytest.approx(0.75)
 
 
 def test_a_mixture_is_over_the_variables_of_its_components(circuit_type, x):
     component = uniform_circuit(circuit_type, x, 0, 1)
-    mixture = circuit_type.mixture_of([component, component], [0.0, 0.0])
+    mixture = circuit_type.mixture_of(
+        components=[component, component], log_weights=[0.0, 0.0]
+    )
     assert variables_of(mixture) == variables_of(component)
 
 
 def test_a_mixture_of_one_component_is_that_component(circuit_type, x):
     component = uniform_circuit(circuit_type, x, 0, 2)
-    mixture = circuit_type.mixture_of([component], [math.log(0.5)])
+    mixture = circuit_type.mixture_of(
+        components=[component], log_weights=[math.log(0.5)]
+    )
     event = event_of(x=(0, 1))
-    assert mixture.probability(event) == pytest.approx(component.probability(event))
+    assert mixture.probability(event=event) == pytest.approx(
+        component.probability(event=event)
+    )
 
 
 def test_a_mixture_leaves_its_components_as_they_are(circuit_type, x):
     component = uniform_circuit(circuit_type, x, 0, 2)
     event = event_of(x=(0, 1))
-    probability_before = component.probability(event)
+    probability_before = component.probability(event=event)
     mixture = circuit_type.mixture_of(
-        [component, uniform_circuit(circuit_type, x, 0, 2)], [0.0, 0.0]
+        components=[component, uniform_circuit(circuit_type, x, 0, 2)],
+        log_weights=[0.0, 0.0],
     )
-    mixture.truncated(event_of(x=(0, 0.5)))
+    mixture.truncated(event=event_of(x=(0, 0.5)))
     assert variables_of(component) == [x]
-    assert component.probability(event) == pytest.approx(probability_before)
+    assert component.probability(event=event) == pytest.approx(probability_before)
 
 
 def test_a_mixture_of_no_component_raises(circuit_type):
     with pytest.raises(EmptyCompositionError):
-        circuit_type.mixture_of([], [])
+        circuit_type.mixture_of(components=[], log_weights=[])
 
 
 def test_a_mixture_without_one_weight_per_component_raises(circuit_type, x):
     with pytest.raises(NumberOfWeightsMismatchError):
-        circuit_type.mixture_of([uniform_circuit(circuit_type, x, 0, 1)], [0.0, 0.0])
+        circuit_type.mixture_of(
+            components=[uniform_circuit(circuit_type, x, 0, 1)], log_weights=[0.0, 0.0]
+        )
 
 
 def test_a_mixture_of_components_over_different_variables_raises(circuit_type, x, y):
     with pytest.raises(MixtureOverDifferentVariablesError):
         circuit_type.mixture_of(
-            [
+            components=[
                 uniform_circuit(circuit_type, x, 0, 1),
                 uniform_circuit(circuit_type, y, 0, 1),
             ],
-            [0.0, 0.0],
+            log_weights=[0.0, 0.0],
         )
 
 
@@ -173,45 +182,50 @@ def test_a_mixture_of_components_over_different_variables_raises(circuit_type, x
 def test_a_product_multiplies_the_probabilities_of_its_factors(circuit_type, x, y):
     along_x = uniform_circuit(circuit_type, x, 0, 2)
     along_y = uniform_circuit(circuit_type, y, 0, 4)
-    product = circuit_type.product_of([along_x, along_y])
-    assert product.probability(event_of(x=(0, 1), y=(0, 1))) == pytest.approx(
-        along_x.probability(event_of(x=(0, 1)))
-        * along_y.probability(event_of(y=(0, 1)))
+    product = circuit_type.product_of(factors=[along_x, along_y])
+    assert product.probability(event=event_of(x=(0, 1), y=(0, 1))) == pytest.approx(
+        along_x.probability(event=event_of(x=(0, 1)))
+        * along_y.probability(event=event_of(y=(0, 1)))
     )
 
 
 def test_a_product_is_over_the_variables_of_all_of_its_factors(circuit_type, x, y):
     product = circuit_type.product_of(
-        [uniform_circuit(circuit_type, y, 0, 1), uniform_circuit(circuit_type, x, 0, 1)]
+        factors=[
+            uniform_circuit(circuit_type, y, 0, 1),
+            uniform_circuit(circuit_type, x, 0, 1),
+        ]
     )
     assert variables_of(product) == [x, y]
 
 
 def test_a_product_of_one_factor_is_that_factor(circuit_type, x):
     factor = uniform_circuit(circuit_type, x, 0, 2)
-    product = circuit_type.product_of([factor])
+    product = circuit_type.product_of(factors=[factor])
     event = event_of(x=(0, 1))
-    assert product.probability(event) == pytest.approx(factor.probability(event))
+    assert product.probability(event=event) == pytest.approx(
+        factor.probability(event=event)
+    )
 
 
 def test_a_product_leaves_its_factors_as_they_are(circuit_type, x, y):
     factor = uniform_circuit(circuit_type, x, 0, 2)
     event = event_of(x=(0, 1))
-    probability_before = factor.probability(event)
-    circuit_type.product_of([factor, uniform_circuit(circuit_type, y, 0, 2)])
+    probability_before = factor.probability(event=event)
+    circuit_type.product_of(factors=[factor, uniform_circuit(circuit_type, y, 0, 2)])
     assert variables_of(factor) == [x]
-    assert factor.probability(event) == pytest.approx(probability_before)
+    assert factor.probability(event=event) == pytest.approx(probability_before)
 
 
 def test_a_product_of_no_factor_raises(circuit_type):
     with pytest.raises(EmptyCompositionError):
-        circuit_type.product_of([])
+        circuit_type.product_of(factors=[])
 
 
 def test_a_product_of_factors_over_one_variable_raises(circuit_type, x):
     with pytest.raises(ProductOverSharedVariablesError) as raised:
         circuit_type.product_of(
-            [
+            factors=[
                 uniform_circuit(circuit_type, x, 0, 1),
                 uniform_circuit(circuit_type, x, 1, 2),
             ]
@@ -234,21 +248,21 @@ def mixture_of_products(
     :return: The circuit.
     """
     return circuit_type.mixture_of(
-        [
+        components=[
             circuit_type.product_of(
-                [
+                factors=[
                     uniform_circuit(circuit_type, x, 0, 1),
                     uniform_circuit(circuit_type, y, 0, 3),
                 ]
             ),
             circuit_type.product_of(
-                [
+                factors=[
                     uniform_circuit(circuit_type, x, 1, 2),
                     uniform_circuit(circuit_type, y, 2, 4),
                 ]
             ),
         ],
-        [math.log(0.7), math.log(0.3)],
+        log_weights=[math.log(0.7), math.log(0.3)],
     )
 
 
@@ -265,7 +279,7 @@ def test_both_circuit_types_give_a_mixture_of_products_the_same_probability(
     event, x, y
 ):
     assert mixture_of_products(LayeredProbabilisticCircuit, x, y).probability(
-        event
+        event=event
     ) == pytest.approx(
-        mixture_of_products(ProbabilisticCircuit, x, y).probability(event)
+        mixture_of_products(ProbabilisticCircuit, x, y).probability(event=event)
     )

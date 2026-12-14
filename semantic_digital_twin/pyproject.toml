@@ -39,6 +39,7 @@ dependencies = [
     "embreex",  # Hardware acceleration for trimesh raycasting
     "rtree",  # For spatial indexing in trimesh
     "xxhash",  # Fast hashing for trimesh, which hashes meshes to check its caches
+    "fast_simplification",  # trimesh's decimation, for meshes over MuJoCo's face limit
     "krrood-random-events>=26.11.0",
     "plotly",
     "pathlib",
@@ -56,7 +57,7 @@ dependencies = [
     "plyfile",
     "huggingface-hub",
     "vhacdx",
-    "rerun-sdk[datafusion]",
+    "rerun-sdk[catalog]>=0.35",
     "imageio",
     "imageio-ffmpeg",
     "psutil~=5.9.0",
@@ -109,7 +110,8 @@ gui = [
     "ripple_down_rules[gui]",
 ]
 iris = [
-    "drake",
+    # shortcut: drake 1.59 logs records with lineno=None, which breaks pytest's log capture; lift once drake fixes it
+    "drake<1.59",
 ]
 vision = [
     # Install torch for your GPU's CUDA version first, see doc/part_finding.md

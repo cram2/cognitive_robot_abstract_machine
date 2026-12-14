@@ -40,7 +40,7 @@ class AnalysisEngine(AnalysisEngineInterface):
             camera="mongo"
         )
 
-        yolo_descriptor = YoloAnnotator.Descriptor()
+        yolo_descriptor = YoloAnnotator.descriptor_type()
         yolo_descriptor.parameters.pretrained_model = "yolov8m.pt"
         yolo_descriptor.parameters.threshold = 0.2
         yolo_descriptor.parameters.precision_mode = True
@@ -50,7 +50,7 @@ class AnalysisEngine(AnalysisEngineInterface):
             [
                 pipeline_init(),
                 CollectionReaderAnnotator(descriptor=cr_storage_config),
-                ImagePreprocessorAnnotator("ImagePreprocessor"),
+                ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 YoloAnnotator(descriptor=yolo_descriptor),
                 ClusterColorAnnotator(),
                 WorldUpdatingAnnotator(),

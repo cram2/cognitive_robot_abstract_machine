@@ -31,7 +31,7 @@ from krrood.random_events.product_algebra import SimpleEvent, Event
 from krrood.random_events.variable import Symbolic, Variable
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
     """
     A multinomial distribution over symbolic random variables.
@@ -52,6 +52,12 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
     """
 
     def __post_init__(self):
+        """
+        Make all outcomes equally likely if no probabilities are given.
+
+        :raises ShapeMismatchError: If the probabilities do not match the variable
+            domains.
+        """
         shape = tuple(len(variable.domain.simple_sets) for variable in self.variables)
 
         if self.probabilities is None:
@@ -59,7 +65,9 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
             self.probabilities /= self.probabilities.sum()
 
         if shape != self.probabilities.shape:
-            raise ShapeMismatchError(self.variables, self.probabilities.shape)
+            raise ShapeMismatchError(
+                received_shape=self.variables, expected_shape=self.probabilities.shape
+            )
 
     @property
     def variables(self) -> tuple[Symbolic, ...]:
@@ -69,11 +77,16 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
     def support(self) -> Event:
         raise NotImplementedError
 
-    def sample(self, amount: int) -> npt.NDArray:
+    def sample(self, *, amount: int) -> npt.NDArray:
         return None
 
-    def marginal(self, variables: Iterable[Symbolic]) -> Self:
+    def marginal(self, *, variables: Iterable[Symbolic]) -> Self:
+        """
+        See :meth:`ProbabilisticModel.marginal`.
 
+        :param variables: The variables to keep.
+        :return: The distribution over those variables.
+        """
         # calculate which variables to marginalize over as the difference between variables and self.variables
         axis = tuple(
             self.variables.index(variable)
@@ -84,7 +97,9 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
         # marginalize the probabilities over the axis
         probabilities = np.sum(self.probabilities, axis=axis)
 
-        result = MultinomialDistribution(variables, probabilities)
+        result = MultinomialDistribution(
+            distribution_variables=variables, probabilities=probabilities
+        )
         result.normalize()
         return result
 
@@ -112,13 +127,16 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
             else:
                 mode |= current_mode
 
-        return LogMode(mode, np.log(likelihood))
+        return LogMode(event=mode, log_likelihood=np.log(likelihood))
 
-    def log_conditional(self, point: dict[Variable, Any]) -> LogConditioning[Self]:
+    def log_conditional(self, *, point: dict[Variable, Any]) -> LogConditioning[Self]:
         event = SimpleEvent.from_data(point)
         event.fill_missing_variables(variables=self.variables)
-        truncation = self.log_truncated(event.as_composite_set())
-        return LogConditioning(truncation.distribution, truncation.log_probability)
+        truncation = self.log_truncated(event=event.as_composite_set())
+        return LogConditioning(
+            distribution=truncation.distribution,
+            log_likelihood=truncation.log_probability,
+        )
 
     def __eq__(self, other: Self) -> bool:
         """
@@ -159,30 +177,34 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
         table = columns + events
         return table
 
-    def probability_of_simple_event(self, event: SimpleEvent) -> float:
-        indices = self.indices_from_simple_event(event)
+    def probability_of_simple_event(self, *, event: SimpleEvent) -> float:
+        indices = self.indices_from_simple_event(event=event)
         return self.probabilities[np.ix_(*indices)].sum()
 
     def log_likelihood(self, *, events: npt.NDArray) -> npt.NDArray:
         return np.log(self.probabilities[tuple(events.T)])
 
     def log_truncated(
-        self, event: Event, singleton_allowed: bool = False
+        self, *, event: Event, singleton_allowed: bool = False
     ) -> LogTruncation[Self]:
         probabilities = np.zeros_like(self.probabilities)
 
         for simple_event in event.simple_sets:
-            probabilities += self.probabilities_from_simple_event(simple_event)
+            probabilities += self.probabilities_from_simple_event(event=simple_event)
 
         sum_of_probabilities = probabilities.sum()
         if sum_of_probabilities == 0:
             return LogTruncation.impossible()
 
-        result = MultinomialDistribution(self.variables, probabilities)
+        result = MultinomialDistribution(
+            distribution_variables=self.variables, probabilities=probabilities
+        )
         result.normalize()
-        return LogTruncation(result, np.log(sum_of_probabilities))
+        return LogTruncation(
+            distribution=result, log_probability=np.log(sum_of_probabilities)
+        )
 
-    def indices_from_simple_event(self, event: SimpleEvent) -> tuple[list[int], ...]:
+    def indices_from_simple_event(self, *, event: SimpleEvent) -> tuple[list[int], ...]:
         """
         Calculate the indices that can be used to access the underlying probability
         array from a simple event.
@@ -201,14 +223,14 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
             for variable in self.variables
         )
 
-    def probabilities_from_simple_event(self, event: SimpleEvent) -> npt.NDArray:
+    def probabilities_from_simple_event(self, *, event: SimpleEvent) -> npt.NDArray:
         """
         Calculate the probabilities array for a simple event.
 
         :param event: The simple event.
         :return: The array of probabilities that apply to this event.
         """
-        indices = np.ix_(*self.indices_from_simple_event(event))
+        indices = np.ix_(*self.indices_from_simple_event(event=event))
         probabilities = np.zeros_like(self.probabilities)
         probabilities[indices] = self.probabilities[indices]
         return probabilities
@@ -220,7 +242,7 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
         normalized_probabilities = self.probabilities / np.sum(self.probabilities)
         self.probabilities = normalized_probabilities
 
-    def as_probabilistic_circuit(self) -> SumUnit:
+    def to_probabilistic_circuit(self) -> SumUnit:
         """
         Convert this distribution to a probabilistic circuit.
 
@@ -256,17 +278,19 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
                 )
 
                 # mount the distribution to the product unit
-                product_unit.add_subcircuit(leaf(distribution, pc))
+                product_unit.add_subcircuit(subcircuit=leaf(distribution, pc))
 
             # calculate the probability of the current state
-            probability = self.likelihood(np.array([event]))[0]
+            probability = self.likelihood(events=np.array([event]))[0]
 
             # mount the product unit to the result
-            result.add_subcircuit(product_unit, np.log(probability))
+            result.add_subcircuit(
+                subcircuit=product_unit, log_weight=np.log(probability)
+            )
 
         return result
 
-    def encode_full_evidence_event(self, event: Iterable) -> list[int]:
+    def encode_full_evidence_event(self, *, event: Iterable) -> list[int]:
         """
         Encode a full evidence event into a list of integers.
 
@@ -277,7 +301,7 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
             variable.encode(value) for variable, value in zip(self.variables, event)
         ]
 
-    def fit(self, data: npt.NDArray) -> Self:
+    def fit(self, *, data: npt.NDArray) -> Self:
         """
         Fit the distribution to the data.
 

@@ -84,7 +84,7 @@ def first_component(x, y) -> MultivariateGaussianDistribution:
     return MultivariateGaussianDistribution(
         variables=(y, x),
         mean=np.array([1.0, -0.5]),
-        covariance=Covariance.from_matrix([[1.0, 0.6], [0.6, 2.0]]),
+        covariance=Covariance.from_matrix(matrix=[[1.0, 0.6], [0.6, 2.0]]),
     )
 
 
@@ -96,7 +96,7 @@ def second_component(x, y) -> MultivariateGaussianDistribution:
     return MultivariateGaussianDistribution(
         variables=(x, y),
         mean=np.array([2.0, 1.5]),
-        covariance=Covariance.from_matrix([[0.5, -0.2], [-0.2, 0.8]]),
+        covariance=Covariance.from_matrix(matrix=[[0.5, -0.2], [-0.2, 0.8]]),
     )
 
 
@@ -107,8 +107,12 @@ def gaussian_mixture(first_component, second_component) -> RxCircuit:
     """
     circuit = RxCircuit()
     root = SumUnit(probabilistic_circuit=circuit)
-    root.add_subcircuit(leaf(first_component, circuit), np.log(0.3))
-    root.add_subcircuit(leaf(second_component, circuit), np.log(0.7))
+    root.add_subcircuit(
+        subcircuit=leaf(first_component, circuit), log_weight=np.log(0.3)
+    )
+    root.add_subcircuit(
+        subcircuit=leaf(second_component, circuit), log_weight=np.log(0.7)
+    )
     return circuit
 
 
@@ -135,9 +139,9 @@ def gaussian_mixture_times_uniform(first_component, second_component, z) -> RxCi
         (0.6, second_component, (0.5, 3.0)),
     ):
         product = ProductUnit(probabilistic_circuit=circuit)
-        root.add_subcircuit(product, np.log(weight))
-        product.add_subcircuit(leaf(component, circuit))
-        product.add_subcircuit(uniform_leaf(z, lower, upper, circuit))
+        root.add_subcircuit(subcircuit=product, log_weight=np.log(weight))
+        product.add_subcircuit(subcircuit=leaf(component, circuit))
+        product.add_subcircuit(subcircuit=uniform_leaf(z, lower, upper, circuit))
     return circuit
 
 
@@ -152,7 +156,7 @@ def three_variable_gaussian(x, y, z) -> RxCircuit:
             variables=(z, x, y),
             mean=np.array([0.5, -1.0, 2.0]),
             covariance=Covariance.from_matrix(
-                [[1.0, 0.3, -0.2], [0.3, 1.5, 0.4], [-0.2, 0.4, 0.7]]
+                matrix=[[1.0, 0.3, -0.2], [0.3, 1.5, 0.4], [-0.2, 0.4, 0.7]]
             ),
         ),
         circuit,
@@ -190,7 +194,7 @@ def box_of_x_and_y(x, y) -> Event:
 
 def test_multivariate_gaussian_leaves_become_one_layer(gaussian_mixture):
     [gaussian_layer] = RustworkxCircuitToLayeredCircuitConverter.convert(
-        gaussian_mixture
+        data=gaussian_mixture
     ).root.child_layers
     assert isinstance(gaussian_layer, MultivariateGaussianLayer)
     assert gaussian_layer.number_of_nodes == 2
@@ -201,9 +205,12 @@ def test_the_parameters_are_laid_out_by_the_variables_of_the_circuit(
     single_gaussian, first_component, x, y
 ):
     gaussian_layer = RustworkxCircuitToLayeredCircuitConverter.convert(
-        single_gaussian
+        data=single_gaussian
     ).root
-    in_circuit_order = [first_component.index_of(x), first_component.index_of(y)]
+    in_circuit_order = [
+        first_component.index_of(variable=x),
+        first_component.index_of(variable=y),
+    ]
     np.testing.assert_allclose(
         gaussian_layer.mean[0], first_component.mean[in_circuit_order]
     )
@@ -217,10 +224,10 @@ def test_round_trip_through_rustworkx_keeps_the_likelihood(any_circuit):
     """
     A circuit converted into a layered circuit and back has its likelihood.
     """
-    samples = any_circuit.sample(200)
+    samples = any_circuit.sample(amount=200)
     np.testing.assert_allclose(
         LayeredCircuitToRustworkxCircuitConverter.convert(
-            RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit)
+            data=RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit)
         ).log_likelihood(events=samples),
         any_circuit.log_likelihood(events=samples),
     )
@@ -245,12 +252,12 @@ def test_a_learned_gaussian_mixture_converts():
         ),
         columns=["y", "x"],
     )
-    rx_circuit = GaussianMixtureModel().fit(data)
-    samples = rx_circuit.sample(300)
+    rx_circuit = GaussianMixtureModel().fit(data=data)
+    samples = rx_circuit.sample(amount=300)
     np.testing.assert_allclose(
-        RustworkxCircuitToLayeredCircuitConverter.convert(rx_circuit).log_likelihood(
-            events=samples
-        ),
+        RustworkxCircuitToLayeredCircuitConverter.convert(
+            data=rx_circuit
+        ).log_likelihood(events=samples),
         rx_circuit.log_likelihood(events=samples),
     )
 
@@ -262,22 +269,22 @@ def test_log_likelihood(any_circuit):
     """
     A layered circuit has the likelihood of the rustworkx circuit it was converted from.
     """
-    samples = any_circuit.sample(500)
+    samples = any_circuit.sample(amount=500)
     np.testing.assert_allclose(
-        RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit).log_likelihood(
-            events=samples
-        ),
+        RustworkxCircuitToLayeredCircuitConverter.convert(
+            data=any_circuit
+        ).log_likelihood(events=samples),
         any_circuit.log_likelihood(events=samples),
     )
 
 
 def test_cumulative_distribution_function(any_circuit, numerical_integration_tolerance):
-    samples = any_circuit.sample(20)
+    samples = any_circuit.sample(amount=20)
     np.testing.assert_allclose(
         RustworkxCircuitToLayeredCircuitConverter.convert(
-            any_circuit
-        ).cumulative_distribution_function(samples),
-        any_circuit.cumulative_distribution_function(samples),
+            data=any_circuit
+        ).cumulative_distribution_function(events=samples),
+        any_circuit.cumulative_distribution_function(events=samples),
         atol=numerical_integration_tolerance,
     )
 
@@ -288,9 +295,9 @@ def test_probability_of_a_box(any_circuit, numerical_integration_tolerance, x, y
     )
     event.fill_missing_variables(variables=set(any_circuit.variables))
     assert RustworkxCircuitToLayeredCircuitConverter.convert(
-        any_circuit
-    ).probability_of_simple_event(event) == pytest.approx(
-        any_circuit.probability_of_simple_event(event),
+        data=any_circuit
+    ).probability_of_simple_event(event=event) == pytest.approx(
+        any_circuit.probability_of_simple_event(event=event),
         abs=numerical_integration_tolerance,
     )
 
@@ -308,9 +315,9 @@ def test_probability_of_a_box_of_the_mixture(
 ):
     event = SimpleEvent.from_data({x: x_interval, y: y_interval})
     assert RustworkxCircuitToLayeredCircuitConverter.convert(
-        gaussian_mixture
-    ).probability_of_simple_event(event) == pytest.approx(
-        gaussian_mixture.probability_of_simple_event(event),
+        data=gaussian_mixture
+    ).probability_of_simple_event(event=event) == pytest.approx(
+        gaussian_mixture.probability_of_simple_event(event=event),
         abs=numerical_integration_tolerance,
     )
 
@@ -319,18 +326,18 @@ def test_a_singleton_has_no_probability(gaussian_mixture, x, y):
     event = SimpleEvent.from_data({x: singleton(0.0), y: reals()})
     assert (
         RustworkxCircuitToLayeredCircuitConverter.convert(
-            gaussian_mixture
-        ).probability_of_simple_event(event)
+            data=gaussian_mixture
+        ).probability_of_simple_event(event=event)
         == 0.0
     )
 
 
 def test_moment(any_circuit):
-    expectation = any_circuit.expectation(any_circuit.variables)
+    expectation = any_circuit.expectation(variables=any_circuit.variables)
     order = VariableMap({variable: 2 for variable in any_circuit.variables})
-    expected = any_circuit.moment(order, expectation)
-    moment = RustworkxCircuitToLayeredCircuitConverter.convert(any_circuit).moment(
-        order, expectation
+    expected = any_circuit.moment(order=order, center=expectation)
+    moment = RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit).moment(
+        order=order, center=expectation
     )
     for variable in any_circuit.variables:
         assert moment[variable] == pytest.approx(expected[variable])
@@ -340,11 +347,11 @@ def test_expectation_next_to_another_leaf(
     gaussian_mixture_times_uniform, first_component, second_component, x, z
 ):
     expectation = RustworkxCircuitToLayeredCircuitConverter.convert(
-        gaussian_mixture_times_uniform
-    ).expectation([x, z])
+        data=gaussian_mixture_times_uniform
+    ).expectation(variables=[x, z])
     assert expectation[x] == pytest.approx(
-        0.4 * first_component.mean[first_component.index_of(x)]
-        + 0.6 * second_component.mean[second_component.index_of(x)]
+        0.4 * first_component.mean[first_component.index_of(variable=x)]
+        + 0.6 * second_component.mean[second_component.index_of(variable=x)]
     )
     # the means of the uniform distributions over [0, 1] and [0.5, 3]
     assert expectation[z] == pytest.approx(0.4 * 0.5 + 0.6 * 1.75)
@@ -365,13 +372,13 @@ def test_marginal(three_variable_gaussian, kept_names):
         for variable in three_variable_gaussian.variables
         if variable.name in kept_names
     ]
-    samples = three_variable_gaussian.sample(100)
+    samples = three_variable_gaussian.sample(amount=100)
     columns = [three_variable_gaussian.variables.index(variable) for variable in kept]
     np.testing.assert_allclose(
-        RustworkxCircuitToLayeredCircuitConverter.convert(three_variable_gaussian)
-        .marginal(kept)
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=three_variable_gaussian)
+        .marginal(variables=kept)
         .log_likelihood(events=samples[:, columns]),
-        three_variable_gaussian.marginal(kept).log_likelihood(
+        three_variable_gaussian.marginal(variables=kept).log_likelihood(
             events=samples[:, columns]
         ),
     )
@@ -379,7 +386,7 @@ def test_marginal(three_variable_gaussian, kept_names):
 
 def test_mode_is_the_mean(single_gaussian):
     log_mode = RustworkxCircuitToLayeredCircuitConverter.convert(
-        single_gaussian
+        data=single_gaussian
     ).log_mode()
     expected_mode = single_gaussian.log_mode()
     assert log_mode.event == expected_mode.event
@@ -387,10 +394,10 @@ def test_mode_is_the_mean(single_gaussian):
 
 
 def test_samples_have_the_mean_of_the_circuit(gaussian_mixture):
-    expectation = gaussian_mixture.expectation(gaussian_mixture.variables)
+    expectation = gaussian_mixture.expectation(variables=gaussian_mixture.variables)
     np.testing.assert_allclose(
-        RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture)
-        .sample(20000)
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture)
+        .sample(amount=20000)
         .mean(axis=0),
         [expectation[variable] for variable in gaussian_mixture.variables],
         atol=0.05,
@@ -400,11 +407,14 @@ def test_samples_have_the_mean_of_the_circuit(gaussian_mixture):
 def test_samples_have_the_covariance_of_the_gaussian(
     single_gaussian, first_component, x, y
 ):
-    in_circuit_order = [first_component.index_of(x), first_component.index_of(y)]
+    in_circuit_order = [
+        first_component.index_of(variable=x),
+        first_component.index_of(variable=y),
+    ]
     np.testing.assert_allclose(
         np.cov(
-            RustworkxCircuitToLayeredCircuitConverter.convert(single_gaussian)
-            .sample(20000)
+            RustworkxCircuitToLayeredCircuitConverter.convert(data=single_gaussian)
+            .sample(amount=20000)
             .T
         ),
         first_component.covariance.matrix[np.ix_(in_circuit_order, in_circuit_order)],
@@ -414,7 +424,7 @@ def test_samples_have_the_covariance_of_the_gaussian(
 
 def test_the_support_is_the_whole_space(gaussian_mixture):
     assert (
-        RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture).support
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture).support
         == gaussian_mixture.support
     )
 
@@ -434,10 +444,10 @@ def test_truncation_to_a_box(
     truncated rustworkx circuit.
     """
     rx_circuit = request.getfixturevalue(circuit_fixture)
-    rx_truncation = rx_circuit.truncated(box_of_x_and_y.__deepcopy__())
+    rx_truncation = rx_circuit.truncated(event=box_of_x_and_y.__deepcopy__())
     truncation = RustworkxCircuitToLayeredCircuitConverter.convert(
-        rx_circuit
-    ).truncated(box_of_x_and_y.__deepcopy__())
+        data=rx_circuit
+    ).truncated(event=box_of_x_and_y.__deepcopy__())
     assert truncation.probability == pytest.approx(
         rx_truncation.probability, abs=numerical_integration_tolerance
     )
@@ -445,7 +455,7 @@ def test_truncation_to_a_box(
         isinstance(layer, TruncatedMultivariateGaussianLayer)
         for layer in truncation.distribution.layers
     )
-    samples = rx_truncation.distribution.sample(200)
+    samples = rx_truncation.distribution.sample(amount=200)
     np.testing.assert_allclose(
         truncation.distribution.log_likelihood(events=samples),
         rx_truncation.distribution.log_likelihood(events=samples),
@@ -458,9 +468,9 @@ def test_likelihood_outside_the_box_is_minus_infinity(gaussian_mixture, x, y):
     Truncated to a box, a layered circuit gives every point outside of it no likelihood.
     """
     truncated = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture)
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture)
         .truncated(
-            SimpleEvent.from_data(
+            event=SimpleEvent.from_data(
                 {x: closed(-1.0, 2.0), y: open_interval(0.0, 1.5)}
             ).as_composite_set()
         )
@@ -472,8 +482,10 @@ def test_likelihood_outside_the_box_is_minus_infinity(gaussian_mixture, x, y):
 
 def test_truncation_to_the_whole_space_keeps_the_gaussians(gaussian_mixture, x, y):
     truncation = RustworkxCircuitToLayeredCircuitConverter.convert(
-        gaussian_mixture
-    ).truncated(SimpleEvent.from_data({x: reals(), y: reals()}).as_composite_set())
+        data=gaussian_mixture
+    ).truncated(
+        event=SimpleEvent.from_data({x: reals(), y: reals()}).as_composite_set()
+    )
     assert truncation.probability == pytest.approx(1.0)
     assert any(
         isinstance(layer, MultivariateGaussianLayer)
@@ -483,9 +495,9 @@ def test_truncation_to_the_whole_space_keeps_the_gaussians(gaussian_mixture, x, 
 
 def test_truncation_to_an_impossible_event(gaussian_mixture, x, y):
     truncation = RustworkxCircuitToLayeredCircuitConverter.convert(
-        gaussian_mixture
+        data=gaussian_mixture
     ).truncated(
-        SimpleEvent.from_data({x: singleton(0.0), y: reals()}).as_composite_set()
+        event=SimpleEvent.from_data({x: singleton(0.0), y: reals()}).as_composite_set()
     )
     assert truncation.distribution is None
     assert truncation.probability == 0.0
@@ -494,14 +506,16 @@ def test_truncation_to_an_impossible_event(gaussian_mixture, x, y):
 def test_truncation_to_a_box_far_in_the_tail_keeps_its_probability(
     single_gaussian, first_component, x, y
 ):
-    position = first_component.index_of(y)
+    position = first_component.index_of(variable=y)
     mean = first_component.mean[position]
     deviation = np.sqrt(first_component.covariance.matrix[position, position])
     lower, upper = mean + 9 * deviation, mean + 10 * deviation
     truncation = RustworkxCircuitToLayeredCircuitConverter.convert(
-        single_gaussian
+        data=single_gaussian
     ).truncated(
-        SimpleEvent.from_data({x: reals(), y: closed(lower, upper)}).as_composite_set()
+        event=SimpleEvent.from_data(
+            {x: reals(), y: closed(lower, upper)}
+        ).as_composite_set()
     )
     assert truncation.distribution is not None
     assert np.log(truncation.probability) == pytest.approx(
@@ -517,14 +531,14 @@ def assert_truncation_agrees_with_rustworkx(
     :param event: The event to truncate it and its layered conversion to.
     :param tolerance: The absolute error allowed for the probability of the event.
     """
-    rx_truncation = rx_circuit.truncated(event.__deepcopy__())
+    rx_truncation = rx_circuit.truncated(event=event.__deepcopy__())
     truncation = RustworkxCircuitToLayeredCircuitConverter.convert(
-        rx_circuit
-    ).truncated(event.__deepcopy__())
+        data=rx_circuit
+    ).truncated(event=event.__deepcopy__())
     assert truncation.probability == pytest.approx(
         rx_truncation.probability, abs=tolerance
     )
-    samples = rx_truncation.distribution.sample(200)
+    samples = rx_truncation.distribution.sample(amount=200)
     np.testing.assert_allclose(
         truncation.distribution.log_likelihood(events=samples),
         rx_truncation.distribution.log_likelihood(events=samples),
@@ -555,8 +569,8 @@ def test_truncation_to_several_boxes_in_one_batch(
         ).as_composite_set()
     )
     assert RustworkxCircuitToLayeredCircuitConverter.convert(
-        gaussian_mixture_times_uniform
-    ).can_truncate_in_one_batch(list(event.__deepcopy__().simple_sets))
+        data=gaussian_mixture_times_uniform
+    ).can_truncate_in_one_batch(events=list(event.__deepcopy__().simple_sets))
     assert_truncation_agrees_with_rustworkx(
         gaussian_mixture_times_uniform, event, numerical_integration_tolerance
     )
@@ -570,15 +584,15 @@ def test_truncating_twice_intersects_the_boxes(
     ).as_composite_set()
 
     rx_truncated = gaussian_mixture.truncated(
-        box_of_x_and_y.__deepcopy__()
+        event=box_of_x_and_y.__deepcopy__()
     ).distribution
-    rx_truncation = rx_truncated.truncated(second.__deepcopy__())
+    rx_truncation = rx_truncated.truncated(event=second.__deepcopy__())
     truncated = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture)
-        .truncated(box_of_x_and_y.__deepcopy__())
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture)
+        .truncated(event=box_of_x_and_y.__deepcopy__())
         .distribution
     )
-    truncation = truncated.truncated(second.__deepcopy__())
+    truncation = truncated.truncated(event=second.__deepcopy__())
 
     assert truncation.probability == pytest.approx(
         rx_truncation.probability, abs=numerical_integration_tolerance
@@ -590,23 +604,23 @@ def test_queries_of_a_truncated_circuit(
     gaussian_mixture, box_of_x_and_y, numerical_integration_tolerance, x, y
 ):
     rx_truncated = gaussian_mixture.truncated(
-        box_of_x_and_y.__deepcopy__()
+        event=box_of_x_and_y.__deepcopy__()
     ).distribution
     truncated = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture)
-        .truncated(box_of_x_and_y.__deepcopy__())
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture)
+        .truncated(event=box_of_x_and_y.__deepcopy__())
         .distribution
     )
 
     points = np.array([[0.5, 0.5], [1.5, 1.0], [-2.0, 1.0], [3.0, 3.0]])
     np.testing.assert_allclose(
-        truncated.cumulative_distribution_function(points),
-        rx_truncated.cumulative_distribution_function(points),
+        truncated.cumulative_distribution_function(events=points),
+        rx_truncated.cumulative_distribution_function(events=points),
         atol=numerical_integration_tolerance,
     )
     inner = SimpleEvent.from_data({x: closed(0.0, 1.0), y: closed(0.5, 3.0)})
-    assert truncated.probability_of_simple_event(inner) == pytest.approx(
-        rx_truncated.probability_of_simple_event(inner),
+    assert truncated.probability_of_simple_event(event=inner) == pytest.approx(
+        rx_truncated.probability_of_simple_event(event=inner),
         abs=numerical_integration_tolerance,
     )
     assert truncated.support == rx_truncated.support
@@ -617,10 +631,10 @@ def test_mode_of_a_truncated_gaussian(single_gaussian, x, y):
     event = SimpleEvent.from_data(
         {x: closed(1.0, 2.0), y: closed(-1.0, 0.0)}
     ).as_composite_set()
-    rx_truncated = single_gaussian.truncated(event.__deepcopy__()).distribution
+    rx_truncated = single_gaussian.truncated(event=event.__deepcopy__()).distribution
     truncated = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(single_gaussian)
-        .truncated(event.__deepcopy__())
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=single_gaussian)
+        .truncated(event=event.__deepcopy__())
         .distribution
     )
     log_mode = truncated.log_mode()
@@ -638,18 +652,18 @@ def test_samples_of_a_truncated_circuit_lie_in_the_box(
     Every sample of a circuit truncated to a box lies in the box.
     """
     rx_truncated = gaussian_mixture.truncated(
-        box_of_x_and_y.__deepcopy__()
+        event=box_of_x_and_y.__deepcopy__()
     ).distribution
     truncated = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture)
-        .truncated(box_of_x_and_y.__deepcopy__())
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture)
+        .truncated(event=box_of_x_and_y.__deepcopy__())
         .distribution
     )
-    samples = truncated.sample(5000)
+    samples = truncated.sample(amount=5000)
     assert samples.shape == (5000, 2)
     assert np.all(np.isfinite(truncated.log_likelihood(events=samples)))
     np.testing.assert_allclose(
-        samples.mean(axis=0), rx_truncated.sample(5000).mean(axis=0), atol=0.05
+        samples.mean(axis=0), rx_truncated.sample(amount=5000).mean(axis=0), atol=0.05
     )
 
 
@@ -657,29 +671,29 @@ def test_a_truncated_gaussian_has_no_marginal_over_some_of_its_variables(
     gaussian_mixture, box_of_x_and_y, x
 ):
     truncated = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture)
-        .truncated(box_of_x_and_y)
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture)
+        .truncated(event=box_of_x_and_y)
         .distribution
     )
     with pytest.raises(NoClosedFormError):
-        truncated.marginal([x])
+        truncated.marginal(variables=[x])
 
 
 def test_moments_of_a_truncated_gaussian_agree_with_rustworkx(
     gaussian_mixture, box_of_x_and_y, x, y
 ):
     rx_truncated = gaussian_mixture.truncated(
-        box_of_x_and_y.__deepcopy__()
+        event=box_of_x_and_y.__deepcopy__()
     ).distribution
     truncated = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture)
-        .truncated(box_of_x_and_y.__deepcopy__())
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture)
+        .truncated(event=box_of_x_and_y.__deepcopy__())
         .distribution
     )
-    expectation = truncated.expectation([x, y])
-    variance = truncated.variance([x, y])
-    expected_expectation = rx_truncated.expectation([x, y])
-    expected_variance = rx_truncated.variance([x, y])
+    expectation = truncated.expectation(variables=[x, y])
+    variance = truncated.variance(variables=[x, y])
+    expected_expectation = rx_truncated.expectation(variables=[x, y])
+    expected_variance = rx_truncated.variance(variables=[x, y])
     for variable in (x, y):
         assert expectation[variable] == pytest.approx(expected_expectation[variable])
         assert variance[variable] == pytest.approx(expected_variance[variable])
@@ -689,17 +703,17 @@ def test_a_higher_moment_of_a_truncated_gaussian_agrees_with_rustworkx(
     gaussian_mixture, box_of_x_and_y, x, y
 ):
     rx_truncated = gaussian_mixture.truncated(
-        box_of_x_and_y.__deepcopy__()
+        event=box_of_x_and_y.__deepcopy__()
     ).distribution
     truncated = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture)
-        .truncated(box_of_x_and_y.__deepcopy__())
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture)
+        .truncated(event=box_of_x_and_y.__deepcopy__())
         .distribution
     )
     order = VariableMap({x: 3, y: 4})
     center = VariableMap({x: 0.5, y: 0.0})
-    moment = truncated.moment(order, center)
-    expected = rx_truncated.moment(order, center)
+    moment = truncated.moment(order=order, center=center)
+    expected = rx_truncated.moment(order=order, center=center)
     for variable in (x, y):
         assert moment[variable] == pytest.approx(expected[variable])
 
@@ -708,14 +722,14 @@ def test_the_expectation_of_a_truncated_gaussian_is_the_mean_of_its_samples(
     gaussian_mixture, box_of_x_and_y, x, y
 ):
     truncated = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture)
-        .truncated(box_of_x_and_y)
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture)
+        .truncated(event=box_of_x_and_y)
         .distribution
     )
-    expectation = truncated.expectation([x, y])
+    expectation = truncated.expectation(variables=[x, y])
     np.testing.assert_allclose(
         [expectation[x], expectation[y]],
-        truncated.sample(20000).mean(axis=0),
+        truncated.sample(amount=20000).mean(axis=0),
         atol=0.03,
     )
 
@@ -723,7 +737,7 @@ def test_the_expectation_of_a_truncated_gaussian_is_the_mean_of_its_samples(
 def test_the_way_to_integrate_moments_follows_the_distributions_through_the_layer(
     single_gaussian, box_of_x_and_y, x, y
 ):
-    rx_truncated = single_gaussian.truncated(box_of_x_and_y).distribution
+    rx_truncated = single_gaussian.truncated(event=box_of_x_and_y).distribution
     [truncated_leaf] = rx_truncated.leaves
     moment_integration = MomentIntegration(
         deviations_integrated_over=6.0, panels=8, nodes_per_panel=12
@@ -732,15 +746,15 @@ def test_the_way_to_integrate_moments_follows_the_distributions_through_the_laye
         truncated_leaf.distribution, moment_integration=moment_integration
     )
     further = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(rx_truncated)
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=rx_truncated)
         .truncated(
-            SimpleEvent.from_data(
+            event=SimpleEvent.from_data(
                 {x: closed(-0.5, 1.0), y: closed(0.0, 1.5)}
             ).as_composite_set()
         )
         .distribution
     )
-    [restored] = LayeredCircuitToRustworkxCircuitConverter.convert(further).leaves
+    [restored] = LayeredCircuitToRustworkxCircuitConverter.convert(data=further).leaves
     assert restored.distribution.moment_integration == moment_integration
 
 
@@ -762,19 +776,23 @@ def test_conditioning_on_some_of_the_variables(circuit_fixture, request, x):
     """
     rx_circuit = request.getfixturevalue(circuit_fixture)
     point = {x: 0.5}
-    rx_conditioning = rx_circuit.log_conditional(point)
+    rx_conditioning = rx_circuit.log_conditional(point=point)
     log_conditioning = RustworkxCircuitToLayeredCircuitConverter.convert(
-        rx_circuit
-    ).log_conditional(point)
+        data=rx_circuit
+    ).log_conditional(point=point)
     assert log_conditioning.log_likelihood == pytest.approx(
         rx_conditioning.log_likelihood
     )
 
     free = [variable for variable in rx_circuit.variables if variable != x]
-    samples = rx_conditioning.distribution.marginal(free).sample(200)
+    samples = rx_conditioning.distribution.marginal(variables=free).sample(amount=200)
     np.testing.assert_allclose(
-        log_conditioning.distribution.marginal(free).log_likelihood(events=samples),
-        rx_conditioning.distribution.marginal(free).log_likelihood(events=samples),
+        log_conditioning.distribution.marginal(variables=free).log_likelihood(
+            events=samples
+        ),
+        rx_conditioning.distribution.marginal(variables=free).log_likelihood(
+            events=samples
+        ),
     )
 
 
@@ -783,12 +801,12 @@ def test_conditioning_on_every_variable_is_the_likelihood(gaussian_mixture, x, y
     Conditioned on every variable, the probability of the condition is the likelihood of
     the point, and every sample is the point.
     """
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture)
-    log_conditioning = layered.log_conditional({x: 0.5, y: -0.25})
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture)
+    log_conditioning = layered.log_conditional(point={x: 0.5, y: -0.25})
     assert log_conditioning.log_likelihood == pytest.approx(
         float(layered.log_likelihood(events=np.array([[0.5, -0.25]]))[0])
     )
-    assert log_conditioning.distribution.sample(3).tolist() == [[0.5, -0.25]] * 3
+    assert log_conditioning.distribution.sample(amount=3).tolist() == [[0.5, -0.25]] * 3
 
 
 @pytest.mark.parametrize("circuit_fixture", ["single_gaussian", "gaussian_mixture"])
@@ -802,21 +820,27 @@ def test_conditioning_a_truncated_circuit_agrees_with_rustworkx(
     rx_circuit = request.getfixturevalue(circuit_fixture)
     point = {x: 0.5}
     values = np.array([[0.1], [0.7], [1.4]])
-    rx_truncated = rx_circuit.truncated(box_of_x_and_y.__deepcopy__()).distribution
+    rx_truncated = rx_circuit.truncated(
+        event=box_of_x_and_y.__deepcopy__()
+    ).distribution
     truncated = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(rx_circuit)
-        .truncated(box_of_x_and_y.__deepcopy__())
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=rx_circuit)
+        .truncated(event=box_of_x_and_y.__deepcopy__())
         .distribution
     )
 
-    expected_conditioning = rx_truncated.log_conditional(point)
-    log_conditioning = truncated.log_conditional(point)
+    expected_conditioning = rx_truncated.log_conditional(point=point)
+    log_conditioning = truncated.log_conditional(point=point)
     assert log_conditioning.log_likelihood == pytest.approx(
         expected_conditioning.log_likelihood, abs=1e-3
     )
     np.testing.assert_allclose(
-        log_conditioning.distribution.marginal([y]).log_likelihood(events=values),
-        expected_conditioning.distribution.marginal([y]).log_likelihood(events=values),
+        log_conditioning.distribution.marginal(variables=[y]).log_likelihood(
+            events=values
+        ),
+        expected_conditioning.distribution.marginal(variables=[y]).log_likelihood(
+            events=values
+        ),
         atol=1e-3,
     )
 
@@ -829,11 +853,11 @@ def test_conditioning_a_truncated_mixture_is_the_density_of_the_marginal(
     marginal at the value.
     """
     truncated = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture)
-        .truncated(box_of_x_and_y)
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture)
+        .truncated(event=box_of_x_and_y)
         .distribution
     )
-    log_probability = truncated.log_conditional({x: 0.5}).log_likelihood
+    log_probability = truncated.log_conditional(point={x: 0.5}).log_likelihood
 
     # the density of x at 0.5 integrates the joint density over the slice of y
     grid = np.linspace(0.0, 1.5, 20001)
@@ -851,11 +875,11 @@ def test_conditioning_outside_the_box_is_impossible(
     gaussian_mixture, box_of_x_and_y, x
 ):
     truncated = (
-        RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture)
-        .truncated(box_of_x_and_y)
+        RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture)
+        .truncated(event=box_of_x_and_y)
         .distribution
     )
-    log_conditioning = truncated.log_conditional({x: 5.0})
+    log_conditioning = truncated.log_conditional(point={x: 5.0})
     assert log_conditioning.distribution is None
     assert log_conditioning.log_likelihood == -np.inf
 
@@ -871,10 +895,10 @@ def layered_mixture(
     :func:`gaussian_mixture` as layers, as it is and truncated to
     :func:`box_of_x_and_y`.
     """
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture)
     if not request.param:
         return layered
-    truncated = layered.truncated(box_of_x_and_y).distribution
+    truncated = layered.truncated(event=box_of_x_and_y).distribution
     return truncated
 
 
@@ -883,7 +907,7 @@ def test_translation_moves_the_density(layered_mixture, x, y):
     Translated, a layered circuit gives the translated points the likelihood of the
     original ones.
     """
-    samples = layered_mixture.sample(50)
+    samples = layered_mixture.sample(amount=50)
     expected = layered_mixture.log_likelihood(events=samples)
     layered_mixture.apply_translation(translation={x: 1.0, y: -2.0})
     np.testing.assert_allclose(
@@ -896,7 +920,7 @@ def test_scaling_scales_the_density(layered_mixture, x, y):
     Scaled, a layered circuit gives the scaled points the likelihood of the original
     ones divided by the scaling.
     """
-    samples = layered_mixture.sample(50)
+    samples = layered_mixture.sample(amount=50)
     expected = layered_mixture.log_likelihood(events=samples) - np.log(2.0 * 3.0)
     layered_mixture.apply_scaling(scaling={x: 2.0, y: 3.0})
     np.testing.assert_allclose(
@@ -909,13 +933,13 @@ def test_renaming_that_reorders_the_variables(gaussian_mixture, x, y):
     Renaming a variable so that the variables sort differently keeps the likelihood of
     every point.
     """
-    layered = RustworkxCircuitToLayeredCircuitConverter.convert(gaussian_mixture)
-    samples = gaussian_mixture.sample(50)
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=gaussian_mixture)
+    samples = gaussian_mixture.sample(amount=50)
     expected = layered.log_likelihood(events=samples)
 
     # a name that sorts after y moves x to the last column
     renamed_x = Continuous(name="z_x")
-    layered.update_variables(VariableMap({x: renamed_x}))
+    layered.update_variables(new_variables=VariableMap({x: renamed_x}))
     assert list(layered.variables) == [y, renamed_x]
     np.testing.assert_allclose(
         layered.log_likelihood(events=samples[:, ::-1]), expected

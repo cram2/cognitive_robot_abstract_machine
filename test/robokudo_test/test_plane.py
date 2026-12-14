@@ -13,12 +13,12 @@ from __future__ import annotations
 # %% Imports
 import numpy as np
 import open3d
-from py_trees.blackboard import Blackboard
-from py_trees.common import Status
 
 # robokudo.pipeline must be imported before robokudo.annotators.outputs: importing
 # outputs first trips a circular import between it and robokudo.annotators.core.
 import robokudo.pipeline  # noqa: F401
+from py_trees.blackboard import Blackboard
+from py_trees.common import Status
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap, AnnotatorOutputs
 from robokudo.annotators.plane import PlaneAnnotator
 from robokudo.cas import CAS, CASViews
@@ -71,7 +71,7 @@ def _plane_annotator_in_pipeline(random_seed: int | None) -> PlaneAnnotator:
     :return: A plane annotator over a fresh noisy cloud, wired up with just enough
         pipeline state to run.
     """
-    descriptor = PlaneAnnotator.Descriptor()
+    descriptor = PlaneAnnotator.descriptor_type()
     descriptor.parameters.visualize_plane_model = False
     descriptor.parameters.random_seed = random_seed
     pipeline = Pipeline("TestPipeline")
@@ -107,4 +107,7 @@ def test_a_seeded_annotator_finds_the_same_plane_every_time() -> None:
 
 
 def test_the_seed_is_off_by_default() -> None:
-    assert PlaneAnnotator.Descriptor().parameters.random_seed is None
+    """
+    Default plane detection leaves the random generator seed unspecified.
+    """
+    assert PlaneAnnotator.descriptor_type().parameters.random_seed is None

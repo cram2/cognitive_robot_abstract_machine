@@ -15,15 +15,15 @@ servers to ensure proper state management and error handling.
 
 import logging
 
-from py_trees.common import Status
 from py_trees.behaviour import Behaviour
 from py_trees.blackboard import Blackboard
+from py_trees.common import Status
 
 from robokudo.identifier import BBIdentifier
 from robokudo.utils.error_handling import (
     catch_and_raise_to_blackboard,
-    has_blackboard_exception,
     get_blackboard_exception,
+    has_blackboard_exception,
 )
 
 logger = logging.getLogger(__name__)

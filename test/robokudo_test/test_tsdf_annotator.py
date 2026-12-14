@@ -7,8 +7,7 @@ from __future__ import annotations
 # %% Imports
 import numpy as np
 import pytest
-
-from robokudo.annotators.tsdf_annotator import VolumeIntegrationInput, TSDFAnnotator
+from robokudo.annotators.tsdf_annotator import TSDFAnnotator, VolumeIntegrationInput
 from robokudo.types.annotation import PoseAnnotation
 from robokudo.types.cv import Point2D, Rect
 from robokudo.types.scene import ObjectHypothesis

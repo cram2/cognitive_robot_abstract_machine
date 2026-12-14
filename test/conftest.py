@@ -34,12 +34,13 @@ from .living_worlds import (
     LivingWorlds,
 )
 from .orm_interface_build import ORM_BUILD_OPTION, OrmBuild
-from .pytest_environment import PytestEnvironmentVariable
+from .ros_domain import RosDomainClaim, RosDomainRange
 
 try:
     from semantic_digital_twin.robots.garmi import Garmi
 except ImportError:
     Garmi = None
+from semantic_digital_twin.robots.franka_mobile_fr3_duo import FrankaMobileFR3Duo
 
 from .sampling import SAMPLING_SEED
 
@@ -180,6 +181,11 @@ LIVING_WORLDS = pytest.StashKey[LivingWorlds]()
 Where a run keeps the record of which test created each world.
 """
 
+ROS_DOMAIN_CLAIM = pytest.StashKey[RosDomainClaim]()
+"""
+Where a process keeps the ROS domain id it holds until it ends.
+"""
+
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     """
@@ -211,15 +217,18 @@ def pytest_configure(config: pytest.Config) -> None:
     ..note:: The record starts here rather than in a fixture so that it also sees the
         worlds a test module creates while it is being imported.
     """
-    worker = os.environ.get(PytestEnvironmentVariable.XDIST_WORKER)
-
-    if worker:
-        worker_num = int(worker.removeprefix("gw"))
-        os.environ["ROS_DOMAIN_ID"] = str(100 + worker_num)
+    config.stash[ROS_DOMAIN_CLAIM] = RosDomainRange().claim_free_domain()
 
     living_worlds = LivingWorlds(world_type=World)
     living_worlds.watch()
     config.stash[LIVING_WORLDS] = living_worlds
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    """
+    Give the run's ROS domain back to other runs.
+    """
+    config.stash[ROS_DOMAIN_CLAIM].release()
 
 
 def pytest_runtest_setup(item: pytest.Item) -> None:
@@ -486,6 +495,13 @@ def supported_abstract_robots():
         MMPDresden,
         DAiSy,
         Garmi,
+        # Its description is cloned by .github/docker/setup_workspace.py, so an image
+        # built before that clone was added does not have it.
+        *(
+            [FrankaMobileFR3Duo]
+            if FrankaMobileFR3Duo.is_description_installed()
+            else []
+        ),
     ]
 
 
@@ -1139,7 +1155,7 @@ def pr2_apartment_state_reset(pr2_apartment_world):
 ###############################
 
 
-@dataclass
+@dataclass(kw_only=True)
 class RosPublishers:
     """
     Keeps the ros publishers a test started and stops them when the test ends.
@@ -1153,7 +1169,7 @@ class RosPublishers:
     The publishers started so far, in the order they were started.
     """
 
-    def adopt(self, publisher: CallbackT) -> CallbackT:
+    def adopt(self, *, publisher: CallbackT) -> CallbackT:
         """
         :param publisher: The publisher whose lifetime ends with the test.
         :return: the publisher itself, so it can be adopted where it is created.

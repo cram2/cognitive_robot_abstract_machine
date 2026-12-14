@@ -19,7 +19,7 @@ import open3d as o3d
 from typing_extensions import Any
 
 from robokudo.types.core import Annotation
-from robokudo.types.cv import Points3D, ImageROI
+from robokudo.types.cv import ImageROI, Points3D
 from robokudo.types.tf import Pose
 
 

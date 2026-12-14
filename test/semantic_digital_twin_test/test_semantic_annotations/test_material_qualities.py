@@ -288,3 +288,32 @@ def test_only_qualities_physics_acts_on_are_physics_qualities(
     ripeness of a fruit is a quality, but not one physics acts on.
     """
     assert issubclass(quality_type, PhysicsQuality) == is_physics_quality
+
+
+# %% Physics qualities in words
+
+
+def test_a_mass_density_measured_over_a_range_reads_as_that_range_in_its_unit() -> None:
+    density = MassDensity(value=Quality.closed_range(lower=1027.0, upper=1033.0))
+
+    assert str(density) == "1027 to 1033 kg/m³"
+
+
+def test_a_thickness_measured_once_reads_as_one_value_in_its_unit() -> None:
+    assert str(PhysicalThickness(value=point(0.0016))) == "0.0016 m"
+
+
+def test_an_elasticity_reads_as_its_youngs_modulus_and_poissons_ratio() -> None:
+    elasticity = MaterialElasticity(
+        youngs_modulus=point(2.0e6),
+        poissons_ratio=Quality.closed_range(lower=0.2, upper=0.25),
+    )
+
+    assert str(elasticity) == "Young's modulus 2e+06 Pa, Poisson's ratio 0.2 to 0.25"
+
+
+def test_an_elasticity_without_a_poissons_ratio_reads_as_its_youngs_modulus() -> None:
+    assert (
+        str(MaterialElasticity(youngs_modulus=point(2.0e6)))
+        == "Young's modulus 2e+06 Pa"
+    )

@@ -239,5 +239,19 @@ def test_simple_sets_of_an_interval_are_sorted():
     assert lower_bounds == sorted(lower_bounds)
 
 
+# %% describing an interval in words
+
+
+def test_an_interval_verbalizes_as_its_bounds_and_unit():
+    assert (
+        SimpleInterval.from_data(lower=1027.0, upper=1033.0).verbalize(unit="kg/m³")
+        == "1027 to 1033 kg/m³"
+    )
+
+
+def test_a_singleton_verbalizes_as_its_value_without_a_unit():
+    assert SimpleInterval.from_data(lower=0.24, upper=0.24).verbalize() == "0.24"
+
+
 if __name__ == "__main__":
     unittest.main()

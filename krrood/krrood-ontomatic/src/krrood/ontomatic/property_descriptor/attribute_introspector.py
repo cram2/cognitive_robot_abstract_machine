@@ -1,6 +1,11 @@
-# krrood/entity_query_language/diagram_introspection.py
+"""
+Discovering the attributes of a class, its property descriptors included, for its
+class diagram.
+"""
+
 from __future__ import annotations
 
+import inspect
 from dataclasses import dataclass
 from dataclasses import fields as dc_fields
 
@@ -39,7 +44,9 @@ class DescriptorAwareIntrospector(AttributeIntrospector):
         for public_name in dir(owner_cls):
             if public_name.startswith("_"):
                 continue
-            property_descriptor = getattr(owner_cls, public_name)
+            # a static lookup, so reading the class evaluates none of its class
+            # properties, which may themselves query the class
+            property_descriptor = inspect.getattr_static(owner_cls, public_name)
             if not isinstance(property_descriptor, PropertyDescriptor):
                 continue
             discovered.append(

@@ -1,14 +1,12 @@
 """
-Tests of the hue, saturation and value thresholds of the image cluster extractor.
+Validate normalized color presets and segmentation across the hue seam.
 """
 
 from __future__ import annotations
 
 # %% Imports
-
 import numpy as np
 from krrood_image.color import Color
-
 from robokudo.annotators.image_cluster_extractor import (
     ColorName,
     ColorRangeBound,
@@ -43,7 +41,7 @@ def test_presets_use_normalized_hue_saturation_value() -> None:
     Configured defaults and color presets contain named hue, saturation, and value
     values.
     """
-    parameters = ImageClusterExtractor.Descriptor.Parameters()
+    parameters = ImageClusterExtractor.descriptor_type.parameters_type()
 
     assert type(parameters.minimum_hue_saturation_value) is Color
     assert type(parameters.maximum_hue_saturation_value) is Color
@@ -56,7 +54,7 @@ def test_preset_bounds_use_enum_keys() -> None:
     """
     Each preset identifies its lower and upper bounds with enum members.
     """
-    parameters = ImageClusterExtractor.Descriptor.Parameters()
+    parameters = ImageClusterExtractor.descriptor_type.parameters_type()
 
     for bounds in parameters.color_ranges.values():
         assert set(bounds) == set(ColorRangeBound)
@@ -77,7 +75,7 @@ class TestHueThresholds:
     """
 
     def annotator(self) -> ImageClusterExtractor:
-        return ImageClusterExtractor("test")
+        return ImageClusterExtractor(name="test")
 
     def image_with_hues(self, *, hue_values: list[int]) -> np.ndarray:
         """

@@ -9,9 +9,8 @@ import time
 
 import py_trees
 import pytest
-
 from robokudo.annotators.core import BaseAnnotator
-from robokudo.utils.decorators import timer_decorator, record_time, publish_variables
+from robokudo.utils.decorators import publish_variables, record_time, timer_decorator
 
 
 class DummyTimerClass:

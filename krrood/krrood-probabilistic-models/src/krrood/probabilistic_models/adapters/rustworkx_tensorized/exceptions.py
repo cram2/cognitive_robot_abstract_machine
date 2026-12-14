@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NotExactlyOneRootError(ProbabilisticModelException):
     """
     Raised when the converted layers of a circuit do not contain exactly one layer that
@@ -34,7 +34,7 @@ class NotExactlyOneRootError(ProbabilisticModelException):
         return "Convert a circuit that has exactly one root."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnitNotConvertedError(ProbabilisticModelException):
     """
     Raised when a unit is looked up that no layer of a converted circuit was created

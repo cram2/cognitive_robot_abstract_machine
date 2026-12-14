@@ -24,14 +24,15 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
 from robokudo.utils.o3d_helper import create_oriented_bounding_box
-from robokudo.utils.transform import get_transform_matrix, get_rotation_matrix_from_q
+from robokudo.utils.transform import get_rotation_matrix_from_q, get_transform_matrix
 
 if TYPE_CHECKING:
     import numpy.typing as npt
+
     from robokudo.types.annotation import (
-        PositionAnnotation,
         BoundingBox3DAnnotation,
         PoseAnnotation,
+        PositionAnnotation,
     )
 
 

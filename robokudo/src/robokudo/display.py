@@ -27,20 +27,20 @@ The module supports:
 ##############################################################################
 from __future__ import annotations
 
+# %% Imports
 import csv
 from concurrent.futures import ThreadPoolExecutor
 
-from py_trees.common import BlackBoxLevel, VisibilityLevel, Status
-from py_trees.composites import Selector, Sequence, Parallel
+from py_trees.common import BlackBoxLevel, Status, VisibilityLevel
+from py_trees.composites import Parallel, Selector, Sequence
 from py_trees.decorators import Decorator
-from pydot import Node, Edge
+from pydot import Dot, Edge, Node
 from typing_extensions import TYPE_CHECKING
 
-from robokudo.pipeline import Pipeline
 from robokudo.annotators.core import BaseAnnotator
+from robokudo.pipeline import Pipeline
 
 if TYPE_CHECKING:
-    from pydot import Dot
     from py_trees.behaviour import Behaviour
 
 

@@ -82,6 +82,16 @@ from semantic_digital_twin.semantic_annotations.part_whole.egg_parts import (
     HasShell,
     HasYolk,
 )
+from semantic_digital_twin.semantic_annotations.part_whole.airplane_parts import (
+    HasCockpitWindows,
+    HasLandingGear,
+    HasMotorGrills,
+    HasPropellers,
+    HasRearWings,
+    HasUnderBody,
+    HasWheels,
+    HasWings,
+)
 from semantic_digital_twin.semantic_annotations.qualities.quality import (
     MassDensity,
     MaterialElasticity,
@@ -1375,9 +1385,54 @@ class Cereal(Food, IsPerceivable):
 
 
 @dataclass(eq=False, kw_only=True)
+class MilkCarton(Container, HasPhysicalThickness):
+    """
+    A carton milk is sold in, folded from paperboard.
+    """
+
+    mass_density: MassDensity | None = field(
+        default_factory=lambda: MassDensity.milk,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The density of a full carton, nearly all of whose mass is the milk inside.
+    """
+
+    material_elasticity: MaterialElasticity | None = field(
+        default_factory=lambda: MaterialElasticity.paperboard,
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The elasticity of the paperboard the carton is folded from, which a grasp presses.
+    """
+
+    physical_thickness: PhysicalThickness | None = field(
+        default_factory=lambda: PhysicalThickness(
+            value=Quality.closed_range(lower=0.374e-3, upper=0.374e-3)
+        ),
+        kw_only=True,
+        hash=False,
+        metadata=IsQualityRelationship().as_dict(),
+    )
+    """
+    The thickness of a measured three-ply commercial paperboard of 240 g/m²
+    :cite:`marin2023paperboard`.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
 class Milk(Food, IsPerceivable):
     """
-    A container of milk.
+    Milk, taken hold of by the carton it is sold in when it has one.
+    """
+
+    carton: MilkCarton | None = field(default=None, kw_only=True, hash=False)
+    """
+    The carton the milk is sold in, which shares the milk's body.
     """
 
     mass_density: MassDensity | None = field(
@@ -1390,6 +1445,14 @@ class Milk(Food, IsPerceivable):
     The density of the milk, which dominates a full container of it; being liquid, it
     has no elasticity.
     """
+
+    def grasped_part(self) -> IsGraspable:
+        """
+        :return: The carton; without a carton, the milk itself.
+        """
+        if self.carton is None:
+            return super().grasped_part()
+        return self.carton
 
 
 @dataclass(eq=False, kw_only=True)
@@ -3164,3 +3227,88 @@ class CoffeeMachine(HasRootBody):
     """
 
     _synonyms = {"coffe"}
+
+
+# %% Airplanes
+
+
+@dataclass(eq=False, kw_only=True)
+class Airplane(
+    HasDrawnGraspsByDefault,
+    HasWings,
+    HasRearWings,
+    HasMotorGrills,
+    HasLandingGear,
+    HasUnderBody,
+    HasWheels,
+    HasPropellers,
+    HasCockpitWindows,
+):
+    """
+    An aircraft with fixed wings, built from parts attached to its upper body or to one
+    another.
+
+    Its root is the upper shell of its hull with the upright fin at its tail, which
+    alone already is an airplane; a piece becomes one of its parts only once attached.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Wing(HasDrawnGraspsByDefault):
+    """
+    A surface of an airplane that lifts it, whether it sits at the top or at the bottom.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class RearWing(HasDrawnGraspsByDefault):
+    """
+    The tail piece of an airplane as one part: its flat tail surface and the strut below
+    it that carries the axle of the rear wheels. It keeps the airplane stable instead of
+    lifting it.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class MotorGrill(HasDrawnGraspsByDefault):
+    """
+    The grill in front of the motor of an airplane.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class UnderBody(HasDrawnGraspsByDefault):
+    """
+    The under shell of the hull of an airplane.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class LandingGear(HasDrawnGraspsByDefault):
+    """
+    The frame under the nose of an airplane whose legs carry the axle of its front
+    wheels.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class CockpitWindow(HasDrawnGraspsByDefault):
+    """
+    The clear dome over the cockpit of an airplane, to look through.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Wheel(HasDrawnGraspsByDefault):
+    """
+    A round part that turns about its axle so that what it belongs to can roll, wherever
+    it sits.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class Propeller(HasDrawnGraspsByDefault):
+    """
+    A part with blades that turns about its hub to push air or water, and so drives what
+    it belongs to.
+    """

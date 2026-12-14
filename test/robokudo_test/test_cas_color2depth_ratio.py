@@ -4,18 +4,19 @@ Required color-to-depth scaling and annotator failure handling.
 
 from __future__ import annotations
 
+import numpy as np
+
 # %% Imports
 import pytest
 from py_trees.common import Status
 from robokudo.annotators.core import Worker
 from robokudo.annotators.sift_annotator import SIFTAnnotator
-from robokudo.types.cv import ColorToDepthRatio
 from robokudo.cas import CAS, CASViews
 from robokudo.exceptions import ColorToDepthRatioMissing
+from robokudo.types.cv import ColorToDepthRatio
 from robokudo.types.scene import ObjectHypothesis
-from robokudo.utils.error_handling import get_blackboard_exception
 from robokudo.utils.cv_helper import get_scaled_color_image_for_depth_image
-import numpy as np
+from robokudo.utils.error_handling import get_blackboard_exception
 
 
 # %% Required ratio

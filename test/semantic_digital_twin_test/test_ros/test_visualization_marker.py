@@ -138,9 +138,11 @@ def test_visualization_marker_pr2(rclpy_node, pr2_world_state_reset):
 def test_visualization_marker_tracy(rclpy_node, tracy_world, ros_publishers):
     tf_wrapper = TFWrapper(node=rclpy_node)
     tf_publisher = ros_publishers.adopt(
-        TFPublisher(node=rclpy_node, _world=tracy_world)
+        publisher=TFPublisher(node=rclpy_node, _world=tracy_world)
     )
-    viz = ros_publishers.adopt(VizMarkerPublisher(_world=tracy_world, node=rclpy_node))
+    viz = ros_publishers.adopt(
+        publisher=VizMarkerPublisher(_world=tracy_world, node=rclpy_node)
+    )
 
     callback = Callback()
 

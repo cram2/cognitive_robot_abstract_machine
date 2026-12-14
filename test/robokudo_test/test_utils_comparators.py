@@ -10,26 +10,26 @@ from robokudo.types.annotation import (
     BoundingBox3DAnnotation,
     Classification,
     ColorHistogram,
-    SemanticColor,
     PositionAnnotation,
+    SemanticColor,
 )
-from robokudo.types.cv import Rect, ImageROI, Point2D
+from robokudo.types.cv import ImageROI, Point2D, Rect
 from robokudo.types.tf import Pose
 from robokudo.utils.comparators import (
-    TranslationComparator,
-    BboxComparator,
-    SizeComparator,
-    HistogramComparator,
-    SemanticColorComparator,
     AdditionalDataComparator,
-    RoiComparator,
-    MaskComparator,
+    BboxComparator,
     ClassificationComparator,
+    HistogramComparator,
     ImageROIComparator,
+    MaskComparator,
     OrientationComparator,
     PoseComparator,
+    RoiComparator,
+    SemanticColorComparator,
+    SizeComparator,
+    TranslationComparator,
 )
-from typing_extensions import TYPE_CHECKING, Callable, Any
+from typing_extensions import TYPE_CHECKING, Any, Callable
 
 if TYPE_CHECKING:
     import numpy.typing as npt
@@ -300,8 +300,8 @@ class TestUtilsComparators(object):
     )
     def test_roi_comparator(
         self,
-        query_value: Tuple[int, int, int, int],
-        obj_value: Tuple[int, int, int, int],
+        query_value: tuple[int, int, int, int],
+        obj_value: tuple[int, int, int, int],
         expected_similarity: float,
     ):
         query_rect = Rect()

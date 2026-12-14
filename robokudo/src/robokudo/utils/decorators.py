@@ -7,7 +7,8 @@ import timeit
 from collections import defaultdict
 from functools import wraps
 
-from typing_extensions import Callable, Any
+from typing_extensions import Any, Callable
+
 from robokudo.annotators.core import BaseAnnotator
 
 

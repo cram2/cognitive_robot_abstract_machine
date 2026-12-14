@@ -8,6 +8,16 @@ How the beliefs of a pass are matched to the objects of the world is tested in
 
 from __future__ import annotations
 
+from ._perception_world import cas_seen_from as cas_seen_from
+
+from ._perception_process import robokudo_of_its_own as robokudo_of_its_own
+
+from ._perception_process import put_pass_into_world as put_pass_into_world
+
+from ._perception_process import FindsAnObjectInView as FindsAnObjectInView
+
+from ._perception_process import EngineRunningABehaviour as EngineRunningABehaviour
+
 from collections.abc import Iterator
 from uuid import UUID
 
@@ -15,15 +25,14 @@ import pytest
 from py_trees.common import Status
 from py_trees.composites import Sequence
 from rclpy.node import Node
-from semantic_digital_twin.semantic_annotations.mixins import IsPerceivable
-from semantic_digital_twin.semantic_annotations.semantic_annotations import (
-    UnknownObject,
-)
-
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 from robokudo.cas import CAS
 from robokudo.process import RoboKudo
+from semantic_digital_twin.semantic_annotations.mixins import IsPerceivable
+from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+    UnknownObject,
+)
 
 from ._object_hypotheses import make_object_hypothesis
 from ._perception_process import (

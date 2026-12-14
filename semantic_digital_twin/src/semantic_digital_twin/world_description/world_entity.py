@@ -63,6 +63,7 @@ from krrood_spatial_math.spatial_types import (
 )
 from semantic_digital_twin.utils import camel_case_split
 from semantic_digital_twin.world_description.geometry import Mesh
+from semantic_digital_twin.world_description.contact import ContactParameters
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.shape_collection import (
     ShapeCollection,
@@ -718,6 +719,25 @@ class Body(KinematicStructureEntity):
                 return True
         return False
 
+    @property
+    def sliding_friction(self) -> float | None:
+        """
+        :return: The smallest sliding friction the contact parameters of this body's
+            collision shapes declare, the least a grasp of it can rely on; ``None`` if
+            none declares one.
+        """
+        frictions = [
+            parameters.friction.sliding
+            for shape in self.collision
+            if (
+                parameters := shape.get_simulator_property_of_type(
+                    property_type=ContactParameters
+                )
+            )
+            is not None
+        ]
+        return min(frictions, default=None)
+
     def get_semantic_annotations_by_type(
         self, *, type_: type[GenericSemanticAnnotation]
     ) -> list[GenericSemanticAnnotation]:
@@ -1133,7 +1153,7 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
 
         :raises ReferenceFrameMismatchError: If an offset is given in other frames.
         """
-        self.id = uuid.uuid5(self.parent.id, str(self.child.id))
+        self._derive_id()
         self.name = self.name or self._generate_default_name(
             parent=self.parent, child=self.child
         )
@@ -1158,7 +1178,7 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
             )
 
         self._validate_parent_T_connection_frame(
-            parent_T_connection=self.parent_T_connection_expression
+            parent_T_connection=self.parent_T_connection_expression, parent=self.parent
         )
         self.parent_T_connection_expression = (
             self.parent_T_connection_expression.copy_with_new_reference_frames(
@@ -1197,8 +1217,20 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
             another frame than the parent.
         """
         self._validate_parent_T_connection_frame(
-            parent_T_connection=parent_T_connection
+            parent_T_connection=parent_T_connection, parent=self.parent
         )
+        self._replace_parent_T_connection(parent_T_connection=parent_T_connection)
+
+    def _replace_parent_T_connection(
+        self, *, parent_T_connection: HomogeneousTransformationMatrix3Dimensional
+    ) -> None:
+        """
+        Replace the constant pose of this connection relative to its parent, without
+        recording the change or checking the frame it is given in.
+
+        :param parent_T_connection: The new pose of the connection relative to its
+            parent; it must be constant.
+        """
         self.parent_T_connection_expression = (
             parent_T_connection.copy_with_new_reference_frames(
                 new_reference_frame=self.parent,
@@ -1206,20 +1238,57 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
             )
         )
 
-    def _validate_parent_T_connection_frame(
-        self, *, parent_T_connection: HomogeneousTransformationMatrix3Dimensional
+    def _change_parent(
+        self,
+        *,
+        new_parent: KinematicStructureEntity,
+        parent_T_connection: HomogeneousTransformationMatrix3Dimensional,
     ) -> None:
         """
-        :param parent_T_connection: A pose of this connection relative to its parent.
+        Attach this connection to ``new_parent`` at ``parent_T_connection``, keeping
+        everything else it was built with. Its :attr:`id` follows the new parent.
+
+        .. warning:: Only the world may call this, since its kinematic structure has to
+            move the connection along; use :meth:`World.move_branch` instead.
+
+        :param new_parent: The entity this connection is attached to from now on.
+        :param parent_T_connection: The pose of this connection relative to
+            ``new_parent``; it must be constant.
         :raises ReferenceFrameMismatchError: If the pose is expressed relative to
-            another frame than the parent.
+            another frame than ``new_parent``.
+        """
+        self._validate_parent_T_connection_frame(
+            parent_T_connection=parent_T_connection, parent=new_parent
+        )
+        self.parent = new_parent
+        self._replace_parent_T_connection(parent_T_connection=parent_T_connection)
+        self._derive_id()
+
+    def _derive_id(self) -> None:
+        """
+        Set :attr:`id` from the ids of :attr:`parent` and :attr:`child`, so a connection
+        between the same entities carries the same id in every world.
+        """
+        self.id = uuid.uuid5(self.parent.id, str(self.child.id))
+
+    def _validate_parent_T_connection_frame(
+        self,
+        *,
+        parent_T_connection: HomogeneousTransformationMatrix3Dimensional,
+        parent: KinematicStructureEntity,
+    ) -> None:
+        """
+        :param parent_T_connection: A pose of this connection relative to ``parent``.
+        :param parent: The entity this connection is, or is about to be, attached to.
+        :raises ReferenceFrameMismatchError: If the pose is expressed relative to
+            another frame than ``parent``.
         """
         if (
             parent_T_connection.reference_frame is not None
-            and parent_T_connection.reference_frame != self.parent
+            and parent_T_connection.reference_frame != parent
         ):
             raise ReferenceFrameMismatchError(
-                expected_frame=self.parent,
+                expected_frame=parent,
                 actual_frame=parent_T_connection.reference_frame,
                 context=f"parent_T_connection_expression of connection '{self.name}'",
             )
@@ -1398,10 +1467,12 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
         parent: KinematicStructureEntity,
         child: KinematicStructureEntity,
         name: PrefixedName | None = None,
-        parent_T_connection_expression: HomogeneousTransformationMatrix3Dimensional
-        | None = None,
-        connection_T_child_expression: HomogeneousTransformationMatrix3Dimensional
-        | None = None,
+        parent_T_connection_expression: (
+            HomogeneousTransformationMatrix3Dimensional | None
+        ) = None,
+        connection_T_child_expression: (
+            HomogeneousTransformationMatrix3Dimensional | None
+        ) = None,
     ) -> Self:
         """
         Generates the degrees of freedom for this connection into the given world and
