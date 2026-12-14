@@ -14,10 +14,9 @@ import pytest
 from coraplex.plans.context_extensions import RobotAccess
 from coraplex.plans.executors import KinematicallySimulatedPlanExecutor
 from coraplex.robot_plans.actions.core.exceptions import (
-    MissingSingleDegreeOfFreedomConnection,
+    MissingHelicalScrewConnection,
     NegativeScrewTurns,
     NonToolGraspForScrewing,
-    UnsupportedScrewConnection,
 )
 from coraplex.robot_plans.actions.core.pick_up import GraspingAction, PickUpAction
 from coraplex.robot_plans.actions.core.robot_body import ParkArmsAction
@@ -48,6 +47,7 @@ from semantic_digital_twin.collision_checking.collision_rules import (
 )
 from semantic_digital_twin.datastructures.definitions import StaticJointState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.exceptions import DoesNotBelongToAWorldError
 from semantic_digital_twin.robots.tracy import Tracy
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Bolt,
@@ -360,17 +360,12 @@ def test_screw_joint_action_goal_position_error_cases() -> None:
             )
         ).connect(world=world, child=hinged, parent=plate)
 
-    with pytest.raises(UnsupportedScrewConnection):
-        _ = ScrewJointAction(
-            arm=arm, screw_body=hinged, travel_distance=-0.002
-        ).screw_connection
-
-    with pytest.raises(UnsupportedScrewConnection):
+    with pytest.raises(MissingHelicalScrewConnection):
         _ = ScrewJointAction(
             arm=arm, screw_body=hinged, travel_distance=-0.002
         ).goal_position
 
-    with pytest.raises(UnsupportedScrewConnection):
+    with pytest.raises(MissingHelicalScrewConnection):
         _ = ScrewJointAction.from_turns(arm=arm, screw_body=hinged, turns=1.0)
 
     with pytest.raises(NegativeScrewTurns):
@@ -395,11 +390,20 @@ def test_screw_joint_action_error_collision_rules_and_goal() -> None:
     assert "allow_gripper_collision" not in ScrewThreadAction.__annotations__
     assert "approach_clearance" not in ScrewThreadAction.__annotations__
 
-    missing = ScrewJointAction(arm=arm, screw_body=fixed_plate, travel_distance=-0.002)
-    with pytest.raises(MissingSingleDegreeOfFreedomConnection):
-        _ = missing.screw_connection
+    detached = Body(name=PrefixedName(name="detached"))
+    with pytest.raises(DoesNotBelongToAWorldError):
+        _ = ScrewJointAction(
+            arm=arm, screw_body=detached, travel_distance=-0.002
+        ).goal_position
 
-    with pytest.raises(MissingSingleDegreeOfFreedomConnection):
+    with pytest.raises(DoesNotBelongToAWorldError):
+        _ = ScrewJointAction.from_turns(arm=arm, screw_body=detached, turns=1.0)
+
+    missing = ScrewJointAction(arm=arm, screw_body=fixed_plate, travel_distance=-0.002)
+    with pytest.raises(MissingHelicalScrewConnection):
+        _ = missing.goal_position
+
+    with pytest.raises(MissingHelicalScrewConnection):
         _ = ScrewJointAction.from_turns(arm=arm, screw_body=fixed_plate, turns=1.0)
 
     bolt, _ = _add_threaded_bolt(world=world, parent=fixed_plate)
@@ -438,7 +442,7 @@ def test_screw_by_hand_and_with_tool_actions_use_bolt_head_grasp_and_build_steps
         position=(2.4, 2.2, 1.0),
         scale=Scale(x=0.05, y=0.05, z=0.05),
     )
-    bolt_body, connection = _add_threaded_bolt(
+    bolt_body, _ = _add_threaded_bolt(
         world=world, parent=plate, annotate_bolt=True, head_offset=0.025
     )
     bolt_annotation = _bolt_annotation(world=world, body=bolt_body)
@@ -471,7 +475,7 @@ def test_screw_by_hand_and_with_tool_actions_use_bolt_head_grasp_and_build_steps
     ]
     assert len(joint_actions) == 1
     assert joint_actions[0].screw_body is bolt_annotation.head.root
-    assert joint_actions[0].screw_connection is connection
+    assert joint_actions[0].goal_position == pytest.approx(-math.pi)
     assert joint_actions[0].allow_gripper_collision is True
     assert any(
         isinstance(node, MoveFingers)

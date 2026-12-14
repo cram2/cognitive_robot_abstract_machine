@@ -20,10 +20,9 @@ from coraplex.robot_plans.actions.base import (
     SequentialAction,
 )
 from coraplex.robot_plans.actions.core.exceptions import (
-    MissingSingleDegreeOfFreedomConnection,
+    MissingHelicalScrewConnection,
     NegativeScrewTurns,
     NonToolGraspForScrewing,
-    UnsupportedScrewConnection,
 )
 from coraplex.robot_plans.actions.core.pick_up import GraspingAction
 from coraplex.robot_plans.actions.core.placing import PlaceAction
@@ -53,13 +52,11 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AllowCollisionForEndEffector,
 )
 from semantic_digital_twin.datastructures.definitions import GripperState
+from semantic_digital_twin.exceptions import DoesNotBelongToAWorldError
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.robots.robot_parts import Arm
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Tool
-from semantic_digital_twin.world_description.connections import (
-    ActiveConnection1DOF,
-    ScrewAxisConnection,
-)
+from semantic_digital_twin.world_description.connections import ScrewAxisConnection
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -89,43 +86,28 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
         """
         :param screw_body: Threaded body whose ancestor connection is checked.
         :return: The helical :class:`ScrewAxisConnection` ancestor of ``screw_body``.
-        :raises MissingSingleDegreeOfFreedomConnection: If ``screw_body`` has no
-            single-degree-of-freedom parent connection.
-        :raises UnsupportedScrewConnection: If the single-degree-of-freedom parent
-            connection is not a helical :class:`ScrewAxisConnection`.
+        :raises DoesNotBelongToAWorldError: If ``screw_body`` does not belong to a
+            world.
+        :raises MissingHelicalScrewConnection: If ``screw_body`` has no helical
+            :class:`ScrewAxisConnection` ancestor.
         """
         world = screw_body._world
         if world is None:
-            raise MissingSingleDegreeOfFreedomConnection(body=screw_body)
+            raise DoesNotBelongToAWorldError(world_entity=screw_body)
         connection = next(
             (
                 ancestor
                 for ancestor in reversed(
                     world.compute_chain_of_connections(root=world.root, tip=screw_body)
                 )
-                if isinstance(ancestor, ActiveConnection1DOF)
+                if isinstance(ancestor, ScrewAxisConnection)
+                and ancestor.behaves_like_a_helical_connection
             ),
             None,
         )
         if connection is None:
-            raise MissingSingleDegreeOfFreedomConnection(body=screw_body)
-        if (
-            not isinstance(connection, ScrewAxisConnection)
-            or not connection.behaves_like_a_helical_connection
-        ):
-            raise UnsupportedScrewConnection(connection=connection)
+            raise MissingHelicalScrewConnection(body=screw_body)
         return connection
-
-    @property
-    def screw_connection(self) -> ScrewAxisConnection:
-        """
-        :return: The helical :class:`ScrewAxisConnection` ancestor of :attr:`screw_body`.
-        :raises MissingSingleDegreeOfFreedomConnection: If :attr:`screw_body` has no
-            single-degree-of-freedom parent connection.
-        :raises UnsupportedScrewConnection: If the single-degree-of-freedom parent
-            connection is not a helical :class:`ScrewAxisConnection`.
-        """
-        return self._find_screw_connection(screw_body=self.screw_body)
 
     @classmethod
     def from_turns(
@@ -147,10 +129,10 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
         :param allow_gripper_collision: Whether the arm's end effector and held bodies
             may touch surroundings.
         :return: Action whose :attr:`travel_distance` corresponds to ``turns``.
-        :raises MissingSingleDegreeOfFreedomConnection: If ``screw_body`` has no single-
-            degree-of-freedom parent connection.
-        :raises UnsupportedScrewConnection: If the single-degree-of-freedom parent
-            connection is not a helical :class:`ScrewAxisConnection`.
+        :raises DoesNotBelongToAWorldError: If ``screw_body`` does not belong to a
+            world.
+        :raises MissingHelicalScrewConnection: If ``screw_body`` has no helical
+            :class:`ScrewAxisConnection` ancestor.
         :raises NegativeScrewTurns: If ``turns`` is negative.
         """
         if turns < 0.0:
@@ -180,11 +162,12 @@ class ScrewJointAction(GoalAction, HasArmParameter, HasAllowGripperCollisionPara
         """
         :return: The joint angle in radians reaching :attr:`travel_distance`, clamped to
             the joint limits.
-        :raises MissingSingleDegreeOfFreedomConnection: If :attr:`screw_body` has no
-            single-degree-of-freedom parent connection.
-        :raises UnsupportedScrewConnection: If :attr:`screw_connection` is not helical.
+        :raises DoesNotBelongToAWorldError: If :attr:`screw_body` does not belong to a
+            world.
+        :raises MissingHelicalScrewConnection: If :attr:`screw_body` has no helical
+            :class:`ScrewAxisConnection` ancestor.
         """
-        connection = self.screw_connection
+        connection = self._find_screw_connection(screw_body=self.screw_body)
         angle = float(
             connection.position_for_translation(distance=self.travel_distance)
         )

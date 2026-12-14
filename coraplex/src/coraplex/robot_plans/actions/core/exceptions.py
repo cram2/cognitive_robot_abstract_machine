@@ -16,7 +16,6 @@ if TYPE_CHECKING:
     from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
     from semantic_digital_twin.robots.robot_part_mixins import HasTwoFingers
     from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
-    from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
     from semantic_digital_twin.world_description.world_entity import Body
 
 # %% detecting
@@ -116,51 +115,26 @@ class NavigationGoalOutsideFreeSpace(PlanFailure):
 
 
 @dataclass(kw_only=True)
-class MissingSingleDegreeOfFreedomConnection(DataclassException):
+class MissingHelicalScrewConnection(DataclassException):
     """
-    Raised when a screw body has no single-degree-of-freedom parent connection to drive.
+    Raised when a screw body has no helical
+    :class:`~semantic_digital_twin.world_description.connections.ScrewAxisConnection`
+    ancestor to drive.
     """
 
     body: Body
     """
-    The body expected to hang from a single-degree-of-freedom parent connection.
+    The body expected to hang from a helical
+    :class:`~semantic_digital_twin.world_description.connections.ScrewAxisConnection`.
     """
 
     def error_message(self) -> str:
-        return (
-            f"{self.body.name} has no single-degree-of-freedom parent connection to "
-            "drive."
-        )
+        return f"{self.body.name} has no helical ScrewAxisConnection ancestor to drive."
 
     def suggest_correction(self) -> str:
         return (
             "connect the screw body to its counterpart with a helical "
             "ScrewAxisConnection."
-        )
-
-
-@dataclass(kw_only=True)
-class UnsupportedScrewConnection(DataclassException):
-    """
-    Raised when joint-driven screwing is given a connection that couples no translation
-    to its rotation.
-    """
-
-    connection: ActiveConnection1DOF
-    """
-    The parent connection found on the screw body.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"{type(self.connection).__name__} couples no translation to its rotation; "
-            "joint-driven screwing needs a helical ScrewAxisConnection."
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            "use a helical ScrewAxisConnection between the screw body and its "
-            "counterpart."
         )
 
 
