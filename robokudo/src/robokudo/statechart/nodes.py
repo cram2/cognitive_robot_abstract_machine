@@ -10,7 +10,6 @@ from __future__ import annotations
 # %% Imports
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from functools import partial
 
 from cramph.composites import ControlStructureNodeRunningItsChildrenInTurn, Sequence
 from cramph.context import ContextExtension
@@ -18,7 +17,7 @@ from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.node import FailsOnObservingFalse, StatechartNode, SucceedsOnObservingTrue
 from cramph.threaded_nodes import ThreadedNode
 from krrood.patterns.classproperty import classproperty
-from typing_extensions import TYPE_CHECKING, Callable
+from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.outputs import AnnotatorOutputStruct
 from robokudo.cas import CAS
@@ -355,8 +354,25 @@ class AnnotatorNode(
         return self.outcome_observation(succeeded=succeeded)
 
 
+@dataclass(kw_only=True, frozen=True)
+class AnnotationInput:
+    """
+    What the annotation of one start of a :class:`ThreadedAnnotatorNode` works on.
+    """
+
+    cas: CAS
+    """
+    The CAS of the pipeline when the annotator started.
+    """
+
+    visualization_buffer: AnnotatorVisualizationBuffer
+    """
+    The buffer the annotation of this start draws into for the viewers.
+    """
+
+
 @dataclass(eq=False, repr=False, kw_only=True)
-class ThreadedAnnotatorNode(AnnotatorNode, ThreadedNode, ABC):
+class ThreadedAnnotatorNode(AnnotatorNode, ThreadedNode[AnnotationInput], ABC):
     """
     Annotates the CAS of its start in a thread of its own, observing unknown until that
     returned, so a slow annotator does not hold up the ticks.
@@ -372,12 +388,15 @@ class ThreadedAnnotatorNode(AnnotatorNode, ThreadedNode, ABC):
     The visualization buffer of the annotation of this node's latest start.
     """
 
-    def bind_work(self) -> Callable[[], bool]:
+    def capture_work_input(self) -> AnnotationInput:
         self._started_visualization_buffer = AnnotatorVisualizationBuffer()
-        return partial(
-            self.annotate,
-            cas=self.cas,
-            visualization_buffer=self._started_visualization_buffer,
+        return AnnotationInput(
+            cas=self.cas, visualization_buffer=self._started_visualization_buffer
+        )
+
+    def run(self, *, work_input: AnnotationInput) -> bool:
+        return self.annotate(
+            cas=work_input.cas, visualization_buffer=work_input.visualization_buffer
         )
 
     def on_tick(self) -> ObservationStateValue:
