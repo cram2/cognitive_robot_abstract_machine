@@ -7,7 +7,11 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+from krrood.patterns.classproperty import classproperty
 from krrood.probabilistic_models.causal_structure.learning import (
+    ExactScoreSearchStructureLearner,
+    ConditionalIndependenceTest,
+    GraphScore,
     BestOrderScoreSearchStructureLearner,
     CausalStructureLearner,
     FastCausalInferenceStructureLearner,
@@ -16,7 +20,10 @@ from krrood.probabilistic_models.causal_structure.learning import (
     PeterClarkStructureLearner,
 )
 
-from experiments.causal_structure_learning.datasets import DatasetSpecification
+from experiments.causal_structure_learning.datasets import (
+    DatasetSpecification,
+    Mechanism,
+)
 from experiments.causal_structure_learning.external_learners import (
     ExternalProgram,
     PcalgMethod,
@@ -74,6 +81,52 @@ class BenchmarkLearner(StrEnum):
     """
     Best order score search :cite:p:`andrews2023fast` with the BDeu score on discretized
     columns, followed by the backward phase of greedy equivalence search.
+    """
+
+    PETER_CLARK_FISHER_Z = "PC (Fisher-z)"
+    """
+    The Peter-Clark algorithm with Fisher's z test on numbers.
+    """
+
+    PETER_CLARK_KERNEL = "PC (KCI)"
+    """
+    The Peter-Clark algorithm with the kernel-based test on numbers.
+    """
+
+    PETER_CLARK_RANDOMIZED_KERNEL = "PC (RCIT)"
+    """
+    The Peter-Clark algorithm with the randomized kernel test on numbers.
+    """
+
+    GREEDY_EQUIVALENCE_SEARCH_INFORMATION_CRITERION = "GES (BIC)"
+    """
+    Greedy equivalence search with the Bayesian information criterion on numbers.
+    """
+
+    GREEDY_RELAXATIONS_INFORMATION_CRITERION = "GRaSP (BIC)"
+    """
+    GRaSP with the Bayesian information criterion on numbers.
+    """
+
+    BEST_ORDER_SCORE_SEARCH_INFORMATION_CRITERION = "BOSS (BIC, with BES)"
+    """
+    BOSS with the Bayesian information criterion on numbers.
+    """
+
+    FAST_CAUSAL_INFERENCE_FISHER_Z = "FCI (Fisher-z)"
+    """
+    Fast causal inference with Fisher's z test on numbers.
+    """
+
+    FAST_CAUSAL_INFERENCE_RANDOMIZED_KERNEL = "FCI (RCIT)"
+    """
+    Fast causal inference with the randomized kernel test on numbers.
+    """
+
+    EXACT_SEARCH_INFORMATION_CRITERION = "Exact search (BIC, A*)"
+    """
+    The exact search :cite:p:`yuan2013learning` for the graph of the best Bayesian
+    information criterion on numbers.
     """
 
     FAST_CAUSAL_INFERENCE_G_SQUARED = "FCI (G²)"
@@ -143,7 +196,49 @@ class BenchmarkLearner(StrEnum):
             BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_BAYESIAN_DIRICHLET,
             BenchmarkLearner.GREEDY_RELAXATIONS_BAYESIAN_DIRICHLET,
             BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_BAYESIAN_DIRICHLET,
+            BenchmarkLearner.PETER_CLARK_FISHER_Z,
+            BenchmarkLearner.PETER_CLARK_KERNEL,
+            BenchmarkLearner.PETER_CLARK_RANDOMIZED_KERNEL,
+            BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_INFORMATION_CRITERION,
+            BenchmarkLearner.GREEDY_RELAXATIONS_INFORMATION_CRITERION,
+            BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_INFORMATION_CRITERION,
+            BenchmarkLearner.EXACT_SEARCH_INFORMATION_CRITERION,
         )
+
+    @property
+    def assumed_mechanisms(self) -> set[Mechanism]:
+        """
+        :return: The mechanisms the assumptions of the learner's test or score cover:
+            linear Gaussian ones for Fisher's z and the information criterion, every
+            continuous one for the kernel tests, the discrete ones otherwise.
+        """
+        match self:
+            case (
+                BenchmarkLearner.PETER_CLARK_FISHER_Z
+                | BenchmarkLearner.FAST_CAUSAL_INFERENCE_FISHER_Z
+                | BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_INFORMATION_CRITERION
+                | BenchmarkLearner.GREEDY_RELAXATIONS_INFORMATION_CRITERION
+                | BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_INFORMATION_CRITERION
+                | BenchmarkLearner.EXACT_SEARCH_INFORMATION_CRITERION
+            ):
+                return {Mechanism.LINEAR_GAUSSIAN}
+            case (
+                BenchmarkLearner.PETER_CLARK_KERNEL
+                | BenchmarkLearner.PETER_CLARK_RANDOMIZED_KERNEL
+                | BenchmarkLearner.FAST_CAUSAL_INFERENCE_RANDOMIZED_KERNEL
+            ):
+                return {
+                    mechanism for mechanism in Mechanism if not mechanism.is_discrete
+                }
+            case _:
+                return {mechanism for mechanism in Mechanism if mechanism.is_discrete}
+
+    @property
+    def runs_on_numbers(self) -> bool:
+        """
+        :return: Whether the learner's test or score takes numbers rather than levels.
+        """
+        return not any(mechanism.is_discrete for mechanism in self.assumed_mechanisms)
 
     def learner(self) -> CausalStructureLearner:
         """
@@ -158,6 +253,8 @@ class BenchmarkLearner(StrEnum):
                 return GreedyRelaxationsOfTheSparsestPermutationStructureLearner()
             case BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_BAYESIAN_DIRICHLET:
                 return BestOrderScoreSearchStructureLearner()
+            case BenchmarkLearner.EXACT_SEARCH_INFORMATION_CRITERION:
+                return ExactScoreSearchStructureLearner()
             case BenchmarkLearner.FAST_CAUSAL_INFERENCE_G_SQUARED:
                 return FastCausalInferenceStructureLearner()
             case BenchmarkLearner.TETRAD_FAST_CAUSAL_INFERENCE:
@@ -182,29 +279,78 @@ class BenchmarkLearner(StrEnum):
                 return PcalgStructureLearner(
                     method=PcalgMethod.REALLY_FAST_CAUSAL_INFERENCE
                 )
+            case BenchmarkLearner.PETER_CLARK_FISHER_Z:
+                return PeterClarkStructureLearner(
+                    independence_test=ConditionalIndependenceTest.FISHER_Z
+                )
+            case BenchmarkLearner.PETER_CLARK_KERNEL:
+                return PeterClarkStructureLearner(
+                    independence_test=ConditionalIndependenceTest.KERNEL
+                )
+            case BenchmarkLearner.PETER_CLARK_RANDOMIZED_KERNEL:
+                return PeterClarkStructureLearner(
+                    independence_test=ConditionalIndependenceTest.RANDOMIZED_KERNEL
+                )
+            case BenchmarkLearner.FAST_CAUSAL_INFERENCE_FISHER_Z:
+                return FastCausalInferenceStructureLearner(
+                    independence_test=ConditionalIndependenceTest.FISHER_Z
+                )
+            case BenchmarkLearner.FAST_CAUSAL_INFERENCE_RANDOMIZED_KERNEL:
+                return FastCausalInferenceStructureLearner(
+                    independence_test=ConditionalIndependenceTest.RANDOMIZED_KERNEL
+                )
+            case BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_INFORMATION_CRITERION:
+                return GreedyEquivalenceSearchStructureLearner(
+                    score=GraphScore.BAYESIAN_INFORMATION_CRITERION
+                )
+            case BenchmarkLearner.GREEDY_RELAXATIONS_INFORMATION_CRITERION:
+                return GreedyRelaxationsOfTheSparsestPermutationStructureLearner(
+                    score=GraphScore.BAYESIAN_INFORMATION_CRITERION
+                )
+            case BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_INFORMATION_CRITERION:
+                return BestOrderScoreSearchStructureLearner(
+                    score=GraphScore.BAYESIAN_INFORMATION_CRITERION
+                )
 
     def supports(self, *, specification: DatasetSpecification) -> bool:
         """
-        :return: Whether the learner runs on the dataset: cram's own discretize any
-            column; an external one needs its program and discrete columns.
+        :return: Whether the learner runs on the dataset: one on levels discretizes any
+            column; one on numbers needs continuous columns, the kernel test at most
+            :meth:`kernel_test_maximum_rows` of them; an external one needs its program
+            and discrete columns.
         """
-        if self.external_program is None:
+        if self.external_program is not None:
+            return (
+                self.external_program.path is not None
+                and specification.mechanism.is_discrete
+            )
+        if not self.runs_on_numbers:
             return True
-        return (
-            self.external_program.path is not None
-            and specification.mechanism.is_discrete
-        )
+        if self is BenchmarkLearner.PETER_CLARK_KERNEL:
+            return (
+                not specification.mechanism.is_discrete
+                and specification.sample_count <= self.kernel_test_maximum_rows
+            )
+        return not specification.mechanism.is_discrete
+
+    @classproperty
+    def kernel_test_maximum_rows(cls) -> int:
+        """
+        :return: The most rows the kernel-based test runs on, whose cost grows cubically
+            with them; at 500 rows one test takes seconds.
+        """
+        return 250
 
     def assumptions_hold(self, *, specification: DatasetSpecification) -> bool:
         """
         :return: Whether every assumption of the learner's source paper holds for the
-            dataset: discrete columns, since discretizing continuous ones does not keep
-            conditional independence, and, unless its graph allows them, no hidden
-            common cause.
+            dataset: a mechanism its test or score covers, discretizing continuous
+            columns keeping no conditional independence, and, unless its graph allows
+            them, no hidden common cause.
         """
-        if self.allows_hidden_causes:
-            return specification.mechanism.is_discrete
-        return specification.mechanism.is_discrete and specification.hidden_count == 0
+        if specification.mechanism not in self.assumed_mechanisms:
+            return False
+        return self.allows_hidden_causes or specification.hidden_count == 0
 
     def conditions(self) -> list[KnowledgeCondition]:
         """

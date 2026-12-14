@@ -116,10 +116,10 @@ def declared_confounder_of_covariates() -> AncestralGraph:
     return AncestralGraph.from_edges(
         nodes=[v, x, c, y],
         edges=[
-            GraphEdge.directed_edge(v, x),
-            GraphEdge.directed_edge(c, x),
-            GraphEdge.directed_edge(c, y),
-            GraphEdge.directed_edge(x, y),
+            GraphEdge.directed_edge(parent=v, child=x),
+            GraphEdge.directed_edge(parent=c, child=x),
+            GraphEdge.directed_edge(parent=c, child=y),
+            GraphEdge.directed_edge(parent=x, child=y),
             GraphEdge.bidirected_edge(first=v, second=c),
         ],
     )
@@ -134,9 +134,9 @@ def bare_confounded() -> AncestralGraph:
     return AncestralGraph.from_edges(
         nodes=[c, x, y],
         edges=[
-            GraphEdge.directed_edge(c, x),
-            GraphEdge.directed_edge(c, y),
-            GraphEdge.directed_edge(x, y),
+            GraphEdge.directed_edge(parent=c, child=x),
+            GraphEdge.directed_edge(parent=c, child=y),
+            GraphEdge.directed_edge(parent=x, child=y),
         ],
     )
 
@@ -151,7 +151,7 @@ def agrees_with(*, partial: AncestralGraph, maximal: AncestralGraph) -> bool:
     if len(partial.edges()) != len(maximal.edges()):
         return False
     for edge in partial.edges():
-        other = maximal.edge_between(edge.first, edge.second)
+        other = maximal.edge_between(first=edge.first, second=edge.second)
         if other is None:
             return False
         for node in (edge.first, edge.second):

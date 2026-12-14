@@ -37,8 +37,8 @@ def product(x, y) -> ProbabilisticCircuit:
     """
     circuit = ProbabilisticCircuit()
     product_unit = ProductUnit(probabilistic_circuit=circuit)
-    product_unit.add_subcircuit(uniform_leaf(x, 0, 1, circuit))
-    product_unit.add_subcircuit(uniform_leaf(y, 3, 4, circuit))
+    product_unit.add_subcircuit(subcircuit=uniform_leaf(x, 0, 1, circuit))
+    product_unit.add_subcircuit(subcircuit=uniform_leaf(y, 3, 4, circuit))
     return circuit
 
 
@@ -77,11 +77,11 @@ def test_is_deterministic(product):
 
 
 def test_likelihood(product):
-    assert product.likelihood(np.array([[0.5, 3.5]])) == 1
+    assert product.likelihood(events=np.array([[0.5, 3.5]])) == 1
 
 
 def test_probability(product, lower_quarter):
-    assert product.probability(lower_quarter) == 0.25
+    assert product.probability(event=lower_quarter) == 0.25
 
 
 def test_mode(product, x, y):
@@ -94,20 +94,20 @@ def test_mode(product, x, y):
 
 
 def test_distinct_samples_lie_in_the_support(product):
-    samples = product.sample(100)
-    assert np.all(product.likelihood(samples) > 0)
+    samples = product.sample(amount=100)
+    assert np.all(product.likelihood(events=samples) > 0)
     assert len(np.unique(samples, axis=0)) == len(samples)
 
 
 def test_expectation(product, x, y):
-    expectation = product.expectation(product.variables)
+    expectation = product.expectation(variables=product.variables)
     assert expectation[x] == 0.5
     assert expectation[y] == 3.5
 
 
 def test_truncation(product, x):
     event = SimpleEvent.from_data({x: closed(0, 0.5)}).as_composite_set()
-    truncation = product.truncated(event)
+    truncation = product.truncated(event=event)
     assert truncation.probability == 0.5
     assert len(list(truncation.distribution.nodes())) == 3
     assert isinstance(truncation.distribution.root, ProductUnit)
@@ -115,19 +115,19 @@ def test_truncation(product, x):
 
 def test_truncation_to_an_impossible_event(product, x):
     event = SimpleEvent.from_data({x: closed(1.5, 2)}).as_composite_set()
-    truncation = product.truncated(event)
+    truncation = product.truncated(event=event)
     assert truncation.probability == 0
     assert truncation.distribution is None
 
 
 def test_marginal_keeps_the_factor_of_the_variable(product, x):
-    marginal = product.marginal([x])
+    marginal = product.marginal(variables=[x])
     assert len(list(marginal.nodes())) == 1
     assert marginal.variables == SortedSet([x])
 
 
 def test_marginal_without_variables_is_none(product):
-    assert product.marginal([]) is None
+    assert product.marginal(variables=[]) is None
 
 
 def test_a_product_over_symbolic_and_continuous_variables_reads_domain_elements(x):
@@ -139,9 +139,9 @@ def test_a_product_over_symbolic_and_continuous_variables_reads_domain_elements(
     circuit = ProbabilisticCircuit()
     product_unit = ProductUnit(probabilistic_circuit=circuit)
     gaussian = GaussianDistribution(variable=x, location=0.0, scale=1.0)
-    product_unit.add_subcircuit(leaf(gaussian, circuit))
+    product_unit.add_subcircuit(subcircuit=leaf(gaussian, circuit))
     product_unit.add_subcircuit(
-        leaf(
+        subcircuit=leaf(
             SymbolicDistribution(
                 variable=animal,
                 probabilities=MissingDict(
@@ -163,9 +163,13 @@ def test_a_product_over_symbolic_and_continuous_variables_reads_domain_elements(
 
 def test_serialization_keeps_the_probability(product, lower_quarter):
     deserialized = from_json(to_json(product))
-    assert deserialized.probability(lower_quarter) == product.probability(lower_quarter)
+    assert deserialized.probability(event=lower_quarter) == product.probability(
+        event=lower_quarter
+    )
 
 
 def test_deep_copy_keeps_the_probability(product, lower_quarter):
     copied = copy.deepcopy(product)
-    assert copied.probability(lower_quarter) == product.probability(lower_quarter)
+    assert copied.probability(event=lower_quarter) == product.probability(
+        event=lower_quarter
+    )

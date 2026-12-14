@@ -37,7 +37,7 @@ class TestUtilsO3DHelper(object):
     """
 
     @pytest.fixture
-    def cas(self, kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic) -> CAS:
+    def cas(self, *, kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic) -> CAS:
         cas = robokudo.cas.CAS()
         intrinsic_matrix = kinect_intrinsics.intrinsic_matrix
         cas.pointcloud_camera_model = PinholeCameraModel(
@@ -63,7 +63,7 @@ class TestUtilsO3DHelper(object):
         return camera_intrinsics
 
     @pytest.fixture
-    def camera_model(self, cas: CAS) -> PinholeCameraModel:
+    def camera_model(self, *, cas: CAS) -> PinholeCameraModel:
         """
         Provide the projection model associated with the test point cloud.
         """
@@ -111,6 +111,7 @@ class TestUtilsO3DHelper(object):
     )
     def test_place_bounding_box_on_target(
         self,
+        *,
         target_bounding_box: open3d.geometry.OrientedBoundingBox,
         input_bounding_box: open3d.geometry.OrientedBoundingBox,
         expected_z: float,
@@ -258,7 +259,7 @@ class TestUtilsO3DHelper(object):
         with pytest.raises(IndexError):
             create_oriented_bounding_box(bb_size, transform)
 
-    def test_get_2d_corner_points_from_3d_bb_basic_case(self, cas: CAS):
+    def test_get_2d_corner_points_from_3d_bb_basic_case(self, *, cas: CAS):
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 1], R=np.eye(3), extent=[1, 1, 1]
         )
@@ -281,7 +282,7 @@ class TestUtilsO3DHelper(object):
             ]
         ), f"unexpected corner points, did the camera intrinsics change? {result}"
 
-    def test_get_2d_corner_points_from_3d_bb_with_scaling(self, cas: CAS):
+    def test_get_2d_corner_points_from_3d_bb_with_scaling(self, *, cas: CAS):
         cas.set(
             view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO,
             value=ColorToDepthRatio(horizontal=2.0, vertical=2.0),
@@ -309,7 +310,7 @@ class TestUtilsO3DHelper(object):
             ]
         ), f"unexpected corner points, did the camera intrinsics change? {result}"
 
-    def test_get_2d_corner_points_from_3d_bb_far_from_camera(self, cas: CAS):
+    def test_get_2d_corner_points_from_3d_bb_far_from_camera(self, *, cas: CAS):
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 10], R=np.eye(3), extent=[1, 1, 1]
         )
@@ -333,7 +334,7 @@ class TestUtilsO3DHelper(object):
         ), f"unexpected corner points, did the camera intrinsics change? {result}"
 
     def test_get_2d_corner_points_from_3d_bb_requires_camera_model(
-        self, cas: CAS
+        self, *, cas: CAS
     ) -> None:
         """
         Projection requires calibration for the current point cloud.
@@ -347,7 +348,7 @@ class TestUtilsO3DHelper(object):
         with pytest.raises(PointCloudCameraModelMissing):
             get_2d_corner_points_from_3d_bb(cas, oriented_bounding_box)
 
-    def test_get_2d_corner_points_from_3d_bb_zero_depth(self, cas: CAS):
+    def test_get_2d_corner_points_from_3d_bb_zero_depth(self, *, cas: CAS):
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 0], R=np.eye(3), extent=[0, 0, 0]
         )
@@ -356,7 +357,7 @@ class TestUtilsO3DHelper(object):
             ValueError, get_2d_corner_points_from_3d_bb, cas, oriented_bounding_box
         )
 
-    def test_get_2d_bounding_rect_from_3d_bb(self, cas: CAS):
+    def test_get_2d_bounding_rect_from_3d_bb(self, *, cas: CAS):
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 1], R=np.eye(3), extent=[1, 1, 1]
         )
@@ -368,7 +369,7 @@ class TestUtilsO3DHelper(object):
         assert np.all(rect == (-410, -570, 2100, 2100))
         assert all(isinstance(val, int) for val in rect)
 
-    def test_draw_bounding_box_wireframe(self, cas: CAS):
+    def test_draw_bounding_box_wireframe(self, *, cas: CAS):
         image = np.ones((300, 300, 3), dtype=np.uint8) * 255
         oriented_bounding_box = open3d.geometry.OrientedBoundingBox(
             center=[0, 0, 1], R=np.eye(3), extent=[1, 1, 1]
@@ -382,6 +383,7 @@ class TestUtilsO3DHelper(object):
 
     def test_get_mask_from_pointcloud_basic(
         self,
+        *,
         kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic,
         pointcloud: open3d.geometry.PointCloud,
     ):
@@ -398,6 +400,7 @@ class TestUtilsO3DHelper(object):
 
     def test_get_mask_from_pointcloud_with_scale_factor(
         self,
+        *,
         kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic,
         pointcloud: open3d.geometry.PointCloud,
     ):
@@ -413,6 +416,7 @@ class TestUtilsO3DHelper(object):
 
     def test_get_mask_from_pointcloud_with_crop(
         self,
+        *,
         kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic,
         pointcloud: open3d.geometry.PointCloud,
     ):
@@ -431,7 +435,7 @@ class TestUtilsO3DHelper(object):
         assert mask.shape == ref_image.shape
 
     def test_get_mask_from_pointcloud_empty_cloud(
-        self, kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic
+        self, *, kinect_intrinsics: open3d.camera.PinholeCameraIntrinsic
     ):
         ref_image = np.zeros(
             (640, 480, 3), dtype=np.uint8
@@ -444,7 +448,7 @@ class TestUtilsO3DHelper(object):
         assert np.all(mask == 0)
 
     def test_concatenate_clouds_single_cloud(
-        self, pointcloud: open3d.geometry.PointCloud
+        self, *, pointcloud: open3d.geometry.PointCloud
     ):
         output_cloud = concatenate_clouds([pointcloud])
 
@@ -452,7 +456,7 @@ class TestUtilsO3DHelper(object):
         assert np.all(output_cloud.points == pointcloud.points)
 
     def test_concatenate_clouds_multiple_clouds(
-        self, pointcloud: open3d.geometry.PointCloud
+        self, *, pointcloud: open3d.geometry.PointCloud
     ):
         points1 = np.array(
             [[0.5, 0.5, 1.5], [1.5, 1.5, 1.5], [2.5, 2.5, 1.5]], dtype=np.float64
@@ -479,7 +483,9 @@ class TestUtilsO3DHelper(object):
         assert len(output_cloud.points) == 9
         assert np.all(output_cloud.points == all_input_points)
 
-    def test_get_cloud_from_rgb_depth_and_mask(self, camera_model: PinholeCameraModel):
+    def test_get_cloud_from_rgb_depth_and_mask(
+        self, *, camera_model: PinholeCameraModel
+    ):
         rgb_image = (
             np.ones(
                 (camera_model.resolution.height, camera_model.resolution.width, 3),
@@ -509,7 +515,7 @@ class TestUtilsO3DHelper(object):
         assert np.all(np.asarray(pc.colors) == (1.0, 1.0, 1.0))
 
     def test_get_cloud_from_rgb_depth_and_mask_depth_truncate(
-        self, camera_model: PinholeCameraModel
+        self, *, camera_model: PinholeCameraModel
     ):
         rgb_image = (
             np.ones(
@@ -540,7 +546,7 @@ class TestUtilsO3DHelper(object):
         assert len(pc.points) == 0
 
     def test_get_cloud_from_rgb_depth_and_mask_keeps_pixels_of_mask_true_value(
-        self, camera_model: PinholeCameraModel
+        self, *, camera_model: PinholeCameraModel
     ):
         shape = (camera_model.resolution.height, camera_model.resolution.width)
         rgb_image = np.zeros((*shape, 3), dtype=np.uint8)
@@ -556,7 +562,7 @@ class TestUtilsO3DHelper(object):
         assert len(pc.points) == 10 * 20
 
     def test_get_cloud_from_rgb_depth_and_mask_leaves_depth_image_unchanged(
-        self, camera_model: PinholeCameraModel
+        self, *, camera_model: PinholeCameraModel
     ):
         shape = (camera_model.resolution.height, camera_model.resolution.width)
         depth_image = np.full(shape, 1000, dtype=np.uint16)
@@ -581,6 +587,7 @@ class TestUtilsO3DHelper(object):
     )
     def test_get_cloud_from_rgb_depth_and_mask_pc_color(
         self,
+        *,
         camera_model: PinholeCameraModel,
         channel: int,
         expected_color: tuple[float, float, float],
@@ -613,7 +620,7 @@ class TestUtilsO3DHelper(object):
         assert np.all(np.asarray(pc.colors) == expected_color)
 
     def test_get_cloud_from_rgb_depth_and_mask_empty_depth(
-        self, camera_model: PinholeCameraModel
+        self, *, camera_model: PinholeCameraModel
     ):
         rgb_image = (
             np.ones(
@@ -639,7 +646,7 @@ class TestUtilsO3DHelper(object):
         assert len(pc.points) == 0
 
     def test_get_cloud_from_rgb_depth_and_mask_empty_mask(
-        self, camera_model: PinholeCameraModel
+        self, *, camera_model: PinholeCameraModel
     ):
         rgb_image = (
             np.ones(
@@ -669,7 +676,7 @@ class TestUtilsO3DHelper(object):
         assert len(pc.points) == 0
 
     def test_get_cloud_from_rgb_depth_and_mask_invalid_mask(
-        self, camera_model: PinholeCameraModel
+        self, *, camera_model: PinholeCameraModel
     ):
         rgb_image = (
             np.ones(
@@ -699,7 +706,7 @@ class TestUtilsO3DHelper(object):
         assert len(pc.points) == 0
 
     def test_get_cloud_from_rgb_depth_and_mask_empty_mask_and_depth(
-        self, camera_model: PinholeCameraModel
+        self, *, camera_model: PinholeCameraModel
     ):
         rgb_image = (
             np.ones(
@@ -733,7 +740,7 @@ class TestUtilsO3DHelper(object):
         ],
     )
     def test_create_line_for_visualization(
-        self, origin: list[int], target: list[int], color: tuple[float, float, float]
+        self, *, origin: list[int], target: list[int], color: tuple[float, float, float]
     ):
         line_set = create_line_for_visualization(origin, target, color)
 
@@ -750,7 +757,7 @@ class TestUtilsO3DHelper(object):
         ],
     )
     def test_create_line_for_visualization_invalid_inputs(
-        self, origin: list[int], target: list[int], color: tuple[float, float, float]
+        self, *, origin: list[int], target: list[int], color: tuple[float, float, float]
     ):
         assert pytest.raises(
             Exception, create_line_for_visualization, origin, target, color
@@ -803,6 +810,7 @@ class TestUtilsO3DHelper(object):
     )
     def test_create_sphere_from_translation_invalid_inputs(
         self,
+        *,
         origin: np.ndarray,
         color: tuple[float, float, float],
         radius: float,
