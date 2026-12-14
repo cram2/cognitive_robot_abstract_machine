@@ -189,12 +189,10 @@ class BaseOrientation(DrivenBaseRotation):
 @dataclass(eq=False, repr=False, kw_only=True)
 class BaseHeading(DrivenBaseRotation):
     """
-    Turns the front of the base towards the position of :attr:`goal_pose`, from wherever
-    the base is.
+    Turns the front of the base towards the position of :attr:`goal_pose`.
 
-    Within :attr:`threshold` of that position along the floor, read in meters, the base
-    counts as arrived and the direction to it means nothing, so the base keeps facing
-    the way it does.
+    Within :attr:`threshold` of that position along the floor, in meters, the base
+    counts as arrived and keeps facing the way it does.
     """
 
     def parent_R_goal(
@@ -482,8 +480,7 @@ class HolonomicBaseGoal(DrivenBaseGoal):
 @dataclass(eq=False, repr=False, kw_only=True)
 class DifferentialDriveBaseGoal(DrivenBaseGoal):
     """
-    Moves the robot to a goal pose using a differential drive, running these steps in
-    one :class:`~cramph.composites.Sequence`:
+    Moves the robot to a goal pose with a differential drive, in three steps:
 
     1. Turn towards the goal position, without driving
     2. Drive to goal position, steering towards it
