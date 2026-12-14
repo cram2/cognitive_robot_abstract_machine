@@ -7,10 +7,11 @@ from __future__ import annotations
 import re
 from collections import deque
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
 from cramph.context import ContextExtension
+from cramph.data_types import LifeCycleValue
 from open3d.visualization.rendering import MaterialRecord
 from typing_extensions import TYPE_CHECKING, Any
 
@@ -96,6 +97,9 @@ class PipelineSnapshot:
 
     visualizations: tuple[AnnotatorVisualizationSnapshot, ...]
     """Viewer data in the order the annotators provided it."""
+
+    last_run_failed: bool = False
+    """Whether this publication clears the display after a failed run."""
 
 
 # %% Viewer input
@@ -190,12 +194,15 @@ class PipelineOutput:
         self.buffers.clear()
         self.redraw_requested = False
 
-    def publish(self) -> None:
-        """Replace the displayed snapshot with the current run's ready outputs."""
+    def publish(self, *, failed: bool = False) -> None:
+        """Publish the current output or an empty snapshot for a failed run."""
         self.snapshot = PipelineSnapshot(
             pipeline_view_name=self.pipeline_view_name,
             run_number=self.run_number,
-            visualizations=tuple(
+            last_run_failed=failed,
+            visualizations=()
+            if failed
+            else tuple(
                 AnnotatorVisualizationSnapshot.capture(
                     annotator_view_name=self.annotator_view_names[annotator],
                     name=annotator.name,
@@ -315,9 +322,8 @@ class PerceptionVisualizationContext(ContextExtension):
             if output.snapshot is not None and removed:
                 remaining_names = set(output.annotator_view_names.values())
                 snapshot = output.snapshot
-                output.snapshot = PipelineSnapshot(
-                    pipeline_view_name=snapshot.pipeline_view_name,
-                    run_number=snapshot.run_number,
+                output.snapshot = replace(
+                    snapshot,
                     visualizations=tuple(
                         visualization
                         for visualization in snapshot.visualizations
@@ -341,12 +347,21 @@ class PerceptionVisualizationContext(ContextExtension):
         output.buffers[annotator] = buffer
 
     def publish_pending(self) -> None:
-        """Publish the pipelines that requested a redraw during a settled tick."""
+        """Publish requested redraws, keeping a failed view until a retry succeeds."""
         if not self.publishes_snapshots:
             return
-        for output in self.pipelines.values():
-            if output.redraw_requested:
-                output.publish()
+        for pipeline, output in self.pipelines.items():
+            if not output.redraw_requested:
+                continue
+            outcome = pipeline.life_cycle_state
+            if (
+                output.snapshot is not None
+                and output.snapshot.last_run_failed
+                and outcome not in (LifeCycleValue.SUCCEEDED, LifeCycleValue.FAILED)
+            ):
+                output.redraw_requested = False
+                continue
+            output.publish(failed=outcome == LifeCycleValue.FAILED)
 
     def queue_input(
         self,

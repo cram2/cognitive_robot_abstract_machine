@@ -12,6 +12,7 @@ import shutil
 import subprocess
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from enum import StrEnum
 from functools import partial
 
 import cv2
@@ -92,12 +93,19 @@ class PipelineView:
         Keep the selected annotator if the new snapshot contains its visualization.
         """
         self.snapshot = snapshot
-        if self.selected_visualization is None:
+        if not snapshot.last_run_failed and self.selected_visualization is None:
             self.selected_annotator_view_name = (
                 snapshot.visualizations[0].annotator_view_name
                 if snapshot.visualizations
                 else None
             )
+
+    @property
+    def last_run_failed(self) -> bool:
+        """
+        Whether the displayed pipeline is waiting after a failed run.
+        """
+        return self.snapshot is not None and self.snapshot.last_run_failed
 
     def select_relative_annotator(self, *, offset: int) -> None:
         """
@@ -200,6 +208,15 @@ class RosImageOutputs:
 # %% Viewer service
 
 
+class WaitingScreenText(StrEnum):
+    """
+    Messages displayed while there is no annotator output to show.
+    """
+
+    WAITING = "Waiting for perception output"
+    LAST_RUN_FAILED = "Last pipeline run failed."
+
+
 @dataclass(kw_only=True)
 class StatechartViewers:
     """
@@ -272,6 +289,7 @@ class StatechartViewers:
             if name not in self._views:
                 self._views[name] = PipelineView(snapshot=None, pipeline_view_name=name)
             view = self._views[name]
+            previously_failed = view.last_run_failed
             if snapshot is not None:
                 if view.snapshot is not snapshot:
                     view.update_snapshot(snapshot=snapshot)
@@ -291,6 +309,7 @@ class StatechartViewers:
             if (
                 name not in self._selection_drawn
                 or self._selection_drawn[name] is not annotator_visualization
+                or previously_failed != view.last_run_failed
             ):
                 self._draw_selection(
                     view=view, annotator_visualization=annotator_visualization
@@ -327,14 +346,25 @@ class StatechartViewers:
             image = np.zeros((96, 360, 3), dtype=np.uint8)
             cv2.putText(
                 image,
-                "Waiting for perception output",
-                (18, 54),
+                WaitingScreenText.WAITING,
+                (18, 42 if view.last_run_failed else 54),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.65,
                 (235, 235, 235),
                 1,
                 cv2.LINE_AA,
             )
+            if view.last_run_failed:
+                cv2.putText(
+                    image,
+                    WaitingScreenText.LAST_RUN_FAILED,
+                    (18, 70),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.6,
+                    (160, 180, 255),
+                    1,
+                    cv2.LINE_AA,
+                )
         else:
             image = annotator_visualization.image.copy()
             color = (0, 255, 0) if image.ndim == 3 and image.shape[2] >= 3 else 255

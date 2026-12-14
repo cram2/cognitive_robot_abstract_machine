@@ -120,7 +120,7 @@ class PerceptionPipeline(Sequence):
 
     def on_end(self) -> None:
         """
-        Request a final redraw on success, see
+        Request a final redraw on success or failure, see
         :meth:`~cramph.node.StatechartNode.on_end`.
         """
         super().on_end()
@@ -134,6 +134,8 @@ class PerceptionPipeline(Sequence):
             output.redraw_requested = True
             return
         output.accepts_input = False
+        if self.life_cycle_state == LifeCycleValue.FAILED:
+            output.redraw_requested = True
 
     def on_reset(self) -> None:
         """

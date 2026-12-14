@@ -23,7 +23,8 @@ from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
 )
 from robokudo.io.file_reader_interface import RGBDFileReaderInterface
-from robokudo.statechart.runner import StatechartRunner
+from robokudo.statechart.runner import compile_perception_engine
+from robokudo.statechart.visualization import PerceptionVisualizationContext
 from robokudo.types.annotation import Plane
 from robokudo.types.scene import ObjectHypothesis
 
@@ -37,23 +38,6 @@ if TYPE_CHECKING:
     from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap
 
 # %% Recorded input parity
-
-
-def finish_native_pass(*, runner: StatechartRunner) -> bool:
-    """
-    Keep stepping the runner while the frame's worker stages finish.
-    """
-
-    def has_outcome() -> bool:
-        """
-        Advance the runner and check its entry pipeline's outcome.
-        """
-        runner.tick()
-        return runner.engine.pipeline.life_cycle_state.is_terminal
-
-    return wait_until(
-        has_outcome, timeout=timedelta(seconds=15), poll_interval=timedelta(0)
-    )
 
 
 @pytest.mark.parametrize(
@@ -113,75 +97,68 @@ def test_native_rgbd_demo_matches_legacy_demo_on_one_recorded_frame(
     engine.cameras[engine.pipeline.camera_name] = RGBDFileReaderInterface(
         camera_configuration=configuration
     )
-    runner = StatechartRunner(
-        world=world, engine=engine, continuous=False, tick_rate=30
+    visualization = PerceptionVisualizationContext()
+    executor = compile_perception_engine(
+        world=world, engine=engine, visualization=visualization, once=True, tick_rate=30
     )
-    runner.start()
+    executor.execute()
+    assert engine.pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
+    acquisition_view, crop_view, plane_view, clustering_view = visualization.snapshots[
+        0
+    ].visualizations
+    expected_cloud = frame.get(view_name=CASViews.CLOUD)
+    (cropped_cloud,) = crop_view.geometries
+    np.testing.assert_array_equal(
+        acquisition_view.image, frame.get(view_name=image_view)
+    )
+    np.testing.assert_allclose(
+        np.asarray(cropped_cloud.points), np.asarray(expected_cloud.points)
+    )
+    np.testing.assert_allclose(
+        np.asarray(cropped_cloud.colors), np.asarray(expected_cloud.colors)
+    )
+    np.testing.assert_array_equal(
+        crop_view.image, crop.get_annotator_output_struct().image
+    )
+    [expected_plane] = frame.filter_annotations_by_type(type_to_include=Plane)
+    [detected_plane] = engine.pipeline.cas.filter_annotations_by_type(
+        type_to_include=Plane
+    )
+    np.testing.assert_allclose(detected_plane.model, expected_plane.model)
+    assert detected_plane.inliers == expected_plane.inliers
+    assert [geometry["name"] for geometry in plane_view.geometries] == [
+        geometry["name"] for geometry in plane.get_annotator_output_struct().geometries
+    ]
 
-    try:
-        assert finish_native_pass(runner=runner)
-        assert engine.pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
-        acquisition_view, crop_view, plane_view, clustering_view = (
-            runner.visualization.snapshots[0].visualizations
-        )
-        expected_cloud = frame.get(view_name=CASViews.CLOUD)
-        (cropped_cloud,) = crop_view.geometries
-        np.testing.assert_array_equal(
-            acquisition_view.image, frame.get(view_name=image_view)
-        )
-        np.testing.assert_allclose(
-            np.asarray(cropped_cloud.points), np.asarray(expected_cloud.points)
-        )
-        np.testing.assert_allclose(
-            np.asarray(cropped_cloud.colors), np.asarray(expected_cloud.colors)
-        )
-        np.testing.assert_array_equal(
-            crop_view.image, crop.get_annotator_output_struct().image
-        )
-        [expected_plane] = frame.filter_annotations_by_type(type_to_include=Plane)
-        [detected_plane] = engine.pipeline.cas.filter_annotations_by_type(
-            type_to_include=Plane
-        )
-        np.testing.assert_allclose(detected_plane.model, expected_plane.model)
-        assert detected_plane.inliers == expected_plane.inliers
-        assert [geometry["name"] for geometry in plane_view.geometries] == [
-            geometry["name"]
-            for geometry in plane.get_annotator_output_struct().geometries
-        ]
+    [expected_cluster] = frame.filter_annotations_by_type(
+        type_to_include=ObjectHypothesis
+    )
+    [detected_cluster] = engine.pipeline.cas.filter_annotations_by_type(
+        type_to_include=ObjectHypothesis
+    )
+    assert detected_cluster.source == expected_cluster.source
+    np.testing.assert_allclose(
+        np.asarray(detected_cluster.points.points),
+        np.asarray(expected_cluster.points.points),
+    )
+    np.testing.assert_array_equal(detected_cluster.roi.mask, expected_cluster.roi.mask)
+    np.testing.assert_array_equal(
+        clustering_view.image, clustering.get_annotator_output_struct().image
+    )
 
-        [expected_cluster] = frame.filter_annotations_by_type(
-            type_to_include=ObjectHypothesis
-        )
-        [detected_cluster] = engine.pipeline.cas.filter_annotations_by_type(
-            type_to_include=ObjectHypothesis
-        )
-        assert detected_cluster.source == expected_cluster.source
+    expected_beliefs = legacy.world.get_semantic_annotations_by_type(
+        semantic_annotation_type=IsPerceivable
+    )
+    beliefs = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=IsPerceivable
+    )
+    assert len(beliefs) == len(expected_beliefs) == int(with_camera_pose)
+    for belief, expected_belief in zip(beliefs, expected_beliefs, strict=True):
+        assert type(belief) is type(expected_belief)
         np.testing.assert_allclose(
-            np.asarray(detected_cluster.points.points),
-            np.asarray(expected_cluster.points.points),
+            belief.root.parent_connection.origin.to_np(),
+            expected_belief.root.parent_connection.origin.to_np(),
         )
-        np.testing.assert_array_equal(
-            detected_cluster.roi.mask, expected_cluster.roi.mask
-        )
-        np.testing.assert_array_equal(
-            clustering_view.image, clustering.get_annotator_output_struct().image
-        )
-
-        expected_beliefs = legacy.world.get_semantic_annotations_by_type(
-            semantic_annotation_type=IsPerceivable
-        )
-        beliefs = world.get_semantic_annotations_by_type(
-            semantic_annotation_type=IsPerceivable
-        )
-        assert len(beliefs) == len(expected_beliefs) == int(with_camera_pose)
-        for belief, expected_belief in zip(beliefs, expected_beliefs, strict=True):
-            assert type(belief) is type(expected_belief)
-            np.testing.assert_allclose(
-                belief.root.parent_connection.origin.to_np(),
-                expected_belief.root.parent_connection.origin.to_np(),
-            )
-    finally:
-        runner.close()
 
 
 def test_world_update_does_not_run_when_clustering_fails(
@@ -200,15 +177,11 @@ def test_world_update_does_not_run_when_clustering_fails(
             static_camera_transform_enabled=True,
         )
     )
-    runner = StatechartRunner(
-        world=world, engine=engine, continuous=False, tick_rate=30
+    visualization = PerceptionVisualizationContext()
+    executor = compile_perception_engine(
+        world=world, engine=engine, visualization=visualization, once=True, tick_rate=30
     )
-    runner.start()
-
-    try:
-        assert finish_native_pass(runner=runner)
-        assert engine.pipeline.life_cycle_state == LifeCycleValue.FAILED
-        assert clustering.life_cycle_state == LifeCycleValue.FAILED
-        assert world_update.life_cycle_state == LifeCycleValue.NOT_STARTED
-    finally:
-        runner.close()
+    executor.execute()
+    assert engine.pipeline.life_cycle_state == LifeCycleValue.FAILED
+    assert clustering.life_cycle_state == LifeCycleValue.FAILED
+    assert world_update.life_cycle_state == LifeCycleValue.NOT_STARTED
