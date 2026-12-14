@@ -20,8 +20,8 @@ from krrood.patterns.classproperty import classproperty
 from semantic_digital_twin.adapters.sensors.lidar import Lidar, LidarSource
 from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidExternalCollisions,
-    SelfCollisionMatrixRule,
 )
+from semantic_digital_twin.collision_checking.collision_srdf import CollisionSRDF
 from semantic_digital_twin.datastructures.definitions import (
     JointName,
     GripperState,
@@ -560,7 +560,7 @@ class Stretch(AbstractRobot, HasMobileBase[StretchMobileBase]):
     def _get_root_body_name(cls) -> str:
         return "base_link"
 
-    def _setup_collision_rules(self):
+    def _setup_collision_rules(self) -> None:
         srdf_path = os.path.join(
             Path(files("semantic_digital_twin")).parent.parent,
             "resources",
@@ -568,8 +568,8 @@ class Stretch(AbstractRobot, HasMobileBase[StretchMobileBase]):
             "stretch.srdf",
         )
         self._world.collision_manager.add_ignore_collision_rule(
-            rule=SelfCollisionMatrixRule.from_collision_srdf(
-                file_path=srdf_path, world=self._world
+            rule=CollisionSRDF(srdf_file=Path(srdf_path)).load_self_collision_matrix(
+                world=self._world
             )
         )
         self._world.collision_manager.add_default_rule(

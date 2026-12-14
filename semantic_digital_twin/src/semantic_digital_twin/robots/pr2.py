@@ -20,10 +20,10 @@ from semantic_digital_twin.collision_checking.collision_matrix import (
     MaxAvoidedCollisionsOverride,
 )
 from semantic_digital_twin.collision_checking.collision_rules import (
-    SelfCollisionMatrixRule,
     AvoidExternalCollisions,
     AvoidSelfCollisions,
 )
+from semantic_digital_twin.collision_checking.collision_srdf import CollisionSRDF
 from semantic_digital_twin.datastructures.definitions import (
     JointName,
     JointStateType,
@@ -932,9 +932,9 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
 
     def _setup_collision_rules(self) -> None:
         self._world.collision_manager.add_ignore_collision_rule(
-            rule=SelfCollisionMatrixRule.from_collision_srdf(
-                file_path=str(self.collision_srdf_file), world=self._world
-            )
+            rule=CollisionSRDF(
+                srdf_file=self.collision_srdf_file
+            ).load_self_collision_matrix(world=self._world)
         )
 
         self._world.collision_manager.extend_default_rules(

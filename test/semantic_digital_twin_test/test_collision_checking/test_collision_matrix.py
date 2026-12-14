@@ -506,6 +506,10 @@ class TestCollisionRules:
         )
 
     def test_compute_self_collision_matrix(self, *, pr2_world_state_reset):
+        """
+        The matrix of the PR2 allows some of its pairs, and none with a body that is
+        allowed to collide with everything.
+        """
         pr2 = pr2_world_state_reset.get_semantic_annotations_by_type(
             semantic_annotation_type=PR2
         )[0]
@@ -524,7 +528,6 @@ class TestCollisionRules:
         )
         assert expected_check in rule.allowed_collision_pairs
         assert 0 < len(rule.allowed_collision_pairs) < len(collision_checks)
-        rule.save_self_collision_matrix(robot_name=pr2.name.name, file_name="test.srdf")
 
         rule = SelfCollisionMatrixRule()
         rule.allowed_collision_bodies = {base_link}

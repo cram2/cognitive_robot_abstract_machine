@@ -27,8 +27,8 @@ from typing_extensions import Generic, Self
 from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidExternalCollisions,
     AvoidSelfCollisions,
-    SelfCollisionMatrixRule,
 )
+from semantic_digital_twin.collision_checking.collision_srdf import CollisionSRDF
 from semantic_digital_twin.datastructures.definitions import (
     GripperState,
     JointName,
@@ -956,8 +956,8 @@ class FrankaMobileFR3Duo(
             "franka_mobile_fr3_duo.srdf",
         )
         self._world.collision_manager.add_ignore_collision_rule(
-            rule=SelfCollisionMatrixRule.from_collision_srdf(
-                file_path=srdf_path, world=self._world
+            rule=CollisionSRDF(srdf_file=Path(srdf_path)).load_self_collision_matrix(
+                world=self._world
             )
         )
         self._world.collision_manager.add_default_rule(

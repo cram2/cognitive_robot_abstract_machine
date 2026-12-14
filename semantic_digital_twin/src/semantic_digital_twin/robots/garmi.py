@@ -16,8 +16,8 @@ from krrood.patterns.classproperty import classproperty
 from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidExternalCollisions,
     AvoidSelfCollisions,
-    SelfCollisionMatrixRule,
 )
+from semantic_digital_twin.collision_checking.collision_srdf import CollisionSRDF
 from semantic_digital_twin.datastructures.definitions import (
     JointName,
     GripperState,
@@ -779,7 +779,7 @@ class Garmi(AbstractRobot, HasMobileBase[GarmiMobileBase]):
             vel_limits[self._world.get_connection_by_name(name=joint_name)] = 1.0
         self.tighten_dof_velocity_limits_of_1dof_connections(new_limits=vel_limits)
 
-    def _setup_collision_rules(self):
+    def _setup_collision_rules(self) -> None:
         """
         Sets up collision avoidance rules for the robot, including SRDF-based self-
         collision ignore rules.
@@ -791,8 +791,8 @@ class Garmi(AbstractRobot, HasMobileBase[GarmiMobileBase]):
             "garmi.srdf",
         )
         self._world.collision_manager.add_ignore_collision_rule(
-            rule=SelfCollisionMatrixRule.from_collision_srdf(
-                file_path=srdf_path, world=self._world
+            rule=CollisionSRDF(srdf_file=Path(srdf_path)).load_self_collision_matrix(
+                world=self._world
             )
         )
 

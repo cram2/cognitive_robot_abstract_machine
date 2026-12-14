@@ -518,7 +518,7 @@ Returns the URDF link name of the robot root — the topmost node in your
 **:meth:`_setup_collision_rules(self) <semantic_digital_twin.robots.robot_parts.AbstractRobot._setup_collision_rules>`**
 
 Configures collision checking for the robot.
-Load an SRDF file with :meth:`SelfCollisionMatrixRule.from_collision_srdf(srdf_path, world) <semantic_digital_twin.collision_checking.collision_rules.SelfCollisionMatrixRule.from_collision_srdf>`
+Load an SRDF file with :meth:`CollisionSRDF(srdf_file=srdf_file).load_self_collision_matrix(world=world) <semantic_digital_twin.collision_checking.collision_srdf.CollisionSRDF.load_self_collision_matrix>`
 to define self-collision pairs to ignore, and extend the default rules with
 :class:`~semantic_digital_twin.collision_checking.collision_rules.AvoidExternalCollisions` and :class:`~semantic_digital_twin.collision_checking.collision_rules.AvoidSelfCollisions`.
 If you do not yet have a collision configuration, implement this as `None`.
