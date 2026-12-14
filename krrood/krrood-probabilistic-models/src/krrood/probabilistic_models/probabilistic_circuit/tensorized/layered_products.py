@@ -41,7 +41,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ProductFactor:
     """
     One child layer of a product layer, with the node every product multiplies.
@@ -63,7 +63,7 @@ class ProductFactor:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class LayeredProducts:
     """
     Products of copies as one product layer, with node ``i`` the ``i``-th product.
@@ -89,7 +89,7 @@ class LayeredProducts:
             result.update(copies.renaming[variable] for variable in copies.variables)
         return result
 
-    def stacked_copies(self, copies: ConditionedCopies) -> StackedLayer:
+    def stacked_copies(self, *, copies: ConditionedCopies) -> StackedLayer:
         """
         :param copies: Conditioned copies of a circuit.
         :return: The copies stacked, with node ``i`` of the root belonging to the
@@ -102,15 +102,15 @@ class LayeredProducts:
         layers = []
         for point in self.products.points:
             conditioned = circuit.root.log_conditional_of_point(
-                circuit.encoded_point(point),
-                StructuralQuery(circuit.variables),
+                point=circuit.encoded_point(point=point),
+                query=StructuralQuery(variables=circuit.variables),
                 cache=QueryCache(),
             )
             # a point the circuit deems impossible leaves the copy unconditioned
             impossible = conditioned.log_probabilities[0] == -np.inf
             source = circuit.root if impossible else conditioned.layer
-            layers.append(source.marginal(kept))
-        stacked = AlignedCopiesStacker().stack(layers)
+            layers.append(source.marginal(kept=kept))
+        stacked = AlignedCopiesStacker().stack(copies=layers)
         stacked.layer.normalize()
         return stacked
 
@@ -121,32 +121,34 @@ class LayeredProducts:
         """
         return np.arange(len(self.products.points))
 
-    def product_layer(self, variables: SortedSet[Variable]) -> ProductLayer:
+    def product_layer(self, *, variables: SortedSet[Variable]) -> ProductLayer:
         """
         :param variables: The variables of the circuit the layer is attached to.
         :return: The product layer.
         """
         factors = (
-            self.conditioned_copy_factors(variables)
-            + self.point_mass_factors(variables)
-            + self.component_factors(variables)
+            self.conditioned_copy_factors(variables=variables)
+            + self.point_mass_factors(variables=variables)
+            + self.component_factors(variables=variables)
         )
         edges = InnerLayerEdges(
-            np.concatenate([factor.products for factor in factors]),
-            np.concatenate(
+            nodes=np.concatenate([factor.products for factor in factors]),
+            child_layer_indices=np.concatenate(
                 [
                     np.full(len(factor.products), factor_index, dtype=np.int64)
                     for factor_index, factor in enumerate(factors)
                 ]
             ),
-            np.concatenate([factor.nodes for factor in factors]),
+            child_nodes=np.concatenate([factor.nodes for factor in factors]),
         )
         return ProductLayer.from_edges(
-            [factor.layer for factor in factors], edges, len(self.products.points)
+            child_layers=[factor.layer for factor in factors],
+            edges=edges,
+            number_of_nodes=len(self.products.points),
         )
 
     def conditioned_copy_factors(
-        self, variables: SortedSet[Variable]
+        self, *, variables: SortedSet[Variable]
     ) -> list[ProductFactor]:
         """
         :param variables: The variables of the circuit the layer is attached to.
@@ -160,19 +162,21 @@ class LayeredProducts:
         for copies in self.products.conditioned_copies:
             key = (id(copies.circuit), tuple(copies.variables))
             if key not in stacked_of_copies:
-                stacked_of_copies[key] = self.stacked_copies(copies)
+                stacked_of_copies[key] = self.stacked_copies(copies=copies)
             stacked = stacked_of_copies[key]
             layer = copy.deepcopy(stacked.layer)
-            layer.remap_variables(self.variable_remapping(copies, variables))
-            roots = stacked.nodes_of_copy(
-                products, np.zeros(len(products), dtype=np.int64)
+            layer.remap_variables(
+                remap=self.variable_remapping(copies=copies, variables=variables)
             )
-            result.append(ProductFactor(layer, products, roots))
+            roots = stacked.nodes_of_copy(
+                copy=products, nodes=np.zeros(len(products), dtype=np.int64)
+            )
+            result.append(ProductFactor(layer=layer, products=products, nodes=roots))
         return result
 
     @staticmethod
     def variable_remapping(
-        copies: ConditionedCopies, variables: SortedSet[Variable]
+        *, copies: ConditionedCopies, variables: SortedSet[Variable]
     ) -> VariableIndices:
         """
         :param copies: Conditioned copies of a circuit.
@@ -192,7 +196,9 @@ class LayeredProducts:
             dtype=np.int64,
         )
 
-    def point_mass_factors(self, variables: SortedSet[Variable]) -> list[ProductFactor]:
+    def point_mass_factors(
+        self, *, variables: SortedSet[Variable]
+    ) -> list[ProductFactor]:
         """
         :param variables: The variables of the circuit the layer is attached to.
         :return: A factor per point mass variable, whose ``i``-th node is the point mass
@@ -206,17 +212,19 @@ class LayeredProducts:
         products = self.product_indices
         return [
             ProductFactor(
-                LayeredProbabilisticCircuit.point_masses_layer(
-                    variables.index(variable),
-                    [make_dirac(variable, value) for value in values],
+                layer=LayeredProbabilisticCircuit.point_masses_layer(
+                    variable_index=variables.index(variable),
+                    distributions=[make_dirac(variable, value) for value in values],
                 ),
-                products,
-                products,
+                products=products,
+                nodes=products,
             )
             for variable, values in self.products.point_masses.items()
         ]
 
-    def component_factors(self, variables: SortedSet[Variable]) -> list[ProductFactor]:
+    def component_factors(
+        self, *, variables: SortedSet[Variable]
+    ) -> list[ProductFactor]:
         """
         :param variables: The variables of the circuit the layer is attached to.
         :return: A factor per component, multiplied only by its own product.
@@ -224,10 +232,12 @@ class LayeredProducts:
         result = []
         for index, component in enumerate(self.products.components):
             component = copy.deepcopy(component)
-            component.restore_variables(variables)
+            component.restore_variables(variables=variables)
             result.append(
                 ProductFactor(
-                    component.root, np.array([index]), np.zeros(1, dtype=np.int64)
+                    layer=component.root,
+                    products=np.array([index]),
+                    nodes=np.zeros(1, dtype=np.int64),
                 )
             )
         return result

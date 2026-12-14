@@ -37,7 +37,11 @@ from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix3Di
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
-from semantic_digital_twin.world_description.geometry import Box, Scale, Color
+from semantic_digital_twin.world_description.geometry import (
+    Box,
+    Scale,
+)
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.spatial_computations.raytracer import RayTracer
 import math
@@ -48,8 +52,8 @@ world = World()
 root = Body(name=PrefixedName(name="root", prefix="world"))
 
 # Geometry for a square base plate and a "camera" box
-base_plate_shape = Box(scale=Scale(x=0.6, y=0.6, z=0.05), color=Color.from_rgba(red=0.3, green=0.3, blue=0.3, opacity=1.0))
-camera_shape = Box(scale=Scale(x=0.10, y=0.06, z=0.05), color=Color.from_rgba(red=0.1, green=0.2, blue=0.8, opacity=1.0))
+base_plate_shape = Box(scale=Scale(x=0.6, y=0.6, z=0.05), color=Color.from_red_green_blue(red=0.3, green=0.3, blue=0.3, opacity=1.0))
+camera_shape = Box(scale=Scale(x=0.10, y=0.06, z=0.05), color=Color.from_red_green_blue(red=0.1, green=0.2, blue=0.8, opacity=1.0))
 
 base_body = Body(
     name=PrefixedName(name="base", prefix="transform_example"),

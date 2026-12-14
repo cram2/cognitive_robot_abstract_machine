@@ -24,7 +24,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 logger = logging.getLogger(__name__)
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class JSONPlayer(FilePlayer):
     """
     Plays the episode from a JSON file.
@@ -92,7 +92,9 @@ class JSONPlayer(FilePlayer):
         self.data_frames = dict(sorted(self.data_frames.items(), key=lambda x: x[0]))
         for i, (frame_id, objects_data) in enumerate(self.data_frames.items()):
             yield FrameData(
-                i * self.time_between_frames.total_seconds(), objects_data, frame_idx=i
+                time=i * self.time_between_frames.total_seconds(),
+                objects_data=objects_data,
+                frame_idx=i,
             )
 
     def _pause(self): ...
@@ -139,10 +141,14 @@ class JSONPlayer(FilePlayer):
 
         return objects_poses
 
-    def get_joint_states(self, frame_data: FrameData) -> dict[str, float]:
-        pass
+    def get_joint_states(self, *, frame_data: FrameData) -> dict[str, float]:
+        """
+        Read no joint states yet: the method returns nothing.
 
-    def transform_to_stl(self, path: str):
+        :param frame_data: The frame to read from.
+        """
+
+    def transform_to_stl(self, *, path: str) -> None:
         """
         Transform ply files to stl files.
 

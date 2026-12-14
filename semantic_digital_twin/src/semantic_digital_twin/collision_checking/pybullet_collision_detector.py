@@ -49,12 +49,13 @@ LOG_DIR = create_cache_dir("log")
 
 class BulletMeshFileFormat(StrEnum):
     """
-    A mesh file format Bullet loads.
+    A mesh file format Bullet is handed as it is.
+
+    .. note:: COLLADA is not one: Bullet's loader for it hangs on some files.
     """
 
     OBJ = MeshFileFormat.OBJ
     STL = MeshFileFormat.STL
-    DAE = MeshFileFormat.DAE
 
 
 _shape_cache: dict[Any, bullet.CollisionShape] = {}

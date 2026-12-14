@@ -145,7 +145,9 @@ def _executor_for(
         context=StatechartContext(world=world), extensions=[EpisodeSegmentation()]
     )
     executor.compile(
-        statechart=DetectorStatechartBuilder(detectors).build(executor.context)
+        statechart=DetectorStatechartBuilder(detectors=detectors).build(
+            context=executor.context
+        )
     )
     return executor
 

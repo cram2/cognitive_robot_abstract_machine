@@ -11,7 +11,7 @@ from krrood.exceptions import DataclassException
 from semantic_digital_twin.world_description.world_entity import SemanticAnnotation
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NoSemanticAnnotationToWatch(DataclassException):
     """
     Raised when a run asks for every semantic annotation of a type to be watched and the

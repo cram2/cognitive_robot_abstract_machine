@@ -59,12 +59,12 @@ def _ticked_while_nothing_moves(
     )
     executor.compile(
         statechart=DetectorStatechartBuilder(
-            [
+            detectors=[
                 detector_type(tracked_object=body)
                 for body in watched
                 for detector_type in detector_types
             ]
-        ).build(executor.context)
+        ).build(context=executor.context)
     )
     for _ in range(TICKS_WITHOUT_ANYTHING_MOVING):
         executor.tick()

@@ -30,6 +30,7 @@ from semantic_digital_twin.datastructures.definitions import (
     TorsoState,
 )
 from semantic_digital_twin.datastructures.camera_model import FieldOfViewCameraModel
+from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -262,7 +263,8 @@ class HSRBGripper(
 @dataclass(eq=False, kw_only=True)
 class HSRBHandCamera(RobotCamera[FieldOfViewCameraModel]):
     """
-    The camera in the HSR B's hand.
+    The wide-angle camera in the palm of the HSR B's hand, which hsr_description gives
+    640 by 480 square pixels and 2 radians across.
     """
 
     def setup_hardware_interfaces(self) -> None:
@@ -281,8 +283,9 @@ class HSRBHandCamera(RobotCamera[FieldOfViewCameraModel]):
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
-                    horizontal_angle=0.99483, vertical_angle=0.75049
-                )
+                    horizontal_angle=2.0, vertical_angle=1.72552
+                ),
+                image_resolution=CameraResolution(width=640, height=480),
             ),
             minimal_height=0.75049,
             maximal_height=0.99483,
@@ -356,7 +359,8 @@ class HSRBArm(Arm[HSRBGripper], HasSensors[HSRBHandCamera], ServoedRobotPart):
 @dataclass(eq=False, kw_only=True)
 class HSRBHeadCenterCamera(RobotCamera[FieldOfViewCameraModel]):
     """
-    The center camera in the HSR B's head.
+    The wide-angle camera in the middle of the HSR B's head, between its stereo cameras,
+    which hsr_description gives 640 by 480 square pixels and 2 radians across.
     """
 
     def setup_hardware_interfaces(self) -> None:
@@ -375,19 +379,20 @@ class HSRBHeadCenterCamera(RobotCamera[FieldOfViewCameraModel]):
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
-                    horizontal_angle=0.99483, vertical_angle=0.75049
-                )
+                    horizontal_angle=2.0, vertical_angle=1.72552
+                ),
+                image_resolution=CameraResolution(width=640, height=480),
             ),
-            minimal_height=0.75049,
-            maximal_height=0.99483,
-            default_camera=True,
+            minimal_height=0.8155,
+            maximal_height=1.148,
         )
 
 
 @dataclass(eq=False, kw_only=True)
 class HSRBHeadLeftCamera(RobotCamera[FieldOfViewCameraModel]):
     """
-    The left camera of the stereo pair in the HSR B's head.
+    The left camera of the stereo pair in the HSR B's head, a Point Grey Chameleon that
+    hsr_description gives 1280 by 960 square pixels and 1.16763 radians across.
     """
 
     def setup_hardware_interfaces(self) -> None:
@@ -406,18 +411,20 @@ class HSRBHeadLeftCamera(RobotCamera[FieldOfViewCameraModel]):
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
-                    horizontal_angle=0.99483, vertical_angle=0.75049
-                )
+                    horizontal_angle=1.16763, vertical_angle=0.92004
+                ),
+                image_resolution=CameraResolution(width=1280, height=960),
             ),
-            minimal_height=0.75049,
-            maximal_height=0.99483,
+            minimal_height=0.8155,
+            maximal_height=1.148,
         )
 
 
 @dataclass(eq=False, kw_only=True)
 class HSRBHeadRightCamera(RobotCamera[FieldOfViewCameraModel]):
     """
-    The right camera of the stereo pair in the HSR B's head.
+    The right camera of the stereo pair in the HSR B's head, a Point Grey Chameleon that
+    hsr_description gives 1280 by 960 square pixels and 1.16763 radians across.
     """
 
     def setup_hardware_interfaces(self) -> None:
@@ -436,18 +443,20 @@ class HSRBHeadRightCamera(RobotCamera[FieldOfViewCameraModel]):
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
-                    horizontal_angle=0.99483, vertical_angle=0.75049
-                )
+                    horizontal_angle=1.16763, vertical_angle=0.92004
+                ),
+                image_resolution=CameraResolution(width=1280, height=960),
             ),
-            minimal_height=0.75049,
-            maximal_height=0.99483,
+            minimal_height=0.8155,
+            maximal_height=1.148,
         )
 
 
 @dataclass(eq=False, kw_only=True)
 class HSRBHeadRGBDCamera(RobotCamera[FieldOfViewCameraModel]):
     """
-    The RGB-D sensor in the HSR B's head.
+    The RGB-D sensor in the HSR B's head, an Asus Xtion that hsr_description gives 640
+    by 480 square pixels and 58 degrees across, and the robot's default camera.
     """
 
     def setup_hardware_interfaces(self) -> None:
@@ -466,11 +475,12 @@ class HSRBHeadRGBDCamera(RobotCamera[FieldOfViewCameraModel]):
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
-                    horizontal_angle=0.99483, vertical_angle=0.75049
-                )
+                    horizontal_angle=1.01229, vertical_angle=0.78799
+                ),
+                image_resolution=CameraResolution(width=640, height=480),
             ),
-            minimal_height=0.75049,
-            maximal_height=0.99483,
+            minimal_height=0.9697,
+            maximal_height=1.3022,
             default_camera=True,
         )
 

@@ -5,14 +5,11 @@ Compressed depth decoding preserves samples and reports invalid input.
 from __future__ import annotations
 
 # %% Imports
-
 import struct
 
 import cv2
 import numpy as np
 import pytest
-from sensor_msgs.msg import CompressedImage
-
 from robokudo.datastructures.ros_image_encoding import ROSImageEncoding
 from robokudo.io.camera_interface import depth_convert_workaround
 from robokudo.io.exceptions import (
@@ -20,6 +17,7 @@ from robokudo.io.exceptions import (
     UnsupportedDepthCompression,
     UnsupportedDepthEncoding,
 )
+from sensor_msgs.msg import CompressedImage
 
 # %% Compressed acquisitions
 

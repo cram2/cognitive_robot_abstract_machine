@@ -177,7 +177,7 @@ def test_cause_on_an_aggregation_statistic_grounds_through_the_registry():
             variables=[chair_count_variable._name_], method=JointProbabilityTree()
         ),
     )
-    model.fit(rooms)
+    model.fit(instances=rooms)
 
     query = a(SceneRoom)(
         position=a(KRROODPosition)(x=..., y=..., z=...),

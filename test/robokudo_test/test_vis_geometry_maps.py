@@ -12,7 +12,6 @@ from robokudo.vis.multiprocessed_o3d_visualizer import (
     SharedMemoryManager,
 )
 
-
 RANDOM_SEED = 42
 
 

@@ -5,17 +5,10 @@ Conversions between semantic camera models and library boundary types.
 from __future__ import annotations
 
 # %% Imports
-
 from dataclasses import dataclass
 
 import numpy as np
 import open3d
-from sensor_msgs.msg import CameraInfo
-
-from robokudo.io.exceptions import (
-    CameraDistortionModelMissing,
-    UnsupportedCameraDistortionModel,
-)
 from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
 from semantic_digital_twin.datastructures.camera_model import (
     CameraDistortion,
@@ -24,6 +17,12 @@ from semantic_digital_twin.datastructures.camera_model import (
     PinholeCameraModel,
 )
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
+from sensor_msgs.msg import CameraInfo
+
+from robokudo.io.exceptions import (
+    CameraDistortionModelMissing,
+    UnsupportedCameraDistortionModel,
+)
 
 # %% ROS camera information
 

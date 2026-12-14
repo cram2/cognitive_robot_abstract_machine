@@ -44,7 +44,7 @@ Name every package's generator writes its interface to.
 """
 
 
-class OrmScriptFileName(StrEnum):
+class ObjectRelationalMappingScriptFileName(StrEnum):
     """
     The names of the scripts every package with an ORM interface keeps in its
     ``scripts`` folder.
@@ -85,7 +85,7 @@ What a generator is told to report the classes it finishes.
 # %% what a build shows while it runs
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BuildProgress:
     """
     A bar counting the classes of the interface being built, and how many of the
@@ -135,7 +135,7 @@ class BuildProgress:
             f"{PROGRESS_DESCRIPTION} {self.completed_interfaces}/{self.total_interfaces}"
         )
 
-    def start(self, package_name: str) -> None:
+    def start(self, *, package_name: str) -> None:
         """
         Begin reporting on the interface of a package.
 
@@ -146,7 +146,7 @@ class BuildProgress:
             return
         self.bar.set_postfix_str(package_name)
 
-    def advance(self, report: ClassDiagramProgress) -> None:
+    def advance(self, *, report: ClassDiagramProgress) -> None:
         """
         Count one class of the interface being built as done.
 
@@ -173,8 +173,8 @@ class BuildProgress:
 # %% a single package's interface
 
 
-@dataclass
-class OrmInterface:
+@dataclass(kw_only=True)
+class ObjectRelationalMappingInterface:
     """
     The ORM interface a single package generates.
     """
@@ -187,6 +187,12 @@ class OrmInterface:
     repository_root: Path
     """
     Root of the checkout the package lives in.
+    """
+
+    further_source_folders: tuple[Path, ...] = ()
+    """
+    Source folders of other packages, relative to :attr:`repository_root`, whose modules
+    this interface also maps.
     """
 
     member_directory: Path | None = None
@@ -234,7 +240,9 @@ class OrmInterface:
         """
         The script that generates this interface.
         """
-        return self.directory / "scripts" / OrmScriptFileName.GENERATOR
+        return (
+            self.directory / "scripts" / ObjectRelationalMappingScriptFileName.GENERATOR
+        )
 
     @property
     def path(self) -> Path:
@@ -251,6 +259,13 @@ class OrmInterface:
         return self.directory.joinpath("src", *self.package_name.split("."))
 
     @property
+    def further_sources(self) -> list[Path]:
+        """
+        The source folders of other packages whose modules this interface also maps.
+        """
+        return [self.repository_root / folder for folder in self.further_source_folders]
+
+    @property
     def mapping_engine_sources(self) -> list[Path]:
         """
         The folders of the library that maps this package's classes and of the module
@@ -264,14 +279,18 @@ class OrmInterface:
     def inputs(self) -> list[Path]:
         """
         The files this package contributes to a build: its generator, the modules of its
-        source folder, and those of the mapping engine.
+        source folder and of its further source folders, and those of the mapping engine.
 
         The interface itself is written by a build rather than read by one, so it is not
         among them.
         """
         modules = [
             module
-            for source_folder in (self.sources, *self.mapping_engine_sources)
+            for source_folder in (
+                self.sources,
+                *self.further_sources,
+                *self.mapping_engine_sources,
+            )
             for module in source_folder.rglob(SOURCE_FILE_PATTERN)
             if module != self.path
         ]
@@ -305,13 +324,15 @@ class OrmInterface:
         :raises MissingOrmGeneratorError: If the package has no generator.
         """
         if not self.generator.exists():
-            raise MissingORMGeneratorError(self.package_name, self.generator)
+            raise MissingORMGeneratorError(
+                package_name=self.package_name, path=self.generator
+            )
 
 
 # %% reading a run's output back
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GenerationOutput:
     """
     What a generation run writes, read back one line at a time.
@@ -332,23 +353,23 @@ class GenerationOutput:
     The lines carrying no report, kept for a failure to quote.
     """
 
-    def read(self, line: str) -> None:
+    def read(self, *, line: str) -> None:
         """
         Take in one line of the run's output.
 
         :param line: The line, as the run wrote it.
         """
-        started = orm_generation.GeneratorStarted.from_line(line)
+        started = orm_generation.GeneratorStarted.from_line(line=line)
         if started is not None:
-            self.start(started.package_name)
+            self.start(package_name=started.package_name)
             return
         report = ClassDiagramProgress.from_line(line=line)
         if report is None:
             self.written.append(line)
             return
-        self.progress.advance(report)
+        self.progress.advance(report=report)
 
-    def start(self, package_name: str) -> None:
+    def start(self, *, package_name: str) -> None:
         """
         Begin reading the output of a package's generator.
 
@@ -357,7 +378,7 @@ class GenerationOutput:
         if self.package_name is not None:
             self.progress.finish()
         self.package_name = package_name
-        self.progress.start(package_name)
+        self.progress.start(package_name=package_name)
 
     def finish(self) -> None:
         """
@@ -371,25 +392,25 @@ class GenerationOutput:
 # %% every interface of the repository
 
 
-@dataclass
-class WorkspaceOrmInterfaces:
+@dataclass(kw_only=True)
+class WorkspaceObjectRelationalMappingInterfaces:
     """
     The ORM interfaces of a checkout, as one unit.
     """
 
-    interfaces: Sequence[OrmInterface]
+    interfaces: Sequence[ObjectRelationalMappingInterface]
     """
     The interfaces, in any order.
     """
 
     @cached_property
-    def interfaces_in_build_order(self) -> tuple[OrmInterface, ...]:
+    def interfaces_in_build_order(self) -> tuple[ObjectRelationalMappingInterface, ...]:
         """
         :return: The interfaces, each after every interface it builds on, and otherwise
             in the order of :attr:`interfaces`.
         :raises UnorderableOrmInterfacesError: If no such order exists.
         """
-        ordered: list[OrmInterface] = []
+        ordered: list[ObjectRelationalMappingInterface] = []
         placed_package_names: set[str] = set()
         remaining = list(self.interfaces)
         while remaining:
@@ -403,14 +424,18 @@ class WorkspaceOrmInterfaces:
             )
             if buildable is None:
                 raise UnorderableOrmInterfacesError(
-                    tuple(interface.package_name for interface in remaining)
+                    package_names=tuple(
+                        interface.package_name for interface in remaining
+                    )
                 )
             ordered.append(buildable)
             placed_package_names.add(buildable.package_name)
             remaining.remove(buildable)
         return tuple(ordered)
 
-    def interfaces_needed_by_package(self, package_name: str) -> WorkspaceOrmInterfaces:
+    def interfaces_needed_by_package(
+        self, *, package_name: str
+    ) -> WorkspaceObjectRelationalMappingInterfaces:
         """
         :param package_name: The package whose ORM model is read.
         :return: The package's interface and every interface it builds on.
@@ -420,15 +445,18 @@ class WorkspaceOrmInterfaces:
             interface.package_name: interface for interface in self.interfaces
         }
         if package_name not in interfaces_by_package:
-            raise UnknownOrmPackageError(package_name, tuple(interfaces_by_package))
+            raise UnknownOrmPackageError(
+                package_name=package_name,
+                known_package_names=tuple(interfaces_by_package),
+            )
         needed_package_names = set()
         unvisited_package_names = [package_name]
         while unvisited_package_names:
             visited = unvisited_package_names.pop()
             needed_package_names.add(visited)
             unvisited_package_names.extend(interfaces_by_package[visited].dependencies)
-        return WorkspaceOrmInterfaces(
-            tuple(
+        return WorkspaceObjectRelationalMappingInterfaces(
+            interfaces=tuple(
                 interface
                 for interface in self.interfaces
                 if interface.package_name in needed_package_names
@@ -447,7 +475,7 @@ class WorkspaceOrmInterfaces:
         """
         return any(interface.is_outdated for interface in self.interfaces)
 
-    def regenerate(self, show_generator_output: bool = False) -> None:
+    def regenerate(self, *, show_generator_output: bool = False) -> None:
         """
         Build every interface anew, from an empty state and in dependency order.
 
@@ -463,11 +491,14 @@ class WorkspaceOrmInterfaces:
         for interface in self.interfaces:
             interface.require_generator()
 
-        with BuildProgress(len(self.interfaces), show_generator_output) as progress:
+        with BuildProgress(
+            total_interfaces=len(self.interfaces),
+            show_generator_output=show_generator_output,
+        ) as progress:
             if show_generator_output:
                 self.run_writing_to_the_terminal()
                 return
-            self.run_reporting_to(progress)
+            self.run_reporting_to(progress=progress)
 
     @property
     def command(self) -> list[str]:
@@ -494,9 +525,11 @@ class WorkspaceOrmInterfaces:
             interface.
         """
         if subprocess.run(self.command).returncode != 0:
-            raise OrmGenerationFailedError(self.unbuilt_package_name, "")
+            raise OrmGenerationFailedError(
+                package_name=self.unbuilt_package_name, output=""
+            )
 
-    def run_reporting_to(self, progress: BuildProgress) -> None:
+    def run_reporting_to(self, *, progress: BuildProgress) -> None:
         """
         Run the generators, counting the classes they report and keeping the rest of
         what they write for a failure to report.
@@ -518,12 +551,12 @@ class WorkspaceOrmInterfaces:
                 ProgressEnvironmentVariable.REPORT_PROGRESS: PROGRESS_REQUESTED,
             },
         )
-        output = GenerationOutput(progress)
+        output = GenerationOutput(progress=progress)
         for line in generation.stdout:
-            output.read(line)
+            output.read(line=line)
         if generation.wait() != 0:
             raise OrmGenerationFailedError(
-                self.unbuilt_package_name, "".join(output.written)
+                package_name=self.unbuilt_package_name, output="".join(output.written)
             )
         output.finish()
 
@@ -544,7 +577,7 @@ class WorkspaceOrmInterfaces:
 # %% the packages of this repository that generate an ORM interface
 
 
-class OrmPackage(StrEnum):
+class ObjectRelationalMappingPackage(StrEnum):
     """
     The packages of this repository that generate an ORM interface.
     """
@@ -585,19 +618,40 @@ class OrmPackage(StrEnum):
     """
 
 
-WORKSPACE_ORM_INTERFACES = WorkspaceOrmInterfaces(
-    (
-        OrmInterface(
-            OrmPackage.PROBABILISTIC_MODELS,
-            REPOSITORY_ROOT,
-            Path("krrood", "krrood-probabilistic-models"),
+WORKSPACE_ORM_INTERFACES = WorkspaceObjectRelationalMappingInterfaces(
+    interfaces=(
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.PROBABILISTIC_MODELS,
+            repository_root=REPOSITORY_ROOT,
+            member_directory=Path("krrood", "krrood-probabilistic-models"),
         ),
-        OrmInterface(OrmPackage.SEMANTIC_DIGITAL_TWIN, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.CRAMPH, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.SEGMIND, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.GISKARDPY, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.CORAPLEX, REPOSITORY_ROOT),
-        OrmInterface(OrmPackage.EXPERIMENTS, REPOSITORY_ROOT),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN,
+            repository_root=REPOSITORY_ROOT,
+            further_source_folders=(
+                Path("domain_models") / "krrood_image" / "src" / "krrood_image",
+            ),
+        ),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.CRAMPH,
+            repository_root=REPOSITORY_ROOT,
+        ),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.SEGMIND,
+            repository_root=REPOSITORY_ROOT,
+        ),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.GISKARDPY,
+            repository_root=REPOSITORY_ROOT,
+        ),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.CORAPLEX,
+            repository_root=REPOSITORY_ROOT,
+        ),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.EXPERIMENTS,
+            repository_root=REPOSITORY_ROOT,
+        ),
     )
 )
 """

@@ -130,16 +130,16 @@ class TestRepetitionAggregation:
         assert result.plotter_mode is PlotterMode.PLAIN
         # cycle means are 20 ms and 30 ms, so the budget of 50 ms is 40% and 60% used
         assert result.cycle_mean == MeanAndStandardDeviation.from_measurements(
-            [0.02, 0.03], unit=Unit.SECONDS
-        ).to(Unit.MILLISECONDS)
+            measurements=[0.02, 0.03], unit=Unit.SECONDS
+        ).to(unit=Unit.MILLISECONDS)
         assert result.budget_utilization == MeanAndStandardDeviation.from_measurements(
-            [0.4, 0.6]
+            measurements=[0.4, 0.6]
         )
         assert result.compile_duration == MeanAndStandardDeviation.from_measurements(
-            [0.4, 0.6], unit=Unit.SECONDS
-        ).to(Unit.MILLISECONDS)
+            measurements=[0.4, 0.6], unit=Unit.SECONDS
+        ).to(unit=Unit.MILLISECONDS)
         assert result.control_cycles == MeanAndStandardDeviation.from_measurements(
-            [2, 2]
+            measurements=[2, 2]
         )
 
     def test_maximum_of_every_repetition_is_kept(self):
@@ -157,8 +157,8 @@ class TestRepetitionAggregation:
         )
 
         assert result.cycle_maximum == MeanAndStandardDeviation.from_measurements(
-            [0.09, 0.03], unit=Unit.SECONDS
-        ).to(Unit.MILLISECONDS)
+            measurements=[0.09, 0.03], unit=Unit.SECONDS
+        ).to(unit=Unit.MILLISECONDS)
 
     def test_a_configuration_that_was_never_measured_is_rejected(self):
         """
@@ -258,14 +258,14 @@ class TestPhaseBreakdown:
     def test_phases_are_reported_below_the_cycle_that_called_them(self):
         profile = make_profile([0.02, 0.04], [0.015, 0.025])
 
-        rows = PhaseBreakdownResult.table_for(profile).experiments
+        rows = PhaseBreakdownResult.table_for(profile=profile).experiments
 
         assert [row.phase for row in rows] == ["control_cycle", "  qp_solve"]
 
     def test_time_is_split_between_a_phase_and_its_children(self):
         profile = make_profile([0.02, 0.04], [0.015, 0.025])
 
-        cycle, qp_solve = PhaseBreakdownResult.table_for(profile).experiments
+        cycle, qp_solve = PhaseBreakdownResult.table_for(profile=profile).experiments
 
         # the cycle took 60 ms in total, of which 40 ms went into solving the qp
         assert cycle.inclusive_mean_milliseconds == 30.0
@@ -294,10 +294,10 @@ class TestPhaseAccounting:
     """
 
     def test_measured_phases_account_for_the_whole_cycle(
-        self, cartesian_goal_profile: CallTreeProfile
+        self, *, cartesian_goal_profile: CallTreeProfile
     ):
         control_cycle = cartesian_goal_profile.control_cycle
-        children = cartesian_goal_profile.children_of(control_cycle.path)
+        children = cartesian_goal_profile.children_of(path=control_cycle.path)
         accounted = control_cycle.exclusive_total + sum(
             child.inclusive_total for child in children
         )
@@ -319,12 +319,12 @@ class TestControlLoopPacing:
     """
 
     def test_the_control_loop_is_paced_in_real_time(
-        self, benchmark_robot: BenchmarkRobot
+        self, *, benchmark_robot: BenchmarkRobot
     ) -> None:
         assert isinstance(benchmark_robot.giskard.executor.pacer, RealTimePacer)
 
     def test_the_control_loop_is_paced_at_one_cycle_per_control_time_step(
-        self, benchmark_robot: BenchmarkRobot
+        self, *, benchmark_robot: BenchmarkRobot
     ) -> None:
         pacer = benchmark_robot.giskard.executor.pacer
 
@@ -339,14 +339,14 @@ class TestControlCycleBudget:
     """
 
     def test_cycle_stays_within_the_control_budget(
-        self, long_sequence_profile: CallTreeProfile
+        self, *, long_sequence_profile: CallTreeProfile
     ):
-        assert long_sequence_profile.control_cycle.inclusive_percentile(95) < (
-            long_sequence_profile.control_dt
-        )
+        assert long_sequence_profile.control_cycle.inclusive_percentile(
+            percentile=95
+        ) < (long_sequence_profile.control_dt)
 
     def test_motion_is_long_enough_to_judge_the_distribution(
-        self, long_sequence_profile: CallTreeProfile
+        self, *, long_sequence_profile: CallTreeProfile
     ):
         assert long_sequence_profile.control_cycles >= 100
 
@@ -367,7 +367,7 @@ class TestDeeplyNestedCascade:
     """
 
     def test_slowest_settling_stays_within_the_control_budget(
-        self, deeply_nested_cascade_profile: CallTreeProfile
+        self, *, deeply_nested_cascade_profile: CallTreeProfile
     ) -> None:
         slowest_settling = max(
             samples.inclusive_maximum

@@ -30,8 +30,10 @@ from krrood.adapters.exceptions import (
 from krrood.adapters.json_field import JSONField
 from krrood.adapters.keyword_argument import SerializationKeywordArgument
 from krrood.class_diagrams.attribute_introspector import DataclassOnlyIntrospector
+from krrood.class_diagrams.class_diagram import WrappedClass
 from krrood.class_diagrams.collection_kind import CollectionKind
 from krrood.class_diagrams.leaf_kind import LeafKind
+from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.patterns.has_generic import HasGeneric
 from krrood.singleton import SingletonMeta
 from krrood.utils import (
@@ -102,8 +104,9 @@ class JSONSerializableTypeRegistry(metaclass=SingletonMeta):
         """
         Get the external serializer for the given class.
 
-        This returns the serializer of the closest superclass if no direct match is
-        found.
+        A serializer for exactly the class comes first, then one that matches it by its
+        shape, such as the one for any dataclass, then the serializer of the closest
+        superclass.
 
         :param clazz: The class to get the serializer for.
         :return: The serializer class.
@@ -111,9 +114,14 @@ class JSONSerializableTypeRegistry(metaclass=SingletonMeta):
         if issubclass(clazz, enum.Enum):
             return EnumJSONSerializer
 
+        serializers = recursive_subclasses(ExternalClassJSONSerializer)
+        for serializer in serializers:
+            if serializer.original_class() is clazz:
+                return serializer
+
         distances = {}  # mapping of subclasses to the distance to the clazz
 
-        for subclass in recursive_subclasses(ExternalClassJSONSerializer):
+        for subclass in serializers:
             if subclass.matches_generic_type(clazz=clazz):
                 return subclass
             else:
@@ -1120,3 +1128,50 @@ class NumpyFloatJSONSerializer(ExternalClassJSONSerializer[np.float32]):
     @classmethod
     def from_json(cls, *, data: dict[str, Any], clazz: type, **kwargs) -> Self:
         return float(data[NumpyFloatJSONKey.VALUE])
+
+
+class WrappedFieldJSONKey(enum.StrEnum):
+    """
+    The keys of the JSON a field of a class is serialized to.
+    """
+
+    OWNER = "owner"
+    """
+    The class the field belongs to.
+    """
+
+    FIELD = "field"
+    """
+    The public name of the field.
+    """
+
+
+@dataclass(kw_only=True)
+class WrappedFieldJSONSerializer(ExternalClassJSONSerializer[WrappedField]):
+    """
+    External JSON serializer for a field of a class, which is loaded back as that field
+    of the class wrapped on its own, outside any class diagram.
+    """
+
+    @classmethod
+    def to_json(cls, *, instance: WrappedField, **kwargs: Any) -> dict[str, Any]:
+        """
+        :meth:`ExternalClassJSONSerializer.to_json` for a field: its class and its public
+        name.
+        """
+        return {
+            JSONField.TYPE: get_full_class_name(type(instance)),
+            WrappedFieldJSONKey.OWNER: to_json(instance.clazz.clazz, **kwargs),
+            WrappedFieldJSONKey.FIELD: instance.name,
+        }
+
+    @classmethod
+    def from_json(
+        cls, *, data: dict[str, Any], clazz: type[WrappedField], **kwargs: Any
+    ) -> WrappedField:
+        """
+        :meth:`ExternalClassJSONSerializer.from_json` for a field: the field of that name
+        of the class wrapped on its own, which equals the field in any class diagram.
+        """
+        owner = from_json(data[WrappedFieldJSONKey.OWNER], **kwargs)
+        return WrappedClass(clazz=owner).get_field(name=data[WrappedFieldJSONKey.FIELD])

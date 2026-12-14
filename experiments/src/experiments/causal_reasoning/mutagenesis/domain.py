@@ -51,7 +51,7 @@ class MutagenesisBondType(IntEnum):
     AROMATIC = 7
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MutagenesisAtom:
     """
     One atom of a :class:`MutagenesisMolecule`.
@@ -83,7 +83,7 @@ class MutagenesisAtom:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MutagenesisBond:
     """
     One bond of a :class:`MutagenesisMolecule`, modeled as an exchangeable part on its
@@ -106,7 +106,7 @@ class MutagenesisBond:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MutagenesisMolecule:
     """
     One molecule of the CTU Mutagenesis dataset, with its atoms and bonds as
@@ -145,7 +145,7 @@ class MutagenesisMolecule:
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class MutagenesisMoleculeAggregations(AggregationStatistic[MutagenesisMolecule]):
     """
     Aggregation statistics for :class:`MutagenesisMolecule` over its ``atoms`` and

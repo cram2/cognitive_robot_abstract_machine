@@ -5,8 +5,19 @@ answers a query.
 
 from __future__ import annotations
 
-import pytest
+from .test_analysis_engine_query_composition import (
+    flattened_pipeline_nodes as flattened_pipeline_nodes,
+)
 
+from .test_analysis_engine_query_composition import (
+    discovered_analysis_engine_module_names as discovered_analysis_engine_module_names,
+)
+
+from .test_analysis_engine_query_composition import (
+    built_analysis_engine_pipeline as built_analysis_engine_pipeline,
+)
+
+import pytest
 from robokudo.annotators.query import GenerateQueryResult, QueryReply
 from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 

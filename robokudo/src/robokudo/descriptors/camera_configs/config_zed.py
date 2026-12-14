@@ -5,11 +5,11 @@ Topic defaults shared by ZED Mini and ZED 2i ROS 2 wrappers.
 from __future__ import annotations
 
 # %% Imports
-
 from dataclasses import dataclass
 from enum import StrEnum
 
 from krrood.patterns.classproperty import classproperty
+
 from robokudo.descriptors.camera_configs.config_stereo import StereoCameraConfig
 
 # %% ZED source

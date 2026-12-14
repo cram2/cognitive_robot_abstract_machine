@@ -7,12 +7,16 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
+from typing_extensions import TYPE_CHECKING
 
 import numpy as np
 from krrood.entity_query_language.factories import a, cause, confounder, variable
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.random_events.product_algebra import SimpleEvent
+
+if TYPE_CHECKING:
+    from krrood.entity_query_language.query.match import Match
 
 from experiments.causal_reasoning.mutagenesis.domain import (
     MutagenesisAtom,
@@ -30,7 +34,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_pro
 )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class BranchingAtomCountCausalEffect:
     """
     The naive and backdoor-adjusted probability of mutagenicity at one branching-atom-
@@ -61,7 +65,7 @@ class BranchingAtomCountCausalEffect:
     """
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ConfusionMatrix:
     """
     Counts of a binary classifier's predictions against actual outcomes.
@@ -107,7 +111,7 @@ class ConfusionMatrix:
         return (self.true_positive + self.true_negative) / self.total
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MutagenesisCausalQueryResult:
     """
     Everything a run of :meth:`BranchingAtomCountCausalQuery.run` produced.
@@ -139,7 +143,7 @@ class MutagenesisCausalQueryResult:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BranchingAtomCountCausalQuery:
     """
     Fits a relational circuit on Mutagenesis molecules, marks branching-atom count as
@@ -149,6 +153,7 @@ class BranchingAtomCountCausalQuery:
 
     def run(
         self,
+        *,
         training_molecules: list[MutagenesisMolecule],
         atom_count: int = 2,
         bond_count: int = 1,
@@ -204,9 +209,9 @@ class BranchingAtomCountCausalQuery:
                 method=JointProbabilityTree(),
             ),
         )
-        model.fit(training_molecules)
+        model.fit(instances=training_molecules)
 
-        query = self._build_query(atom_count, bond_count)
+        query = self._build_query(atom_count=atom_count, bond_count=bond_count)
         registry = RelationalCircuitRegistry(relational_probabilistic_circuit=model)
 
         np.random.seed(random_seed)
@@ -217,21 +222,22 @@ class BranchingAtomCountCausalQuery:
         [branching_atom_count_variable] = causal_circuit.causal_variables
         [mutagenic_variable] = causal_circuit.effect_variables
         indicator_1_variable = RelationalCausalCircuit.resolve_variable(
-            causal_circuit.probabilistic_circuit, "indicator_1"
+            circuit=causal_circuit.probabilistic_circuit, path="indicator_1"
         )
 
         naive_circuit = causal_circuit.backdoor_adjustment(
-            branching_atom_count_variable, mutagenic_variable
+            cause_variable=branching_atom_count_variable,
+            effect_variable=mutagenic_variable,
         )
         adjusted_circuit = causal_circuit.backdoor_adjustment(
-            branching_atom_count_variable,
-            mutagenic_variable,
+            cause_variable=branching_atom_count_variable,
+            effect_variable=mutagenic_variable,
             adjustment_variables=[indicator_1_variable],
         )
 
         branching_atom_count_regions = (
             causal_circuit._extract_disjoint_regions_for_variable(
-                branching_atom_count_variable
+                variable=branching_atom_count_variable
             )
         )
         regions_by_value = {
@@ -248,16 +254,16 @@ class BranchingAtomCountCausalQuery:
                 branching_atom_count=value,
                 region_probability=region.probability,
                 naive_probability_mutagenic=self._probability_mutagenic_at(
-                    naive_circuit,
-                    branching_atom_count_variable,
-                    mutagenic_variable,
-                    value,
+                    interventional_circuit=naive_circuit,
+                    branching_atom_count_variable=branching_atom_count_variable,
+                    mutagenic_variable=mutagenic_variable,
+                    branching_atom_count_value=value,
                 ),
                 adjusted_probability_mutagenic=self._probability_mutagenic_at(
-                    adjusted_circuit,
-                    branching_atom_count_variable,
-                    mutagenic_variable,
-                    value,
+                    interventional_circuit=adjusted_circuit,
+                    branching_atom_count_variable=branching_atom_count_variable,
+                    mutagenic_variable=mutagenic_variable,
+                    branching_atom_count_value=value,
                 ),
             )
             for value, region in sorted(regions_by_value.items())
@@ -273,6 +279,7 @@ class BranchingAtomCountCausalQuery:
 
     @staticmethod
     def classify_by_branching_atom_count_and_indicator_1(
+        *,
         molecules: list[MutagenesisMolecule],
     ) -> ConfusionMatrix:
         """
@@ -293,7 +300,7 @@ class BranchingAtomCountCausalQuery:
         labels_by_key = defaultdict(list)
         for molecule in molecules:
             labels_by_key[
-                BranchingAtomCountCausalQuery._classification_key(molecule)
+                BranchingAtomCountCausalQuery._classification_key(molecule=molecule)
             ].append(molecule.mutagenic)
         predicted_mutagenic_by_key = {
             key: labels.count(True) > labels.count(False)
@@ -302,7 +309,7 @@ class BranchingAtomCountCausalQuery:
 
         true_positive = false_positive = true_negative = false_negative = 0
         for molecule in molecules:
-            key = BranchingAtomCountCausalQuery._classification_key(molecule)
+            key = BranchingAtomCountCausalQuery._classification_key(molecule=molecule)
             predicted_mutagenic = predicted_mutagenic_by_key[key]
             if predicted_mutagenic and molecule.mutagenic:
                 true_positive += 1
@@ -313,11 +320,14 @@ class BranchingAtomCountCausalQuery:
             else:
                 true_negative += 1
         return ConfusionMatrix(
-            true_positive, false_positive, true_negative, false_negative
+            true_positive=true_positive,
+            false_positive=false_positive,
+            true_negative=true_negative,
+            false_negative=false_negative,
         )
 
     @staticmethod
-    def _classification_key(molecule: MutagenesisMolecule) -> tuple[int, bool]:
+    def _classification_key(*, molecule: MutagenesisMolecule) -> tuple[int, bool]:
         """
         :param molecule: The molecule to key.
         :return: The (branching-atom count, ``ind1``) pair
@@ -329,7 +339,7 @@ class BranchingAtomCountCausalQuery:
         )
 
     @staticmethod
-    def _build_query(atom_count: int, bond_count: int):
+    def _build_query(*, atom_count: int, bond_count: int) -> Match[MutagenesisMolecule]:
         """
         Build a molecule query marking branching-atom count as the cause, ``ind1`` as
         a confounder to adjust for, and mutagenicity as the effect. Every atom's
@@ -360,6 +370,7 @@ class BranchingAtomCountCausalQuery:
 
     @staticmethod
     def _probability_mutagenic_at(
+        *,
         interventional_circuit,
         branching_atom_count_variable,
         mutagenic_variable,
@@ -382,7 +393,7 @@ class BranchingAtomCountCausalQuery:
             {branching_atom_count_variable: float(branching_atom_count_value)}
         ).as_composite_set()
         truncated_circuit = interventional_circuit.truncated(
-            event.fill_missing_variables_pure(
+            event=event.fill_missing_variables_pure(
                 variables=interventional_circuit.variables
             )
         ).distribution
@@ -392,4 +403,4 @@ class BranchingAtomCountCausalQuery:
             .as_composite_set()
             .fill_missing_variables_pure(variables=truncated_circuit.variables)
         )
-        return float(truncated_circuit.probability(true_event))
+        return float(truncated_circuit.probability(event=true_event))

@@ -142,7 +142,9 @@ def test_parse_robosuite_mjcf_excludes_default_group_geoms_from_visuals():
     )
     base = world.get_kinematic_structure_entity_by_name(name="base")
 
-    visual_colors = {tuple(shape.color.to_rgba()) for shape in base.visual.shapes}
+    visual_colors = {
+        tuple(shape.color.to_red_green_blue_opacity()) for shape in base.visual.shapes
+    }
     assert (1.0, 0.0, 0.0, 1.0) not in visual_colors
     assert (0.0, 1.0, 0.0, 1.0) in visual_colors
 

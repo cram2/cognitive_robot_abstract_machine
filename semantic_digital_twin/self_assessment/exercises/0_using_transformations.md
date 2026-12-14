@@ -42,7 +42,11 @@ from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import HomogeneousTransformationMatrix3Dimensional
 from semantic_digital_twin.world_description.world_entity import Body
 from semantic_digital_twin.world_description.connections import Connection6DoF, FixedConnection
-from semantic_digital_twin.world_description.geometry import Box, Scale, Color
+from semantic_digital_twin.world_description.geometry import (
+    Box,
+    Scale,
+)
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.spatial_computations.raytracer import RayTracer
 from semantic_digital_twin.exceptions import ExerciseVerificationFailed
@@ -61,7 +65,7 @@ with table_world.modify_world():
     table_world.remove_connection(connection=root_C_left_leg)
     table_world.add_connection(connection=moved_root_C_left_leg)
 
-cube = Box(scale=Scale(x=0.2, y=0.2, z=0.2), color=Color.from_rgba(red=1, green=0, blue=0, opacity=1))
+cube = Box(scale=Scale(x=0.2, y=0.2, z=0.2), color=Color.from_red_green_blue(red=1, green=0, blue=0, opacity=1))
 box_body = Body(
     name=PrefixedName(name="cube", prefix="transformation_exercise"),
     collision=ShapeCollection(shapes=[cube]),

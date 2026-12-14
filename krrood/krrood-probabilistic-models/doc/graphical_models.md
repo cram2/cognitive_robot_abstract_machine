@@ -94,7 +94,7 @@ y = Continuous(name="y")
 bn = BayesianNetwork()
 
 # create root
-cpd_success = Root(SymbolicDistribution(variable=success, probabilities=MissingDict(float, {hash(Success.FAILURE): 0.8, hash(Success.SUCCESS): 0.2})), bayesian_network=bn)
+cpd_success = Root(distribution=SymbolicDistribution(variable=success, probabilities=MissingDict(float, {hash(Success.FAILURE): 0.8, hash(Success.SUCCESS): 0.2})), bayesian_network=bn)
 
 # create P(ObjectPosition | Success)
 cpd_object_position = ConditionalProbabilityTable(bayesian_network=bn)
@@ -106,7 +106,7 @@ cpd_object_position.conditional_probability_distributions[Success.SUCCESS] = Sym
                                                                                                   probabilities=MissingDict(float, {ObjectPosition.LEFT: 0.3, 
                                                                                                                                     ObjectPosition.RIGHT: 0.3, 
                                                                                                                                     ObjectPosition.CENTER: 0.4}))
-bn.add_edge(cpd_success, cpd_object_position)
+bn.add_edge(parent=cpd_success, child=cpd_object_position)
 
 # create P(Mood | Success)
 cpd_mood = ConditionalProbabilityTable(bayesian_network=bn)
@@ -116,20 +116,20 @@ cpd_mood.conditional_probability_distributions[Success.FAILURE] = SymbolicDistri
 cpd_mood.conditional_probability_distributions[Success.SUCCESS] = SymbolicDistribution(variable=mood, 
                                                                                        probabilities=MissingDict(float, {Mood.HAPPY: 0.9, 
                                                                                                                         Mood.SAD: 0.1}))
-bn.add_edge(cpd_success, cpd_mood)
+bn.add_edge(parent=cpd_success, child=cpd_mood)
 
 # create P(X, Y | ObjectPosition)
 cpd_xy = ConditionalProbabilisticCircuit(bayesian_network=bn)
 default_circuit = ProbabilisticCircuit()
 product_unit = ProductUnit(probabilistic_circuit=default_circuit)
-product_unit.add_subcircuit(leaf(GaussianDistribution(variable=x, location=0, scale=1), default_circuit))
-product_unit.add_subcircuit(leaf(GaussianDistribution(variable=y, location=0, scale=1), default_circuit))
+product_unit.add_subcircuit(subcircuit=leaf(GaussianDistribution(variable=x, location=0, scale=1), default_circuit))
+product_unit.add_subcircuit(subcircuit=leaf(GaussianDistribution(variable=y, location=0, scale=1), default_circuit))
 
-cpd_xy.conditional_probability_distributions[hash(ObjectPosition.LEFT)] = default_circuit.truncated(SimpleEvent.from_data({x: closed(-np.inf, -0.5)}).as_composite_set()).distribution
-cpd_xy.conditional_probability_distributions[hash(ObjectPosition.RIGHT)] = default_circuit.truncated(SimpleEvent.from_data({x: open(0.5, np.inf)}).as_composite_set()).distribution
-cpd_xy.conditional_probability_distributions[hash(ObjectPosition.CENTER)] = default_circuit.truncated(SimpleEvent.from_data({x: open_closed(-0.5, 0.5)}).as_composite_set()).distribution
+cpd_xy.conditional_probability_distributions[hash(ObjectPosition.LEFT)] = default_circuit.truncated(event=SimpleEvent.from_data({x: closed(-np.inf, -0.5)}).as_composite_set()).distribution
+cpd_xy.conditional_probability_distributions[hash(ObjectPosition.RIGHT)] = default_circuit.truncated(event=SimpleEvent.from_data({x: open(0.5, np.inf)}).as_composite_set()).distribution
+cpd_xy.conditional_probability_distributions[hash(ObjectPosition.CENTER)] = default_circuit.truncated(event=SimpleEvent.from_data({x: open_closed(-0.5, 0.5)}).as_composite_set()).distribution
 
-bn.add_edge(cpd_object_position, cpd_xy)
+bn.add_edge(parent=cpd_object_position, child=cpd_xy)
 
 bn.plot()
 ```

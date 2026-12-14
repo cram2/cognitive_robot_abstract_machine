@@ -54,7 +54,9 @@ def test_replay_episode(test_context):
     context = test_context["context"]
     logger = test_context["logger"]
     executor = test_context["episode_executor"]
-    executor.compile(statechart=DetectorStatechartBuilder().build(executor.context))
+    executor.compile(
+        statechart=DetectorStatechartBuilder().build(context=executor.context)
+    )
     assert executor.require_extension(
         extension_type=EpisodeSegmentation
     ).player.is_alive()

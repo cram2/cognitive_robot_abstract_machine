@@ -1,3 +1,7 @@
+"""
+Assembly of the statechart that runs a set of detectors.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -20,7 +24,7 @@ from segmind.detectors.spatial_relation_detector_nodes import (
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DetectorStatechartBuilder:
     """
     Builds a statechart that runs detectors against a shared
@@ -43,7 +47,7 @@ class DetectorStatechartBuilder:
     detectors.
     """
 
-    def build(self, context: StatechartContext) -> Statechart:
+    def build(self, *, context: StatechartContext) -> Statechart:
         """
         :param context: The context of the executor that runs the statechart.
         :return: A statechart holding :attr:`detectors` as its nodes.

@@ -55,6 +55,7 @@ from semantic_digital_twin.robots.robot_parts import (
     EndEffector,
 )
 from semantic_digital_twin.datastructures.camera_model import FieldOfViewCameraModel
+from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
     Vector3Dimensional,
@@ -465,7 +466,8 @@ class TiagoRightArm(Arm[TiagoRightGripper]):
 @dataclass(eq=False, kw_only=True)
 class TiagoCamera(RobotCamera[FieldOfViewCameraModel]):
     """
-    Camera attached to its robot model's optical frame.
+    The camera in the Tiago's head, attached to its robot model's optical frame, which
+    iai_tiago_description gives 640 by 480 square pixels and 1.09956 radians across.
     """
 
     @classmethod
@@ -484,8 +486,9 @@ class TiagoCamera(RobotCamera[FieldOfViewCameraModel]):
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
-                    horizontal_angle=0.99483, vertical_angle=0.75049
-                )
+                    horizontal_angle=1.09956, vertical_angle=0.86162
+                ),
+                image_resolution=CameraResolution(width=640, height=480),
             ),
             minimal_height=1.0665,
             maximal_height=1.4165,
@@ -1140,7 +1143,8 @@ class TiagoMujocoRightArm(Arm[TiagoMujocoRightGripper], ServoedByItsMujocoModel)
 @dataclass(eq=False, kw_only=True)
 class TiagoMujocoCamera(RobotCamera[FieldOfViewCameraModel]):
     """
-    Head-mounted camera with optical forward aligned to the head's positive X axis.
+    Head-mounted camera with optical forward aligned to the head's positive X axis, with
+    the image of :class:`TiagoCamera`.
     """
 
     @classmethod
@@ -1164,8 +1168,9 @@ class TiagoMujocoCamera(RobotCamera[FieldOfViewCameraModel]):
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
-                    horizontal_angle=0.99483, vertical_angle=0.75049
-                )
+                    horizontal_angle=1.09956, vertical_angle=0.86162
+                ),
+                image_resolution=CameraResolution(width=640, height=480),
             ),
             minimal_height=1.0665,
             maximal_height=1.4165,

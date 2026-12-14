@@ -34,7 +34,7 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GaussianMixtureLearningMethod(LearningMethod, ABC):
     """
     A learning method whose circuit is a sum unit over one product per component: a
@@ -43,7 +43,7 @@ class GaussianMixtureLearningMethod(LearningMethod, ABC):
 
     @staticmethod
     def _variables(
-        data: pd.DataFrame, variables: Iterable[AnnotatedVariable] | None
+        *, data: pd.DataFrame, variables: Iterable[AnnotatedVariable] | None
     ) -> list[Variable]:
         """
         :return: The given variables, or those inferred from the data.
@@ -54,7 +54,7 @@ class GaussianMixtureLearningMethod(LearningMethod, ABC):
 
     @staticmethod
     def _continuous_values(
-        data: pd.DataFrame, continuous: Sequence[Continuous]
+        *, data: pd.DataFrame, continuous: Sequence[Continuous]
     ) -> npt.NDArray:
         """
         :return: The columns of the continuous variables, in their order, as floats.
@@ -63,6 +63,7 @@ class GaussianMixtureLearningMethod(LearningMethod, ABC):
 
     @staticmethod
     def _circuit(
+        *,
         covariance_type: CovarianceType,
         continuous: Sequence[Continuous],
         weights: npt.NDArray,
@@ -84,7 +85,9 @@ class GaussianMixtureLearningMethod(LearningMethod, ABC):
         continuous = tuple(continuous)
         if continuous:
             covariances = covariance_type.full_covariances(
-                covariances, len(weights), len(continuous)
+                covariances=covariances,
+                number_of_components=len(weights),
+                number_of_features=len(continuous),
             )
         circuit = ProbabilisticCircuit()
         root = SumUnit(probabilistic_circuit=circuit)
@@ -94,17 +97,19 @@ class GaussianMixtureLearningMethod(LearningMethod, ABC):
             product = ProductUnit(probabilistic_circuit=circuit)
             if continuous:
                 product.add_subcircuit(
-                    leaf(
+                    subcircuit=leaf(
                         MultivariateGaussianDistribution(
                             variables=continuous,
                             mean=means[component],
-                            covariance=Covariance.from_matrix(covariances[component]),
+                            covariance=Covariance.from_matrix(
+                                matrix=covariances[component]
+                            ),
                         ),
                         circuit,
                     )
                 )
             for distribution in discrete:
-                product.add_subcircuit(leaf(distribution, circuit))
-            root.add_subcircuit(product, math.log(weight))
+                product.add_subcircuit(subcircuit=leaf(distribution, circuit))
+            root.add_subcircuit(subcircuit=product, log_weight=math.log(weight))
         circuit.simplify()
         return circuit

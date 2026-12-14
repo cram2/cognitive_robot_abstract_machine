@@ -16,7 +16,7 @@ import numpy as np
 from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.node import StatechartNode
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color
 
 logger = logging.getLogger(__name__)
 
@@ -421,7 +421,7 @@ class HistoryGanttChartPlotter:
             block_width,
             height=bar_height / 2,
             left=block_start,
-            color=color.to_hex(),
+            color=color.to_hexadecimal(),
             zorder=2,
         )
 

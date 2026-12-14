@@ -37,9 +37,6 @@ class WorldUpdatingAnnotator(BaseAnnotator):
     it names; a less confident one is believed an :class:`UnknownObject`.
     """
 
-    def __post_init__(self) -> None:
-        super().__init__(name=type(self).__name__)
-
     def update(self) -> Status:
         """
         Put the object hypotheses the pass found so far into the world, and succeed; a

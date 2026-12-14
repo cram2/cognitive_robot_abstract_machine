@@ -72,6 +72,12 @@ If you also want the development dependencies, run:
 uv sync --extra dev --active 
 ```
 
+To build a ROS 2 workspace (`colcon build`) with the virtualenv active, add the `ros` extra. It provides the Python build tools (`catkin_pkg`, `empy`, ...) that otherwise only exist in the system's apt packages. `lark-parser` is already a core dependency. Repeat `--extra` to combine extras:
+
+```bash
+uv sync --extra dev --extra ros --active
+```
+
 `semantic_digital_twin`'s Drake-based IRIS/GCS features (and their tests, `test/semantic_digital_twin_test/test_worlds/test_gcs_polygons.py`) need the optional `iris` extra on top of that - it is layered on separately since Drake is a large, `semantic_digital_twin`-specific dependency:
 
 ```bash
@@ -104,9 +110,12 @@ poetry install
 ## Browser visualization
 
 [CRAMERA](https://github.com/AICOR-Solutions/cramera) provides live 3D visualization,
-recorded playback, EQL questions and plan/statechart inspection in the browser. It
-lives in its own repository, whose `scripts/install_stack.py` installs it together with
-this workspace; with it installed, start `cramera` from the activated environment, then
+recorded playback, EQL questions and plan/statechart inspection in the browser. The
+viewer, its protocol and its plugins live in that repository; its CRAM side,
+[cramera-bridge](cramera_bridge/README.md), is a package of this workspace, which
+installs the viewer and the protocol from the cramera repository at the commit
+`pyproject.toml` names. cramera's `scripts/install_stack.py` installs its plugins
+together with this workspace; with it installed, start `cramera` from the activated environment, then
 add a `LiveVisualization` to the executor of the demo you want to follow.
 
 ## To run tests

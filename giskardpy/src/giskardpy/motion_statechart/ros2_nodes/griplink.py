@@ -12,9 +12,9 @@ from collections.abc import Mapping
 from enum import IntEnum
 
 from griplink_interfaces.action import Flexgrip, Flexrelease, Grip, Release
+from rclpy.task import Future
 from typing_extensions import Self
 
-from cramph.data_types import ObservationStateValue
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.exceptions import (
     GriplinkParameterOutOfRangeError,
@@ -270,22 +270,16 @@ class GriplinkActionServerTask(
             )
         return endpoint
 
-    def on_tick(self) -> ObservationStateValue:
+    def result_callback(self, *, future: Future) -> None:
         """
-        Observes the gripper status the server reports once its result arrived.
+        Differs from :meth:`ActionServerTask.result_callback` in logging the gripper
+        status the server reports.
+        """
+        super().result_callback(future=future)
+        logger.info(f"Gripper status: {GriplinkStatus(self._result.result.status)}")
 
-        :return:``TRUE`` when the server reported success, ``FALSE`` otherwise, and
-            ``UNKNOWN`` while no result has arrived yet.
-        """
-        if self._result:
-            gripper_status = self._result.result.status
-            logger.info(f"Gripper status: {GriplinkStatus(gripper_status)}")
-            return (
-                ObservationStateValue.TRUE
-                if gripper_status == GriplinkStatus.SUCCESS
-                else ObservationStateValue.FALSE
-            )
-        return ObservationStateValue.UNKNOWN
+    def is_goal_reached(self, *, result: GriplinkResult) -> bool:
+        return result.status == GriplinkStatus.SUCCESS
 
 
 @dataclass(eq=False, repr=False, kw_only=True)

@@ -1,13 +1,12 @@
 """
-Annotator nodes with fixed, simple behaviour, a node capturing perception frames, a
-switch the test sets, and ticking until a condition holds, for the tests of RoboKudo's
-statechart nodes.
+Annotator nodes with fixed, simple behaviour, a node replacing its pipeline's CAS, a
+pipeline on the camera of the test, a switch the test sets, and compiling and ticking
+statecharts, for the tests of RoboKudo's statechart nodes.
 """
 
 from __future__ import annotations
 
 # %% Imports
-
 import threading
 import time
 from dataclasses import dataclass, field
@@ -16,14 +15,18 @@ from datetime import timedelta
 from cramph.data_types import ObservationStateValue
 from cramph.executor import StatechartExecutor
 from cramph.node import EndedByOwner, StatechartNode, SucceedsOnObservingTrue
-from typing_extensions import Callable
-
+from cramph.statechart import Statechart
 from robokudo.cas import CAS
 from robokudo.statechart.nodes import (
     AnnotatorNode,
+    PerceptionPipeline,
     PerceptionStatechartNode,
     ThreadedAnnotatorNode,
 )
+from robokudo.types.core import Query
+from typing_extensions import Callable
+
+from ..dataset.camera_mimics import CameraName
 
 # %% errors the annotators raise
 
@@ -63,6 +66,17 @@ class AnnotatorRecordingItsCAS(AnnotatorNode):
         self.annotated_cas_instances.append(cas)
         self.annotating_threads.append(threading.current_thread())
         return self.annotation_succeeds
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class AnnotatorAddingAQuery(AnnotatorNode):
+    """
+    Gives the CAS it annotates a query, as the query annotator does.
+    """
+
+    def annotate(self, *, cas: CAS) -> bool:
+        cas.query = Query()
+        return True
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -145,30 +159,43 @@ class ThreadedAnnotatorReleasedByTheTest(ThreadedAnnotatorNode):
         return annotation.annotation_succeeds
 
 
-# %% capturing perception frames
+# %% replacing the CAS of the pipeline
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class NodeCapturingAPerceptionFrame(SucceedsOnObservingTrue, PerceptionStatechartNode):
+class NodeReplacingItsPipelinesCas(SucceedsOnObservingTrue, PerceptionStatechartNode):
     """
-    Replaces the perception frame with one on a fresh CAS whenever it is ticked, as a
-    camera reader does once a capture succeeded.
+    Replaces the CAS of its pipeline with a new one whenever it is ticked, as a camera
+    reader does once it read a frame.
     """
 
-    captured_cas_instances: list[CAS] = field(default_factory=list)
+    replacement_cas_instances: list[CAS] = field(default_factory=list)
     """
-    The CAS of every perception frame this node captured, in order.
+    Every CAS this node gave its pipeline, in order.
     """
 
     def on_tick(self) -> ObservationStateValue:
         """
-        Capture a perception frame, make it the current one and observe that it was
-        captured.
+        Replace the CAS of this node's pipeline with a new one and observe that it was
+        replaced.
         """
         cas = CAS()
-        self.captured_cas_instances.append(cas)
-        self.perception_frame_context.replace_perception_frame(cas=cas)
+        self.replacement_cas_instances.append(cas)
+        self.find_perception_pipeline().replace_cas(cas=cas)
         return ObservationStateValue.TRUE
+
+
+# %% a pipeline on the camera of the test
+
+
+def pipeline_reading_the_camera_of_the_test(
+    *, nodes: list[StatechartNode]
+) -> PerceptionPipeline:
+    """
+    :param nodes: The nodes the pipeline runs, in order.
+    :return: A pipeline on :attr:`.CameraName.CAMERA_OF_THE_TEST` running `nodes`.
+    """
+    return PerceptionPipeline(camera_name=CameraName.CAMERA_OF_THE_TEST, nodes=nodes)
 
 
 # %% a switch the test sets
@@ -211,3 +238,27 @@ def tick_until(
         if time.monotonic() > deadline:
             raise TimeoutError()
         statechart_executor.tick()
+
+
+def compile_statechart_holding(
+    *, statechart_executor: StatechartExecutor, node: StatechartNode
+) -> None:
+    """
+    Compile a statechart holding only `node` in the context of `statechart_executor`.
+    """
+    statechart = Statechart(context=statechart_executor.context)
+    statechart.add_node(node=node)
+    statechart_executor.compile(statechart=statechart)
+
+
+def run_until_ended(
+    *, statechart_executor: StatechartExecutor, node: StatechartNode
+) -> None:
+    """
+    Tick a statechart holding only `node` until `node` ended.
+    """
+    compile_statechart_holding(statechart_executor=statechart_executor, node=node)
+    tick_until(
+        statechart_executor=statechart_executor,
+        condition=lambda: node.life_cycle_state.is_terminal,
+    )

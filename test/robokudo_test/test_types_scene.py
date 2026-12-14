@@ -4,14 +4,13 @@ Tests of the object hypothesis of :mod:`robokudo.types.scene`.
 
 from __future__ import annotations
 
+from robokudo.types.annotation import Classification, PoseAnnotation
+from robokudo.types.scene import HumanHypothesis, ObjectHypothesis
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Cup,
     Human,
     UnknownObject,
 )
-
-from robokudo.types.annotation import Classification, PoseAnnotation
-from robokudo.types.scene import HumanHypothesis, ObjectHypothesis
 
 # %% latest annotation of a type
 

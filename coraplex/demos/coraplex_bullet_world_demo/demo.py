@@ -342,8 +342,8 @@ class BulletWorldDemonstration(RobotDemonstration):
         Detect the place setting being grasped, picked up, placed and contained.
         """
         return Segmind.create_for_semantic_annotation_types(
-            world,
-            tuple(
+            world=world,
+            semantic_annotation_types=tuple(
                 placed_object.semantic_annotation_type
                 for placed_object in self.place_setting
             ),

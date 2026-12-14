@@ -60,7 +60,7 @@ def confounded_model() -> RelationalProbabilisticCircuit:
     rng = np.random.default_rng(0)
     robots = [_sample_confounded_robot(rng) for _ in range(TRAINING_ROBOT_COUNT)]
     model = RelationalProbabilisticCircuit()
-    model.fit(robots)
+    model.fit(instances=robots)
     return model
 
 
@@ -105,7 +105,7 @@ def test_grounding_a_fully_observed_query_yields_one_connected_circuit(
     )
     query.resolve()
 
-    grounded = confounded_model.ground(query)
+    grounded = confounded_model.ground(query=query)
 
     assert grounded.is_valid()
     names = {v.name for v in grounded.variables}
@@ -138,7 +138,7 @@ def test_grounding_an_underspecified_query_yields_one_connected_circuit(
     query.resolve()
 
     np.random.seed(0)
-    grounded = confounded_model.ground(query)
+    grounded = confounded_model.ground(query=query)
 
     assert grounded.is_valid()
     names = {v.name for v in grounded.variables}

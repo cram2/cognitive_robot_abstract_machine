@@ -7,32 +7,31 @@ from __future__ import annotations
 # %% Imports
 from dataclasses import replace
 
-from krrood.adapters.json_serializer import DataclassJSONSerializer
-from robokudo.io.cas_view_codecs import (
-    CameraObservationCodec,
-    RecordedCameraObservation,
-)
-from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
-    WorldEntityWithIDKwargsTracker,
-)
 import numpy as np
 import pytest
-
+from krrood.adapters.json_serializer import DataclassJSONSerializer
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from robokudo.cas import CAS
 from robokudo.exceptions import (
     CameraObservationMissing,
     CameraPoseMissing,
     InvalidCameraObservation,
 )
+from robokudo.io.cas_view_codecs import (
+    CameraObservationCodec,
+    RecordedCameraObservation,
+)
 from robokudo.types.camera import CameraObservation
+from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
+    WorldEntityWithIDKwargsTracker,
+)
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import Camera
-from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix3Dimensional,
-)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import FixedConnection
 from semantic_digital_twin.world_description.world_entity import Body
@@ -178,7 +177,8 @@ def test_observation_rejects_pose_without_reference_frame(
     unposed_camera_observation: CameraObservation,
 ) -> None:
     """
-    Pose replacement validates the reference frame before accepting the observation.
+    Pose3Dimensional replacement validates the reference frame before accepting the
+    observation.
     """
     pose = HomogeneousTransformationMatrix3Dimensional(
         child_frame=unposed_camera_observation.camera.root

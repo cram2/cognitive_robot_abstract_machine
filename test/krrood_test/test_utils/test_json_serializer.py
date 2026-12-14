@@ -30,8 +30,11 @@ from krrood.adapters.json_serializer import (
     shallow_diff_json,
     DataclassJSONSerializer,
     JSONSerializableTypeRegistry,
+    WrappedFieldJSONSerializer,
 )
+from krrood.class_diagrams.class_diagram import WrappedClass
 from krrood.class_diagrams.leaf_kind import LeafKind
+from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.utils import get_full_class_name
 
 
@@ -746,3 +749,19 @@ class TestListDiffWithRepeatedItems:
         dog.update_from_json_diff(diffs=shallow_diff_json(original_json, new_json))
 
         assert dog.owners == new_json["owners"]
+
+
+# %% fields of classes
+
+
+def test_a_field_of_a_class_comes_back_as_that_field():
+    breed = WrappedClass(clazz=Dog).get_field(name="breed")
+
+    assert from_json(json.loads(json.dumps(to_json(breed)))) == breed
+
+
+def test_a_serializer_for_exactly_a_dataclass_comes_before_the_dataclass_serializer():
+    assert (
+        JSONSerializableTypeRegistry().get_external_serializer(clazz=WrappedField)
+        is WrappedFieldJSONSerializer
+    )

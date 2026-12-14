@@ -7,17 +7,16 @@ It builds semantic_digital_twin entities into a shared World instance.
 
 from __future__ import annotations
 
-from robokudo.exceptions import ObjectGeometryMissing, RegionParentMissing
-
 # %% Imports
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.robots.robot_parts import Camera
+from krrood_image.color import Color
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.geometry import (
@@ -25,7 +24,6 @@ from semantic_digital_twin.world_description.geometry import (
     Cylinder,
     Mesh,
     Scale,
-    Color,
 )
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import (
@@ -34,6 +32,8 @@ from semantic_digital_twin.world_description.world_entity import (
     SemanticAnnotation,
 )
 from typing_extensions import Any
+
+from robokudo.exceptions import ObjectGeometryMissing, RegionParentMissing
 
 # %% Camera definitions
 
@@ -59,10 +59,13 @@ class ObjectSpec:
     cylinder_height: float | None = None
     center_mesh: bool = True
     color: Color = field(
-        default_factory=lambda: Color.from_rgba(
+        default_factory=lambda: Color.from_red_green_blue(
             red=0.1, green=0.2, blue=0.8, opacity=1.0
         )
     )
+    """
+    The color of the object's shapes.
+    """
 
 
 @dataclass(kw_only=True)

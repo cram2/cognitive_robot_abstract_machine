@@ -38,7 +38,7 @@ class GraspDetector(AbstractDetector):
         return (ContactDetector,)
 
     @staticmethod
-    def has_hold_of(end_effector: EndEffector, bodies_touching: set[Body]) -> bool:
+    def has_hold_of(*, end_effector: EndEffector, bodies_touching: set[Body]) -> bool:
         """
         Whether ``end_effector`` holds a body that touches ``bodies_touching``.
 
@@ -60,6 +60,7 @@ class GraspDetector(AbstractDetector):
 
     def tool_frames_holding(
         self,
+        *,
         segmind_context: SegmindContext,
         tracked_objects: list[Body],
     ) -> IndexedBodyPairs:
@@ -82,7 +83,9 @@ class GraspDetector(AbstractDetector):
                 bodies_touching = segmind_context.latest_contact_bodies.get(
                     tracked_object, set()
                 )
-                if self.has_hold_of(end_effector, bodies_touching):
+                if self.has_hold_of(
+                    end_effector=end_effector, bodies_touching=bodies_touching
+                ):
                     holding.setdefault(tracked_object, set()).add(
                         end_effector.tool_frame
                     )
@@ -90,6 +93,7 @@ class GraspDetector(AbstractDetector):
 
     def update_context_and_events(
         self,
+        *,
         segmind_context: SegmindContext,
         tracked_objects: list[Body],
     ) -> list[DetectionEvent]:
@@ -101,10 +105,16 @@ class GraspDetector(AbstractDetector):
         :return: One event per body newly held and one per body let go of, per tool
             frame.
         """
-        holding = self.tool_frames_holding(segmind_context, tracked_objects)
+        holding = self.tool_frames_holding(
+            segmind_context=segmind_context, tracked_objects=tracked_objects
+        )
         latest_grasps = segmind_context.latest_grasps
-        taken_hold_of = self.remember_new_relations(latest_grasps, holding)
-        let_go_of = self.forget_lost_relations(latest_grasps, holding, tracked_objects)
+        taken_hold_of = self.remember_new_relations(
+            remembered=latest_grasps, holding=holding
+        )
+        let_go_of = self.forget_lost_relations(
+            remembered=latest_grasps, holding=holding, bodies=tracked_objects
+        )
         return [
             GraspEvent(tracked_object=body, with_object=tool_frame)
             for body, tool_frames in taken_hold_of.items()

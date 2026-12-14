@@ -6,16 +6,15 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from robokudo.utils.region import (
     region_obb,
     region_obb_in_camera_coordinates,
     region_pose_annotation,
 )
 from robokudo.world_descriptor import BaseWorldDescriptor, RegionSpec
-from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix3Dimensional,
-)
 from semantic_digital_twin.world_description.geometry import Scale
 from semantic_digital_twin.world_description.world_entity import Region
 
