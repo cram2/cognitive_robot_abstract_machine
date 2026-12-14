@@ -1,5 +1,8 @@
 import math
 import unittest
+import pytest
+
+from krrood.random_events.set import SetElement
 
 from krrood.adapters.json_serializer import to_json, from_json
 from krrood.random_events.interval import *
@@ -251,6 +254,68 @@ def test_an_interval_verbalizes_as_its_bounds_and_unit():
 
 def test_a_singleton_verbalizes_as_its_value_without_a_unit():
     assert SimpleInterval.from_data(lower=0.24, upper=0.24).verbalize() == "0.24"
+
+
+# %% bounds keep their precision
+
+
+def test_a_simple_interval_keeps_the_precision_of_its_bounds():
+    simple_interval = SimpleInterval.from_data(lower=0.1, upper=0.3)
+    assert (simple_interval.lower, simple_interval.upper) == (0.1, 0.3)
+
+
+def test_an_interval_keeps_the_precision_of_its_bounds_through_operations():
+    interval = closed(0.1, 0.3)
+    assert [
+        (simple_set.lower, simple_set.upper) for simple_set in (~interval).simple_sets
+    ] == [(-math.inf, 0.1), (0.3, math.inf)]
+
+
+# %% simple intervals are values
+
+
+def test_setting_a_bound_leaves_an_interval_it_came_from_unchanged():
+    interval = closed(0.0, 1.0)
+    union = interval | closed(5.0, 6.0)
+    union.simple_sets[0].lower = -1.0
+    assert interval == closed(0.0, 1.0)
+
+
+def test_the_difference_of_simple_intervals_is_a_tuple_of_simple_intervals():
+    difference = SimpleInterval.from_data(
+        lower=0.0, upper=2.0, left=Bound.CLOSED, right=Bound.CLOSED
+    ).difference_with(
+        other=SimpleInterval.from_data(
+            lower=0.5, upper=1.0, left=Bound.CLOSED, right=Bound.CLOSED
+        )
+    )
+    assert difference == (
+        SimpleInterval.from_data(
+            lower=0.0, upper=0.5, left=Bound.CLOSED, right=Bound.OPEN
+        ),
+        SimpleInterval.from_data(
+            lower=1.0, upper=2.0, left=Bound.OPEN, right=Bound.CLOSED
+        ),
+    )
+
+
+def test_simple_intervals_that_differ_only_in_their_borders_hash_differently():
+    assert hash(
+        SimpleInterval.from_data(
+            lower=0.0, upper=1.0, left=Bound.CLOSED, right=Bound.OPEN
+        )
+    ) != hash(
+        SimpleInterval.from_data(
+            lower=0.0, upper=1.0, left=Bound.OPEN, right=Bound.CLOSED
+        )
+    )
+
+
+def test_a_simple_interval_cannot_be_intersected_with_a_set_element():
+    with pytest.raises(ValueError):
+        SimpleInterval.from_data(lower=0.0, upper=1.0).intersection_with(
+            other=SetElement.from_data(element="red", all_elements=("red",))
+        )
 
 
 if __name__ == "__main__":

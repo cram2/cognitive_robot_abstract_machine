@@ -216,5 +216,25 @@ def test_a_set_from_values_that_include_none_holds_the_set_element_of_each():
     )
 
 
+# %% elements with equal hashes
+
+
+def test_a_set_holds_elements_whose_hashes_are_equal():
+    assert hash(-1) == hash(-2)
+    domain = Set.from_iterable(iterable=(-2, -1))
+    assert [simple_set.element for simple_set in domain.simple_sets] == [-2, -1]
+
+
+def test_the_complement_of_an_element_holds_an_element_with_an_equal_hash():
+    element = SetElement.from_data(element=-1, all_elements=(-2, -1))
+    assert element.complement() == (
+        SetElement.from_data(element=-2, all_elements=(-2, -1)),
+    )
+
+
+def test_the_empty_set_element_has_no_element():
+    assert SetElement.from_data(element=None, all_elements=("red",)).element is None
+
+
 if __name__ == "__main__":
     unittest.main()
