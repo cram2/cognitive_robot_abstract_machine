@@ -7,12 +7,15 @@ from __future__ import annotations
 # %% Imports
 
 from abc import ABC, abstractmethod
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 
 from cramph.context import StatechartContext
-from cramph.data_types import LifeCycleValue
+from cramph.data_types import ObservationStateValue
 from cramph.executor import RealTimePacer, StatechartExecutor, TickingExecutorExtension
+from cramph.node import EndedByOwner, EndStatechart, StatechartNode
 from cramph.statechart import Statechart
+from krrood.symbolic_math.symbolic_math import logic_or
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.statechart.nodes import AnnotatorNode, PerceptionPipeline
@@ -20,7 +23,9 @@ from robokudo.statechart.perception_context import PerceptionContext
 from robokudo.statechart.visualization import PerceptionVisualizationContext
 
 if TYPE_CHECKING:
-    from cramph.executor import Executor
+    from collections.abc import Callable
+
+    from cramph.executor import Executor, ExecutorExtension
     from semantic_digital_twin.world import World
 
     from robokudo.io.camera_interface import CameraInterface
@@ -103,50 +108,33 @@ class VisualizationExecutorExtension(TickingExecutorExtension):
         self.visualization.publish_pending()
 
 
+# %% Entry pipeline lifecycle
+
+
 @dataclass(kw_only=True)
-class StatechartRunner:
+class PipelineRestartExtension(TickingExecutorExtension):
     """
-    Compile and tick one native analysis engine.
-
-    It starts another pipeline run automatically in continuous mode or after a trigger
-    in manual mode.
+    Request another entry pass once the current one reaches an outcome.
     """
 
-    world: World
+    pipeline: PerceptionPipeline
     """
-    The world which camera and perception stages use.
-    """
-
-    engine: StatechartEngine
-    """
-    Entry pipeline and available cameras.
+    Entry pipeline eligible for repetition.
     """
 
-    visualization: PerceptionVisualizationContext = field(
-        default_factory=PerceptionVisualizationContext
-    )
+    visualization: PerceptionVisualizationContext
     """
-    Visualization handoff for this runner.
+    Source of requests to run another pass.
     """
 
-    tick_rate: float = 5.0
+    continuous: bool
     """
-    Number of statechart ticks per second when paced.
-    """
-
-    continuous: bool = True
-    """
-    Whether terminal entry pipelines run again without a trigger.
+    Whether a terminal pass starts another without an explicit request.
     """
 
-    statechart: Statechart = field(init=False)
+    stop_requested: Callable[[], bool] | None = None
     """
-    The chart containing the engine's entry pipeline.
-    """
-
-    executor: StatechartExecutor = field(init=False)
-    """
-    The executor driving state and extension callbacks.
+    Whether the host has requested shutdown before the next pass.
     """
 
     _restart_requested: bool = field(default=False, init=False)
@@ -154,52 +142,96 @@ class StatechartRunner:
     A trigger waiting for the current entry run to finish.
     """
 
-    _started: bool = field(default=False, init=False)
-    """
-    Whether compilation completed and cleanup is owed.
-    """
-
-    def start(self) -> None:
+    def before_tick(self, *, executor: StatechartExecutor) -> None:
         """
-        Compile the engine and include the output of the implicit first tick.
+        Use :meth:`TickingExecutorExtension.before_tick` to schedule a reset.
         """
-        context = StatechartContext(world=self.world, tick_duration=1 / self.tick_rate)
-        context.add_extension(
-            extension=PerceptionContext(camera_interfaces=self.engine.cameras)
-        )
-        context.add_extension(extension=self.visualization)
-        self.statechart = Statechart(context=context)
-        self.statechart.add_node(node=self.engine.pipeline)
-        self.executor = StatechartExecutor(
-            context=context,
-            extensions=[
-                VisualizationExecutorExtension(visualization=self.visualization)
-            ],
-            pacer=RealTimePacer(),
-        )
-        self.executor.compile(statechart=self.statechart)
-        self._started = True
-        self.visualization.publish_pending()
-
-    def tick(self) -> None:
-        """
-        Advance the chart, restarting the entry when its policy permits.
-        """
-        pipeline = self.engine.pipeline
-        self._restart_requested |= bool(self.visualization.take_triggers())
-        if self.statechart.is_ended():
+        if self.stop_requested is not None and self.stop_requested():
             return
-        if pipeline.life_cycle_state in LifeCycleValue.terminal_states() and (
+        self._restart_requested |= bool(self.visualization.take_triggers())
+        if self.pipeline.life_cycle_state.is_terminal and (
             self._restart_requested or self.continuous
         ):
-            self.statechart.request_reset(node=pipeline)
+            executor.statechart.request_reset(node=self.pipeline)
             self._restart_requested = False
-        self.executor.tick()
 
-    def close(self) -> None:
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class StopRequestMonitor(EndedByOwner, StatechartNode):
+    """
+    Observe when the host requests shutdown of the chart.
+    """
+
+    stop_requested: Callable[[], bool]
+    """
+    Whether ROS, a signal, or the desktop asked the chart to stop.
+    """
+
+    def on_tick(self) -> ObservationStateValue:
         """
-        Release compiled chart resources at most once.
+        Report a host stop request at :meth:`StatechartNode.on_tick`.
         """
-        if self._started:
-            self._started = False
-            self.executor.finish_run()
+        if self.stop_requested():
+            return ObservationStateValue.TRUE
+        return ObservationStateValue.FALSE
+
+
+def compile_perception_engine(
+    *,
+    world: World,
+    engine: StatechartEngine,
+    visualization: PerceptionVisualizationContext,
+    tick_rate: float = 5.0,
+    continuous: bool = True,
+    once: bool = False,
+    stop_requested: Callable[[], bool] | None = None,
+    extensions: tuple[ExecutorExtension, ...] = (),
+) -> StatechartExecutor:
+    """
+    Compile an engine with the camera, visualization, and entry-run policies.
+
+    A host shutdown can end any chart. A single-pass chart also ends when its entry
+    reaches an outcome. The caller owns cleanup if it drives ticks individually.
+    """
+    context = StatechartContext(world=world, tick_duration=1 / tick_rate)
+    context.add_extension(extension=PerceptionContext(camera_interfaces=engine.cameras))
+    context.add_extension(extension=visualization)
+    statechart = Statechart(context=context)
+    policy_extensions: list[ExecutorExtension] = []
+    pipeline = engine.pipeline
+    if stop_requested is not None:
+        stop = StopRequestMonitor(stop_requested=stop_requested)
+        pipeline.interrupt_condition = logic_or(
+            pipeline.interrupt_condition, stop.observes_true
+        )
+        statechart.add_node(node=stop)
+        statechart.add_node(node=EndStatechart.when_true(node=stop))
+    if once:
+        end = EndStatechart()
+        end.start_condition = pipeline.is_terminated
+        statechart.add_node(node=end)
+    else:
+        policy_extensions.append(
+            PipelineRestartExtension(
+                pipeline=pipeline,
+                visualization=visualization,
+                continuous=continuous,
+                stop_requested=stop_requested,
+            )
+        )
+    statechart.add_node(node=pipeline)
+    executor = StatechartExecutor(
+        context=context,
+        extensions=[
+            *policy_extensions,
+            VisualizationExecutorExtension(visualization=visualization),
+            *extensions,
+        ],
+        pacer=RealTimePacer(),
+    )
+    executor.compile(statechart=statechart)
+    with ExitStack() as cleanup:
+        cleanup.callback(executor.finish_run)
+        visualization.publish_pending()
+        cleanup.pop_all()
+    return executor
