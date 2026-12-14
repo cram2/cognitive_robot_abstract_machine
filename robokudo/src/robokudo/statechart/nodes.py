@@ -9,16 +9,14 @@ from __future__ import annotations
 
 # %% Imports
 from abc import ABC, abstractmethod
-from contextlib import ExitStack
 from contextvars import Context, ContextVar
 from dataclasses import dataclass, field
-from threading import Thread
 
 from cramph.composites import ControlStructureNodeRunningItsChildrenInTurn, Sequence
 from cramph.context import ContextExtension
 from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.node import FailsOnObservingFalse, StatechartNode, SucceedsOnObservingTrue
-from krrood.patterns.called_positionally import called_positionally
+from cramph.threaded_nodes import ThreadedNode
 from krrood.patterns.classproperty import classproperty
 from typing_extensions import TYPE_CHECKING
 
@@ -33,8 +31,6 @@ from robokudo.statechart.perception_context import PerceptionContext
 from robokudo.statechart.visualization import PerceptionVisualizationContext
 
 if TYPE_CHECKING:
-    from types import TracebackType
-
     from robokudo.statechart.visualization import MouseInput
     from robokudo.io.camera_interface import CameraInterface
 
@@ -370,7 +366,7 @@ class AnnotatorNode(
 @dataclass(kw_only=True)
 class ThreadedAnnotatorInvocation:
     """
-    Holds the CAS, viewer buffer, and outcome of one threaded annotation.
+    Holds the CAS and viewer buffer of one threaded annotation.
 
     The worker keeps this record if the pipeline starts another run before it finishes.
     """
@@ -387,37 +383,11 @@ class ThreadedAnnotatorInvocation:
     Writable viewer data owned by this invocation.
     """
 
-    thread: Thread | None = field(default=None, init=False, repr=False)
-    """
-    Daemon thread launched for these captured inputs.
-    """
-
-    succeeded: bool = field(default=False, init=False)
-    """
-    Whether the worker succeeded, once its thread has finished.
-    """
-
-    error: BaseException | None = field(default=None, init=False)
-    """
-    The worker's exception, if it raised before returning.
-    """
-
-    @called_positionally
-    def record_error(
-        self,
-        exception_type: type[BaseException] | None,
-        error: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> bool:
-        """
-        Retain a worker exception for the tick thread that observes this invocation.
-        """
-        self.error = error
-        return error is not None
-
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class ThreadedAnnotatorNode(AnnotatorNode, ABC):
+class ThreadedAnnotatorNode(
+    AnnotatorNode, ThreadedNode[ThreadedAnnotatorInvocation], ABC
+):
     """
     Annotates the CAS captured at start in a daemon thread.
 
@@ -441,16 +411,6 @@ class ThreadedAnnotatorNode(AnnotatorNode, ABC):
     The invocation bound to the calling worker, even after a restart.
     """
 
-    @property
-    def has_finished(self) -> bool:
-        """
-        Whether the current worker has returned or raised.
-        """
-        invocation = self._annotator_invocation
-        if invocation is None or invocation.thread is None:
-            return False
-        return not invocation.thread.is_alive()
-
     def get_annotator_output_struct(self) -> AnnotatorOutputStruct:
         """
         Extend :meth:`AnnotatorNode.get_annotator_output_struct` so calls within the
@@ -461,39 +421,16 @@ class ThreadedAnnotatorNode(AnnotatorNode, ABC):
             return super().get_annotator_output_struct()
         return invocation.visualization_buffer.get_or_create_output()
 
-    def on_start(self) -> None:
-        """
-        Capture the CAS and private viewer buffer before launching the work for
-        :meth:`~cramph.node.StatechartNode.on_start`.
-        """
-        super().on_start()
+    def capture_work_input(self) -> ThreadedAnnotatorInvocation:
         self._visualization_buffer = AnnotatorVisualizationBuffer()
         invocation = ThreadedAnnotatorInvocation(cas=self.cas)
         self._annotator_invocation = invocation
-        invocation.thread = Thread(
-            target=self._execute_invocation,
-            kwargs={"invocation": invocation},
-            name=self.unique_name,
-            daemon=True,
-        )
-        invocation.thread.start()
+        return invocation
 
-    def _execute_invocation(self, *, invocation: ThreadedAnnotatorInvocation) -> None:
-        """
-        Bind the captured CAS and buffer on the worker and record its outcome.
-        """
+    def run(self, *, work_input: ThreadedAnnotatorInvocation) -> bool:
         worker_context = Context()
-        worker_context.run(self._worker_invocation.set, invocation)
-        with ExitStack() as completion:
-            completion.push(invocation.record_error)
-            invocation.succeeded = worker_context.run(self.run)
-
-    def run(self) -> bool:
-        """
-        Annotate the CAS bound to the invoking worker.
-        """
-        invocation = self._worker_invocation.get()
-        return self.annotate(cas=self.cas if invocation is None else invocation.cas)
+        worker_context.run(self._worker_invocation.set, work_input)
+        return worker_context.run(self.annotate, cas=work_input.cas)
 
     def on_tick(self) -> ObservationStateValue:
         """
@@ -503,12 +440,13 @@ class ThreadedAnnotatorNode(AnnotatorNode, ABC):
         invocation = self._annotator_invocation
         if invocation is None or not self.has_finished:
             return ObservationStateValue.UNKNOWN
-        if invocation.error is not None:
-            raise invocation.error
-        if invocation.succeeded:
+        if self._error is not None:
+            raise self._error
+        succeeded = bool(self._result)
+        if succeeded:
             self._visualization_buffer = invocation.visualization_buffer
             self._store_visualization()
-        return self.outcome_observation(succeeded=invocation.succeeded)
+        return self.outcome_observation(succeeded=succeeded)
 
     def on_reset(self) -> None:
         """

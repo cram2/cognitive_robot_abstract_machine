@@ -6,6 +6,7 @@ from __future__ import annotations
 
 # %% Imports
 
+import threading
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from unittest.mock import Mock
@@ -22,12 +23,10 @@ from robokudo.annotators.outputs import AnnotatorOutputStruct
 from robokudo.cas import CAS, CASViews
 from robokudo.io.camera_interface import CameraInterface
 from robokudo.scripts.statechart_main import MainOption, parse_options
-from robokudo.statechart import nodes as statechart_nodes
 from robokudo.statechart.nodes import (
     AnnotatorNode,
     CameraReaderNode,
     PerceptionPipeline,
-    ThreadedAnnotatorInvocation,
     ThreadedAnnotatorNode,
 )
 from robokudo.statechart.runner import (
@@ -48,6 +47,7 @@ from robokudo.vis.statechart_viewers import (
 )
 from semantic_digital_twin.world import World
 
+from ...cramph_test.dataset.thread_mimics import ThreadsHeldByTheTest
 from ..dataset.camera_mimics import CameraName
 from ._annotator_mimics import AnnotatorRecordingItsCAS, SwitchSetByTheTest
 
@@ -448,57 +448,6 @@ def test_a_key_for_a_displayed_run_is_discarded_after_restart(
 # %% Worker handoff
 
 
-@dataclass(kw_only=True)
-class DeferredThread:
-    """
-    Let the test choose when work passes from the daemon thread into its annotator.
-    """
-
-    target: Callable[..., None]
-    """
-    The work captured at launch.
-    """
-
-    kwargs: dict[str, ThreadedAnnotatorInvocation]
-    """
-    The invocation passed to the thread at launch.
-    """
-
-    name: str
-    """
-    The name assigned to the thread.
-    """
-
-    daemon: bool
-    """
-    Whether this worker leaves process shutdown to the main thread.
-    """
-
-    running: bool = field(default=False, init=False)
-    """
-    Whether this simulated thread has started and still has work to do.
-    """
-
-    def start(self) -> None:
-        """
-        Hold the thread before it enters the annotator.
-        """
-        self.running = True
-
-    def is_alive(self) -> bool:
-        """
-        Report whether this thread is waiting to run its target.
-        """
-        return self.running
-
-    def complete(self) -> None:
-        """
-        Finish this invocation in the order chosen by the test.
-        """
-        self.target(**self.kwargs)
-        self.running = False
-
-
 @dataclass(eq=False, repr=False, kw_only=True)
 class ReportsFrameNumber(ThreadedAnnotatorNode):
     """
@@ -527,42 +476,26 @@ def test_delayed_worker_keeps_its_original_cas_and_output(
     """
     A superseded worker can enter after restart without affecting publication.
     """
-    threads: list[DeferredThread] = []
-
-    def defer_thread(
-        *,
-        target: Callable[..., None],
-        kwargs: dict[str, ThreadedAnnotatorInvocation],
-        name: str,
-        daemon: bool,
-    ) -> DeferredThread:
-        """
-        Capture a worker before allowing its annotator to run.
-        """
-        thread = DeferredThread(target=target, kwargs=kwargs, name=name, daemon=daemon)
-        threads.append(thread)
-        return thread
-
-    monkeypatch.setattr(statechart_nodes, "Thread", defer_thread)
+    threads = ThreadsHeldByTheTest()
+    monkeypatch.setattr(threading, "Thread", threads.create_thread)
     pipeline = engine.pipeline
     stage = ReportsFrameNumber()
     pipeline.nodes[1:] = [stage]
     executor = compile_chart()
     for _ in range(20):
         executor.tick()
-        if threads:
+        if threads.threads:
             break
     first_frame = pipeline.cas
 
     executor.statechart.request_reset(node=pipeline)
     for _ in range(20):
         executor.tick()
-        if len(threads) == 2:
+        if len(threads.threads) == 2:
             break
     second_frame = pipeline.cas
-    earlier, later = threads
-    later.complete()
-    earlier.complete()
+    threads.run_thread_to_end(thread_number=1)
+    threads.run_thread_to_end(thread_number=0)
     tick_to_publication(executor=executor, visualization=visualization, run_number=2)
 
     assert stage.frames == [second_frame, first_frame]
