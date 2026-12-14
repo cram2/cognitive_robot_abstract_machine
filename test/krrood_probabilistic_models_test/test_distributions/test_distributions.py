@@ -344,16 +344,13 @@ def test_dirac_delta_truncation_to_an_impossible_event(dirac_delta, x):
 
 def test_dirac_delta_truncation_to_its_own_support_keeps_the_distribution(x):
     """
-    An interval holds its bounds with less precision than a location, so the support of
-    a Dirac delta does not hold its own location exactly.
-
-    Truncating to that support still keeps the distribution.
+    Truncating a Dirac delta to its own support, at a location that is no short binary
+    fraction, keeps the distribution.
     """
     distribution = DiracDeltaDistribution(variable=x, location=3.427709925174713)
     support = SimpleEvent.from_data(
         {x: distribution.univariate_support}
     ).as_composite_set()
-    assert distribution.univariate_support.simple_sets[0].lower != distribution.location
     assert distribution.probability(event=support) == 1.0
     truncation = distribution.truncated(event=support)
     assert truncation.distribution == distribution
