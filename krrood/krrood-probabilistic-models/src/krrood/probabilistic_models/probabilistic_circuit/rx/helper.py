@@ -44,7 +44,7 @@ def uniform_measure_of_event(event: Event) -> ProbabilisticCircuit:
     # create a uniform measure for the bounding box
     uniform_model = uniform_measure_of_simple_event(bounding_box)
     # condition the uniform measure on the event
-    return uniform_model.truncated(event).distribution
+    return uniform_model.truncated(event=event).distribution
 
 
 def uniform_measure_of_simple_event(simple_event: SimpleEvent) -> ProbabilisticCircuit:
@@ -61,7 +61,7 @@ def uniform_measure_of_simple_event(simple_event: SimpleEvent) -> ProbabilisticC
     if not event_compatible_for_truncation_with_singletons(
         simple_event.as_composite_set()
     ):
-        raise EventMixesPointsAndIntervalsError(simple_event)
+        raise EventMixesPointsAndIntervalsError(event=simple_event)
 
     # initialize the root of the circuit
     result = ProbabilisticCircuit()
@@ -82,8 +82,10 @@ def uniform_measure_of_simple_event(simple_event: SimpleEvent) -> ProbabilisticC
                         variable=variable, location=assignment_.lower, density_cap=1.0
                     )
                     distribution.add_subcircuit(
-                        UnivariateContinuousLeaf(dirac, probabilistic_circuit=result),
-                        0.0,
+                        subcircuit=UnivariateContinuousLeaf(
+                            distribution=dirac, probabilistic_circuit=result
+                        ),
+                        log_weight=0.0,
                     )
             else:
                 for assignment_ in assignment:
@@ -91,8 +93,10 @@ def uniform_measure_of_simple_event(simple_event: SimpleEvent) -> ProbabilisticC
                         variable=variable, interval=assignment_
                     )
                     distribution.add_subcircuit(
-                        UnivariateContinuousLeaf(uniform, probabilistic_circuit=result),
-                        -uniform.log_probability_density_function_value(),
+                        subcircuit=UnivariateContinuousLeaf(
+                            distribution=uniform, probabilistic_circuit=result
+                        ),
+                        log_weight=-uniform.log_probability_density_function_value(),
                     )
             distribution.normalize()
 
@@ -109,7 +113,7 @@ def uniform_measure_of_simple_event(simple_event: SimpleEvent) -> ProbabilisticC
                 ),
             )
             distribution = UnivariateDiscreteLeaf(
-                distribution, probabilistic_circuit=result
+                distribution=distribution, probabilistic_circuit=result
             )
 
         # create uniform distribution for integer variables
@@ -125,14 +129,14 @@ def uniform_measure_of_simple_event(simple_event: SimpleEvent) -> ProbabilisticC
                 ),
             )
             distribution = UnivariateDiscreteLeaf(
-                distribution, probabilistic_circuit=result
+                distribution=distribution, probabilistic_circuit=result
             )
 
         else:
             raise NotImplementedError
 
         # mount the distribution on the root
-        uniform_model.add_subcircuit(distribution)
+        uniform_model.add_subcircuit(subcircuit=distribution)
 
     return result
 
@@ -186,7 +190,7 @@ def fully_factorized(
             distribution = leaf(distribution, pc)
         else:
             raise NotImplementedError(f"Variable type not supported: {variable}")
-        root.add_subcircuit(distribution)
+        root.add_subcircuit(subcircuit=distribution)
 
     return root.probabilistic_circuit
 
@@ -210,14 +214,14 @@ def factorized_gaussian_mixture(
         component = ProductUnit(probabilistic_circuit=result)
         for variable, mean, scale in zip(variables, component_means, component_scales):
             component.add_subcircuit(
-                leaf(
+                subcircuit=leaf(
                     GaussianDistribution(
                         variable=variable, location=float(mean), scale=float(scale)
                     ),
                     result,
                 )
             )
-        root.add_subcircuit(component, 0.0)
+        root.add_subcircuit(subcircuit=component, log_weight=0.0)
     root.normalize()
     return result
 
@@ -238,10 +242,10 @@ def multiply_distributions(
     """
     old_distribution_root = distribution.root
     expansion_root_index = expansion.root.index
-    remap = distribution.mount(expansion.root)
+    remap = distribution.mount(other=expansion.root)
     ff_root = remap[expansion_root_index]
 
     new_root = ProductUnit(probabilistic_circuit=distribution)
-    new_root.add_subcircuit(ff_root)
-    new_root.add_subcircuit(old_distribution_root)
+    new_root.add_subcircuit(subcircuit=ff_root)
+    new_root.add_subcircuit(subcircuit=old_distribution_root)
     return distribution

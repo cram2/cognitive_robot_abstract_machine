@@ -63,7 +63,7 @@ def uniform_measure_of_event(event: Event) -> LayeredProbabilisticCircuit:
         and intervals in the box bounding the event.
     """
     uniform_measure = uniform_measure_of_simple_event(event.bounding_box())
-    uniform_measure.log_truncated_in_place(event)
+    uniform_measure.log_truncated_in_place(event=event)
     return uniform_measure
 
 
@@ -81,12 +81,12 @@ def uniform_measure_of_simple_event(
     if not event_compatible_for_truncation_with_singletons(
         simple_event.as_composite_set()
     ):
-        raise EventMixesPointsAndIntervalsError(simple_event)
+        raise EventMixesPointsAndIntervalsError(event=simple_event)
     variables = SortedSet(simple_event.keys())
     return LayeredProbabilisticCircuit(
-        variables,
-        ProductLayer.product_of(
-            [
+        variables=variables,
+        root=ProductLayer.product_of(
+            child_layers=[
                 uniform_layer_of_assignment(
                     variables.index(variable), variable, assignment
                 )
@@ -167,14 +167,14 @@ def uniform_layer_of_assignment(
         log_weights = np.log([piece.upper - piece.lower for piece in pieces])
     number_of_pieces = len(pieces)
     mixture = SumLayer.from_edges(
-        [pieces_layer],
-        InnerLayerEdges(
-            np.zeros(number_of_pieces, dtype=np.int64),
-            np.zeros(number_of_pieces, dtype=np.int64),
-            np.arange(number_of_pieces),
+        child_layers=[pieces_layer],
+        edges=InnerLayerEdges(
+            nodes=np.zeros(number_of_pieces, dtype=np.int64),
+            child_layer_indices=np.zeros(number_of_pieces, dtype=np.int64),
+            child_nodes=np.arange(number_of_pieces),
         ),
-        log_weights,
-        1,
+        log_weights=log_weights,
+        number_of_nodes=1,
     )
     mixture.normalize_own()
     return mixture

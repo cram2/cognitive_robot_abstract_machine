@@ -17,17 +17,17 @@ from .dataset.frames import NamedFrame, Room
 
 @pytest.fixture
 def table_frame() -> NamedFrame:
-    return NamedFrame("table")
+    return NamedFrame(name="table")
 
 
 @pytest.fixture
 def camera_frame() -> NamedFrame:
-    return NamedFrame("camera")
+    return NamedFrame(name="camera")
 
 
 @pytest.fixture
 def gripper_frame() -> NamedFrame:
-    return NamedFrame("gripper")
+    return NamedFrame(name="gripper")
 
 
 # %% the space frames chart

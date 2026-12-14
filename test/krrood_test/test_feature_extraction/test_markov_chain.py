@@ -53,10 +53,12 @@ def dirac_hidden_state_template(type_variable):
     circuit = ProbabilisticCircuit()
     root = SumUnit(probabilistic_circuit=circuit)
     root.add_subcircuit(
-        leaf(make_dirac(type_variable, SceneObjectType.CHAIR), circuit), np.log(0.5)
+        subcircuit=leaf(make_dirac(type_variable, SceneObjectType.CHAIR), circuit),
+        log_weight=np.log(0.5),
     )
     root.add_subcircuit(
-        leaf(make_dirac(type_variable, SceneObjectType.TABLE), circuit), np.log(0.5)
+        subcircuit=leaf(make_dirac(type_variable, SceneObjectType.TABLE), circuit),
+        log_weight=np.log(0.5),
     )
     template_distribution = RelationalProbabilisticCircuit()
     template_distribution.class_probabilistic_circuit = circuit
@@ -175,7 +177,7 @@ def test_mismatched_transition_shape_raises(dirac_hidden_state_template):
 
 
 def test_ground_with_no_parts_returns_empty_circuit(markov_chain_template):
-    grounded = markov_chain_template.ground([])
+    grounded = markov_chain_template.ground(parts_to_ground=[])
     assert len(grounded.nodes()) == 0
 
 
@@ -183,14 +185,14 @@ def test_ground_single_part_uses_starting_distribution(
     markov_chain_template, starting_probabilities, type_by_state
 ):
     [part] = _scene_object_parts(1)
-    grounded = markov_chain_template.ground([part])
+    grounded = markov_chain_template.ground(parts_to_ground=[part])
     assert grounded.is_valid()
     [type_variable_at_position] = [
         v for v in grounded.variables if v.name == f"{part._variable_}.type"
     ]
     for state, type_value in enumerate(type_by_state):
         probability = grounded.probability(
-            SimpleEvent.from_data(
+            event=SimpleEvent.from_data(
                 {type_variable_at_position: type_value}
             ).as_composite_set()
         )
@@ -199,7 +201,7 @@ def test_ground_single_part_uses_starting_distribution(
 
 def test_ground_three_parts_is_valid(markov_chain_template):
     parts = _scene_object_parts(3)
-    assert markov_chain_template.ground(parts).is_valid()
+    assert markov_chain_template.ground(parts_to_ground=parts).is_valid()
 
 
 def test_ground_three_parts_matches_forward_algorithm(
@@ -218,7 +220,7 @@ def test_ground_three_parts_matches_forward_algorithm(
     match what the grounded circuit itself reports.
     """
     parts = _scene_object_parts(3)
-    grounded = markov_chain_template.ground(parts)
+    grounded = markov_chain_template.ground(parts_to_ground=parts)
     type_variables_by_position = [
         next(v for v in grounded.variables if v.name == f"{part._variable_}.type")
         for part in parts
@@ -240,7 +242,7 @@ def test_ground_three_parts_matches_forward_algorithm(
                     * transition_probabilities[i, j]
                     * transition_probabilities[j, k]
                 )
-                assert grounded.probability(event) == pytest.approx(expected)
+                assert grounded.probability(event=event) == pytest.approx(expected)
 
 
 def test_ground_position_probability_matches_forward_marginal(
@@ -256,7 +258,7 @@ def test_ground_position_probability_matches_forward_marginal(
     (``starting_probabilities @ transition_probabilities ** t``).
     """
     parts = _scene_object_parts(3)
-    grounded = markov_chain_template.ground(parts)
+    grounded = markov_chain_template.ground(parts_to_ground=parts)
 
     forward_marginal = starting_probabilities
     for part in parts:
@@ -265,7 +267,7 @@ def test_ground_position_probability_matches_forward_marginal(
         )
         for state, type_value in enumerate(type_by_state):
             probability = grounded.probability(
-                SimpleEvent.from_data(
+                event=SimpleEvent.from_data(
                     {type_variable_at_position: type_value}
                 ).as_composite_set()
             )

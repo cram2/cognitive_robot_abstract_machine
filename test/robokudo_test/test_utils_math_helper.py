@@ -32,6 +32,7 @@ class TestUtilsMathHelper(object):
     )
     def test_intersection_point_valid_input(
         self,
+        *,
         point1: tuple[float, float, float],
         point2: tuple[float, float, float],
         t: float,
@@ -50,6 +51,7 @@ class TestUtilsMathHelper(object):
     )
     def test_intersection_point_invalid_t(
         self,
+        *,
         point1: tuple[float, float, float],
         point2: tuple[float, float, float],
         t: float,
@@ -72,6 +74,7 @@ class TestUtilsMathHelper(object):
     )
     def test_distance(
         self,
+        *,
         point1: tuple[float, float, float],
         point2: tuple[float, float, float],
         expected_distance: float,
@@ -152,6 +155,7 @@ class TestUtilsMathHelper(object):
     )
     def test_does_line_intersect_sphere(
         self,
+        *,
         point1: tuple[float, float, float],
         point2: tuple[float, float, float],
         sphere_center: tuple[float, float, float],
@@ -202,6 +206,7 @@ class TestUtilsMathHelper(object):
     )
     def test_compute_line_intersection_point(
         self,
+        *,
         point1: tuple[float, float, float],
         point2: tuple[float, float, float],
         sphere_center: tuple[float, float, float],
@@ -219,7 +224,7 @@ class TestUtilsMathHelper(object):
         "direction_vector", [np.array([0, 0, 0]), np.array([1e-10, 0, 0])]
     )
     def test_compute_direction_vector_angle_small_vector(
-        self, direction_vector: np.ndarray
+        self, *, direction_vector: np.ndarray
     ):
         assert pytest.raises(
             ValueError, compute_direction_vector_angle, direction_vector
@@ -280,7 +285,7 @@ class TestUtilsMathHelper(object):
         ],
     )
     def test_intersecting_cuboids_invalid_cuboid_dimensions(
-        self, dimensions: tuple[float, float, float]
+        self, *, dimensions: tuple[float, float, float]
     ):
         assert pytest.raises(
             ValueError,
@@ -415,7 +420,7 @@ class TestUtilsMathHelper(object):
         ],
     )
     def test_intersecting_cuboids_segment_on_edge(
-        self, point1: tuple[float, float, float], point2: tuple[float, float, float]
+        self, *, point1: tuple[float, float, float], point2: tuple[float, float, float]
     ):
         cuboids = [("cuboid1", (0, 0, 0), (0.0, 0.0, 0.0, 1.0), (2, 2, 2))]
         intersections = intersecting_cuboids(point1, point2, cuboids)

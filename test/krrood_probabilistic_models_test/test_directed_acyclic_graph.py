@@ -18,8 +18,8 @@ def graph_of(
     :return: The graph.
     """
     graph = MemberGraph()
-    graph.add_nodes_from(isolated)
-    graph.add_edges_from(edges)
+    graph.add_nodes_from(nodes=isolated)
+    graph.add_edges_from(edges=edges)
     return graph
 
 
@@ -48,7 +48,12 @@ def graph_of(
     ],
 )
 def test_d_separation_of_three_nodes(edges, given, separated):
-    assert graph_of(edges).is_directionally_separated({"X"}, {"Y"}, given) is separated
+    assert (
+        graph_of(edges).is_directionally_separated(
+            first={"X"}, second={"Y"}, given=given
+        )
+        is separated
+    )
 
 
 def test_d_separation_agrees_with_networkx_on_random_graphs():
@@ -66,9 +71,9 @@ def test_d_separation_agrees_with_networkx_on_random_graphs():
         for first, second in itertools.combinations(names, 2):
             others = [name for name in names if name not in (first, second)]
             given = set(generator.choice(others, size=2, replace=False))
-            assert graph.is_directionally_separated({first}, {second}, given) == (
-                networkx.is_d_separator(reference, {first}, {second}, given)
-            )
+            assert graph.is_directionally_separated(
+                first={first}, second={second}, given=given
+            ) == (networkx.is_d_separator(reference, {first}, {second}, given))
 
 
 # %% the graph's structure
@@ -77,8 +82,8 @@ def test_d_separation_agrees_with_networkx_on_random_graphs():
 def test_ancestors_and_descendants_follow_directed_paths():
     graph = graph_of([("A", "B"), ("B", "C"), ("D", "C")])
 
-    assert graph.ancestors("C") == {"A", "B", "D"}
-    assert graph.descendants("A") == {"B", "C"}
+    assert graph.ancestors(node="C") == {"A", "B", "D"}
+    assert graph.descendants(node="A") == {"B", "C"}
 
 
 def test_a_cycle_is_found():
@@ -91,7 +96,7 @@ def test_a_cycle_is_found():
 def test_removing_edges_leaves_the_original_graph_unchanged():
     graph = graph_of([("A", "B"), ("B", "C")])
 
-    without = graph.without_edges([("A", "B")])
+    without = graph.without_edges(edges=[("A", "B")])
 
     assert without.edges() == [("B", "C")]
     assert set(graph.edges()) == {("A", "B"), ("B", "C")}
