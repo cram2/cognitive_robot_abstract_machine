@@ -23,6 +23,9 @@ from krrood.probabilistic_models.learning.structure.extremely_randomized_circuit
     RegionGraphCompilation,
     SliceRegion,
 )
+from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
+    ChowLiuTree,
+)
 from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
 )
@@ -30,6 +33,12 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
     ProbabilisticCircuit,
     ProductUnit,
     SumUnit,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.product_layer import (
+    ProductLayer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
+    SumLayer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.base import (
     UnivariateInputLayer,
@@ -446,6 +455,29 @@ def test_every_leaf_of_a_state_is_in_the_circuit_once(bits, deterministic):
     assert leaf_layer.number_of_nodes == sum(
         states.number_of_states for states in variable_states
     )
+
+
+def test_a_tree_has_one_product_and_one_sum_layer_per_depth(learner, bits):
+    """
+    The variables of one depth of a Chow-Liu tree share their layers: a star over the
+    six bits, of depth one, is two product and two sum layers over the leaves.
+    """
+    compilation = compilation_of_bits(learner=learner, bits=bits, deterministic=False)
+    columns = tuple(range(bits.number_of_variables))
+    star = ChowLiuTree(
+        parents=np.array([-1] + [0] * (len(columns) - 1)),
+        order=np.arange(len(columns)),
+    )
+
+    root = star.build_layers(
+        parameters=compilation.smoothed_transitions(
+            columns=columns, rows=np.arange(bits.number_of_rows)
+        )
+    )
+
+    layer_types = [type(layer) for layer in root.all_layers()]
+    assert layer_types.count(ProductLayer) == 2
+    assert layer_types.count(SumLayer) == 2
 
 
 # %% greedy ordering
