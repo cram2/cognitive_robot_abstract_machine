@@ -138,6 +138,8 @@ class CollisionSRDF:
 
     def load_self_collision_matrix(self, *, world: World) -> SelfCollisionMatrixRule:
         """
+        Read the self-collision matrix saved in the file.
+
         :param world: The world whose bodies are matched to the links by name.
         :return: The rule that allows the collisions the file disables. Pairs with a
             body without collision geometry are left out.
@@ -280,6 +282,9 @@ class CollisionSRDF:
         """
         Replace the spheres saved in the file by the collision spheres of these bodies,
         and keep everything else. The file has to exist.
+
+        :param bodies: The bodies of the robot; the file saves a body's spheres under
+            its name.
         """
         tree = self._parse_for_saving()
         root = tree.getroot()
@@ -324,6 +329,9 @@ class CollisionSRDF:
     ) -> None:
         """
         Remove every child of the root that is one of these elements.
+
+        :param root: The root element of the file.
+        :param elements: The elements to remove.
         """
         for child in list(root.iterchildren(*elements)):
             root.remove(child)
@@ -331,6 +339,8 @@ class CollisionSRDF:
     def _write(self, *, tree: etree._ElementTree) -> None:
         """
         Replace the content of the file.
+
+        :param tree: The new content, written in the encoding it declares.
         """
         tree.write(
             self.srdf_file,
