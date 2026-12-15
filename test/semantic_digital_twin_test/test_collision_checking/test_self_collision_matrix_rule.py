@@ -21,6 +21,9 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AllowDefaultInCollision,
     SelfCollisionMatrixRule,
 )
+from semantic_digital_twin.collision_checking.disabled_collision_reasons import (
+    DisabledCollisionReasons,
+)
 from semantic_digital_twin.collision_checking.srdf_disabled_pairs import (
     DisableCollisionReason,
 )
@@ -187,3 +190,43 @@ def test_saved_pairs_are_sorted_by_name_whatever_the_ids_of_the_bodies(
         )
         for element in etree.parse(srdf_file).getroot()
     ] == [("arm", "arm_tip"), ("arm", "base"), ("arm_tip", "base")]
+
+
+def test_saving_keeps_the_reasons_of_pairs_that_stay_disabled(tmp_path: Path):
+    """
+    A pair that the file did not disable before gets an unknown reason.
+    """
+    arm, base, torso = (
+        Body(
+            name=PrefixedName(name=name),
+            collision=ShapeCollection(shapes=[Box(scale=Scale(x=1, y=1, z=1))]),
+        )
+        for name in ("arm", "base", "torso")
+    )
+    rule = SelfCollisionMatrixRule(
+        allowed_collision_pairs={
+            CollisionCheck.create_and_validate(body_a=arm, body_b=base),
+            CollisionCheck.create_and_validate(body_a=arm, body_b=torso),
+        }
+    )
+    collision_srdf = CollisionSRDF(srdf_file=tmp_path / "saved.srdf")
+    collision_srdf.save_self_collision_matrix(rule=rule, robot_name="robot")
+    DisabledCollisionReasons(
+        reasons_of_link_pairs={
+            frozenset({"arm", "base"}): DisableCollisionReason.Adjacent,
+            frozenset({"arm", "torso"}): DisableCollisionReason.Never,
+        }
+    ).save_to_srdf(path=collision_srdf.srdf_file)
+    rule.allowed_collision_pairs.add(
+        CollisionCheck.create_and_validate(body_a=base, body_b=torso)
+    )
+
+    collision_srdf.save_self_collision_matrix(rule=rule, robot_name="robot")
+
+    assert DisabledCollisionReasons.from_srdf(
+        path=collision_srdf.srdf_file
+    ).reasons_of_link_pairs == {
+        frozenset({"arm", "base"}): DisableCollisionReason.Adjacent,
+        frozenset({"arm", "torso"}): DisableCollisionReason.Never,
+        frozenset({"base", "torso"}): DisableCollisionReason.Unknown,
+    }
