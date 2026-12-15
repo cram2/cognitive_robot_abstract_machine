@@ -24,6 +24,7 @@ from krrood_compute_resources.memory import BudgetedMemory, DeviceMemory, HostMe
 
 from experiments.circuit_learning.datasets import BenchmarkDataset
 from experiments.circuit_learning.evaluation import ChunkedLogLikelihoodEvaluation
+from experiments.circuit_learning.exceptions import UnnamedEnsembleError
 from krrood.entity_query_language.backends import EntityQueryLanguageGenerativeBackend
 from krrood.entity_query_language.factories import a, variable_from
 from experiments.circuit_learning.settings import (
@@ -125,6 +126,22 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
 # %% names
 
 
+class EnsembleKind(StrEnum):
+    """
+    How the components of an ensemble of learned circuits are learned and weighted.
+    """
+
+    BAGGING = "bagging"
+    """
+    Each component on a bootstrap sample of the training rows, all weighted equally.
+    """
+
+    BOOSTING = "boosting"
+    """
+    Each component on the rows the components before it explain worst.
+    """
+
+
 class LearningMethod(StrEnum):
     """
     A learning method of the benchmark, baselines included.
@@ -148,30 +165,20 @@ class LearningMethod(StrEnum):
         "RAT-SPN, gradient descent with probabilistic dropout"
     )
     STRUDEL = "Strudel"
-    JOINT_PROBABILITY_TREE_BAGGING = "joint probability tree, bagging"
-    JOINT_PROBABILITY_TREE_BOOSTING = "joint probability tree, boosting"
-    HIDDEN_CHOW_LIU_TREE_BAGGING = "hidden Chow-Liu tree, bagging"
-    HIDDEN_CHOW_LIU_TREE_BOOSTING = "hidden Chow-Liu tree, boosting"
-    LEARN_SUM_PRODUCT_NETWORK_BAGGING = "LearnSPN, bagging"
-    LEARN_SUM_PRODUCT_NETWORK_BOOSTING = "LearnSPN, boosting"
-    STRUDEL_BAGGING = "Strudel, bagging"
-    STRUDEL_BOOSTING = "Strudel, boosting"
-
-
-class EnsembleKind(StrEnum):
-    """
-    How the components of an ensemble of learned circuits are learned and weighted.
-    """
-
-    BAGGING = "bagging"
-    """
-    Each component on a bootstrap sample of the training rows, all weighted equally.
-    """
-
-    BOOSTING = "boosting"
-    """
-    Each component on the rows the components before it explain worst.
-    """
+    JOINT_PROBABILITY_TREE_BAGGING = f"{JOINT_PROBABILITY_TREE}, {EnsembleKind.BAGGING}"
+    JOINT_PROBABILITY_TREE_BOOSTING = (
+        f"{JOINT_PROBABILITY_TREE}, {EnsembleKind.BOOSTING}"
+    )
+    HIDDEN_CHOW_LIU_TREE_BAGGING = f"{HIDDEN_CHOW_LIU_TREE}, {EnsembleKind.BAGGING}"
+    HIDDEN_CHOW_LIU_TREE_BOOSTING = f"{HIDDEN_CHOW_LIU_TREE}, {EnsembleKind.BOOSTING}"
+    LEARN_SUM_PRODUCT_NETWORK_BAGGING = (
+        f"{LEARN_SUM_PRODUCT_NETWORK}, {EnsembleKind.BAGGING}"
+    )
+    LEARN_SUM_PRODUCT_NETWORK_BOOSTING = (
+        f"{LEARN_SUM_PRODUCT_NETWORK}, {EnsembleKind.BOOSTING}"
+    )
+    STRUDEL_BAGGING = f"{STRUDEL}, {EnsembleKind.BAGGING}"
+    STRUDEL_BOOSTING = f"{STRUDEL}, {EnsembleKind.BOOSTING}"
 
 
 # %% learners
@@ -1412,9 +1419,23 @@ class EnsembleOfLearnedCircuits(BenchmarkMethod, ABC):
         :return: How the components are learned and weighted.
         """
 
+    def __post_init__(self) -> None:
+        """
+        :raises UnnamedEnsembleError: If the benchmark has no name for the ensemble.
+        """
+        if self.name_text not in set(LearningMethod):
+            raise UnnamedEnsembleError(method=self.method, ensemble_name=self.name_text)
+
+    @property
+    def name_text(self) -> str:
+        """
+        :return: The text of the ensemble's name: its method's name and its kind.
+        """
+        return f"{self.method.name}, {self.kind}"
+
     @property
     def name(self) -> LearningMethod:
-        return LearningMethod(f"{self.method.name}, {self.kind}")
+        return LearningMethod(self.name_text)
 
     def settings(self) -> list[ComputationSetting]:
         return self.method.settings()
@@ -1552,6 +1573,12 @@ class BoostedEnsemble(EnsembleOfLearnedCircuits):
     weight that maximizes the training log-likelihood.
     """
 
+    row_weight_ratio_limit: float = 100.0
+    """
+    The most a training row may weigh relative to the least weighted one, so that no
+    component is learned from a few repeated rows.
+    """
+
     line_search_iterations: int = 50
     """
     The number of bisections of the interval of the weight a component is mixed in with.
@@ -1614,22 +1641,20 @@ class BoostedEnsemble(EnsembleOfLearnedCircuits):
             components=components, log_weights=log_weights, setting=setting
         )
 
-    @staticmethod
     def row_weights(
-        *, log_likelihoods: npt.NDArray[np.float64]
+        self, *, log_likelihoods: npt.NDArray[np.float64]
     ) -> npt.NDArray[np.float64]:
         """
         :param log_likelihoods: The log-likelihood of every training row under the
             ensemble so far.
         :return: The probability of every row to be drawn, proportional to its inverse
-            likelihood; a row of likelihood zero weighs as much as the least likely
-            other row, and all rows weigh the same if every likelihood is zero.
+            likelihood but at most :attr:`row_weight_ratio_limit` times that of the most
+            likely row.
         """
-        inverse = -log_likelihoods
-        possible = np.isfinite(inverse)
-        if not possible.any():
-            return np.full(len(inverse), 1 / len(inverse))
-        inverse = np.where(possible, inverse, inverse[possible].max())
+        inverse = np.minimum(
+            -log_likelihoods,
+            np.min(-log_likelihoods) + np.log(self.row_weight_ratio_limit),
+        )
         weights = np.exp(inverse - inverse.max())
         return weights / weights.sum()
 

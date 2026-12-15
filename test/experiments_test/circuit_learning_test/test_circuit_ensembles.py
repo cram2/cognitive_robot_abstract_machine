@@ -19,8 +19,10 @@ from experiments.circuit_learning.methods import (
     EnsembleOfLearnedCircuits,
     JointProbabilityTreeBaseline,
     LearningMethod,
+    RegularizedHiddenChowLiuTree,
     TrainingContext,
 )
+from experiments.circuit_learning.exceptions import UnnamedEnsembleError
 from experiments.circuit_learning.settings import ComputationSetting
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     Convergence,
@@ -61,15 +63,21 @@ def test_every_registered_ensemble_is_found_by_its_name(ensemble_type):
 
     for ensemble in ensembles:
         assert methods.find(name=ensemble.name) is ensemble
-        assert ensemble.name == LearningMethod(
-            f"{ensemble.method.name}, {ensemble.kind}"
-        )
+        assert ensemble.name.startswith(ensemble.method.name)
     assert {ensemble.method.name for ensemble in ensembles} == {
         LearningMethod.JOINT_PROBABILITY_TREE,
         LearningMethod.HIDDEN_CHOW_LIU_TREE,
         LearningMethod.LEARN_SUM_PRODUCT_NETWORK,
         LearningMethod.STRUDEL,
     }
+
+
+def test_an_ensemble_of_a_method_without_ensemble_names_is_refused():
+    """
+    An ensemble whose name the benchmark does not list cannot be made.
+    """
+    with pytest.raises(UnnamedEnsembleError):
+        BaggedEnsemble(method=RegularizedHiddenChowLiuTree())
 
 
 def test_an_ensemble_learns_in_the_settings_of_its_method(tree_method):
@@ -160,16 +168,30 @@ def test_bagging_is_reproducible_from_its_seed(dataset, tree_method, context):
 # %% boosting
 
 
-def test_inverse_likelihoods_weigh_the_rows():
+def test_inverse_likelihoods_weigh_the_rows(tree_method):
     """
-    A row half as likely is drawn twice as often, and an impossible row as often as the
-    least likely possible one.
+    A row half as likely is drawn twice as often.
     """
-    weights = BoostedEnsemble.row_weights(
-        log_likelihoods=np.log(np.array([0.5, 0.25, 0.0]))
+    weights = BoostedEnsemble(method=tree_method).row_weights(
+        log_likelihoods=np.log(np.array([0.5, 0.25]))
     )
 
-    assert weights == pytest.approx([0.2, 0.4, 0.4])
+    assert weights == pytest.approx([1 / 3, 2 / 3])
+
+
+def test_no_row_weighs_more_than_the_limit_allows(tree_method):
+    """
+    An outlier, an impossible row included, weighs at most the limit times the most
+    likely row.
+    """
+    ensemble = BoostedEnsemble(method=tree_method, row_weight_ratio_limit=10.0)
+
+    weights = ensemble.row_weights(
+        log_likelihoods=np.array([0.0, -1.0, -100.0, -np.inf])
+    )
+
+    assert weights[2] / weights[0] == pytest.approx(ensemble.row_weight_ratio_limit)
+    assert weights[3] == pytest.approx(weights[2])
 
 
 @pytest.mark.parametrize(
