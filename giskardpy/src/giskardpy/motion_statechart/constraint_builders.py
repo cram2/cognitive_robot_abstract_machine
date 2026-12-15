@@ -208,33 +208,25 @@ class GeometricConstraintBuilder:
         name: str | None = None,
     ) -> None:
         """
-        Adds one constraint turning frame_R_current about the z-axis of the frame until
-        it faces the way frame_R_goal does, for a rotation that can only turn about that
-        axis.
+        Adds one constraint closing the angle about the z-axis between frame_R_current
+        and frame_R_goal, the shorter way round. A goal yaw depending on active dofs is
+        closed by moving them too. Express both relative to the same frame.
 
-        Make sure that both are expressed relative to the same frame.
         :param frame_R_current: current rotation, turned only about the z-axis of the
             frame. It should depend on active dofs.
         :param frame_R_goal: goal rotation, of which only the yaw is reached
         :param cruise_velocity: rad/s
         """
-        frame_R_goal_yaw = RotationMatrix.from_rpy(
-            yaw=frame_R_goal.rpy[2], reference_frame=frame_R_goal.reference_frame
-        )
-        quaternion_error = self._quaternion_error(
-            frame_R_current=frame_R_current, frame_R_goal=frame_R_goal_yaw
+        angle_to_goal = sm.shortest_angular_distance(
+            frame_R_current.rpy[2], frame_R_goal.rpy[2]
         )
         self.collection.add_equality_constraint(
-            task_expression=quaternion_error.z,
-            equality_bound=-quaternion_error.z,
+            task_expression=-angle_to_goal,
+            equality_bound=angle_to_goal,
             quadratic_weight=quadratic_weight,
-            cruise_velocity=sm.Scalar(cruise_velocity)
-            * self.quaternion_error_per_radian,
+            cruise_velocity=cruise_velocity,
             name=name,
-            bound_cap=RotationBoundCap(
-                quaternion_error_bounds=sm.Vector([-quaternion_error.z])
-            ),
-            velocity_scale=VelocityScale.ROTATION * self.quaternion_error_per_radian,
+            velocity_scale=VelocityScale.ROTATION,
         )
 
     @staticmethod

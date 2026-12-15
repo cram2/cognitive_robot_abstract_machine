@@ -186,3 +186,35 @@ def linear_gaussian_network(row_count: int = 300, seed: int = 0) -> pd.DataFrame
             "E": -0.9 * b + random_state.standard_normal(row_count),
         }
     )
+
+
+# %% several regimes
+
+
+def regime_chain(row_count: int = 10000, seed: int = 0) -> pd.DataFrame:
+    """
+    :return: Rows of R → X → Y, all discrete: X turns on with a probability its regime
+        R sets, and Y is a noisy copy of X, the same in every regime.
+    """
+    random_state = np.random.default_rng(seed)
+    regime = random_state.integers(0, 3, row_count)
+    cause = (random_state.random(row_count) < np.array([0.1, 0.5, 0.9])[regime]).astype(
+        int
+    )
+    return pd.DataFrame(
+        {"R": regime, "X": cause, "Y": noisy_copy(cause, 0.2, random_state)}
+    )
+
+
+# %% linear non-Gaussian
+
+
+def linear_uniform_chain(row_count: int = 2000, seed: int = 0) -> pd.DataFrame:
+    """
+    :return: Rows of A → B → C, each linear in its parent with uniform noise.
+    """
+    random_state = np.random.default_rng(seed)
+    a = random_state.uniform(-1, 1, row_count)
+    b = 2 * a + random_state.uniform(-1, 1, row_count)
+    c = -1.5 * b + random_state.uniform(-1, 1, row_count)
+    return pd.DataFrame({"A": a, "B": b, "C": c})
