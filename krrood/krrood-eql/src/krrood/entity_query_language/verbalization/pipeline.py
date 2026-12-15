@@ -1,3 +1,7 @@
+"""
+Verbalizing entity query language expressions into natural-language text.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -26,7 +30,12 @@ from krrood.entity_query_language.verbalization.rendering.renderer import (
     ParagraphRenderer,
 )
 from krrood.entity_query_language.verbalization.verbalizer import EQLVerbalizer
+from krrood.entity_query_language.operators.core_logical_operators import OR
+from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.query.query import Query
+from krrood.entity_query_language.query.unstated_field_drawing import (
+    UnstatedFieldDrawing,
+)
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.verbalization.rendering.source_link_resolver import (
@@ -129,8 +138,9 @@ class VerbalizationPipeline:
         :param services: Shared verbalization state; created automatically when omitted.  Pass the
             same services across calls so repeated mentions corefer (a Robot … the Robot).
         :param backend: The backend the expression would be evaluated with. When given it decides
-            the opening verb (generative → *"Generate"*, selective → *"Find"*); when omitted the
-            verb is derived from the query type as before.
+            the opening verb (generative → *"Generate"*, selective → *"Find"*), and a generative
+            one leaves the fields a pattern does not state to be drawn, which are then said as
+            predicted; when omitted the verb is derived from the query type as before.
         :return: Formatted natural-language string (plain, ANSI, or HTML, per the renderer).
 
         It runs the full path — build the fragment tree, then render it — whereas
@@ -142,6 +152,10 @@ class VerbalizationPipeline:
         # Match/Distribution/Probability all resolve, via _get_expression_, to the
         # underlying SymbolicExpression that actually needs building -- only a Query
         # has anything to build.
+        if isinstance(backend, UnstatedFieldDrawing) and isinstance(
+            expression, (Match, OR)
+        ):
+            backend.draw_unstated_fields(pattern=expression)
         target = expression._get_expression_()
         if isinstance(target, Query):
             target.build()

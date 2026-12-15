@@ -1,3 +1,7 @@
+"""
+Referring back to what a verbalization already mentioned, so repeated mentions corefer.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
@@ -321,8 +325,10 @@ class CoreferenceProcessor(RealizationPass):
         spell-out choice :meth:`_possessive_chain` makes for a navigation chain, but for a coordinated
         attribute list whose owner has no further hops (e.g. a *"predict"* point on the selection).
 
-        >>> verbalize_expression(a(Robot)(name="R2", battery=...))
-        "Generate a Robot and predict its battery value given that its name is 'R2'"
+        >>> robot = a(Robot)(name="R2", operational=True)
+        >>> verbalize_expression(robot, backend=ProbabilisticBackend())  # doctest: +NORMALIZE_WHITESPACE
+        "Generate a Robot and predict its battery value given that the name and
+        operational of the Robot are 'R2' and True respectively"
         """
         if self._owner_is_subject(owned=owned):
             possessive = Pronouns.possessive(

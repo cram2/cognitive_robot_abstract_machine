@@ -42,6 +42,10 @@ from krrood.entity_query_language.operators.core_logical_operators import (
     flatten_operands,
 )
 from krrood.entity_query_language.query.match import Match, AttributeMatch
+from krrood.entity_query_language.query.unstated_field_drawing import (
+    UnstatedFieldDrawing,
+)
+from krrood.entity_query_language.query.unstated_fields import UnstatedField
 from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )
@@ -53,6 +57,7 @@ from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import Set
 from krrood.random_events.variable import (
     compatible_types,
+    is_variable_type,
     variable_from_name_and_type,
     most_appropriate_variable_type,
 )
@@ -212,6 +217,22 @@ class SampleColumn:
 
 
 @dataclass(kw_only=True)
+class RandomVariableDrawing(UnstatedFieldDrawing):
+    """
+    Drawing the unstated fields of a pattern as random variables of a model.
+    """
+
+    def can_draw(self, *, unstated_field: UnstatedField) -> bool:
+        """
+        A field of a type a random variable takes can be drawn.
+        """
+        value_type = UnderspecifiedParameters._process_attribute_match_type(
+            type_=unstated_field.value_type
+        )
+        return not unstated_field.holds_collection and is_variable_type(value_type)
+
+
+@dataclass(kw_only=True)
 class UnderspecifiedParameters(ModelQueryParameters):
     """
     A class that extracts all necessary information from a
@@ -225,6 +246,11 @@ class UnderspecifiedParameters(ModelQueryParameters):
     statement: Match
     """
     The match to extract information from.
+    """
+
+    field_drawing: UnstatedFieldDrawing = field(default_factory=RandomVariableDrawing)
+    """
+    What draws the fields the statement does not state.
     """
 
     _random_event_compiler: WhereExpressionToRandomEventTranslator | None = field(
@@ -327,7 +353,12 @@ class UnderspecifiedParameters(ModelQueryParameters):
     among those the query names, in place of those marked ``confounder``.
     """
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """
+        Leaves the fields the statement does not state to :attr:`field_drawing`, builds
+        the statement and translates its conditions into the truncation of the model.
+        """
+        self.field_drawing.draw_unstated_fields(pattern=self.statement)
         self.statement._get_expression_().build()
         self._random_event_compiler = WhereExpressionToRandomEventTranslator(
             conditions_root=and_(*self.statement._where_conditions_)

@@ -13,6 +13,8 @@ fields are reachable directly as symbolic attributes.
 
 from __future__ import annotations
 
+import dataclasses
+import inspect
 import uuid
 from abc import ABC, abstractmethod
 from collections import deque
@@ -27,6 +29,9 @@ from typing_extensions import (
     Iterator,
     Iterable,
     Any,
+    Sequence,
+    get_args,
+    get_origin,
 )
 
 import rustworkx as rx
@@ -57,15 +62,20 @@ from krrood.entity_query_language.exceptions import (
     CalledMatchAfterResolution,
     CalledMatchMultipleTimes,
     MatchTypeCannotBeDetermined,
+    EllipsisOutsideOfCollection,
     PositionalArgumentsInMatchPattern,
+    SequencePatternForUnorderedCollection,
+    RequiredFieldsFormACycle,
     NoAttributeWithAccessPathName,
+    StatedElementsBetweenEllipsesInPattern,
     UnboundPatternVariable,
 )
+from krrood.entity_query_language.operators.logical_quantifiers import Exists
 from krrood.entity_query_language.operators.core_logical_operators import (
     AND,
     chained_logic,
 )
-from krrood.entity_query_language.predicate import HasType
+from krrood.entity_query_language.predicate import HasType, Length
 from krrood.entity_query_language.query.quantifiers import An, ResultQuantifier
 from krrood.entity_query_language.query.query import MatchedEntity
 from krrood.entity_query_language.query.query_modifiers import HasQueryModifiers
@@ -73,10 +83,20 @@ from krrood.entity_query_language.utils import T
 from krrood.patterns.factory_and_kwargs import HasFactoryAndKwargs
 from krrood.class_diagrams.call_signature import CallSignature
 from krrood.rustworkx_utils.rxnode import RWXNode
-from krrood.entity_query_language.class_diagram_lookup import get_field_type_endpoint
+from krrood.entity_query_language.class_diagram_lookup import (
+    get_field_type_endpoint,
+    get_wrapped_field,
+)
+from krrood.entity_query_language.query.unstated_fields import (
+    UnstatedField,
+    UnstatedFieldTreatment,
+)
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.factories import ConditionType
+    from krrood.entity_query_language.query.unstated_field_drawing import (
+        UnstatedFieldDrawing,
+    )
     from krrood.entity_query_language.query.query import Entity, Query
 
 
@@ -273,6 +293,25 @@ class Match(
     Flag indicating whether the match instance has been called with keyword arguments.
     """
 
+    _unstated_field_treatment_: UnstatedFieldTreatment | None = field(
+        init=False, default=None
+    )
+    """
+    The treatment of unstated fields the pattern's fields were drawn under; ``None``
+    while they were not drawn.
+    """
+
+    _drawn_field_names_: set[str] = field(init=False, default_factory=set)
+    """
+    The names of the fields a drawing stated for the pattern.
+    """
+
+    _fields_asked_for_: set[str] = field(init=False, default_factory=set)
+    """
+    The names of the optional fields the pattern states as ``...``: any value for a
+    selective backend, always drawn by a generative one.
+    """
+
     _quantifier_type_: type[ResultQuantifier] = field(init=False, default=An)
     """
     The result quantifier applied when this match is materialized into a runnable query.
@@ -304,29 +343,22 @@ class Match(
 
     def __call__(self, *args: Any, **kwargs: Any) -> T | Self:
         """
-        Set the pattern the match looks for, the first time; call the matched instance
-        symbolically, every time after that.
+        State the pattern the first time, as in ``a(Drawer)(handle=a(Handle)())``; every
+        later call calls the matched instance symbolically. An unstated field is any
+        value for a selective backend and drawn by a generative one; an optional field
+        stated as ``...`` is drawn even where a generative backend would leave it unset.
 
-        The first parentheses after ``a(Drawer)`` state the pattern, so a matched class
-        that is itself callable is called through a second pair - ``an(Adder)(offset=1)(2)``,
-        or ``an(Adder)()(2)`` where the pattern is empty. The pattern parentheses take
-        keyword arguments only, since a pattern names fields.
-
-        A matched class whose instances are not callable has nothing a second call could
-        mean, so it still raises: writing the pattern twice is
-        :class:`~krrood.entity_query_language.exceptions.CalledMatchMultipleTimes`, and
-        writing it after the match was lowered is
-        :class:`~krrood.entity_query_language.exceptions.CalledMatchAfterResolution`.
-
-        Setting the pattern eagerly creates the match's subject variable so it can be
-        referenced in ``where`` conditions immediately (lowering the pattern into
-        conditions stays lazy, tracked by ``_resolved_``). If this match is later nested
-        under a parent, the parent overwrites the subject with its own attribute during
-        resolution.
-
-        :param args: The positional arguments of a symbolic call; never part of a pattern.
+        :param args: The positional arguments of a symbolic call.
         :param kwargs: The pattern's keyword arguments, or a symbolic call's.
         :return: This match when the pattern was set, otherwise the symbolic call.
+        :raises EllipsisOutsideOfCollection: If the pattern states ``...`` for a
+            required field or one holding a collection, or as a positional argument.
+        :raises PositionalArgumentsInMatchPattern: If the pattern is given any other
+            positional argument.
+        :raises CalledMatchMultipleTimes: If the pattern of a match whose instances are
+            not callable is stated twice.
+        :raises CalledMatchAfterResolution: If the pattern of such a match is stated
+            after the match was lowered into conditions.
         """
         if self._has_been_called or self._resolved_:
             if not self._matched_instances_are_callable_:
@@ -336,13 +368,197 @@ class Match(
                     else CalledMatchMultipleTimes(match=self)
                 )
             return HasSymbolicOperations.__call__(self, *args, **kwargs)
+        if args == (...,):
+            raise EllipsisOutsideOfCollection(match=self, field_name=None)
         if args:
             raise PositionalArgumentsInMatchPattern(match=self, arguments=args)
+        self._state_pattern_(
+            kwargs={name: value for name, value in kwargs.items() if value is not ...}
+        )
+        self._fields_asked_for_ = {
+            name for name, value in kwargs.items() if value is ...
+        }
+        optional_fields = {
+            unstated_field.name
+            for unstated_field in self._unstated_fields_
+            if unstated_field.is_optional and not unstated_field.holds_collection
+        }
+        for name in self._fields_asked_for_ - optional_fields:
+            raise EllipsisOutsideOfCollection(match=self, field_name=name)
+        return self
+
+    def _state_pattern_(self, *, kwargs: dict[str, Any]) -> Self:
+        """
+        :param kwargs: The values of the fields the pattern states; a field left to be
+            drawn is assigned ``...``.
+        :return: This match, with the pattern stated.
+        """
         self._kwargs_ = kwargs
         self._has_been_called = True
         if self._variable_ is None:
             self._create_or_update_variable_()
         return self
+
+    @property
+    def _unstated_fields_(self) -> list[UnstatedField]:
+        """
+        The public fields the factory of this match takes by name and its pattern does
+        not state.
+        """
+        parameters = CallSignature.from_callable(callee=self._factory_).parameters
+        return [
+            UnstatedField(
+                owner_type=self._type_,
+                name=parameter.name,
+                value_type=self._field_type_(name=parameter.name),
+                holds_collection=self._field_holds_collection_(name=parameter.name),
+                has_default=parameter.default is not inspect.Parameter.empty,
+                dataclass_type=self._dataclass_of_field_(name=parameter.name),
+                admits_none=type(None)
+                in get_args(self._field_type_hint_(name=parameter.name)),
+            )
+            for parameter in parameters.parameters.values()
+            if parameter.kind in CallSignature.kinds_passed_by_name
+            and not parameter.name.startswith("_")
+            and parameter.name not in self._kwargs_
+        ]
+
+    @property
+    def _class_of_fields_(self) -> type | None:
+        """
+        The class whose fields the factory of this match takes: the factory itself if it
+        is a class, else the matched type.
+        """
+        return self._factory_ if isclass(self._factory_) else self._type_
+
+    def _field_type_(self, *, name: str) -> type | None:
+        """
+        :param name: The name of a field the factory of this match takes.
+        :return: The type of its value, of its elements for a collection.
+        """
+        if isclass(self._factory_):
+            return get_field_type_endpoint(self._class_of_fields_, name)
+        return get_type_hints_of_object(self._factory_).get(name)
+
+    def _field_holds_collection_(self, *, name: str) -> bool:
+        """
+        :param name: The name of a field the factory of this match takes.
+        :return: Whether the field holds a collection.
+        """
+        wrapped_field = get_wrapped_field(self._class_of_fields_, name)
+        return wrapped_field is not None and wrapped_field.holds_collection
+
+    def _field_type_hint_(self, *, name: str) -> Any:
+        """
+        :param name: The name of a field the factory of this match takes.
+        :return: The field's type hint; ``None`` if the factory gives none.
+        """
+        if dataclasses.is_dataclass(self._class_of_fields_):
+            return get_type_hints_of_object(self._class_of_fields_).get(name)
+        return get_type_hints_of_object(self._factory_).get(name)
+
+    def _dataclass_of_field_(self, *, name: str) -> type | None:
+        """
+        :param name: The name of a field the factory of this match takes.
+        :return: The dataclass the field's type hint names, alone or with ``None``;
+            ``None`` for any other hint or a factory that is no dataclass.
+        """
+        if not dataclasses.is_dataclass(self._class_of_fields_):
+            return None
+        type_hint = self._field_type_hint_(name=name)
+        candidates = [
+            argument for argument in get_args(type_hint) if argument is not type(None)
+        ]
+        if len(candidates) == 1 and type(None) in get_args(type_hint):
+            type_hint = candidates[0]
+        return type_hint if dataclasses.is_dataclass(type_hint) else None
+
+    def _draw_unstated_fields_(
+        self,
+        *,
+        drawing: UnstatedFieldDrawing,
+        enclosing_treatment: UnstatedFieldTreatment | None = None,
+        enclosing_types: tuple[type, ...] = (),
+    ) -> None:
+        """
+        Leave every field this pattern and the patterns nested in it do not state, and
+        that the drawing draws, to be drawn; a pattern whose fields were drawn before is
+        left as it is.
+
+        :param drawing: What draws the fields.
+        :param enclosing_treatment: The treatment the pattern this one is nested in was
+            drawn under, which then holds for this one too.
+        :param enclosing_types: The classes the patterns enclosing this one build.
+        """
+        built_types = enclosing_types + (self._type_,)
+        if self._unstated_field_treatment_ is None:
+            self._unstated_field_treatment_ = (
+                enclosing_treatment or drawing.unstated_field_treatment
+            )
+            self._state_drawn_fields_(drawing=drawing, built_types=built_types)
+        for nested_pattern in self._nested_patterns_:
+            nested_pattern._draw_unstated_fields_(
+                drawing=drawing,
+                enclosing_treatment=self._unstated_field_treatment_,
+                enclosing_types=built_types,
+            )
+
+    def _state_drawn_fields_(
+        self, *, drawing: UnstatedFieldDrawing, built_types: tuple[type, ...]
+    ) -> None:
+        """
+        State every field this pattern does not state and that the drawing draws as the
+        drawing's :meth:`~UnstatedFieldDrawing.value_to_draw`, and an optional field
+        without a default that is not drawn as ``None``.
+
+        :param drawing: What draws the fields.
+        :param built_types: The classes this pattern and the patterns enclosing it
+            build.
+        :raises RequiredFieldsFormACycle: If a field without a default would be drawn as
+            a pattern of one of those classes.
+        """
+        for unstated_field in self._unstated_fields_:
+            is_drawn = unstated_field.name in self._fields_asked_for_ or drawing.draws(
+                unstated_field=unstated_field,
+                treatment=self._unstated_field_treatment_,
+            )
+            closes_cycle = unstated_field.dataclass_type in built_types
+            if is_drawn and closes_cycle and not unstated_field.is_optional:
+                raise RequiredFieldsFormACycle(
+                    owner_type=self._type_, field_name=unstated_field.name
+                )
+            if is_drawn and not closes_cycle:
+                self._state_drawn_field_(
+                    name=unstated_field.name,
+                    value=drawing.value_to_draw(unstated_field=unstated_field),
+                )
+                self._drawn_field_names_.add(unstated_field.name)
+            elif not unstated_field.has_default:
+                self._state_drawn_field_(name=unstated_field.name, value=None)
+
+    def _state_drawn_field_(self, *, name: str, value: Any) -> None:
+        """
+        :param name: The name of a field the pattern does not state.
+        :param value: What a drawing states for the field, or ``None``, which is then
+            stated for the field, in the conditions too if they were already built.
+        """
+        self._kwargs_[name] = value
+        if self._resolved_:
+            self._create_attribute_match_and_resolve(
+                parent=self._parent_, attribute_name=name, assigned_value=value
+            )
+
+    @property
+    def _nested_patterns_(self) -> Iterator[Match]:
+        """
+        The patterns this pattern states as the value of a field or as an element of
+        one.
+        """
+        for value in self._kwargs_.values():
+            elements = (
+                value if isinstance(value, (list, tuple, set, frozenset)) else [value]
+            )
+            yield from (element for element in elements if isinstance(element, Match))
 
     @property
     def _matched_instances_are_callable_(self) -> bool:
@@ -406,7 +622,7 @@ class Match(
         *,
         variable: Selectable | None = None,
         parent: Match | None = None,
-    ):
+    ) -> None:
         """
         Resolve the match by creating the variable and conditions expressions in-place.
 
@@ -417,11 +633,8 @@ class Match(
         parent = parent or self
         self._update_fields_(variable=variable, parent=parent)
         for attr_name, attr_assigned_value in self._kwargs_.items():
-            if isinstance(attr_assigned_value, (list, tuple)) and any(
-                isinstance(element, AbstractMatchExpression)
-                for element in attr_assigned_value
-            ):
-                self._resolve_list_like_value(
+            if self._states_elements_one_by_one_(value=attr_assigned_value):
+                self._resolve_elements_(
                     key=attr_name, value=attr_assigned_value, parent=parent
                 )
                 continue
@@ -459,6 +672,76 @@ class Match(
         self._conditions_.extend(attr_match._conditions_)
         return attr_match
 
+    @staticmethod
+    def _states_elements_one_by_one_(*, value: Any) -> bool:
+        """
+        :param value: A value a pattern states for a field.
+        :return: Whether it is a list or tuple with a pattern or a variable among its
+            elements, or a set with a pattern, a variable or ``...`` among them, whose
+            elements are matched one by one rather than compared as one value.
+        """
+        if isinstance(value, (set, frozenset)):
+            return any(
+                element is ...
+                or isinstance(element, (AbstractMatchExpression, Variable))
+                for element in value
+            )
+        return isinstance(value, (list, tuple)) and any(
+            isinstance(element, (AbstractMatchExpression, Variable))
+            for element in value
+        )
+
+    def _resolve_elements_(
+        self, *, key: str, value: list | tuple | set | frozenset, parent: Match
+    ) -> None:
+        """
+        Resolve the elements a pattern states for a collection one by one, as a sequence
+        or, for a set, as a collection without order.
+
+        :param key: The name of the field holding the collection.
+        :param value: The elements the pattern states.
+        :param parent: The match whose variable owns the field.
+        :raises SequencePatternForUnorderedCollection: If a list or tuple is stated for a
+            field holding a collection without order.
+        """
+        if isinstance(value, (set, frozenset)):
+            self._resolve_set_like_value(key=key, value=value, parent=parent)
+            return
+        if get_origin(self._field_type_hint_(name=key)) in (set, frozenset):
+            raise SequencePatternForUnorderedCollection(match=self, field_name=key)
+        self._resolve_list_like_value(key=key, value=value, parent=parent)
+
+    def _resolve_set_like_value(
+        self, *, key: str, value: set | frozenset, parent: Match
+    ) -> None:
+        """
+        Resolve the elements a pattern states for a collection without order, each
+        matched by an element of its own.
+
+        :param key: The name of the field holding the collection.
+        :param value: The elements the pattern states, among them ``...``.
+        :param parent: The match whose variable owns the field.
+        """
+        pattern = CollectionPattern(elements=value)
+        element_matches = [
+            AttributeMatch(
+                _parent_=parent,
+                attribute_name=key,
+                assigned_value=element,
+                ranges_over_elements=True,
+            )
+            for element in pattern.stated_elements
+        ]
+        for element_match in element_matches:
+            element_match.resolve()
+            self._children_.append(element_match)
+        self._conditions_.extend(
+            pattern.conditions(
+                collection=getattr(parent._variable_, key),
+                element_matches=element_matches,
+            )
+        )
+
     def _resolve_list_like_value(self, *, key: str, value: list | tuple, parent: Match):
         """
         Resolves list-like values by iterating over their elements and creating
@@ -468,13 +751,26 @@ class Match(
         :param value: The list or tuple containing elements to be resolved.
         :param parent: The parent match variable associated with the provided key.
         """
-        # handle list like classes by wrapping the index access
+        pattern = SequencePattern(elements=value)
         for index, element in enumerate(value):
+            if element is not ...:
+                continue
+            self._create_attribute_match_and_resolve(
+                parent=parent,
+                attribute_name=key,
+                assigned_value=...,
+                index_access=index,
+            )
+        for index, element in pattern.stated_elements_by_position.items():
             self._create_attribute_match_and_resolve(
                 parent=parent,
                 attribute_name=key,
                 assigned_value=element,
                 index_access=index,
+            )
+        if pattern.leaves_elements_open:
+            self._conditions_.append(
+                pattern.length_condition(sequence=getattr(parent._variable_, key))
             )
 
     def _update_fields_(
@@ -609,9 +905,10 @@ class Match(
             for attribute_match in self._children_
             if attribute_match.attribute_name == keyword
         ]
-        if attribute_matches[0].index_access is None:
+        value = self._kwargs_[keyword]
+        if not self._states_elements_one_by_one_(value=value):
             return attribute_matches[0].construct_value_from_bindings(bindings=bindings)
-        return type(self._kwargs_[keyword])(
+        return type(value)(
             attribute_match.construct_value_from_bindings(bindings=bindings)
             for attribute_match in attribute_matches
         )
@@ -622,7 +919,7 @@ class Match(
         :return: The conditions requiring an attribute to have the plain value the
             pattern states for it, anywhere in the pattern, where the factory building
             the attribute's owner does not take it. A value the factory takes is its
-            to keep under any name, and an attribute left open with ``...`` or given a
+            to keep under any name, and an attribute left to be drawn or given a
             symbolic value states no single value.
         """
         for attribute_match in self._matches_with_variables_:
@@ -636,19 +933,6 @@ class Match(
             ):
                 continue
             yield from attribute_match._conditions_
-
-    @property
-    def _has_ellipsis_attributes_(self) -> bool:
-        """
-        :return: Whether any attribute anywhere in this match's pattern (including nested
-            matches, and ``...`` elements inside an otherwise-concrete list/tuple attribute)
-            is left fully unspecified via ``...``, requiring construction rather than search
-            to resolve.
-        """
-        return any(
-            self._is_or_contains_ellipsis(value=attribute_match.assigned_value)
-            for attribute_match in self._matches_with_variables_
-        )
 
     @staticmethod
     def _is_or_contains_ellipsis(*, value: Any) -> bool:
@@ -889,6 +1173,12 @@ class AttributeMatch(AbstractMatchExpression[T]):
     Is not None if the attribute is an indexable object.
     """
 
+    ranges_over_elements: bool = False
+    """
+    Whether this match stands for an element of the collection the attribute holds,
+    rather than for the attribute itself.
+    """
+
     assigned_value: Literal | Match | None = None
     """
     The value to assign to the attribute, which can be a Match instance or a Literal.
@@ -920,6 +1210,20 @@ class AttributeMatch(AbstractMatchExpression[T]):
 
         A pattern evaluated before it was nested still restricts the attribute.
         """
+        if self.assigned_value is ...:
+            return
+
+        if (
+            isinstance(self.assigned_value, (list, tuple))
+            and SequencePattern(elements=self.assigned_value).leaves_elements_open
+        ):
+            self._conditions_.extend(
+                SequencePattern(elements=self.assigned_value).conditions(
+                    sequence=self.attribute
+                )
+            )
+            return
+
         if not isinstance(self.assigned_value, AbstractMatchExpression):
             self._conditions_.append(self.attribute == self.assigned_variable)
             return
@@ -947,7 +1251,7 @@ class AttributeMatch(AbstractMatchExpression[T]):
         """
         if not isinstance(self.assigned_value, MatchAssignedValue):
             return Literal(
-                _name__=self._variable_._name_,
+                _name__=self.attribute._name_,
                 _type_=self._type_,
                 _value_=self.assigned_value,
             )
@@ -965,6 +1269,8 @@ class AttributeMatch(AbstractMatchExpression[T]):
         attr: Attribute = getattr(self._parent_._variable_, self.attribute_name)
         if self.index_access is not None:
             attr = attr[self.index_access]
+        if self.ranges_over_elements:
+            attr = Variable(_domain_=attr)
         self._variable_ = attr
         return attr
 
@@ -1001,16 +1307,29 @@ class AttributeMatch(AbstractMatchExpression[T]):
         """
         :param bindings: The values of the pattern's variables, keyed by the identifier
             of the variable assigned to each attribute.
-        :return: The value this attribute takes under the bindings: an instance
-            constructed from them for a nested match, otherwise the value of the
-            assigned variable evaluated under them.
+        :return: The value this attribute takes under the bindings: the
+            :attr:`_value_of_undrawn_field` of a drawn field that they do not bind, in no
+            field of its pattern either; else an instance constructed from them for a
+            nested match, otherwise the value of the assigned variable evaluated under
+            them.
         :raises UnboundPatternVariable: If the bindings do not bind the assigned
             variable and it states no value of its own.
         """
         if isinstance(self.assigned_value, Match):
+            if self._is_drawn_field_the_bindings_leave_unbound(
+                bound=any(
+                    match.assigned_variable._id_ in bindings
+                    for match in self.assigned_value._matches_with_variables_
+                )
+            ):
+                return self._value_of_undrawn_field
             return self.assigned_value._construct_instance_from_bindings_(
                 bindings=bindings
             )
+        if self._is_drawn_field_the_bindings_leave_unbound(
+            bound=self.assigned_variable._id_ in bindings
+        ):
+            return self._value_of_undrawn_field
         if (
             not isinstance(self.assigned_variable, Literal)
             and self.assigned_variable._id_ not in bindings
@@ -1021,6 +1340,58 @@ class AttributeMatch(AbstractMatchExpression[T]):
                 sources=OperationResult(bindings=bindings)
             )
         ).value
+
+    def _is_drawn_field_the_bindings_leave_unbound(self, *, bound: bool) -> bool:
+        """
+        :param bound: Whether the bindings give the field, or any field of the pattern
+            assigned to it, a value.
+        :return: Whether the field was drawn, the bindings give it no value, and it has
+            a value of its own to keep: :attr:`_value_of_undrawn_field`.
+        """
+        return (
+            self.attribute_name in self._stating_match_._drawn_field_names_
+            and not bound
+            and self._undrawn_field_has_a_value
+        )
+
+    @property
+    def _default_of_field(self) -> Any:
+        """
+        The default of the field this attribute is, as the factory of the stating match
+        takes it; :data:`inspect.Parameter.empty` if it has none.
+        """
+        parameter = CallSignature.from_callable(
+            callee=self._stating_match_._factory_
+        ).parameters.parameters.get(self.attribute_name)
+        return inspect.Parameter.empty if parameter is None else parameter.default
+
+    @property
+    def _field_admits_none(self) -> bool:
+        """
+        Whether the type hint of the field this attribute is admits ``None``.
+        """
+        return type(None) in get_args(
+            self._stating_match_._field_type_hint_(name=self.attribute_name)
+        )
+
+    @property
+    def _undrawn_field_has_a_value(self) -> bool:
+        """
+        Whether the field this attribute is has a value to take when it is left to be
+        drawn and not drawn: a default, or ``None`` if its type admits it.
+        """
+        return self._default_of_field is not inspect.Parameter.empty or (
+            self._field_admits_none
+        )
+
+    @property
+    def _value_of_undrawn_field(self) -> Any:
+        """
+        The value the field this attribute is takes when it is left to be drawn and
+        not drawn: its default, or ``None`` without one.
+        """
+        default = self._default_of_field
+        return None if default is inspect.Parameter.empty else default
 
     @property
     def _stating_match_(self) -> Match:
@@ -1042,6 +1413,11 @@ class AttributeMatch(AbstractMatchExpression[T]):
 
     @property
     def _type_(self) -> type[T] | None:
+        """
+        Like :attr:`Match._type_`, but without a declared type or variable, the type of
+        the field this attribute is, as the class of the enclosing pattern's fields
+        declares it.
+        """
         result = super()._type_
         if result is not None:
             return result
@@ -1051,7 +1427,8 @@ class AttributeMatch(AbstractMatchExpression[T]):
 
         if isclass(self._parent_.assigned_value._factory_):
             return get_field_type_endpoint(
-                self._parent_.assigned_value._type_, self._variable_._attribute_name_
+                self._parent_.assigned_value._class_of_fields_,
+                self._variable_._attribute_name_,
             )
         else:
             return get_type_hints_of_object(self._parent_.assigned_value._factory_)[
@@ -1075,3 +1452,140 @@ def construct_graph_and_get_root(
         child_node = construct_graph_and_get_root(child, graph=graph)
         child_node.parent = node
     return node
+
+
+@dataclass(kw_only=True)
+class SequencePattern:
+    """
+    The elements a pattern states for a list or tuple, in which every ``...`` stands for
+    any number of elements, none included, at its place.
+    """
+
+    elements: Sequence
+    """
+    The list or tuple the pattern states.
+    """
+
+    @cached_property
+    def stated_elements_by_position(self) -> dict[int, Any]:
+        """
+        Every element other than ``...``, keyed by its position in a list the pattern
+        matches: counted from the start before the first ``...``, and from the end, as a
+        negative index, after the last one.
+
+        :raises StatedElementsBetweenEllipsesInPattern: If an element lies between two
+            ``...``.
+        """
+        ellipses = [
+            index for index, element in enumerate(self.elements) if element is ...
+        ]
+        if not ellipses:
+            return dict(enumerate(self.elements))
+        if any(
+            element is not ... for element in self.elements[ellipses[0] : ellipses[-1]]
+        ):
+            raise StatedElementsBetweenEllipsesInPattern(elements=self.elements)
+        after_the_last_ellipsis = self.elements[ellipses[-1] + 1 :]
+        return {
+            **dict(enumerate(self.elements[: ellipses[0]])),
+            **{
+                index - len(after_the_last_ellipsis): element
+                for index, element in enumerate(after_the_last_ellipsis)
+            },
+        }
+
+    @property
+    def leaves_elements_open(self) -> bool:
+        """
+        Whether the pattern contains a ``...``.
+        """
+        return any(element is ... for element in self.elements)
+
+    def length_condition(self, *, sequence: CanBehaveLikeAVariable) -> ConditionType:
+        """
+        :param sequence: The list or tuple the pattern constrains.
+        :return: The condition that it has room for every stated element.
+        """
+        return Length(iterable=sequence) >= len(self.stated_elements_by_position)
+
+    def conditions(self, *, sequence: CanBehaveLikeAVariable) -> list[ConditionType]:
+        """
+        :param sequence: The list or tuple the pattern constrains.
+        :return: The conditions that it matches the pattern.
+        """
+        return [
+            self.length_condition(sequence=sequence),
+            *(
+                sequence[position] == element
+                for position, element in self.stated_elements_by_position.items()
+            ),
+        ]
+
+
+@dataclass(kw_only=True)
+class CollectionPattern:
+    """
+    The elements a pattern states for a collection without order, each matched by a
+    distinct element of it, where a ``...`` allows further elements besides them.
+    """
+
+    elements: set | frozenset
+    """
+    The set the pattern states.
+    """
+
+    @property
+    def stated_elements(self) -> list[Any]:
+        """
+        Every element other than ``...``.
+        """
+        return [element for element in self.elements if element is not ...]
+
+    @property
+    def leaves_elements_open(self) -> bool:
+        """
+        Whether the pattern contains a ``...``.
+        """
+        return ... in self.elements
+
+    def conditions(
+        self,
+        *,
+        collection: CanBehaveLikeAVariable,
+        element_matches: list[AttributeMatch],
+    ) -> list[ConditionType]:
+        """
+        :param collection: The collection the pattern constrains.
+        :param element_matches: The resolved match of every stated element, each
+            standing for an element of the collection.
+        :return: The conditions that the collection holds as many elements as stated,
+            or at least as many with ``...``, and some distinct elements of it match the
+            stated ones; a stated element that states nothing needs only its place.
+        """
+        number_stated = len(element_matches)
+        length = Length(iterable=collection)
+        length_condition = (
+            length >= number_stated
+            if self.leaves_elements_open
+            else length == number_stated
+        )
+        element_conditions = [
+            condition
+            for element_match in element_matches
+            for condition in element_match._conditions_
+        ]
+        if not element_conditions:
+            return [length_condition]
+        elements = [element_match.attribute for element_match in element_matches]
+        matched = chained_logic(
+            AND,
+            *element_conditions,
+            *(
+                first != second
+                for index, first in enumerate(elements)
+                for second in elements[index + 1 :]
+            ),
+        )
+        for element in reversed(elements):
+            matched = Exists(left=element, right=matched)
+        return [length_condition, matched]

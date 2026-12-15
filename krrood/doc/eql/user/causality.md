@@ -162,7 +162,7 @@ class SummerStatistics:
 backend = ProbabilisticBackend(
     model_registry=DictRegistry({SummerStatistics: circuit}), number_of_samples=1000
 )
-high_ice_cream = a(SummerStatistics)(season=..., ice_cream_sales=..., drowning_incidents=...)
+high_ice_cream = a(SummerStatistics)()
 high_ice_cream.where(high_ice_cream.ice_cream_sales >= 9.0)
 results = high_ice_cream.tolist(backend=backend)
 sum(r.drowning_incidents == DrowningLevel.HIGH for r in results) / len(results)
@@ -199,13 +199,13 @@ backend = ProbabilisticBackend(
 )
 
 # Without confounder: the search can't separate the confound from the effect.
-naive = a(SummerStatistics)(season=..., ice_cream_sales=cause, drowning_incidents=...)
+naive = a(SummerStatistics)(ice_cream_sales=cause)
 naive.causes_effect(naive.drowning_incidents == DrowningLevel.HIGH)
 backend.rank_causes(naive)[0].effect_probability_given_region
 # 0.7 -- spurious, the same number plain conditioning on ice_cream_sales gave above.
 
 # With confounder: season is summed back out, recovering the causal truth.
-adjusted = a(SummerStatistics)(season=confounder, ice_cream_sales=cause, drowning_incidents=...)
+adjusted = a(SummerStatistics)(season=confounder, ice_cream_sales=cause)
 adjusted.causes_effect(adjusted.drowning_incidents == DrowningLevel.HIGH)
 backend.rank_causes(adjusted)[0].effect_probability_given_region
 # 0.5 -- back to the unconfounded baseline, correctly showing ice_cream_sales has no
@@ -275,9 +275,9 @@ backend = ProbabilisticBackend(
 # Does a room's x position cause its first object to be a chair? No confounder marked:
 # the learned graph chooses what to adjust for, here among rooms of four objects.
 query = a(SceneRoom)(
-    position=a(KRROODPosition)(x=cause, y=..., z=...),
-    orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-    objects=[a(SceneObject)(type=...) for _ in range(4)],
+    position=a(KRROODPosition)(x=cause),
+    orientation=a(KRROODOrientation)(),
+    objects=[a(SceneObject)() for _ in range(4)],
 )
 query.causes_effect(query.objects[0].type == SceneObjectType.CHAIR)
 backend.rank_causes(query)
@@ -323,7 +323,7 @@ should explain.
 from krrood.entity_query_language.factories import a, cause
 from krrood.entity_query_language.verbalization.pipeline import verbalize_expression
 
-pick = a(Pick)(arm=cause, outcome=...)
+pick = a(Pick)(arm=cause)
 pick.causes_effect(pick.outcome == Status.SUCCESS)
 verbalize_expression(pick)
 # 'Generate a Pick and predict its arm and outcome values where its arm causes
@@ -437,7 +437,7 @@ wins,
 returns every candidate's score instead:
 
 ```python
-match = a(Pick)(arm=cause, grip=cause, outcome=...)
+match = a(Pick)(arm=cause, grip=cause)
 match.causes_effect(match.outcome == Status.SUCCESS)
 
 ranking = backend.rank_causes(match)
@@ -456,12 +456,11 @@ intervening on several of them together would.
 ### Selective backends and `EntityQueryLanguageGenerativeBackend`
 
 Neither has a notion of a causal graph. Rather than failing the whole query, they
-**warn** (via the `krrood` logger) and treat `cause` exactly like an ordinary
-unspecified field (`...`) -- a selective backend naturally selects nothing (nothing
-equals `cause`'s wrapped `Ellipsis`), and the generative backend enumerates it if the
-field is an enum, or raises the same
-{py:class}`~krrood.entity_query_language.exceptions.UnderspecifiedStatementInfeasibleForEntityQueryLanguageGeneration`
-a bare `...` on a non-enum field already raises. Pass
+**warn** (via the `krrood` logger). A selective backend selects nothing (nothing
+equals `cause`'s wrapped `Ellipsis`), unlike a field the pattern does not state, which
+takes any value. The generative backend draws `cause` like an unstated field: it enumerates
+it if the field is an enum, and otherwise raises
+{py:class}`~krrood.entity_query_language.exceptions.UnderspecifiedStatementInfeasibleForEntityQueryLanguageGeneration`. Pass
 `raise_on_unresolvable_cause=True` to a backend's constructor to fail loudly instead --
 useful in tests that want to catch accidental `cause` misuse against a non-causal
 backend.

@@ -34,8 +34,8 @@ def underspecified_pose():
     :return: A pose whose position and orientation are underspecified.
     """
     return a(KRROODPose)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
     )
 
 

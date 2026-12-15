@@ -1,3 +1,8 @@
+"""
+What the verbalization of a match says: what it selects, the values its pattern states
+or leaves to predict, grouped by the object they belong to, and its where conditions.
+"""
+
 from __future__ import annotations
 
 import operator
@@ -9,7 +14,7 @@ from krrood.entity_query_language.core.expression_structure import walk_chain
 from krrood.entity_query_language.core.mapped_variable import Attribute
 from krrood.entity_query_language.core.variable import Literal
 from krrood.entity_query_language.operators.comparator import Comparator
-from krrood.entity_query_language.query.match import Match
+from krrood.entity_query_language.query.match import AttributeMatch, Match
 from krrood.entity_query_language.verbalization.grammar.framework.planner import Planner
 from krrood.entity_query_language.verbalization.microplanning.coordination import (
     group_by_owner,
@@ -38,11 +43,11 @@ class AttributeAssignment:
     verbalised as *"predict …"* rather than an equality.
     """
 
-    comparator: Comparator
+    comparator: Comparator | None
     """
     The source ``attribute == value`` equality, so an ungrouped concrete assignment can
     be said through the shared comparator-predicate path (and pronominalised by
-    coreference) rather than a hand-built genitive.
+    coreference) rather than a hand-built genitive; ``None`` for a predicted attribute.
     """
 
 
@@ -70,18 +75,22 @@ class AttributeGroup:
         """:return: The assignments with a concrete value (the *"given that …"* part).
 
         >>> from krrood.entity_query_language.verbalization.grammar.match.planner import MatchPlanner
-        >>> plan = MatchPlanner(node=a(Robot)(name="R2", battery=...)).plan()
+        >>> robot = a(Robot)(name="R2", operational=True)
+        >>> ProbabilisticBackend().draw_unstated_fields(pattern=robot)
+        >>> plan = MatchPlanner(node=robot).plan()
         >>> len(plan.groups[0].concrete)
-        1
+        2
         """
         return [a for a in self.assignments if not a.is_predicted]
 
     @property
     def predicted(self) -> list[AttributeAssignment]:
-        """:return: The Ellipsis assignments (the *"predict …"* part).
+        """:return: The assignments left to be drawn (the *"predict …"* part).
 
         >>> from krrood.entity_query_language.verbalization.grammar.match.planner import MatchPlanner
-        >>> plan = MatchPlanner(node=a(Robot)(name="R2", battery=...)).plan()
+        >>> robot = a(Robot)(name="R2", operational=True)
+        >>> ProbabilisticBackend().draw_unstated_fields(pattern=robot)
+        >>> plan = MatchPlanner(node=robot).plan()
         >>> len(plan.groups[0].predicted)
         1
         """
@@ -153,9 +162,19 @@ class MatchPlanner(Planner[Match, MatchPlan]):
         match.resolve()
         # Aggregate single-hop equalities by their object via the shared owner-grouping primitive;
         # conditions that are not such an equality (``_as_assignment`` → ``None``) are the remainder.
+        predicted = [
+            attribute_match
+            for attribute_match in match._matches_with_variables_
+            if attribute_match.is_assigned_to_ellipsis
+            and attribute_match.index_access is None
+        ]
         owner_groups, other = group_by_owner(
-            list(match._conditions_),
-            lambda condition: self._as_assignment(condition=condition),
+            [*match._conditions_, *predicted],
+            lambda item: (
+                self._classify_predicted_attribute(attribute_match=item)
+                if isinstance(item, AttributeMatch)
+                else self._as_assignment(condition=item)
+            ),
         )
         groups = [
             AttributeGroup(object=group.owner, assignments=group.items)
@@ -166,6 +185,26 @@ class MatchPlanner(Planner[Match, MatchPlan]):
             groups=groups,
             other_conditions=other,
             where_conditions=list(match._where_conditions_),
+        )
+
+    @staticmethod
+    def _classify_predicted_attribute(
+        *,
+        attribute_match: AttributeMatch,
+    ) -> tuple[SymbolicExpression, AttributeAssignment]:
+        """
+        :param attribute_match: An attribute, not an element of a list, the pattern
+            assigns ``...``.
+        :return: ``(object, assignment)`` grouped by the attribute's immediate owner, as
+            :meth:`_as_assignment` groups an equality.
+        """
+        chain, root = walk_chain(attribute_match.attribute)
+        owner = chain[-2] if len(chain) >= 2 else root
+        return owner, AttributeAssignment(
+            attribute=chain[-1],
+            value=attribute_match.assigned_variable,
+            is_predicted=True,
+            comparator=None,
         )
 
     @staticmethod

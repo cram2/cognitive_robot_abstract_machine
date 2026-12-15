@@ -70,7 +70,7 @@ def test_match_keyword_naming_a_property_of_the_matched_type_is_left_out_of_cons
 
 
 def test_match_keyword_naming_a_method_of_the_matched_type_is_left_out_of_construction():
-    rectangle = a(Rectangle)(width=3.0, height=4.0, perimeter=...)
+    rectangle = a(Rectangle)(width=3.0, height=4.0)
     assert rectangle.construct_instance() == Rectangle(width=3.0, height=4.0)
 
 

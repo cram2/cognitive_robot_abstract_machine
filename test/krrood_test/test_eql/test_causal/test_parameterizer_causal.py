@@ -47,26 +47,26 @@ class AssemblyAggregations(AggregationStatistic[Assembly]):
 
 
 def test_cause_is_registered_as_a_search_cause_variable():
-    match = a(Pick)(arm=cause, status=...)
+    match = a(Pick)(arm=cause)
     parameters = UnderspecifiedParameters(statement=match)
     assert len(parameters.search_cause_variables) == 1
     assert parameters.search_cause_variables[0].name == "Pick.arm"
 
 
 def test_cause_variable_is_also_a_registered_variable():
-    match = a(Pick)(arm=cause, status=...)
+    match = a(Pick)(arm=cause)
     parameters = UnderspecifiedParameters(statement=match)
     assert "Pick.arm" in parameters.variables
 
 
 def test_without_cause_no_search_cause_variables_are_registered():
-    match = a(Pick)(arm=0.3, status=...)
+    match = a(Pick)(arm=0.3)
     parameters = UnderspecifiedParameters(statement=match)
     assert parameters.search_cause_variables == []
 
 
 def test_causes_effect_condition_registers_its_effect_variable():
-    match = a(Pick)(arm=cause, status=...)
+    match = a(Pick)(arm=cause)
     match.causes_effect(match.status == Status.SUCCESS)
     parameters = UnderspecifiedParameters(statement=match)
     assert len(parameters.effect_variables_from_causes_effect) == 1
@@ -74,13 +74,13 @@ def test_causes_effect_condition_registers_its_effect_variable():
 
 
 def test_without_causes_effect_no_effect_variables_are_registered():
-    match = a(Pick)(arm=cause, status=...)
+    match = a(Pick)(arm=cause)
     parameters = UnderspecifiedParameters(statement=match)
     assert parameters.effect_variables_from_causes_effect == []
 
 
 def test_causes_effect_conjunction_registers_every_effect_variable():
-    match = a(Pick)(arm=cause, status=...)
+    match = a(Pick)(arm=cause)
     match.causes_effect(match.status == Status.SUCCESS, match.arm == 0.3)
     parameters = UnderspecifiedParameters(statement=match)
     names = {v.name for v in parameters.effect_variables_from_causes_effect}
@@ -100,7 +100,7 @@ def test_cause_on_an_aggregation_statistic_resolves_its_return_type():
     """
     match = an(Assembly)(
         component_count=cause,
-        components=[a(Component)(weight=...)],
+        components=[a(Component)()],
     )
     parameters = UnderspecifiedParameters(statement=match)
     assert len(parameters.search_cause_variables) == 1
@@ -113,7 +113,7 @@ def test_cause_on_an_aggregation_statistic_resolves_its_return_type():
 def test_confounder_on_an_aggregation_statistic_resolves_its_return_type():
     match = an(Assembly)(
         component_count=confounder,
-        components=[a(Component)(weight=...)],
+        components=[a(Component)()],
     )
     parameters = UnderspecifiedParameters(statement=match)
     assert len(parameters.search_confounder_variables) == 1

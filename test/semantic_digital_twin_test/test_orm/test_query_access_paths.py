@@ -217,11 +217,7 @@ def test_a_pose_2d_built_by_a_query_takes_the_values_sampled_from_the_learned_mo
     [sampled] = ProbabilisticBackend(
         model_registry=DictRegistry(models={Pose2Dimensional: model}),
         number_of_samples=1,
-    ).evaluate(
-        expression=a(Pose2Dimensional)(
-            position=a(Point2Dimensional)(x=..., y=...), yaw=...
-        )
-    )
+    ).evaluate(expression=a(Pose2Dimensional)(position=a(Point2Dimensional)()))
 
     [actual] = (
         FeatureExtractor.from_instances(instances=[sampled])

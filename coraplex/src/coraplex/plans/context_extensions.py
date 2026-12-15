@@ -1,6 +1,12 @@
+"""
+The context extensions the nodes of a plan read: the robot, and how underspecified
+statements are grounded.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import partial
 
 
 from cramph.context import ContextExtension
@@ -8,6 +14,7 @@ from krrood.entity_query_language.backends import (
     EntityQueryLanguageGenerativeBackend,
     QueryBackend,
 )
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
 from semantic_digital_twin.robots.robot_part_mixins import HasMobileBase
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from semantic_digital_twin.world_description.world_entity import (
@@ -51,13 +58,17 @@ class StatementGrounding(ContextExtension):
     """
 
     query_backend: QueryBackend = field(
-        default_factory=EntityQueryLanguageGenerativeBackend
+        default_factory=partial(
+            EntityQueryLanguageGenerativeBackend,
+            unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS,
+        )
     )
     """
     The backend answering the underspecified statements.
 
     Defaults to the deterministic generative backend, since underspecified actions are
-    constructed (generated).
+    constructed (generated), with every field a statement does not state and that has a
+    default kept at that default.
     """
 
     candidates_to_try: int = 50

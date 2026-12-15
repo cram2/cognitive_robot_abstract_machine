@@ -14,7 +14,7 @@ kernelspec:
 # Underspecified Queries and Generative Backends
 
 A match built with {py:func}`~krrood.entity_query_language.factories.an` is **selective by
-default**: `an(Type)(...).from_(domain=...)` selects from the given domain, and a domain-less
+default**: `an(Type)(field=value).from_(domain=...)` selects from the given domain, and a domain-less
 `an(Type)` selects from the SymbolGraph (for `Symbol` types). To instead **construct new
 instances** from an
 underspecified match, evaluate it with an explicit *generative backend* — either
@@ -40,7 +40,7 @@ keyword arguments that constrain each field:
 ```python
 from krrood.entity_query_language.factories import an, a
 
-query = a(KRROODPosition)(x=..., y=..., z=...)
+query = a(KRROODPosition)()
 ```
 
 The returned object is a {py:class}`~krrood.entity_query_language.query.match.Match` and supports
@@ -61,33 +61,60 @@ sampling).
 ```{note}
 The deterministic
 {py:class}`~krrood.entity_query_language.backends.EntityQueryLanguageGenerativeBackend` instead
-*enumerates*: concrete literals and `variable(..., domain=...)` are used directly, enum `...`
-fields are enumerated over their members, but a free `...` on a non-enum field cannot be enumerated
-and raises. Under the default *selective* evaluation (no generative backend), the same kwargs act
+*enumerates*: concrete literals and `variable(..., domain=...)` are used directly, unstated
+enum fields are enumerated over their members, and an unstated field of any other type keeps
+its default, or raises `UnstatedFieldCannotBeDrawn` if it has none. Under the default
+*selective* evaluation (no generative backend), the same kwargs act
 as ordinary structural equality conditions over existing objects.
 ```
 
-### Ellipsis (`...`) — free variable
+### An unstated field — free variable
 
 ```python
-query = a(KRROODPosition)(x=..., y=..., z=...)
+query = a(KRROODPosition)()
 ```
 
-An `Ellipsis` marks the field as *unconstrained*.  With the `ProbabilisticBackend`, the backend
-samples a value for that dimension from the **marginal** of the probabilistic model — no
-restriction is applied.  Use `...` whenever you genuinely have no prior knowledge about a field.
+A field the pattern does not state is *unconstrained*.  With the `ProbabilisticBackend`, the
+backend samples a value for that dimension from the **marginal** of the probabilistic model —
+no restriction is applied.  `...` stands only for elements of a list, never for a field.
+
+A generative backend's `unstated_field_treatment` decides what happens to an unstated field
+that has a default:
+
+- `UnstatedFieldTreatment.DRAW_EVERY_FIELD` (the default) draws it like any other field.
+- `UnstatedFieldTreatment.KEEP_DEFAULTS` leaves it to its default.
+
+```python
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
+
+backend = ProbabilisticBackend(unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS)
+```
+
+An optional field holding a dataclass, one with a default or typed `Part | None`, keeps its
+default or is `None`.  With `follows_optional_fields=True`, the backend draws it as a nested
+pattern too, except where a pattern enclosing it already builds that dataclass, so drawing
+always ends.  A required field that would close such a cycle raises
+`RequiredFieldsFormACycle`: state it in the pattern.
+
+```python
+backend = ProbabilisticBackend(follows_optional_fields=True)
+```
 
 ```{important}
-`...` can only be used on fields whose Python type appears in
-{py:data}`krrood.random_events.variable.compatible_types` — currently `int`, `float`, `bool`, and
-`enum.Enum` subclasses.  For structured/nested fields, nest another `an(...)` call
-instead of using `...`.
+The `ProbabilisticBackend` draws fields whose Python type appears in
+{py:data}`krrood.random_events.variable.compatible_types` — currently `int`, `float`, `bool`,
+and `enum.Enum` subclasses — and relations when its registry gives their structures.  A
+required field holding a dataclass is drawn as a nested pattern of that dataclass.  A field
+it cannot draw keeps its default, is `None` if its type admits it, and otherwise raises
+`UnstatedFieldCannotBeDrawn`.  Evaluating
+a pattern states the fields it draws in the pattern: its fields are drawn once, by the first
+backend that evaluates it.
 ```
 
 ### Concrete literal — conditioning assignment
 
 ```python
-query = a(KRROODPosition)(x=0.5, y=..., z=...)
+query = a(KRROODPosition)(x=0.5)
 ```
 
 A concrete value becomes a **conditioning assignment**: the model is updated to
@@ -106,7 +133,7 @@ after the model has already been conditioned.
 ```python
 from krrood.entity_query_language.factories import variable
 
-query = a(KRROODPosition)(x=..., y=..., z=variable(int, domain=[1, 2, 3]))
+query = a(KRROODPosition)(z=variable(int, domain=[1, 2, 3]))
 ```
 
 A KRROOD {py:func}`~krrood.entity_query_language.factories.variable` passes the field's domain
@@ -141,7 +168,7 @@ joint distribution.
 
 ```python
 query = a(KRROODPose)(
-    position=a(KRROODPosition)(x=..., y=..., z=...),
+    position=a(KRROODPosition)(),
     orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),  # ← kwargs: condition the model
 )
 query.where(query.position.x > 0.5)   # ← .where(): truncate the conditioned distribution
@@ -179,7 +206,7 @@ class Position:
     z: float
 
 # All fields free — samples from the prior
-query = a(Position)(x=..., y=..., z=...)
+query = a(Position)()
 
 backend = ProbabilisticBackend(number_of_samples=5)
 positions = list(query.evaluate(backend=backend))
@@ -191,7 +218,7 @@ for p in positions:
 
 ```python
 # Fix x=0.5; sample y and z from P(y, z | x=0.5)
-query = a(Position)(x=0.5, y=..., z=...)
+query = a(Position)(x=0.5)
 positions = list(query.evaluate(backend=ProbabilisticBackend(number_of_samples=5)))
 assert all(p.x == 0.5 for p in positions)
 ```
@@ -200,7 +227,7 @@ assert all(p.x == 0.5 for p in positions)
 
 ```python
 # z is sampled only from {1, 2, 3}
-query = a(Position)(x=..., y=..., z=variable(int, domain=[1, 2, 3]))
+query = a(Position)(z=variable(int, domain=[1, 2, 3]))
 positions = list(query.evaluate(backend=ProbabilisticBackend(number_of_samples=5)))
 assert all(p.z in (1, 2, 3) for p in positions)
 ```
@@ -211,7 +238,7 @@ assert all(p.z in (1, 2, 3) for p in positions)
 # Sample only poses where position.x > 0.5.
 # The orientation is fixed by conditioning (kwargs); the x constraint is a range filter (.where).
 query = a(Pose)(
-    position=a(Position)(x=..., y=..., z=...),
+    position=a(Position)(),
     orientation=Orientation(x=0.0, y=0.0, z=0.0, w=1.0),
 )
 query.where(query.position.x > 0.5)
@@ -231,11 +258,8 @@ query = a(NestedAction)(
     pose=a(Pose)(
         position=a(Position)(
             x=0.02,                                    # condition: x is exactly 0.02
-            y=...,                                     # free
-            z=...,                                     # free
-        ),
+        ),                                             # y and z are free
         orientation=an(Orientation)(
-            x=..., y=..., z=...,
             w=variable(float, domain=[0.0, 1.0]),      # truncate: w in {0.0, 1.0}
         ),
     ),
@@ -283,8 +307,8 @@ registry = DictRegistry({NestedAction: learned_model})
 query = a(NestedAction)(
     obj=Body(name="mug"),
     pose=a(KRROODPose)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
     ),
 )
 

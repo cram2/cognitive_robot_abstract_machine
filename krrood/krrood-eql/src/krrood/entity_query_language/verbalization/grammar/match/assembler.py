@@ -1,3 +1,8 @@
+"""
+How a match is said: its opening verb and selection, the values it predicts, the values
+its pattern states and its where conditions.
+"""
+
 from __future__ import annotations
 
 
@@ -45,15 +50,9 @@ _MAX_RESPECTIVELY = 3
 
 class MatchAssembler(Assembler[Match, MatchPlan]):
     """
-    Realise a match into *"Find/Generate <selection> [, and predict its … values]"* with
-    a *"given that"* block (the construction pattern, attributes aggregated per object)
-    and a *"where"* block (the free conditions), each condition its own point.
-
-    The selection and every condition/value are recursed through ``context.child``, so the existing
-    chain / comparator / coreference machinery renders them; this assembler only decides the
-    match-specific structure.
-
-    Reference: :cite:t:`gatt2009simplenlg` — surface realisation.
+    Realise a match into *"Find/Generate <selection>"*, followed when generating by what
+    it predicts, a *"given that"* block of its pattern, attributes aggregated per
+    object, and a *"where"* block of its free conditions, one point each.
 
     >>> verbalize_expression(a(Robot)(name="R2", battery=80))
     "Generate a Robot given that the name and battery of the Robot are 'R2' and 80 respectively"
@@ -71,13 +70,12 @@ class MatchAssembler(Assembler[Match, MatchPlan]):
         >>> verbalize_expression(a(Mission)(assigned_to=a(Robot)(name="R2")))
         "Generate a Mission given that the name of the Robot to which it is assigned is 'R2'"
         """
+        directive = self.context.services.performative_override or Directive.GENERATE
         predict_groups = [group for group in plan.groups if group.predicted]
         inline_predict = self._inline_predict(predict_groups=predict_groups, plan=plan)
 
         header_parts: list[VerbalizationFragment] = [
-            (
-                self.context.services.performative_override or Directive.GENERATE
-            ).as_fragment(),
+            directive.as_fragment(),
             self.context.child(node=plan.selection),
         ]
         if inline_predict is not None:
@@ -108,8 +106,10 @@ class MatchAssembler(Assembler[Match, MatchPlan]):
         predicted attributes are the selection's own (the simple case), else ``None`` (a *"predict"*
         block is used instead — see :meth:`_predict_block`).
 
-        >>> verbalize_expression(a(Robot)(name="R2", battery=...))
-        "Generate a Robot and predict its battery value given that its name is 'R2'"
+        >>> robot = a(Robot)(name="R2", operational=True)
+        >>> verbalize_expression(robot, backend=ProbabilisticBackend())  # doctest: +NORMALIZE_WHITESPACE
+        "Generate a Robot and predict its battery value given that the name and
+        operational of the Robot are 'R2' and True respectively"
         """
         if len(predict_groups) != 1:
             return None
@@ -133,8 +133,12 @@ class MatchAssembler(Assembler[Match, MatchPlan]):
         """:return: The *"and predict"* block — one point per object whose attributes are generated
         (*"x, y, and z of its position"*, or *"its <attrs>"* for the selection's own).
 
-        >>> verbalize_expression(a(Mission)(assigned_to=a(Robot)(battery=...)))
-        'Generate a Mission and predict the battery of the Robot to which it is assigned'
+        >>> robot = a(Robot)(name="R2", operational=True)
+        >>> mission = a(Mission)(assigned_to=robot, priority=1)
+        >>> verbalize_expression(mission, backend=ProbabilisticBackend())  # doctest: +NORMALIZE_WHITESPACE
+        "Generate a Mission and predict the battery of the Robot to which it is
+        assigned, given that the name and operational of the Robot are 'R2' and True
+        respectively, and its priority is 1"
         """
         points = [
             self._predict_point(group=group, plan=plan) for group in predict_groups
@@ -154,8 +158,12 @@ class MatchAssembler(Assembler[Match, MatchPlan]):
         attributes or *"<attrs> of <object>"* (*"the x, y, and z of its position"*) for a sub-object;
         :meth:`_predict_block` wraps these under the shared *"and predict"* header.
 
-        >>> verbalize_expression(a(Mission)(assigned_to=a(Robot)(battery=...)))
-        'Generate a Mission and predict the battery of the Robot to which it is assigned'
+        >>> robot = a(Robot)(name="R2", operational=True)
+        >>> mission = a(Mission)(assigned_to=robot, priority=1)
+        >>> verbalize_expression(mission, backend=ProbabilisticBackend())  # doctest: +NORMALIZE_WHITESPACE
+        "Generate a Mission and predict the battery of the Robot to which it is
+        assigned, given that the name and operational of the Robot are 'R2' and True
+        respectively, and its priority is 1"
         """
         return self._owned_attributes(
             attributes=[assignment.attribute for assignment in group.predicted],

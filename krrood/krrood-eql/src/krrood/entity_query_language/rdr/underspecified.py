@@ -1,61 +1,54 @@
 """
-Adapter from an underspecified EQL ``Match`` to RDR attribute inference.
+Adapter from an EQL ``Match`` and the name of an attribute to RDR attribute inference:
 
-An underspecified query marks the attributes to infer with ``...`` (Ellipsis) and may
-carry concrete attribute constraints plus a domain of instances, e.g.::
-
-    an(Animal)(hair=True, species=...).from_(animals)
-
-This adapter reads that query: it locates the ``...`` inference targets, keeps the
-concrete attributes as an ordinary EQL filter (the ellipsis conditions stripped out), and
-streams the domain instances that pass the filter — the cases an RDR backend then fills.
-
-Single-class RDR fills a single, scalar attribute; an ``...`` slot whose declared type is
-an unbounded iterable (``list``/``set``/...) is rejected here and left to a future
-``MultiClassRDR``.
+the match's stated values filter its domain into the cases an RDR backend fills, as in
+``an(Animal)(hair=True).from_(animals)`` with the target ``species``. Only a single,
+scalar attribute is inferred.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import cached_property
 
-from typing_extensions import (
-    Any,
-    Iterator,
-    List,
-    Type,
-)
+from typing_extensions import Any, Iterator
 
+from krrood.entity_query_language.class_diagram_lookup import get_wrapped_field
 from krrood.entity_query_language.core.variable import Variable
-from krrood.entity_query_language.factories import entity
-from krrood.entity_query_language.query.match import AttributeMatch, Match
+from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.rdr.exceptions import (
-    MultipleInferenceTargets,
-    NoInferenceTarget,
     UndeclaredInferenceTarget,
     UnsupportedInferenceTarget,
 )
-from krrood.entity_query_language.class_diagram_lookup import get_wrapped_field
+
+# %% match parser
 
 
 @dataclass(kw_only=True)
 class RippleDownRulesMatchParser:
     """
-    Reads an underspecified :class:`Match` for RDR-based attribute inference.
+    Reads a :class:`Match` for RDR-based inference of one attribute of its cases.
     """
 
     match: Match
     """
-    The underspecified query whose ``...`` attributes are inferred.
+    The query whose matching instances are the cases.
+    """
+
+    target_attribute_name: str
+    """
+    The name of the single-valued field of the case type to infer.
     """
 
     def __post_init__(self) -> None:
-        # The properties below read attributes that exist only on a resolved match.
+        """
+        :raises UndeclaredInferenceTarget: If the target is not a field of the case type.
+        :raises UnsupportedInferenceTarget: If the target holds a collection.
+        """
+        self._guard_single_valued()
         self.match.resolve()
 
     @property
-    def case_type(self) -> Type:
+    def case_type(self) -> type:
         """
         The type whose instances are being completed (e.g. ``Animal``).
         """
@@ -68,73 +61,24 @@ class RippleDownRulesMatchParser:
         """
         return self.match._variable_
 
-    @cached_property
-    def inference_targets(self) -> List[AttributeMatch]:
-        """
-        The ``...`` attribute leaves to infer (each validated as single-valued).
-        """
-        targets = [
-            attribute_match
-            for attribute_match in self.match._matches_with_variables_
-            if attribute_match.is_assigned_to_ellipsis
-        ]
-        for target in targets:
-            self._guard_single_valued(target=target)
-        return targets
-
-    def single_target(self) -> AttributeMatch:
-        """:return: The sole inference target, enforcing the single-class invariant."""
-        targets = self.inference_targets
-        if not targets:
-            raise NoInferenceTarget(case_type=self.case_type)
-        if len(targets) > 1:
-            raise MultipleInferenceTargets(
-                attribute_names=[target.attribute_name for target in targets]
-            )
-        return targets[0]
-
-    @property
-    def target_attribute_name(self) -> str:
-        """
-        The name of the single attribute this query asks to infer.
-        """
-        return self.single_target().attribute_name
-
     def filtered_cases(self) -> Iterator[Any]:
         """
-        Lazily yield the domain instances that satisfy the concrete (non-``...``)
-        constraints — ordinary EQL evaluation, with the ellipsis conditions stripped.
+        Lazily yield the domain instances that satisfy the values the match states.
         """
-        query = entity(self.variable)
-        conditions = self._concrete_conditions()
-        if conditions:
-            query = query.where(*conditions)
-        return query.evaluate()
+        return self.match.evaluate()
 
-    def _concrete_conditions(self) -> List[Any]:
+    def _guard_single_valued(self) -> None:
         """
-        Fresh comparator nodes for the concrete attribute constraints (``...`` dropped).
-        """
-        conditions: List[Any] = []
-        for leaf in self.match._matches_with_variables_:
-            if leaf.is_assigned_to_ellipsis:
-                continue
-            attribute = getattr(self.variable, leaf.attribute_name)
-            conditions.append(attribute == leaf.assigned_variable._value_)
-        return conditions
-
-    def _guard_single_valued(self, *, target: AttributeMatch) -> None:
-        """
-        :raises UndeclaredInferenceTarget: If ``target`` is not a declared field of the
+        :raises UndeclaredInferenceTarget: If the target is not a declared field of the
             case type.
-        :raises UnsupportedInferenceTarget: If ``target``'s field holds a collection.
+        :raises UnsupportedInferenceTarget: If the target's field holds a collection.
         """
-        wrapped_field = get_wrapped_field(self.case_type, target.attribute_name)
+        wrapped_field = get_wrapped_field(self.case_type, self.target_attribute_name)
         if wrapped_field is None:
             raise UndeclaredInferenceTarget(
-                case_type=self.case_type, attribute_name=target.attribute_name
+                case_type=self.case_type, attribute_name=self.target_attribute_name
             )
         if wrapped_field.holds_collection:
             raise UnsupportedInferenceTarget(
-                case_type=self.case_type, attribute_name=target.attribute_name
+                case_type=self.case_type, attribute_name=self.target_attribute_name
             )

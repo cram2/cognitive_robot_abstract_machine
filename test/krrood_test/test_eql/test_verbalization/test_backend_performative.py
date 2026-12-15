@@ -18,7 +18,10 @@ from krrood.entity_query_language.verbalization.pipeline import (
     directive_for_backend,
     verbalize_expression,
 )
-from krrood.entity_query_language.verbalization.vocabulary.english import Directive
+from krrood.entity_query_language.verbalization.vocabulary.english import (
+    Directive,
+    Keywords,
+)
 
 
 @dataclass(kw_only=True)
@@ -30,6 +33,15 @@ class Position:
     x: float
     y: float
     z: float
+
+
+@dataclass(kw_only=True)
+class Segment:
+    """
+    A structural type with a nested pattern.
+    """
+
+    start: Position
 
 
 def test_match_without_backend_defaults_to_generate():
@@ -89,3 +101,24 @@ def test_directive_for_backend_maps_backend_kind_to_verb():
     assert directive_for_backend(None) is None
     assert directive_for_backend(ProbabilisticBackend()) is Directive.GENERATE
     assert directive_for_backend(EntityQueryLanguageBackend()) is Directive.FIND
+
+
+# %% unstated fields
+
+
+def test_selective_backend_does_not_predict_an_unstated_field():
+    """
+    A selective backend reads an unstated field as any value, which states nothing.
+    """
+    text = verbalize_expression(
+        a(Segment)(start=a(Position)(x=1)), backend=EntityQueryLanguageBackend()
+    )
+    assert Keywords.PREDICT.text not in text
+
+
+def test_generative_backend_predicts_an_unstated_field():
+    """
+    A generative backend draws an unstated field, so it is said as predicted.
+    """
+    text = verbalize_expression(a(Position)(x=1), backend=ProbabilisticBackend())
+    assert Keywords.PREDICT.text in text

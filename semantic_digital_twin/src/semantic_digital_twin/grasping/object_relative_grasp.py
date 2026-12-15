@@ -6,7 +6,7 @@ taking it, and what happened when a robot tried them.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field
 
 from typing_extensions import TYPE_CHECKING, Self
 
@@ -82,8 +82,8 @@ def _any_displacement() -> Match[Displacement]:
     :return: A pattern of a displacement with every component left free.
     """
     return a(Displacement)(
-        translation=a(Vector3Dimensional)(x=..., y=..., z=...),
-        rotation_vector=a(Vector3Dimensional)(x=..., y=..., z=...),
+        translation=a(Vector3Dimensional)(),
+        rotation_vector=a(Vector3Dimensional)(),
     )
 
 
@@ -107,20 +107,11 @@ class ObjectRelativeGrasp(ABC):
         """
         :param result: The result the grasp is asked to have had; any result when
             ``None``.
-        :return: A pattern of this kind of grasp with every parameter left free, for a
-            statement to narrow down with ``where``.
+        :return: A pattern of this kind of grasp that states none of its parameters, so
+            a generative backend draws them, for a statement to narrow down with
+            ``where``.
         """
-        result_field_names = {
-            result_field.name for result_field in fields(ObjectRelativeGrasp)
-        }
-        return a(cls)(
-            **{
-                parameter.name: ...
-                for parameter in fields(cls)
-                if parameter.name not in result_field_names
-            },
-            result=result,
-        )
+        return a(cls)(result=result)
 
     @abstractmethod
     def reaches_surface_of(self, *, graspable: IsGraspable) -> bool:

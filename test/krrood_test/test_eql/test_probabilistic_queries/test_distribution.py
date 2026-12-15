@@ -21,11 +21,11 @@ def test_distribution_conditions_and_truncates():
     circuit, var_a, var_b, var_c = build_three_independent_variables_circuit()
     backend = ProbabilisticBackend(model_registry=DictRegistry(models={Coin: circuit}))
 
-    x = a(Coin)(a=..., b=..., c=1.5)
+    x = a(Coin)(c=1.5)
     x.where(x.a > 0.2)
     result = distribution_of(x).first(backend=backend)
 
-    # a=..., b=... are free; c=1.5 conditions the circuit (a point mass at 1.5, not
+    # a and b are free; c=1.5 conditions the circuit (a point mass at 1.5, not
     # dropped from the model's variables); a > 0.2 truncates
     assert {v.name for v in result.variables} == {"Coin.a", "Coin.b", "Coin.c"}
 
@@ -44,7 +44,7 @@ def test_distribution_narrowed_to_selected_variables():
     circuit, var_a, var_b, var_c = build_three_independent_variables_circuit()
     backend = ProbabilisticBackend(model_registry=DictRegistry(models={Coin: circuit}))
 
-    x = a(Coin)(a=..., b=..., c=1.5)
+    x = a(Coin)(c=1.5)
     x.where(x.a > 0.2)
     result = distribution_of(x, marginalize_for=(x.a,)).first(backend=backend)
 
@@ -57,7 +57,7 @@ def test_distribution_no_conditions_or_where_is_the_full_joint():
     circuit, var_a, var_b, var_c = build_three_independent_variables_circuit()
     backend = ProbabilisticBackend(model_registry=DictRegistry(models={Coin: circuit}))
 
-    x = a(Coin)(a=..., b=..., c=...)
+    x = a(Coin)()
     result = distribution_of(x).first(backend=backend)
 
     assert {v.name for v in result.variables} == {"Coin.a", "Coin.b", "Coin.c"}

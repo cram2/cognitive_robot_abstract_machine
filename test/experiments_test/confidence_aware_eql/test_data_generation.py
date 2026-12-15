@@ -15,6 +15,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 
 from experiments.confidence_aware_eql.confidence_model import ConfidenceModel
 from experiments.confidence_aware_eql.data_generation import (
+    InertialMassDrawing,
     MassDistribution,
     generate_familiar_objects,
 )
@@ -35,8 +36,10 @@ def test_underspecified_query_has_exactly_one_mass_variable():
     would raise loudly instead of silently leaving the mass unset, and this test
     would catch the change first.
     """
-    query = a(Cup)(root=a(Body)(inertial=an(Inertial)(mass=...)))
-    parameters = UnderspecifiedParameters(statement=query)
+    query = a(Cup)(root=a(Body)(inertial=an(Inertial)()))
+    parameters = UnderspecifiedParameters(
+        statement=query, field_drawing=InertialMassDrawing()
+    )
     assert len(parameters.variables) == 1
 
 

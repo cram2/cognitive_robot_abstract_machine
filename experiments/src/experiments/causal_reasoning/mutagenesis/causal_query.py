@@ -353,17 +353,9 @@ class BranchingAtomCountCausalQuery:
         """
         query = a(MutagenesisMolecule)(
             indicator_1=confounder,
-            logp=...,
-            lumo=...,
-            mutagenic=...,
             branching_atom_count=cause,
-            atoms=[
-                a(MutagenesisAtom)(
-                    element=..., atom_type=..., charge=..., bond_count=...
-                )
-                for _ in range(atom_count)
-            ],
-            bonds=[a(MutagenesisBond)(bond_type=...) for _ in range(bond_count)],
+            atoms=[a(MutagenesisAtom)() for _ in range(atom_count)],
+            bonds=[a(MutagenesisBond)() for _ in range(bond_count)],
         )
         query.causes_effect(query.mutagenic == True)
         return query

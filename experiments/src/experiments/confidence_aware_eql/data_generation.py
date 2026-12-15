@@ -14,11 +14,29 @@ from dataclasses import dataclass
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import a, an
 from krrood.parametrization.model_registries import DictRegistry
-from krrood.parametrization.parameterizer import UnderspecifiedParameters
+from krrood.entity_query_language.query.unstated_fields import UnstatedField
+from krrood.parametrization.parameterizer import (
+    RandomVariableDrawing,
+    UnderspecifiedParameters,
+)
 from krrood.probabilistic_models.probabilistic_circuit.rx.helper import fully_factorized
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.world_entity import Body
 from typing_extensions import Any
+
+
+@dataclass(kw_only=True)
+class InertialMassDrawing(RandomVariableDrawing):
+    """
+    Drawing only the mass of an inertial; every other field a pattern does not state
+    keeps its default.
+    """
+
+    def can_draw(self, *, unstated_field: UnstatedField) -> bool:
+        """
+        Unlike :meth:`RandomVariableDrawing.can_draw`, only the mass of an inertial.
+        """
+        return unstated_field.owner_type is Inertial and unstated_field.name == "mass"
 
 
 @dataclass(kw_only=True)
@@ -57,9 +75,11 @@ class MassDistribution:
 
         :return: The generated objects.
         """
-        query = a(self.object_class)(root=a(Body)(inertial=an(Inertial)(mass=...)))
+        query = a(self.object_class)(root=a(Body)(inertial=an(Inertial)()))
         query.limit(n=self.number_of_samples)
-        parameters = UnderspecifiedParameters(statement=query)
+        parameters = UnderspecifiedParameters(
+            statement=query, field_drawing=InertialMassDrawing()
+        )
         [mass_variable] = parameters.variables.values()
 
         circuit = fully_factorized(

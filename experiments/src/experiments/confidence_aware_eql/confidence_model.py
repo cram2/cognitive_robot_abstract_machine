@@ -14,6 +14,8 @@ import dataclasses
 from dataclasses import dataclass
 
 import numpy as np
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
+from krrood.parametrization.parameterizer import RandomVariableDrawing
 from krrood.entity_query_language.factories import a
 from krrood.entity_query_language.query.match import Match
 from krrood.exceptions import DataclassException
@@ -74,18 +76,14 @@ class AmbiguousThresholdError(DataclassException):
 
 def _build_grounding_query(domain_class: type, instance: Any) -> Match:
     """
-    Build a query mirroring an instance's collection structure for relational grounding.
-
-    Every constructor field of ``domain_class`` without a default is filled with an
-    ellipsis placeholder, except for the class's collection relationships - found
-    through the same DAO schema :class:`RelationalProbabilisticCircuit` uses to
-    discover its exchangeable parts - which are expanded into one recursively built
-    sub-query per actual child, so the grounded circuit's structure matches the
-    instance being scored.
+    Build a query mirroring an instance's collection structure for relational grounding:
+    a sub-query per child of each collection relationship, every other field without a
+    default left to be drawn and every field with one kept at it.
 
     :param domain_class: The domain class the query is built for.
     :param instance: The domain instance whose collection structure the query mirrors.
-    :return: A resolved query ready to pass to :meth:`RelationalProbabilisticCircuit.ground`.
+    :return: A resolved query ready to pass to
+        :meth:`RelationalProbabilisticCircuit.ground`.
     """
     schema = get_dao_schema(get_data_access_object_class(type(instance)))
     collection_relationships = {
@@ -100,12 +98,10 @@ def _build_grounding_query(domain_class: type, instance: Any) -> Match:
                 _build_grounding_query(child_domain_type, child)
                 for child in getattr(instance, field.name)
             ]
-        elif (
-            field.default is dataclasses.MISSING
-            and field.default_factory is dataclasses.MISSING
-        ):
-            kwargs[field.name] = ...
     query = a(domain_class)(**kwargs)
+    RandomVariableDrawing(
+        unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
+    ).draw_unstated_fields(pattern=query)
     query.resolve()
     return query
 

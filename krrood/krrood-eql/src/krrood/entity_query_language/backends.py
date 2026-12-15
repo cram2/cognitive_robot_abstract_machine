@@ -7,6 +7,7 @@ import enum
 import uuid
 from abc import abstractmethod, ABC
 from dataclasses import dataclass, field
+from inspect import isclass
 from typing_extensions import ClassVar, Iterable, Iterator, TypeVar
 
 import logging
@@ -24,11 +25,14 @@ from krrood.entity_query_language.evaluable import Evaluable
 from krrood.entity_query_language.exceptions import (
     BackendCannotEvaluateCause,
     GenerativeBackendQueryIsNotUnderspecifiedVariable,
-    SelectiveBackendCannotResolveEllipsisMatch,
     UnderspecifiedStatementInfeasibleForEntityQueryLanguageGeneration,
 )
 from krrood.entity_query_language.factories import set_of, variable
 from krrood.entity_query_language.query.match import Match, AttributeMatch
+from krrood.entity_query_language.query.unstated_field_drawing import (
+    UnstatedFieldDrawing,
+)
+from krrood.entity_query_language.query.unstated_fields import UnstatedField
 from krrood.patterns.classproperty import classproperty
 
 logger = logging.getLogger(__name__)
@@ -112,8 +116,6 @@ class SelectiveBackend(QueryBackend, ABC):
     """
 
     def evaluate(self, *, expression: Evaluable) -> Iterable[T]:
-        if isinstance(expression, Match) and expression._has_ellipsis_attributes_:
-            raise SelectiveBackendCannotResolveEllipsisMatch(match=expression)
         self._warn_or_raise_on_unresolved_cause_(expression=expression)
         yield from self._evaluate(expression=expression)
 
@@ -122,9 +124,10 @@ class SelectiveBackend(QueryBackend, ABC):
 
 
 @dataclass(kw_only=True)
-class GenerativeBackend(QueryBackend, ABC):
+class GenerativeBackend(QueryBackend, UnstatedFieldDrawing, ABC):
     """
-    Generative backends are backends that generate new elements.
+    Generative backends are backends that generate new elements, drawing the fields a
+    pattern does not state.
 
     Generative backends have to take match expressions as input, since they need to construct new objects, and currently
     {py:class}`~krrood.entity_query_language.query.match.Match` is the only way to do so.
@@ -140,6 +143,7 @@ class GenerativeBackend(QueryBackend, ABC):
             raise GenerativeBackendQueryIsNotUnderspecifiedVariable(
                 expression=expression
             )
+        self.draw_unstated_fields(pattern=expression)
         yield from self._evaluate(expression=expression)
 
     @abstractmethod
@@ -184,6 +188,16 @@ class EntityQueryLanguageGenerativeBackend(GenerativeBackend):
         """
         return True
 
+    def can_draw(self, *, unstated_field: UnstatedField) -> bool:
+        """
+        Only an enum field can be drawn: its values are enumerated.
+        """
+        return (
+            not unstated_field.holds_collection
+            and isclass(unstated_field.value_type)
+            and issubclass(unstated_field.value_type, enum.Enum)
+        )
+
     def _evaluate(self, *, expression: Match[T]) -> Iterable[T]:
         self._warn_or_raise_on_unresolved_cause_(expression=expression)
         enumerated_variables: dict[uuid.UUID, Selectable] = {}
@@ -218,7 +232,7 @@ class EntityQueryLanguageGenerativeBackend(GenerativeBackend):
 
         :param attribute_match: The attribute match to check.
         :raises UnderspecifiedStatementInfeasibleForEntityQueryLanguageGeneration: If a
-            non-enum leaf is left fully unspecified (``...`` or ``cause``), which
+            non-enum leaf is left to be drawn or marked ``cause``, which
             deterministic generation cannot enumerate (use the
             :class:`~krrood.parametrization.probabilistic_backend.ProbabilisticBackend` instead).
         """

@@ -193,7 +193,7 @@ def test_drawing_no_grasps_draws_none(carton):
 
 
 def test_every_parameter_of_a_surface_grasp_needs_bounds():
-    statement = a(SurfaceGrasp)(yaw=..., height=..., depth=..., pitch=..., roll=...)
+    statement = a(SurfaceGrasp)()
     statement.where(statement.yaw < 1.0)
 
     with pytest.raises(UnboundedParameterError):

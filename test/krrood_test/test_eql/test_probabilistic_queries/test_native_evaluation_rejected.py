@@ -22,7 +22,7 @@ from ._fixtures import Coin
 
 
 def test_distribution_of_native_evaluation_rejected():
-    match = a(Coin)(a=..., b=..., c=...)
+    match = a(Coin)()
     query = distribution_of(match)
 
     with pytest.raises(BackendCannotEvaluateProbabilisticQuery):

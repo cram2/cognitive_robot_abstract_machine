@@ -33,6 +33,10 @@ from krrood.entity_query_language.core.mapped_variable import (
 from krrood.entity_query_language.operators.arithmetic import ArithmeticOperation
 from krrood.entity_query_language.operators.comparator import Comparator
 from krrood.entity_query_language.query.match import Match
+from krrood.entity_query_language.query.unstated_field_drawing import (
+    UnstatedFieldDrawing,
+)
+from krrood.entity_query_language.query.unstated_fields import UnstatedField
 from krrood.entity_query_language.query.query_modifiers import HasQueryModifiers
 from krrood.entity_query_language.core.base_expressions import UnificationDict
 from ..dataset.example_classes import KRROODPositions, KRROODPosition
@@ -374,62 +378,23 @@ def test_a_uses_explicit_target_type_for_unannotated_callable():
     assert match._type_ is KRROODPosition
 
 
-# %% Match._has_ellipsis_attributes_
-
-
-def test_has_ellipsis_attributes_true_for_direct_ellipsis():
-    match = a(KRROODPosition)(x=..., y=2, z=3)
-    assert match._has_ellipsis_attributes_ is True
-
-
-def test_has_ellipsis_attributes_false_without_ellipsis():
-    match = a(KRROODPosition)(x=1, y=2, z=3)
-    assert match._has_ellipsis_attributes_ is False
-
-
-def test_has_ellipsis_attributes_true_for_nested_ellipsis():
-    match = a(KRROODPositions)(
-        positions=[a(KRROODPosition)(x=..., y=2, z=3)],
-        some_strings=["a"],
-    )
-    assert match._has_ellipsis_attributes_ is True
-
-
-def test_has_ellipsis_attributes_true_for_ellipsis_element_in_plain_list():
-    """
-    An ``...`` element sitting inside an otherwise-concrete list (no nested ``Match``
-    elements) is still resolved as one literal-valued attribute match, but is just as
-    underspecified as a direct ``x=...`` assignment.
-    """
-    match = a(KRROODPositions)(
-        positions=[KRROODPosition(x=1, y=2, z=3)],
-        some_strings=["a", ..., "c"],
-    )
-    assert match._has_ellipsis_attributes_ is True
-
-
-def test_has_ellipsis_attributes_true_for_ellipsis_mixed_with_nested_match_in_list():
-    match = a(KRROODPositions)(
-        positions=[a(KRROODPosition)(x=1, y=2, z=3), ...],
-        some_strings=["a", "b"],
-    )
-    assert match._has_ellipsis_attributes_ is True
-
-
-def test_has_ellipsis_attributes_true_for_ellipsis_element_in_plain_set():
-    match = a(KRROODPositions)(
-        positions=[KRROODPosition(x=1, y=2, z=3)],
-        some_strings={"a", ..., "c"},
-    )
-    assert match._has_ellipsis_attributes_ is True
-
-
 # %% AttributeMatch.is_assigned_to_ellipsis
 
 
-def test_is_assigned_to_ellipsis_only_for_the_attribute_assigned_an_ellipsis():
-    match = a(KRROODPosition)(x=..., y=2, z=3)
+@dataclass(kw_only=True)
+class EveryFieldDrawing(UnstatedFieldDrawing):
+    """
+    Drawing that can draw every unstated field.
+    """
+
+    def can_draw(self, *, unstated_field: UnstatedField) -> bool:
+        return True
+
+
+def test_is_assigned_to_ellipsis_only_for_the_drawn_attribute():
+    match = a(KRROODPosition)(y=2, z=3)
     match.resolve()
+    EveryFieldDrawing().draw_unstated_fields(pattern=match)
 
     unspecified_attribute_names = [
         attribute_match.attribute_name

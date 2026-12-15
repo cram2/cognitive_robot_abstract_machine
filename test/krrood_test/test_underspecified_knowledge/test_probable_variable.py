@@ -15,12 +15,21 @@ from ..dataset.example_classes import (
     KRROODOrientation,
     KRROODPositions,
 )
+from krrood.entity_query_language.query.match import Match
+from krrood.parametrization.parameterizer import RandomVariableDrawing
+
+
+def drawn(pattern: Match) -> Match:
+    """
+    :param pattern: A pattern.
+    :return: The pattern, with every field it does not state left to be drawn.
+    """
+    RandomVariableDrawing().draw_unstated_fields(pattern=pattern)
+    return pattern
 
 
 def test_query_writing_with_match_and_copy():
-    var = a(KRROODPose)(
-        position=a(KRROODPosition)(x=0.1, y=..., z=...), orientation=None
-    )
+    var = drawn(a(KRROODPose)(position=a(KRROODPosition)(x=0.1), orientation=None))
 
     obj = var.construct_instance()
     assert obj.position.x == 0.1
@@ -30,9 +39,11 @@ def test_query_writing_with_match_and_copy():
 
 
 def test_probable_variable_with_concrete_kwarg():
-    prob_q = a(KRROODPose)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),
+    prob_q = drawn(
+        a(KRROODPose)(
+            position=a(KRROODPosition)(),
+            orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),
+        )
     )
     prob_q.where(prob_q.position.x > 0.5)
     instance = prob_q.construct_instance()
@@ -48,11 +59,11 @@ def test_probable_variable_with_concrete_kwarg():
 
 def test_new_underspecified_with_factory():
 
-    prob_q = a(KRROODPose)(
-        position=a(KRROODPosition.from_abc, target_type=KRROODPosition)(
-            a=..., b=..., c=...
-        ),
-        orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),
+    prob_q = drawn(
+        a(KRROODPose)(
+            position=a(KRROODPosition.from_abc, target_type=KRROODPosition)(),
+            orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),
+        )
     )
     prob_q.where(prob_q.position.x > 0.5)
     prob_q._get_expression_().build()
@@ -69,9 +80,11 @@ def test_new_underspecified_with_factory():
 def test_match_constructs_an_instance_from_bindings_of_its_nested_pattern():
     stated_y, stated_z, bound_x = 1.0, 2.0, 5.0
     orientation = KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0)
-    query = a(KRROODPose)(
-        position=a(KRROODPosition)(x=..., y=stated_y, z=stated_z),
-        orientation=orientation,
+    query = drawn(
+        a(KRROODPose)(
+            position=a(KRROODPosition)(y=stated_y, z=stated_z),
+            orientation=orientation,
+        )
     )
     x = query._find_assigned_variable_(access_path_name="KRROODPose.position.x")
     instance = query._construct_instance_from_bindings_(bindings={x._id_: bound_x})
@@ -85,9 +98,11 @@ def test_match_constructs_list_elements_from_bindings():
     stated_x, bound_y, bound_z = 1.0, 0.0, 3.0
     stated_position = KRROODPosition(x=1, y=2, z=3)
     some_strings = ["a", "b"]
-    query = a(KRROODPositions)(
-        positions=[a(KRROODPosition)(x=stated_x, y=..., z=...), stated_position],
-        some_strings=some_strings,
+    query = drawn(
+        a(KRROODPositions)(
+            positions=[a(KRROODPosition)(x=stated_x), stated_position],
+            some_strings=some_strings,
+        )
     )
     y = query._find_assigned_variable_(
         access_path_name="KRROODPositions.positions[0].y"
@@ -105,7 +120,7 @@ def test_match_constructs_list_elements_from_bindings():
 
 
 def test_constructing_from_bindings_leaves_the_pattern_unchanged():
-    query = a(KRROODPosition)(x=..., y=1.0, z=2.0)
+    query = drawn(a(KRROODPosition)(y=1.0, z=2.0))
     x = query._find_assigned_variable_(access_path_name="KRROODPosition.x")
     query._construct_instance_from_bindings_(bindings={x._id_: 5.0})
     assert query._kwargs_ == {"x": ..., "y": 1.0, "z": 2.0}
@@ -123,13 +138,13 @@ def test_constructing_from_bindings_rejects_an_unbound_pattern_variable():
 
 def test_match_finds_the_variable_its_pattern_assigns_to_an_attribute():
     stated_y, stated_z, bound_x = 1.0, 2.0, 5.0
-    query = a(KRROODPosition)(x=..., y=stated_y, z=stated_z)
+    query = drawn(a(KRROODPosition)(y=stated_y, z=stated_z))
     x = query._find_assigned_variable_(access_path_name="KRROODPosition.x")
     instance = query._construct_instance_from_bindings_(bindings={x._id_: bound_x})
     assert instance == KRROODPosition(x=bound_x, y=stated_y, z=stated_z)
 
 
 def test_finding_the_variable_of_an_attribute_the_pattern_lacks_is_refused():
-    query = a(KRROODPosition)(x=..., y=1.0, z=2.0)
+    query = a(KRROODPosition)(y=1.0, z=2.0)
     with pytest.raises(NoAttributeWithAccessPathName):
         query._find_assigned_variable_(access_path_name="KRROODPosition.w")

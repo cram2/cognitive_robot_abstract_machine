@@ -15,7 +15,7 @@ from ._fixtures import Coin
 
 
 def test_verbalize_distribution_of_match():
-    match = a(Coin)(a=..., b=..., c=1.5)
+    match = a(Coin)(c=1.5)
     match.where(match.a > 0.2)
 
     text = verbalize_expression(distribution_of(match))
@@ -31,7 +31,7 @@ def test_verbalize_distribution_of_match():
 
 
 def test_verbalize_distribution_of_select_all():
-    match = a(Coin)(a=..., b=..., c=...)
+    match = a(Coin)()
 
     text = verbalize_expression(distribution_of(match))
 
@@ -39,7 +39,7 @@ def test_verbalize_distribution_of_select_all():
 
 
 def test_verbalize_distribution_of_narrowed_to_variables():
-    match = a(Coin)(a=..., b=..., c=1.5)
+    match = a(Coin)(c=1.5)
 
     text = verbalize_expression(distribution_of(match, marginalize_for=(match.a,)))
 

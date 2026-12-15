@@ -25,7 +25,9 @@ from krrood.entity_query_language.verbalization.pipeline import (
     VerbalizationPipeline,
     verbalize_expression,
 )
+from krrood.entity_query_language.backends import QueryBackend
 from krrood.entity_query_language.verbalization.grammar_metadata import GrammarMetadata
+from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.verbalization.rendering.formatter import (
     PlainFormatter,
 )
@@ -56,11 +58,11 @@ class Pose:
     orientation: Position
 
 
-def _hierarchical(expression) -> str:
-    """:return: *expression* rendered as a plain-text indented bullet list (point per condition)."""
+def _hierarchical(expression, backend: QueryBackend | None = None) -> str:
+    """:return: *expression*, evaluated with *backend*, rendered as a plain-text indented bullet list (point per condition)."""
     return VerbalizationPipeline(
         renderer=HierarchicalRenderer(formatter=PlainFormatter())
-    ).verbalize(expression=expression)
+    ).verbalize(expression=expression, backend=backend)
 
 
 # %% Generate vs Find
@@ -144,29 +146,35 @@ def test_over_cap_singles_pronominalise_and_coordinate_with_and():
 # %% predict: Ellipsis values folded into the header
 
 
-def test_all_ellipsis_predicts_in_header():
+def test_every_drawn_field_predicts_in_header():
     """
-    All-``Ellipsis`` values are generated → *"and predict its … values"* in the header.
+    Every field a generative backend draws is predicted → *"and predict its … values"*
+    in the header.
     """
-    text = verbalize_expression(a(Position)(x=..., y=..., z=...))
+    text = verbalize_expression(a(Position)(), backend=ProbabilisticBackend())
     assert text == "Generate a Position and predict its x, y, and z values"
 
 
-def test_single_ellipsis_predicts_singular_value():
+def test_single_drawn_field_predicts_singular_value():
     """
     A single predicted attribute uses the singular *"value"*.
     """
-    text = verbalize_expression(a(Position)(x=...))
-    assert text == "Generate a Position and predict its x value"
+    text = verbalize_expression(a(Position)(y=2, z=3), backend=ProbabilisticBackend())
+    assert text == (
+        "Generate a Position and predict its x value given that the y and z of the "
+        "Position are 2 and 3 respectively"
+    )
 
 
-def test_mixed_concrete_and_ellipsis():
+def test_mixed_concrete_and_drawn_fields():
     """
-    Concrete kwargs go to *"given that"*; ``Ellipsis`` kwargs are predicted in the
-    header.
+    Concrete kwargs go to *"given that"*; the fields a generative backend draws are
+    predicted in the header.
     """
-    text = verbalize_expression(a(Position)(x=1, y=...))
-    assert text == ("Generate a Position and predict its y value given that its x is 1")
+    text = verbalize_expression(a(Position)(x=1), backend=ProbabilisticBackend())
+    assert text == (
+        "Generate a Position and predict its y and z values given that its x is 1"
+    )
 
 
 # %% where: free conditions as points
@@ -216,10 +224,10 @@ def test_where_folds_a_range_pair_into_one_between_point():
 
 def _nested_pose():
     """:return: An underspecified pose whose position and orientation are themselves
-    underspecified (all-``Ellipsis``) matches."""
+    patterns that state none of their fields."""
     return a(Pose)(
-        position=a(Position)(x=..., y=..., z=...),
-        orientation=a(Position)(x=..., y=..., z=...),
+        position=a(Position)(),
+        orientation=a(Position)(),
     )
 
 
@@ -228,7 +236,7 @@ def test_nested_predict_groups_per_sub_object():
     Predicted attributes of a nested match group per sub-object into a *"predict"* block
     — *"x, y, and z of its position"* — never the raw ``Ellipsis`` literal.
     """
-    text = _hierarchical(_nested_pose())
+    text = _hierarchical(_nested_pose(), backend=ProbabilisticBackend())
     assert text == (
         "Generate a Pose\n"
         "  and predict\n"
@@ -240,16 +248,17 @@ def test_nested_predict_groups_per_sub_object():
 
 def test_nested_predict_with_where_range_on_sub_object():
     """
-    A nested predict block coexists with a ``where`` block that folds a sub- object
-    range.
+    A nested predict block, the unstated orientation drawn as well, coexists with a
+    ``where`` block that folds a sub- object range.
     """
-    pose = a(Pose)(position=a(Position)(x=..., y=..., z=...))
+    pose = a(Pose)(position=a(Position)())
     pose.where(pose.position.x > 0.0, pose.position.x < 5.0)
-    text = _hierarchical(pose)
+    text = _hierarchical(pose, backend=ProbabilisticBackend())
     assert text == (
         "Generate a Pose\n"
         "  and predict\n"
         "    - the x, y, and z of its position\n"
+        "    - the x, y, and z of its orientation\n"
         "  where\n"
         "    - the x of its position is between 0.0 and 5.0"
     )

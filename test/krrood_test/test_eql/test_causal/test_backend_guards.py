@@ -9,7 +9,6 @@ from krrood.entity_query_language.backends import (
 )
 from krrood.entity_query_language.exceptions import (
     BackendCannotEvaluateCause,
-    SelectiveBackendCannotResolveEllipsisMatch,
     UnderspecifiedStatementInfeasibleForEntityQueryLanguageGeneration,
 )
 from krrood.entity_query_language.factories import a, cause
@@ -45,10 +44,10 @@ def test_selective_backend_raises_when_configured_to_raise():
         list(match.evaluate(backend=backend))
 
 
-def test_selective_backend_still_rejects_a_plain_ellipsis_attribute():
-    match = a(Pick)(arm=..., grasped=True).from_(domain=[Pick(arm=0.3, grasped=True)])
-    with pytest.raises(SelectiveBackendCannotResolveEllipsisMatch):
-        list(match.evaluate(backend=EntityQueryLanguageBackend()))
+def test_selective_backend_reads_a_plain_ellipsis_attribute_as_any_value():
+    pick = Pick(arm=0.3, grasped=True)
+    match = a(Pick)(grasped=True).from_(domain=[pick])
+    assert list(match.evaluate(backend=EntityQueryLanguageBackend())) == [pick]
 
 
 # %% EntityQueryLanguageGenerativeBackend
