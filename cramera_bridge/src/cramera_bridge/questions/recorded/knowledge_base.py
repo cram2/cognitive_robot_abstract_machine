@@ -263,9 +263,9 @@ class RecordedKnowledge:
                 key=entry.key,
                 height_metres=entry.height,
                 position=Position(
-                    round(entry.spawn.x, RECORDED_PRECISION),
-                    round(entry.spawn.y, RECORDED_PRECISION),
-                    round(entry.spawn.z, RECORDED_PRECISION),
+                    round(float(entry.spawn.x), RECORDED_PRECISION),
+                    round(float(entry.spawn.y), RECORDED_PRECISION),
+                    round(float(entry.spawn.z), RECORDED_PRECISION),
                 ),
             )
             for entry in scene.objects

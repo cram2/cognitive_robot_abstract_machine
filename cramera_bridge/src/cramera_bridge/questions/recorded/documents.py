@@ -12,6 +12,8 @@ from enum import StrEnum
 
 from typing_extensions import Any, Mapping, Self
 
+from krrood_spatial_math.spatial_types import Point3Dimensional
+
 from cramera_bridge.questions.exceptions import MalformedQuestionDocument
 
 # %% names in a bundle
@@ -321,31 +323,6 @@ class ModelDescription:
 
 
 @dataclass(frozen=True, kw_only=True)
-class SpawnPosition:
-    """Where a free object was placed."""
-
-    x: float
-    """The x coordinate."""
-
-    y: float
-    """The y coordinate."""
-
-    z: float
-    """The z coordinate."""
-
-    @classmethod
-    def from_json(cls, *, data: Any) -> Self:
-        """
-        :param data: The decoded JSON pose ``[x, y, z, qx, qy, qz, qw]``.
-        :return: Its position.
-        :raises MalformedQuestionDocument: When it holds fewer than three numbers.
-        """
-        if not isinstance(data, list) or len(data) < 3:
-            raise MalformedQuestionDocument(document="spawn pose", missing="x, y, z")
-        return cls(x=data[0], y=data[1], z=data[2])
-
-
-@dataclass(frozen=True, kw_only=True)
 class ObjectDescription:
     """A free object of the scene."""
 
@@ -355,7 +332,7 @@ class ObjectDescription:
     key: str
     """The key the viewer shows it under."""
 
-    spawn: SpawnPosition
+    spawn: Point3Dimensional
     """Where it was placed."""
 
     height: float | None = None
@@ -366,12 +343,17 @@ class ObjectDescription:
         """
         :param data: The decoded JSON object of an object.
         :return: The object.
+        :raises MalformedQuestionDocument: When its spawn pose holds fewer than three
+            numbers.
         """
         reader = DocumentReader(data=data, document="object")
+        pose = reader[ObjectKey.SPAWN]
+        if not isinstance(pose, list) or len(pose) < 3:
+            raise MalformedQuestionDocument(document="object", missing="spawn x, y, z")
         return cls(
             identifier=reader[ObjectKey.IDENTIFIER],
             key=reader[ObjectKey.KEY],
-            spawn=SpawnPosition.from_json(data=reader[ObjectKey.SPAWN]),
+            spawn=Point3Dimensional.from_iterable(data=pose[:3]),
             height=reader.get(ObjectKey.HEIGHT),
         )
 

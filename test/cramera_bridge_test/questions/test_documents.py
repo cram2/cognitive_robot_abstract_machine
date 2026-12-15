@@ -7,8 +7,9 @@ import pytest
 from cramera_bridge.questions.exceptions import MalformedQuestionDocument
 from cramera_bridge.questions.recorded.documents import (
     DocumentReader,
-    ModelKey,
     ModelDescription,
+    ModelKey,
+    ObjectDescription,
 )
 
 # %% reading keys
@@ -51,3 +52,23 @@ def test_a_model_is_read_with_the_keys_it_has():
         True,
         None,
     )
+
+
+# %% objects
+
+
+def test_an_object_spawns_at_the_position_of_its_pose():
+    milk = ObjectDescription.from_json(
+        data={"id": "milk", "key": "milk_1", "spawn": [1.5, 2.0, -0.25, 0, 0, 0, 1]}
+    )
+    assert (float(milk.spawn.x), float(milk.spawn.y), float(milk.spawn.z)) == (
+        1.5,
+        2.0,
+        -0.25,
+    )
+
+
+def test_an_object_whose_pose_lacks_a_coordinate_is_refused():
+    with pytest.raises(MalformedQuestionDocument) as refused:
+        ObjectDescription.from_json(data={"id": "milk", "key": "m", "spawn": [1, 2]})
+    assert refused.value.document == "object"
