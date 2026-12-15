@@ -619,3 +619,32 @@ def test_joint_that_can_brake_before_its_limit_keeps_its_jerk_limit(
 
     jerk_limit = _jerk_limit(world, config=config)
     assert recording.peak_jerk <= jerk_limit * (1 + JERK_LIMIT_TOLERANCE)
+
+
+# %% returning into a position limit
+
+
+@pytest.mark.parametrize(
+    "target_frequency, braking_time", CONTROL_FREQUENCIES_AND_BRAKING_TIMES
+)
+def test_joint_drifting_past_its_upper_limit_returns_into_it(
+    prismatic_bot, target_frequency, braking_time
+):
+    """
+    A joint that rests past its upper limit, but drifts further out with sensor noise,
+    is moved back inside its limit instead of making the QP infeasible.
+    """
+    upper = _connection(prismatic_bot).dof.limits.upper.position
+
+    recording = JointMotionRecording.from_joint_goal(
+        world=prismatic_bot,
+        config=QPControllerConfig(
+            target_frequency=target_frequency, braking_time=braking_time
+        ),
+        start_position=upper + 0.1,
+        start_velocity=1e-6,
+        goal=0.0,
+        duration=timedelta(seconds=3),
+    )
+
+    assert recording.positions[-1] <= upper
