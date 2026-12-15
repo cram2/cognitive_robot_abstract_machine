@@ -356,8 +356,8 @@ class Match(
         :param args: The positional arguments of a symbolic call.
         :param kwargs: The pattern's keyword arguments, or a symbolic call's.
         :return: This match when the pattern was set, otherwise the symbolic call.
-        :raises MisplacedEllipsis: If the pattern states ``...`` for a
-            required field or one holding a collection, or as a positional argument.
+        :raises MisplacedEllipsis: If the pattern states ``...`` for a required field or
+            one holding a collection, or as a positional argument.
         :raises PositionalArgumentsInMatchPattern: If the pattern is given any other
             positional argument.
         :raises CalledMatchMultipleTimes: If the pattern of a match whose instances are

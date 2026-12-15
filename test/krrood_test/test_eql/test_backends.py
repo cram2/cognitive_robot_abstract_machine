@@ -144,7 +144,9 @@ def test_selective_query_multiple_backends(session, database):
     result = list(query.evaluate(backend=EntityQueryLanguageBackend()))
     assert len(result) == 1
 
-    result = list(query.evaluate(backend=SQLAlchemyBackend(session_maker=session_maker)))
+    result = list(
+        query.evaluate(backend=SQLAlchemyBackend(session_maker=session_maker))
+    )
     assert len(result) == 1
 
 
@@ -260,7 +262,9 @@ def test_probabilistic_query_backend():
     for value in values:
         assert value.position.x > 0.5
 
-    assert probabilistic_backend.number_of_samples == len({sampled_pose.position for sampled_pose in values})
+    assert probabilistic_backend.number_of_samples == len(
+        {sampled_pose.position for sampled_pose in values}
+    )
 
 
 def test_generative_eql_backend():
