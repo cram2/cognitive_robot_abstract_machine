@@ -216,6 +216,38 @@ class RunFailure(DataclassException):
         return ""
 
 
+@dataclass(kw_only=True)
+class FailureHoldingAnUnserializableObject(DataclassException):
+    """
+    An error that cannot be serialized, as one holding an expression cannot.
+    """
+
+    cause: object
+    """
+    What caused the failure, of a type the serializer does not know.
+    """
+
+    def error_message(self) -> str:
+        return "Something failed that cannot be serialized."
+
+    def suggest_correction(self) -> str:
+        return ""
+
+
+class FailureNeedingTwoArguments(Exception):
+    """
+    An error that can be serialized but not rebuilt, because it does not take a single
+    message.
+    """
+
+    def __init__(self, first: str, second: str) -> None:
+        """
+        :param first: The first part of what failed.
+        :param second: The second part of what failed.
+        """
+        super().__init__(first, second)
+
+
 @dataclass(eq=False, repr=False, kw_only=True)
 class NodeFailingWhenStarted(SucceedsOnObservingTrue, StatechartNode):
     """

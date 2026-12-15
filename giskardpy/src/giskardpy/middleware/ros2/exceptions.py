@@ -479,10 +479,11 @@ class UnexpectedGoalStatusError(ExecutionException):
 
 
 @dataclass(kw_only=True)
-class UnserializableGoalError(ExecutionException):
+class GoalFailedError(ExecutionException):
     """
-    Stands in for the error a goal failed with when that error could not be serialized,
-    so that the client still learns what went wrong.
+    Stands in for the error a goal failed with when the client cannot rebuild it,
+    because it could not be serialized or the client cannot import or construct its
+    class, so that the client still learns what went wrong.
     """
 
     error_class_name: str

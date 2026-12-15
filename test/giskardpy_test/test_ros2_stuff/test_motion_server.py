@@ -27,7 +27,6 @@ from giskardpy.middleware.ros2.exceptions import (
     ExecutionCanceledException,
     RequiredWorldUpdateNotAppliedError,
     RequiredWorldUpdateNotReceivedError,
-    UnserializableGoalError,
     WorldModelModifiedDuringMotionError,
 )
 from giskardpy.middleware.ros2.feedback_publisher import (
@@ -65,6 +64,7 @@ from cramph.monitors import CountSimulationTimeSeconds
 from cramph.statechart import Statechart
 from cramph.nodes_for_testing import ConstTrueNode
 from giskardpy.qp.qp_controller_config import QPControllerConfig
+from cramph.statechart_run import ErrorReport
 from krrood.adapters.json_serializer import from_json
 from krrood.exceptions import DataclassException
 from krrood.utils import get_full_class_name
@@ -781,6 +781,14 @@ def feedback_data(message: Any) -> dict:
     return json.loads(message.feedback)
 
 
+def reported_error(result: dict) -> Exception | None:
+    """
+    :param result: The payload of the result of a goal that failed.
+    :return: The error it reports, rebuilt.
+    """
+    return from_json(result["error"]).rebuild_error()
+
+
 def create_motion_statechart(*, seconds: float) -> Statechart:
     """
     :return: A motion statechart that ends after `seconds` of simulated time.
@@ -1053,9 +1061,7 @@ class TestGoalResult:
         motion_server.motion_server.run_idle_cycle()
 
         result = json.loads(motion_server.action_server.sent_results[0].result)
-        assert isinstance(
-            from_json(result["error"]), WorldModelModifiedDuringMotionError
-        )
+        assert isinstance(reported_error(result), WorldModelModifiedDuringMotionError)
 
     def test_the_fields_of_a_failure_survive_the_round_trip(
         self, *, motion_server: MotionServerFixture
@@ -1067,7 +1073,7 @@ class TestGoalResult:
             error=ExecutionCanceledException(action_server_name="mimic", goal_id=7)
         )
 
-        error = from_json(json.loads(result.result)["error"])
+        error = reported_error(json.loads(result.result))
 
         assert error.action_server_name == "mimic"
         assert error.goal_id == 7
@@ -1083,10 +1089,11 @@ class TestGoalResult:
 
         result = motion_server.motion_server.create_result(error=failure)
 
-        error = from_json(json.loads(result.result)["error"])
-        assert isinstance(error, UnserializableGoalError)
-        assert error.error_class_name == get_full_class_name(SelfInStartConditionError)
-        assert error.message == str(failure)
+        report = from_json(json.loads(result.result)["error"])
+        assert report == ErrorReport(
+            error_class_name=get_full_class_name(SelfInStartConditionError),
+            message=str(failure),
+        )
 
     def test_a_failure_that_cannot_be_serialized_still_answers_the_client(
         self, *, motion_server: MotionServerFixture
@@ -1797,7 +1804,7 @@ class TestWaitingForTheWorldOfTheClient:
 
         assert motion_server.action_server.outcome == GoalOutcome.ABORTED
         result = json.loads(motion_server.action_server.sent_results[0].result)
-        error = from_json(result["error"])
+        error = reported_error(result)
         assert isinstance(error, RequiredWorldUpdateNotReceivedError)
         assert error.publisher_name == "client"
         assert error.awaited_sequence_number == 4
@@ -1822,9 +1829,7 @@ class TestWaitingForTheWorldOfTheClient:
 
         assert motion_server.action_server.outcome == GoalOutcome.ABORTED
         result = json.loads(motion_server.action_server.sent_results[0].result)
-        assert isinstance(
-            from_json(result["error"]), RequiredWorldUpdateNotAppliedError
-        )
+        assert isinstance(reported_error(result), RequiredWorldUpdateNotAppliedError)
 
 
 # %% the client of the goal leaving
@@ -1855,7 +1860,7 @@ class TestClientDisconnect:
 
         assert motion_server.action_server.outcome == GoalOutcome.ABORTED
         result = json.loads(motion_server.action_server.sent_results[0].result)
-        error = from_json(result["error"])
+        error = reported_error(result)
         assert isinstance(error, ClientDisconnectedError)
         assert error.client == motion_server.client
 
@@ -1883,7 +1888,7 @@ class TestClientDisconnect:
         motion_server.motion_server.run_idle_cycle()
 
         result = json.loads(motion_server.action_server.sent_results[0].result)
-        error = from_json(result["error"])
+        error = reported_error(result)
         assert isinstance(error, ClientDisconnectedError)
         assert error.client == late_client
 

@@ -47,6 +47,8 @@ from semantic_digital_twin.world import World
 
 from ..dataset.statechart_run_mimics import (
     ChannelOnBus,
+    FailureHoldingAnUnserializableObject,
+    FailureNeedingTwoArguments,
     NodeFailingWhenStarted,
     ParticipantFailingToPrepare,
     ParticipantFailingToReleaseItsRun,
@@ -594,6 +596,35 @@ def test_an_error_that_cannot_be_rebuilt_stands_in_for_itself_as_the_failure_of_
     statechart_id = uuid4()
     report = ErrorReport(
         error_class_name="no.such.module.NoSuchError", message="it failed"
+    )
+
+    error = report.to_exception(statechart_id=statechart_id, peer=sender, world=World())
+
+    assert error == PeerFailedError(
+        statechart_id=statechart_id,
+        peer=sender,
+        error_class_name=report.error_class_name,
+        message=report.message,
+    )
+
+
+def test_an_error_that_cannot_be_serialized_is_reported_by_its_class_and_message() -> (
+    None
+):
+    error = FailureHoldingAnUnserializableObject(cause=object())
+
+    report = ErrorReport.from_exception(error=error)
+
+    assert report == ErrorReport(
+        error_class_name=get_full_class_name(type(error)), message=str(error)
+    )
+
+
+def test_an_error_whose_class_cannot_be_constructed_stands_in_for_itself() -> None:
+    sender = Sender(node_name="peer", process_id=2)
+    statechart_id = uuid4()
+    report = ErrorReport.from_exception(
+        error=FailureNeedingTwoArguments("first", "second")
     )
 
     error = report.to_exception(statechart_id=statechart_id, peer=sender, world=World())

@@ -12,14 +12,17 @@ from datetime import timedelta
 
 import pytest
 
+from cramph.causal_edges import ObservationEdges, WorldAccessOfNodes
 from cramph.composites import Sequence
 from cramph.context import StatechartContext
 from cramph.data_types import Framework, LifeCycleValue, ObservationStateValue
 from cramph.exceptions import NodeWithoutTickingFrameworkError
 from cramph.executor import StatechartExecutor
 from cramph.node import EndStatechart, ReadingFramework, StatechartNode
+from cramph.node_runs import StatechartRuns
 from cramph.nodes_for_testing import NodeSucceedingOnObservingTrue
 from cramph.statechart import Statechart
+from cramph.world_access import WorldAccess
 from semantic_digital_twin.world import World
 
 from ..dataset.statechart_stream_mimics import (
@@ -374,6 +377,40 @@ def test_a_peer_takes_over_the_states_of_a_lost_update_once_they_are_repeated(
         == two_peers.plan.node_named(name="steps").life_cycle_state
         == LifeCycleValue.RUNNING
     )
+
+
+# %% causal edges a peer reads from its copy
+
+
+def test_a_peer_knows_nothing_of_what_a_node_another_peer_ticks_does_to_the_world(
+    two_peers: TwoPeers,
+) -> None:
+    """
+    The plan peer never builds the motion step, although the step ran in its copy.
+    """
+    two_peers.tick_in_turn(rounds=10)
+    runs = StatechartRuns(statechart=two_peers.plan.statechart)
+
+    access = WorldAccessOfNodes(runs=runs)
+
+    assert access[two_peers.plan.node_named(name="motion step")] == WorldAccess()
+
+
+def test_a_peer_reads_no_observation_edges_from_a_node_another_peer_ticks(
+    two_peers: TwoPeers,
+) -> None:
+    """
+    The observation of the motion step exists only in the copy of the motion peer, and
+    the observations the plan peer built read no other node.
+    """
+    two_peers.tick_in_turn(rounds=10)
+    runs = StatechartRuns(statechart=two_peers.plan.statechart)
+
+    edges = ObservationEdges().find_edges(
+        runs=runs, access=WorldAccessOfNodes(runs=runs)
+    )
+
+    assert edges == []
 
 
 # %% a node naming no ticking framework

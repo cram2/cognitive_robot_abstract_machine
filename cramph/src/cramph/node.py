@@ -1159,6 +1159,14 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
             raise NodeNotBuiltError(node=self)
         return self._artifacts
 
+    @property
+    def is_built(self) -> bool:
+        """
+        :return: Whether this node was built, which a copy of the statechart does only
+            for the nodes its framework ticks, see :meth:`is_ticked_by`.
+        """
+        return self._artifacts is not None
+
     def apply_artifacts(self, *, artifacts: NodeArtifacts) -> None:
         """
         Keeps what :meth:`build` returned, reading the observation from it.

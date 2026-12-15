@@ -18,8 +18,10 @@ from rclpy.action.client import ClientGoalHandle
 from rclpy.node import Node
 from typing_extensions import Callable, Any
 
+from cramph.statechart_run import ErrorReport
 from giskardpy.middleware.ros2.event_loop_manager import get_event_loop
 from giskardpy.middleware.ros2.exceptions import (
+    GoalFailedError,
     GoalRejectedError,
     ActionClientClosedError,
     ExecutionAbortedException,
@@ -28,7 +30,6 @@ from giskardpy.middleware.ros2.exceptions import (
     UnexpectedGoalStatusError,
 )
 from giskardpy.middleware.ros2.utils.asynio_utils import wait_until_not_none
-from krrood.adapters.exceptions import JSONSerializationError
 from krrood.adapters.json_serializer import from_json
 from krrood.patterns.called_positionally import called_positionally
 
@@ -42,8 +43,9 @@ class GiskardActionClient:
     Sends goals to a Giskard action server one at a time and waits for their results.
 
     Only the goal sent last is followed; results and acceptances of earlier goals are
-    ignored. An aborted goal carries its error as JSON in the result, which
-    :meth:`create_abort_exception` turns back into the exception.
+    ignored. An aborted goal carries an :class:`~cramph.statechart_run.ErrorReport` of
+    its error in the result, which :meth:`create_abort_exception` turns back into the
+    exception.
 
     Building it blocks until a server of the action is found.
     """
@@ -288,22 +290,23 @@ class GiskardActionClient:
         The action status alone cannot tell a caller whether sending the goal again
         would help, so the error itself travels in the result payload.
 
-        An error that cannot be rebuilt, because the client does not know its class or
-        cannot construct it, is reported as a plain abort; the original failure is worth
-        less than a caller that keeps working.
-
         :param result: The result of the aborted goal.
         :param kwargs: Handed to the deserialization of the error.
-        :return: The rebuilt exception.
+        :return: The rebuilt exception, a :class:`GoalFailedError` naming its class and
+            message if it cannot be rebuilt here, or an
+            :class:`ExecutionAbortedException` if the result reports none.
         """
         payload = json.loads(result.result.result)
         error = payload.get("error")
         if error is None:
             return ExecutionAbortedException()
-        try:
-            return from_json(error, **kwargs)
-        except (JSONSerializationError, TypeError):
-            return ExecutionAbortedException()
+        report: ErrorReport = from_json(error)
+        rebuilt = report.rebuild_error(**kwargs)
+        if rebuilt is not None:
+            return rebuilt
+        return GoalFailedError(
+            error_class_name=report.error_class_name, message=report.message
+        )
 
     @called_positionally
     def _receive_goal_response(self, future: Future, goal_id: int) -> None:

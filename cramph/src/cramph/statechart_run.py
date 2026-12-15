@@ -52,7 +52,7 @@ from semantic_digital_twin.world import World
 @dataclass(kw_only=True)
 class ErrorReport:
     """
-    The error a peer failed with, as another peer rebuilds it.
+    An error sent to another process, which rebuilds it where it can.
     """
 
     error_class_name: str
@@ -104,14 +104,9 @@ class ErrorReport:
         :return: The error rebuilt, or a :class:`PeerFailedError` naming its class and
             message if it cannot be rebuilt here.
         """
-        rebuilt = None
-        if self.serialized_error is not None:
-            rebuilt = self.rebuild_error(
-                serialized_error=json.loads(self.serialized_error),
-                **WorldEntityWithIDKwargsTracker.from_world(
-                    world=world
-                ).create_kwargs(),
-            )
+        rebuilt = self.rebuild_error(
+            **WorldEntityWithIDKwargsTracker.from_world(world=world).create_kwargs()
+        )
         if rebuilt is not None:
             return rebuilt
         return PeerFailedError(
@@ -121,18 +116,18 @@ class ErrorReport:
             message=self.message,
         )
 
-    @staticmethod
-    def rebuild_error(*, serialized_error: JSONData, **kwargs: Any) -> Exception | None:
+    def rebuild_error(self, **kwargs: Any) -> Exception | None:
         """
-        :param serialized_error: An error serialized by :func:`to_json`.
         :param kwargs: Handed to the deserialization of the error, such as the entities
             of the world it refers to.
-        :return: The error, or ``None`` if this process cannot import or construct its
-            class.
+        :return: The error, or ``None`` if it was not serialized or this process cannot
+            import or construct its class.
         """
-        # A peer still learns that a run failed when the error cannot be rebuilt.
+        if self.serialized_error is None:
+            return None
+        # The receiver still learns what failed when the error cannot be rebuilt.
         try:
-            return from_json(serialized_error, **kwargs)
+            return from_json(json.loads(self.serialized_error), **kwargs)
         except (JSONSerializationError, TypeError):
             return None
 

@@ -21,6 +21,7 @@ from cramph.executor import RealTimePacer
 from cramph.node import ReadingFramework
 from cramph.statechart import Statechart
 from cramph.statechart_run import (
+    ErrorReport,
     RunInterruption,
     StatechartRunOffer,
     StatechartRunParticipant,
@@ -38,7 +39,6 @@ from giskardpy.middleware.ros2.exceptions import (
     MotionServerThreadStillRunningError,
     RequiredWorldUpdateNotAppliedError,
     RequiredWorldUpdateNotReceivedError,
-    UnserializableGoalError,
 )
 from giskardpy.middleware.ros2.feedback_publisher import ActionFeedbackPublisher
 from semantic_digital_twin.input_synchronization import WorldStateInputs
@@ -56,10 +56,8 @@ from giskardpy.middleware.ros2.world_updates import (
     IncomingWorldUpdates,
     OutgoingWorldUpdates,
 )
-from krrood.adapters.exceptions import JSONSerializationError
 from krrood.adapters.json_serializer import to_json
 from krrood.exceptions import DataclassException
-from krrood.utils import get_full_class_name
 from krrood_synchronization.messages import StreamPosition
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
@@ -451,8 +449,8 @@ class MotionServer(StatechartRunParticipant):
         """
         Mark the goal as canceled, aborted or succeeded and name how far it published.
 
-        A failed goal also reports the error, serialized so that the client can rebuild
-        and raise the very same exception, see :meth:`serialize_error`.
+        A failed goal also reports the error, so that the client can rebuild and raise
+        the very same exception, see :class:`~cramph.statechart_run.ErrorReport`.
         """
         match error:
             case ExecutionCanceledException():
@@ -468,32 +466,10 @@ class MotionServer(StatechartRunParticipant):
                 background_node.get_node().get_logger().error(f"Goal aborted: {error}")
         result_data = self.create_published_positions()
         if error is not None:
-            result_data["error"] = self.serialize_error(error=error)
+            result_data["error"] = to_json(ErrorReport.from_exception(error=error))
         result = JsonAction.Result()
         result.result = json.dumps(result_data)
         return result
-
-    def serialize_error(self, *, error: Exception) -> dict[str, Any]:
-        """
-        Serialize the error a goal failed with, so that the client can rebuild it.
-
-        An error that cannot be serialized, for instance because it holds expressions of
-        the motion statechart, is reported as :class:`UnserializableGoalError` carrying
-        its message, so that the client is answered either way.
-        """
-        try:
-            return to_json(error)
-        except JSONSerializationError as serialization_error:
-            background_node.get_node().get_logger().error(
-                f"Cannot send {type(error).__name__} to the client: "
-                f"{serialization_error}"
-            )
-            return to_json(
-                UnserializableGoalError(
-                    error_class_name=get_full_class_name(type(error)),
-                    message=str(error),
-                )
-            )
 
     def create_published_positions(self) -> dict[str, Any]:
         """
