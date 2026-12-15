@@ -14,7 +14,13 @@ from krrood.entity_query_language.exceptions import (
 )
 from krrood.entity_query_language.factories import a
 
-from ..dataset.set_patterns import Light, LightColour, LightRack, LightRow
+from ..dataset.set_patterns import (
+    Light,
+    LightColour,
+    LightRack,
+    LightRow,
+    LightShelf,
+)
 
 # %% racks to select from
 
@@ -94,6 +100,11 @@ def test_a_set_pattern_matches_a_list_in_any_order():
 def test_a_list_pattern_for_a_set_raises():
     with pytest.raises(SequencePatternForUnorderedCollection):
         a(LightRack)(lights=[a(Light)(colour=LightColour.RED)]).resolve()
+
+
+def test_a_list_pattern_for_a_field_declared_as_any_set_raises():
+    with pytest.raises(SequencePatternForUnorderedCollection):
+        a(LightShelf)(lights=[a(Light)(colour=LightColour.RED)]).resolve()
 
 
 def test_ellipsis_for_a_field_names_every_kind_of_collection():

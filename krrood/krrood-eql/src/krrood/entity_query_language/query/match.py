@@ -13,6 +13,7 @@ fields are reachable directly as symbolic attributes.
 
 from __future__ import annotations
 
+import collections.abc
 import dataclasses
 import inspect
 import uuid
@@ -35,6 +36,7 @@ from typing_extensions import (
 
 import rustworkx as rx
 
+from krrood.class_diagrams.collection_kind import AnyElementSequence, CollectionKind
 from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.entity_query_language.core.base_expressions import (
     Bindings,
@@ -92,6 +94,8 @@ from krrood.entity_query_language.query.unstated_fields import (
 )
 
 if TYPE_CHECKING:
+    from sortedcontainers import SortedSet
+
     from krrood.entity_query_language.factories import ConditionType
     from krrood.entity_query_language.query.unstated_field_generation import (
         UnstatedFieldGeneration,
@@ -1337,15 +1341,17 @@ class StatedValue(ABC):
     def from_value(cls, *, value: Any) -> StatedValue:
         """
         :param value: The value a pattern states for a field.
-        :return: A :class:`CollectionPattern` for a set, and a :class:`SequencePattern`
-            for a list or tuple, with a pattern, a variable or ``...`` among their
-            elements; a :class:`SingleStatedValue` for any other value.
+        :return: For a collection of
+            :attr:`~krrood.class_diagrams.collection_kind.CollectionKind.ELEMENT_SEQUENCE`
+            with a pattern, a variable or ``...`` among its elements, a
+            :class:`CollectionPattern` if it is a set and a :class:`SequencePattern`
+            otherwise; a :class:`SingleStatedValue` for any other value.
         """
-        if not isinstance(value, (list, tuple, set, frozenset)) or not any(
+        if not isinstance(value, CollectionKind.ELEMENT_SEQUENCE.value) or not any(
             ElementwisePattern.is_matched_alone(element=element) for element in value
         ):
             return SingleStatedValue(value=value)
-        if isinstance(value, (set, frozenset)):
+        if isinstance(value, collections.abc.Set):
             return CollectionPattern(elements=value)
         return SequencePattern(elements=value)
 
@@ -1420,7 +1426,7 @@ class ElementwisePattern(StatedValue, ABC):
     ``...`` stands for elements the pattern does not state.
     """
 
-    elements: list | tuple | set | frozenset
+    elements: AnyElementSequence
     """
     The collection the pattern states.
     """
@@ -1510,7 +1516,10 @@ class SequencePattern(ElementwisePattern):
         :raises SequencePatternForUnorderedCollection: If the field holds a collection
             without order.
         """
-        if get_origin(match._field_type_hint_(name=field_name)) in (set, frozenset):
+        collection_class = get_origin(match._field_type_hint_(name=field_name))
+        if isclass(collection_class) and issubclass(
+            collection_class, collections.abc.Set
+        ):
             raise SequencePatternForUnorderedCollection(
                 match=match, field_name=field_name
             )
@@ -1547,7 +1556,7 @@ class CollectionPattern(ElementwisePattern):
     distinct element of it, where a ``...`` allows further elements besides them.
     """
 
-    elements: set | frozenset
+    elements: set | frozenset | SortedSet
     """
     The set the pattern states.
     """
