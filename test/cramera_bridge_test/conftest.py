@@ -13,6 +13,9 @@ from cognitive_robot_abstract_machine.orm_interfaces import (
     ObjectRelationalMappingPackage,
 )
 
+from cramera.locations import DataLocations
+from cramera_protocol.viewer import EnvironmentVariable
+
 from ..orm_interface_build import regenerate_orm_interfaces
 
 regenerate_orm_interfaces(ObjectRelationalMappingPackage.CORAPLEX)
@@ -73,3 +76,13 @@ def ros_package(tmp_path, monkeypatch) -> Path:
         (package / "objects" / source.name).write_bytes(source.read_bytes())
     monkeypatch.setenv("ROS_PACKAGE_PATH", str(package))
     return package
+@pytest.fixture
+def locations(tmp_path, monkeypatch) -> DataLocations:
+    """
+    :return: Data locations below the test's directory, which demos read from the
+        environment.
+    """
+    monkeypatch.setenv(EnvironmentVariable.DATA, str(tmp_path / "data"))
+    return DataLocations(data=tmp_path / "data", shared_scenes=None)
+
+

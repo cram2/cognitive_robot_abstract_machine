@@ -216,7 +216,7 @@ class DesignatorSummary:
         values = []
         for value in self.described_by().values():
             if isinstance(value, KinematicChain):
-                values += [value.root, value.tip]
+                values.extend([value.root, value.tip])
             else:
                 values.append(value)
         return values

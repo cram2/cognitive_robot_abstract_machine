@@ -6,13 +6,15 @@ sources without importing them; a class is imported when a query first names it.
 from __future__ import annotations
 
 import ast
-import importlib
 import importlib.util
+from functools import cache
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
 from typing_extensions import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+
+from cramera.cram_imports import CramImports
 
 PYTHON_SUFFIX = ".py"
 """
@@ -133,7 +135,7 @@ class ClassLocation:
         """
         :return: The class, importing its module.
         """
-        return vars(importlib.import_module(self.module))[self.name]
+        return vars(CramImports().module(self.module))[self.name]
 
     @staticmethod
     def is_generated(name: str) -> bool:
@@ -278,18 +280,45 @@ class WorkspaceClassIndex:
             without importing them; from every directory of a package that several
             distributions share, as krrood's do.
         """
-        scanners: List[SourceTreeScanner] = []
-        for package in packages:
-            specification = importlib.util.find_spec(package.value)
-            if specification is None or not specification.submodule_search_locations:
-                continue
-            scanners += [
-                SourceTreeScanner(Path(directory), package)
-                for directory in specification.submodule_search_locations
-            ]
         return cls.of_classes(
-            location for scanner in scanners for location in scanner.classes()
+            location
+            for package in packages
+            for directory in cls.source_directories(package)
+            for location in SourceTreeScanner(directory, package).classes()
         )
+
+    @staticmethod
+    def source_directories(package: WorkspacePackage) -> List[Path]:
+        """
+        :param package: A package.
+        :return: The source directories of the package when it is installed, each part
+            of a namespace package split across distributions; a directory holding
+            another of them is a checkout's directory of that name on the path, not a
+            part of the package, and is left out.
+        """
+        specification = importlib.util.find_spec(package.value)
+        if specification is None or not specification.submodule_search_locations:
+            return []
+        locations = [
+            Path(location) for location in specification.submodule_search_locations
+        ]
+        return [
+            location
+            for location in locations
+            if not any(
+                other != location and other.is_relative_to(location)
+                for other in locations
+            )
+        ]
+
+    @classmethod
+    @cache
+    def installed(cls) -> WorkspaceClassIndex:
+        """
+        :return: The index of every installed package's classes, read once per process,
+            as the installed sources do not change while it runs.
+        """
+        return cls.of_installed_packages()
 
     def candidates(self, name: str) -> Tuple[ClassLocation, ...]:
         """

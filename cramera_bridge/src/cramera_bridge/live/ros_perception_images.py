@@ -10,6 +10,7 @@ owns.
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from contextlib import ExitStack
@@ -70,6 +71,11 @@ JOIN_TIMEOUT_SECONDS = 2.0
 How long stopping waits for the spin thread.
 """
 
+ARRIVAL_POLL_SECONDS = 0.05
+"""
+How often waiting for a step's images looks whether they arrived.
+"""
+
 
 def image_title(topic: str) -> str:
     """
@@ -89,6 +95,16 @@ class RoboKudoImageListener(PerceptionCamera):
     clock: Callable[[], float] = time.monotonic
     """
     The monotonic clock arrivals are timed with.
+    """
+
+    largest_width: Optional[int] = None
+    """
+    The widest an image is kept, in pixels, shrunk by a whole factor; None keeps all.
+    """
+
+    arrival_timeout: float = 0.0
+    """
+    How long, in seconds, :meth:`images` waits for every topic to deliver.
     """
 
     context: Context = field(default_factory=Context, init=False)
@@ -211,12 +227,30 @@ class RoboKudoImageListener(PerceptionCamera):
         return deliver
 
     def observe_started(self) -> None:
+        """
+        Unlike :meth:`PerceptionCamera.observe_started`, also subscribes to new topics.
+        """
+        self.discover()
         with self.lock:
             self.step_started = self.clock()
 
     def images(
         self, world: World, robot: AbstractRobot, perceived: Sequence[Body]
     ) -> List[SeenImage]:
+        """
+        Unlike :meth:`PerceptionCamera.images`, waits up to :attr:`arrival_timeout` for
+        every topic, leaves out blank images and shrinks to :attr:`largest_width`.
+        """
+        deadline = time.monotonic() + self.arrival_timeout
+        waiting = threading.Event()
+        while time.monotonic() < deadline:
+            with self.lock:
+                if all(
+                    topic in self.newest and self.newest[topic][0] >= self.step_started
+                    for topic in self.subscriptions
+                ):
+                    break
+            waiting.wait(ARRIVAL_POLL_SECONDS)
         with self.lock:
             arrived = [
                 (topic, image)
@@ -226,14 +260,20 @@ class RoboKudoImageListener(PerceptionCamera):
         seen = []
         for topic, image in arrived:
             pixels = image.rgb()
-            if pixels is not None:
-                seen.append(
-                    SeenImage(
-                        image_title(topic),
-                        PerceptionImageSource.ROBOKUDO,
-                        PngImage.of_rgb(pixels),
-                    )
+            if pixels is None or not pixels.any():
+                continue
+            factor = (
+                1
+                if self.largest_width is None
+                else math.ceil(pixels.shape[1] / self.largest_width)
+            )
+            seen.append(
+                SeenImage(
+                    image_title(topic),
+                    PerceptionImageSource.ROBOKUDO,
+                    PngImage.of_rgb(pixels[::factor, ::factor]),
                 )
+            )
         return seen
 
     def stop(self) -> None:

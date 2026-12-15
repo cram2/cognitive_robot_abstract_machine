@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import numpy
 from scipy.spatial.transform import Rotation
-from typing_extensions import TYPE_CHECKING, Tuple
+from typing_extensions import TYPE_CHECKING, Dict, Iterable, Tuple
 
 from cramera_protocol.geometry import Pose, Vector3
 from cramera_protocol.live_messages import Quaternion
@@ -39,6 +39,34 @@ The largest value of one channel of a CSS hexadecimal colour.
 """
 
 # %% poses
+
+
+XYZ = ("x", "y", "z")
+"""
+The keywords of a position or a size in CRAM's spatial constructors.
+"""
+
+XYZ_QUATERNION = ("pos_x", "pos_y", "pos_z", "quat_x", "quat_y", "quat_z", "quat_w")
+"""
+The keywords of ``from_xyz_quaternion`` of CRAM's poses and transforms.
+"""
+
+
+def xyz(values: Iterable[float]) -> Dict[str, float]:
+    """
+    :param values: Three coordinates or extents.
+    :return: Them as the keywords of CRAM's spatial constructors, which take no
+        positional arguments.
+    """
+    return dict(zip(XYZ, values, strict=True))
+
+
+def xyz_quaternion(*values: float) -> Dict[str, float]:
+    """
+    :param values: A position and a quaternion ``x, y, z, w``.
+    :return: Them as the keywords of ``from_xyz_quaternion``.
+    """
+    return dict(zip(XYZ_QUATERNION, values, strict=True))
 
 
 @dataclass(frozen=True)

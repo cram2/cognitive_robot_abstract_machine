@@ -324,6 +324,12 @@ class AuthoredClass(StrEnum):
     A laboratory bench along a wall.
     """
 
+    TABLE = "table"
+    """
+    Any table objects stand on, of no domain class of its own, such as a scene's or a
+    site's author names one.
+    """
+
 
 @dataclass
 class SemanticClassMapping:
@@ -341,6 +347,7 @@ class SemanticClassMapping:
             AuthoredClass.GAS_CYLINDER_CABINET: Cabinet,
             AuthoredClass.LAB_BENCH_ISLAND: Table,
             AuthoredClass.LAB_BENCH_WALL: Table,
+            AuthoredClass.TABLE: Table,
         }
     )
     """

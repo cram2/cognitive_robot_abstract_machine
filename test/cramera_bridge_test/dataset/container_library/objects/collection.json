@@ -1,0 +1,40 @@
+{
+  "formatVersion": "1.2",
+  "objects": [
+    {
+      "slug": "rail_tote",
+      "name": "Rail tote",
+      "desc": "An open box, 22 x 30 x 20 cm, with a rail across its top that a gripper holds from above.",
+      "frames": [
+        {
+          "name": "rail_tote_rail_grip",
+          "link": "rail_tote_walls",
+          "purpose": "grasp"
+        },
+        {
+          "name": "rail_tote_volume",
+          "link": "rail_tote_body",
+          "purpose": "container_volume"
+        }
+      ]
+    },
+    {
+      "slug": "stick",
+      "name": "Stick",
+      "grasp": "from_above",
+      "desc": "A stick of 24 x 3 x 3 cm, longer than the rail tote is wide."
+    },
+    {
+      "slug": "open_tray",
+      "name": "Open tray",
+      "desc": "An open tray of 24 x 24 x 5 cm, wide and low enough for a gripper to set a cube down onto its floor.",
+      "frames": [
+        {
+          "name": "open_tray_volume",
+          "link": "open_tray",
+          "purpose": "container_volume"
+        }
+      ]
+    }
+  ]
+}

@@ -14,12 +14,14 @@ from cramera_bridge.exceptions import UnknownArm, UnknownRobot
 from cramera_bridge.geometry import NumericPose, POSE_PRECISION
 from cramera_protocol.bundle.scene import PartRole, PartSide, RobotPart
 from cramera_protocol.live_messages import RobotInstance
+from cramera_bridge.holding import HeldObjects
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, Arm
 from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
 
 if TYPE_CHECKING:
     from semantic_digital_twin.world import World
     from semantic_digital_twin.world_description.world_entity import (
+        KinematicStructureEntity,
         SemanticAnnotation,
     )
 
@@ -195,9 +197,28 @@ class RobotRoster:
             identifier=self.identifier(robot),
             label=self.label(robot),
             model=type(robot).__name__,
-            pose=NumericPose.of_entity(self.world, robot.root).published(),
+            pose=NumericPose.of_entity(
+                self.world, self.description_root(robot)
+            ).published(),
             joint_positions=self.joint_positions(robot),
+            held_objects=HeldObjects(self.world).of_robot(robot),
         )
+
+    def description_root(self, robot: AbstractRobot) -> KinematicStructureEntity:
+        """
+        :param robot: A robot of the world.
+        :return: The frame the robot's description starts at, where a viewer draws the
+            description: the robot's root when its drive attaches it to its odometry,
+            and otherwise the ancestor of the robot's root directly below the world's
+            root, as Tracy's table hangs 0.88 m above it.
+        """
+        entity = robot.root
+        if robot.drive is not None:
+            return entity
+        parent = entity.parent_kinematic_structure_entity
+        while parent is not None and parent is not self.world.root:
+            entity, parent = parent, parent.parent_kinematic_structure_entity
+        return entity
 
     def root_poses(self) -> Dict[str, NumericPose]:
         """

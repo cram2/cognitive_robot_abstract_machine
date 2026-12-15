@@ -102,7 +102,8 @@ class RobotPlacement:
         :return: The placed robot.
         """
         robot = self.specification().spawn(world=world)
-        described = robot.root.name.prefix
+        # a description read from MJCF gives its names no prefix
+        described = robot.root.name.prefix or ""
         connections = [body.parent_connection for body in robot.bodies]
         dofs = [dof for connection in connections for dof in connection.dofs]
         with world.modify_world():
@@ -117,11 +118,12 @@ class RobotPlacement:
     def namespaced(self, name: PrefixedName, described: str) -> PrefixedName:
         """
         :param name: A name of the robot.
-        :param described: The prefix the robot's description gives its names.
+        :param described: The prefix the robot's description gives its names, empty
+            for none.
         :return: The name under the robot's namespace in place of that prefix; a name
             with another prefix as it is.
         """
-        prefix = name.prefix
+        prefix = name.prefix or ""
         if prefix != described and not prefix.startswith(
             f"{described}{NAME_SEPARATOR}"
         ):
@@ -146,6 +148,33 @@ class RobotPlacement:
         if len(robots) != 1:
             raise RobotPlacementUnavailable(self.namespace, len(robots))
         return robots[0]
+
+    def resolve_by_model(self, world: World) -> AbstractRobot:
+        """
+        :param world: A world that holds the robot under the names of its own
+            description, as the real robot reports it, rather than under this namespace.
+        :return: The one robot of this placement's model.
+        :raises RobotPlacementUnavailable: When not exactly one robot is of that model.
+        """
+        robots = world.get_semantic_annotations_by_type(semantic_annotation_type=self.robot_type)
+        if len(robots) != 1:
+            raise RobotPlacementUnavailable(self.namespace, len(robots))
+        return robots[0]
+
+    def name_reported_robot(self, world: World) -> AbstractRobot:
+        """
+        Name the one robot of this placement's model in a world the real robot reports
+        as a world built with this placement names it, so that the robot published is
+        found under this placement's namespace.
+
+        :param world: A world the real robot reports.
+        :return: The robot.
+        :raises RobotPlacementUnavailable: When not exactly one robot is of that model.
+        """
+        robot = self.resolve_by_model(world)
+        with world.modify_world():
+            robot.update_name(name=PrefixedName(name=self.label, prefix=self.namespace))
+        return robot
 
     def restore_joint_positions(self, world: World) -> None:
         """
@@ -228,14 +257,19 @@ class RobotScene:
             for placement in self.placements
         }
 
+    def selected_placement(self) -> RobotPlacement:
+        """
+        :return: The placement of the robot selected for the next plan.
+        """
+        return next(
+            placement
+            for placement in self.placements
+            if placement.namespace == self.selected_namespace
+        )
+
     def selected_robot(self, world: World) -> AbstractRobot:
         """
         :param world: A world built from this scene.
         :return: The robot selected for the next plan.
         """
-        selected = next(
-            placement
-            for placement in self.placements
-            if placement.namespace == self.selected_namespace
-        )
-        return selected.resolve(world)
+        return self.selected_placement().resolve(world)

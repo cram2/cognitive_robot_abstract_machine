@@ -629,6 +629,43 @@ class UnknownPrimLink(SceneWorldError):
 
 
 @dataclass
+class UnknownLayoutBody(SceneWorldError):
+    """
+    A moved body an environment's layout names that the environment does not hold.
+    """
+
+    body: str
+    """
+    The body's name.
+    """
+
+    def message(self) -> str:
+        return (
+            f"The environment has no body {self.body!r} to move; reset the "
+            "environment's layout if its bundle was built again."
+        )
+
+
+@dataclass
+class UnmovableLayoutBody(SceneWorldError):
+    """
+    A body an environment's layout moves that is not fixed to its parent, such as one
+    turning on a hinge.
+    """
+
+    body: str
+    """
+    The body's name.
+    """
+
+    def status(self) -> HTTPStatus:
+        return HTTPStatus.CONFLICT
+
+    def message(self) -> str:
+        return f"The body {self.body!r} is not fixed in place and cannot be moved."
+
+
+@dataclass
 class InvalidRobotPlacement(SceneWorldError):
     """
     A robot configuration that cannot name its robot unambiguously.
@@ -758,6 +795,64 @@ class TaskFailed(DemoError):
 
 
 @dataclass
+class StepAbandoned(DemoError):
+    """
+    A step of a plan that failed every attempt it had, or an attempt no other could fare
+    better than, which aborts the plan.
+    """
+
+    step: str
+    """
+    The identity of the step.
+    """
+
+    attempts: int
+    """
+    How many attempts it made.
+    """
+
+    reason: str
+    """
+    Why its last attempt failed.
+    """
+
+    def message(self) -> str:
+        return f"{self.step} failed after {self.attempts} attempt(s): {self.reason}"
+
+
+@dataclass
+class ExecutionNotRunning(DemoError):
+    """
+    An executor asked of an execution whose world is not set up for it, such as a
+    physical execution whose physics was not started.
+    """
+
+    kind: str
+    """
+    The value of the execution's executor kind.
+    """
+
+    def message(self) -> str:
+        return f"The {self.kind} execution runs no world; start it before its plans."
+
+
+@dataclass
+class PerceptionEngineNotNamed(DemoError):
+    """
+    A perceiving execution started without the RoboKudo analysis engine to perceive
+    with.
+    """
+
+    variable: str
+    """
+    The environment variable that names the analysis engine.
+    """
+
+    def message(self) -> str:
+        return f"No RoboKudo analysis engine is set: set {self.variable}."
+
+
+@dataclass
 class EnvironmentBundleHoldsRobot(DemoError):
     """
     A task demo asked to start from a bundle that holds a robot model; a task's robot
@@ -771,8 +866,8 @@ class EnvironmentBundleHoldsRobot(DemoError):
 
     def message(self) -> str:
         return (
-            f"{str(self.directory)!r} holds a robot model; a task demo starts from an "
-            f"environment bundle."
+            f"{str(self.directory)!r} holds a robot model; use an environment bundle "
+            f"without one."
         )
 
 
@@ -822,6 +917,9 @@ class PlanError(ViewerError):
     action it does not define.
     """
 
+    def status(self) -> HTTPStatus:
+        return HTTPStatus.UNPROCESSABLE_ENTITY
+
 
 @dataclass
 class SurfaceNotInWorld(PlanError):
@@ -840,14 +938,11 @@ class SurfaceNotInWorld(PlanError):
     The name of the surface, or None for any surface of the class.
     """
 
-    def status(self) -> HTTPStatus:
-        return HTTPStatus.UNPROCESSABLE_ENTITY
-
     def message(self) -> str:
         surface = self.surface_type + (
             f" {self.surface_name!r}" if self.surface_name is not None else ""
         )
-        return f"The world offers no free spot on a {surface}."
+        return f"No free spot on a {surface}."
 
 
 @dataclass
@@ -866,11 +961,8 @@ class AnnotationNotInWorld(PlanError):
     The name the step gives.
     """
 
-    def status(self) -> HTTPStatus:
-        return HTTPStatus.UNPROCESSABLE_ENTITY
-
     def message(self) -> str:
-        return f"The world holds no {self.annotation} named {self.name!r}."
+        return f"The scene has no {self.annotation} named {self.name!r}."
 
 
 @dataclass
@@ -889,9 +981,6 @@ class ArmNotOnRobot(PlanError):
     The class name of the robot.
     """
 
-    def status(self) -> HTTPStatus:
-        return HTTPStatus.UNPROCESSABLE_ENTITY
-
     def message(self) -> str:
         return f"A {self.robot} has no single arm named {self.arms}."
 
@@ -907,11 +996,8 @@ class ObjectNotGraspable(PlanError):
     The object's identity.
     """
 
-    def status(self) -> HTTPStatus:
-        return HTTPStatus.UNPROCESSABLE_ENTITY
-
     def message(self) -> str:
-        return f"The object {self.identifier!r} offers no grasp."
+        return f"{self.identifier!r} cannot be grasped."
 
 
 @dataclass
@@ -952,13 +1038,19 @@ class UnknownWorkspaceClass(PlanError):
     The class names the workspace defines.
     """
 
-    def status(self) -> HTTPStatus:
-        return HTTPStatus.UNPROCESSABLE_ENTITY
+    missing_namespace: Optional[str] = None
+    """
+    The registry namespace the name belongs to when no installed package declares it,
+    else None.
+    """
 
     def message(self) -> str:
-        return (
-            f"The CRAM workspace defines no {self.name!r}; it defines {self.offered}."
-        )
+        if self.missing_namespace is not None:
+            return (
+                f"{self.name!r} is unavailable: the package declaring the namespace "
+                f"{self.missing_namespace!r} is not installed."
+            )
+        return f"Unknown class {self.name!r}; choose one of: {', '.join(self.offered)}."
 
 
 @dataclass
@@ -982,7 +1074,7 @@ class RobotDescriptionUnavailable(PlanError):
         return HTTPStatus.NOT_FOUND
 
     def message(self) -> str:
-        return f"The model of the robot {self.robot!r} cannot be shown: {self.reason}"
+        return f"Cannot show the model of {self.robot!r}: {self.reason}"
 
 
 @dataclass
@@ -1001,11 +1093,455 @@ class UnknownAction(PlanError):
     The class names of the actions the workspace defines.
     """
 
-    def status(self) -> HTTPStatus:
-        return HTTPStatus.UNPROCESSABLE_ENTITY
+    missing_namespace: Optional[str] = None
+    """
+    The registry namespace the name belongs to when no installed package declares it,
+    else None.
+    """
 
     def message(self) -> str:
-        return f"The CRAM workspace defines no action {self.name!r}."
+        if self.missing_namespace is not None:
+            return (
+                f"The action {self.name!r} is unavailable: the package declaring the "
+                f"namespace {self.missing_namespace!r} is not installed."
+            )
+        return f"No action {self.name!r} is installed."
+
+
+# %% detections
+
+
+@dataclass
+class RobotHasNoTable(PlanError):
+    """
+    A region on the table named for a robot that is mounted on none and stands at no
+    table of its environment.
+    """
+
+    robot: str
+    """
+    The robot's class name.
+    """
+
+    def message(self) -> str:
+        return f"{self.robot} has no table to look at."
+
+
+@dataclass
+class DetectedObjectNotInTwin(PlanError):
+    """
+    A step naming the object a detection step finds, where the twin holds no object that
+    detection would find.
+    """
+
+    step: str
+    """
+    The identity of the detection step.
+    """
+
+    def message(self) -> str:
+        return (
+            f"The detection in {self.step} matches none of the plan's objects: scan "
+            f"the scene."
+        )
+
+
+@dataclass
+class AmbiguousDetectedObject(PlanError):
+    """
+    A step naming the object a detection step finds, where that detection would find
+    several objects of the twin.
+    """
+
+    step: str
+    """
+    The identity of the detection step.
+    """
+
+    count: int
+    """
+    How many objects it would find.
+    """
+
+    def message(self) -> str:
+        return (
+            f"The detection in {self.step} matches {self.count} objects: give it a "
+            f"color or type that tells them apart."
+        )
+
+
+@dataclass
+class StepNotGrounded(PlanError):
+    """
+    A step of a plan to run that failed when the plan was grounded in a copy of its
+    world, such as a pick no arm of the robot reaches.
+    """
+
+    step: str
+    """
+    The identity of the step.
+    """
+
+    failure: str
+    """
+    What failed it, in the planner's words.
+    """
+
+    def message(self) -> str:
+        return f"Grounding failed at {self.step.replace('_', ' ')}: {self.failure}"
+
+
+@dataclass
+class ArmOutsideItsWorkspace(PlanError):
+    """
+    An arm whose tool stands outside the workspace box the safety monitor holds it to
+    before the plan moves anything, so the run would be stopped at its first motion.
+    """
+
+    arm: str
+    """
+    The arm, by the protocol's identifier.
+    """
+
+    axis: str
+    """
+    The axis of the plan's frame along which the tool is farthest outside the box.
+    """
+
+    position: float
+    """
+    Where the tool stands along :attr:`axis`, in metres in the plan's frame.
+    """
+
+    bound: float
+    """
+    The edge of the box along :attr:`axis` the tool stands beyond, in metres in the
+    plan's frame.
+    """
+
+    def message(self) -> str:
+        side = "lower" if self.position < self.bound else "upper"
+        return (
+            f"The {self.arm} arm is {abs(self.position - self.bound) * 1000:.1f} mm "
+            f"past its workspace box's {side} {self.axis} bound ({self.axis} = "
+            f"{self.position:.3f} m, bound {self.bound:.3f} m). "
+            f"{self.recovery(f'the {self.arm} arm')}, then validate again."
+        )
+
+    @staticmethod
+    def recovery(arm: str) -> str:
+        """
+        :param arm: The arm outside its box as a sentence names it, such as ``the left
+            arm``.
+        :return: What a person does about it, which is done on the robot itself, not
+            by a plan; what follows it, such as a new validation, is left to the
+            sentence it ends.
+        """
+        return f"Move {arm} back into its box with the robot's own controls"
+
+
+@dataclass
+class NoArmCarriesObject(PlanError):
+    """
+    A step leaving its arm to be chosen whose object no arm of the robot can both take
+    and carry through the steps up to where it is put down, each inside the workspace
+    the safety monitor holds the arm to and within its reach.
+    """
+
+    object_name: str
+    """
+    The object as a person names it, such as ``red cube (detected in step 2)``.
+    """
+
+    destination: str
+    """
+    Where the object is put down, as a person reads it, such as ``into left_tray``.
+    """
+
+    failures: List[str]
+    """
+    Why each arm failed, as a person reads it, nearer arm first.
+    """
+
+    cause: Optional[str] = None
+    """
+    Why no arm can, as a person reads it, when the arms' workspaces tell, such as the
+    object lying in one arm's and the destination in the other's; None otherwise.
+    """
+
+    def message(self) -> str:
+        cause = f": {self.cause}" if self.cause else ""
+        return (
+            f"no single arm can safely pick the {self.object_name} and put it down "
+            f"{self.destination}{cause} ({'; '.join(self.failures)})"
+        )
+
+
+# %% placing
+
+
+@dataclass
+class PlacementNotFound(PlanError):
+    """
+    A step putting an object down at a place that is only found when the plan is
+    grounded, where no such place is found.
+    """
+
+
+@dataclass
+class UnknownZone(PlacementNotFound):
+    """
+    A zone the robot profile does not name.
+    """
+
+    zone: str
+    """
+    The zone's identifier.
+    """
+
+    def message(self) -> str:
+        return f"No zone named {self.zone}."
+
+
+@dataclass
+class NoFreeSpotInZone(PlacementNotFound):
+    """
+    A zone in which every spot the object fits is taken or out of the robot's reach.
+    """
+
+    zone: str
+    """
+    The zone's identifier.
+    """
+
+    object_identifier: str
+    """
+    The identity of the object put down.
+    """
+
+    def message(self) -> str:
+        return f"No free spot within reach in {self.zone} for {self.object_identifier}."
+
+
+@dataclass
+class NotAContainer(PlacementNotFound):
+    """
+    An object to put another one into that has no floor and walls to hold it.
+    """
+
+    container: str
+    """
+    The identity of the object the step names as the container.
+    """
+
+    def message(self) -> str:
+        return (
+            f"{self.container} does not hold things: put the object on top of it, or "
+            f"into a container such as a tote."
+        )
+
+
+@dataclass
+class NoRoomInContainer(PlacementNotFound):
+    """
+    A container in which every spot of its floor the object fits is taken, or where
+    the object, let go above it clear of its rim, is out of the robot's reach.
+    """
+
+    container: str
+    """
+    The identity of the container.
+    """
+
+    object_identifier: str
+    """
+    The identity of the object put in.
+    """
+
+    def message(self) -> str:
+        return (
+            f"No free spot within reach in {self.container} for "
+            f"{self.object_identifier}."
+        )
+
+
+@dataclass
+class PlaceBeforePick(PlanError):
+    """
+    A step putting down an object that no arm holds when the step starts, since no step
+    before it picks the object up.
+    """
+
+    object_identifier: str
+    """
+    The identity of the object to put down.
+    """
+
+    def message(self) -> str:
+        shown = self.object_identifier.replace("_", " ")
+        return (
+            f"No arm holds the {shown} when this step starts: put a Pick of the "
+            f"{shown} before it."
+        )
+
+
+@dataclass
+class PickOfHeldObject(PlanError):
+    """
+    A step picking up an object an arm already holds when the step starts, since a step
+    before it picked the object up and no step put it down since.
+    """
+
+    object_identifier: str
+    """
+    The identity of the object to pick up.
+    """
+
+    held_since: Optional[int] = None
+    """
+    The number of the step that picked the object up, counted from one as the page
+    numbers it; None when that step was not grounded together with this one.
+    """
+
+    def message(self) -> str:
+        shown = self.object_identifier.replace("_", " ")
+        since = "" if self.held_since is None else f" since step {self.held_since}"
+        return (
+            f"The {shown} is already held{since}: place it before picking it up again."
+        )
+
+
+@dataclass
+class PlaceTaken(PlacementNotFound):
+    """
+    A pose to put an object down at where another object of the plan stands, or so
+    near that the gripper cannot let go beside it.
+    """
+
+    x: float
+    """
+    The pose's x coordinate in the world, in metres.
+    """
+
+    y: float
+    """
+    The pose's y coordinate in the world, in metres.
+    """
+
+    object_identifier: str
+    """
+    The identity of the object put down.
+    """
+
+    taken_by: str
+    """
+    The identity of the object standing there.
+    """
+
+    def message(self) -> str:
+        return (
+            f"The place at ({self.x:.2f}, {self.y:.2f}) for {self.object_identifier} is "
+            f"taken by {self.taken_by}. Move the place or {self.taken_by}."
+        )
+
+
+@dataclass
+class UnknownSupportingObject(PlacementNotFound):
+    """
+    An object to put another one on top of that the plan does not hold.
+    """
+
+    object_identifier: str
+    """
+    The identity or reference the step names.
+    """
+
+    def message(self) -> str:
+        return f"The plan has no object {self.object_identifier} to place on."
+
+
+@dataclass
+class JointStatesNotReceived(DemoError):
+    """
+    The real robot's drivers sent no joint positions on topics they publish them on.
+    """
+
+    topics: List[str]
+    """
+    The topics that stayed silent.
+    """
+
+    def message(self) -> str:
+        return (
+            f"No joint states on {', '.join(self.topics)}: check that the robot's "
+            f"drivers are running."
+        )
+
+
+@dataclass
+class RealRobotNotReady(DemoError):
+    """
+    A real run that would miss what the robot's drivers have to provide, found by the
+    preflight before Giskard starts.
+    """
+
+    refusal: str
+    """
+    What the preflight missed and what to do, as a person reads it.
+    """
+
+    def message(self) -> str:
+        return self.refusal
+
+
+@dataclass
+class RealRobotNotDescribed(DemoError):
+    """
+    A real robot the deployment does not say how to reach: no robot profile, a profile
+    without its ``realRobot`` block, or one naming what its robot lacks.
+    """
+
+    reason: str
+    """
+    What is not described.
+    """
+
+    def message(self) -> str:
+        return (
+            f"The real robot cannot be reached: {self.reason}. Nothing moved. Describe "
+            f"it in the robot profile's realRobot block."
+        )
+
+
+@dataclass
+class RealRunTerminated(DemoError):
+    """
+    A run on the real robot asked to end, by SIGTERM, before it finished; the robot was
+    halted and Giskard ended as the run unwound.
+    """
+
+    def message(self) -> str:
+        return "The real run was stopped; the robot is halted."
+
+
+@dataclass(kw_only=True)
+class ObjectOfAnotherKind(PlanError):
+    """
+    A step naming an object of the plan for a field that takes another kind of object.
+    """
+
+    identifier: str
+    """
+    The object's identity.
+    """
+
+    expected: str
+    """
+    The name of the annotation class the field takes.
+    """
+
+    def message(self) -> str:
+        return f"{self.identifier!r} is no {self.expected}."
 
 
 # %% stored runs

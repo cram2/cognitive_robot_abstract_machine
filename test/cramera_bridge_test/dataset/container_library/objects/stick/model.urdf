@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<!-- A stick of 24 x 3 x 3 cm lying along its x-axis, its origin at the middle of its
+     bottom: longer than the rail tote is wide, shorter than it is long. -->
+<robot name="stick">
+  <material name="wood">
+    <color rgba="0.7 0.55 0.35 1"/>
+  </material>
+  <link name="stick">
+    <inertial>
+      <origin xyz="0 0 0.015"/>
+      <mass value="0.1"/>
+      <inertia ixx="0.000015" iyy="0.00049" izz="0.00049" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.015"/>
+      <geometry><box size="0.24 0.03 0.03"/></geometry>
+      <material name="wood"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.015"/>
+      <geometry><box size="0.24 0.03 0.03"/></geometry>
+    </collision>
+  </link>
+</robot>

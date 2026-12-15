@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import ast
 import dataclasses
-import importlib
 import inspect
 import pkgutil
 import re
@@ -29,6 +28,7 @@ from types import ModuleType, SimpleNamespace
 from typing_extensions import (
     Any,
     Dict,
+    FrozenSet,
     List,
     Optional,
     Set,
@@ -42,14 +42,20 @@ from typing_extensions import (
 
 import coraplex.robot_plans.actions
 from coraplex.robot_plans.actions.base import Action
+from cramera.cram_imports import CramImports
 from cramera_bridge.plans.arms import ArmField, Arms
+from cramera_bridge.plans.object_annotations import ContributedAnnotations
+from cramera_bridge.plans.object_types import ObjectType
 from cramera_bridge.exceptions import UnknownAction
 from cramera_bridge.names import (
     ACTION_NAMES,
     ANNOTATION_NAMES,
     ENUM_NAMES,
     FIELD_NAMES,
+    class_path,
+    missing_namespace,
 )
+from cramera_protocol.registry import IdKind, Registry, RegistryEntry
 from cramera_protocol.plan_builder import (
     ActionCatalog,
     ActionField,
@@ -69,6 +75,7 @@ from semantic_digital_twin.robots.robot_parts import AbstractRobotPart, EndEffec
 from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
 from krrood_spatial_math.spatial_types import Pose3Dimensional
 from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
+from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 from semantic_digital_twin.world_description.world_entity import (
     Body,
     SemanticAnnotation,
@@ -193,13 +200,38 @@ class ActionModules:
     The actions package.
     """
 
+    registry: Registry = field(default_factory=Registry)
+    """
+    The identifier registry whose actions are offered besides those of
+    :attr:`package`; none by default, the installed packages' for :meth:`workspace`.
+    """
+
+    @classmethod
+    def workspace(cls) -> ActionModules:
+        """
+        :return: coraplex's actions package and the actions the installed packages
+            declare in the identifier registry.
+        """
+        return cls(registry=Registry.installed())
+
+    def registered(self) -> Dict[str, RegistryEntry]:
+        """
+        :return: The registry's actions by the dotted path of their class.
+        """
+        return {entry.path: entry for entry in self.registry.entries(IdKind.ACTION)}
+
     def import_all(self) -> List[FailedActionModule]:
         """
-        Import every module below :attr:`package`, the packages' modules included.
+        Import every module below :attr:`package`, the packages' modules included, and
+        the module of every action the registry declares.
 
         :return: The modules that failed to import, sorted by name.
         """
         failed = []
+        for module in sorted({entry.module for entry in self.registered().values()}):
+            imported = self.imported(module)
+            if isinstance(imported, FailedActionModule):
+                failed.append(imported)
         pending = [self.package]
         while pending:
             package = pending.pop()
@@ -223,18 +255,33 @@ class ActionModules:
         :return: The module, or what importing it raised.
         """
         try:
-            return importlib.import_module(name)
+            return CramImports().module(name)
         except Exception as error:
             return FailedActionModule(
                 module=name, error=f"{type(error).__name__}: {error}"
             )
 
-    def group_of(self, module: str) -> str:
+    def group_of(self, action_class: type) -> str:
         """
-        :param module: A module below :attr:`package`.
-        :return: The package right below :attr:`package` it lies in.
+        :param action_class: An action of :attr:`package` or of the registry.
+        :return: The package right below :attr:`package` it lies in, else the namespace
+            of the registry entry declaring it.
         """
-        return module.removeprefix(f"{self.package.__name__}.").split(".")[0]
+        module = action_class.__module__
+        prefix = f"{self.package.__name__}."
+        if not module.startswith(prefix):
+            return self.registered()[class_path(action_class)].identifier.namespace
+        return module.removeprefix(prefix).split(".")[0]
+
+    def offers(self, action_class: type) -> bool:
+        """
+        :param action_class: An action class.
+        :return: Whether it lies below :attr:`package` or the registry declares it.
+        """
+        return (
+            action_class.__module__.startswith(f"{self.package.__name__}.")
+            or class_path(action_class) in self.registered()
+        )
 
 
 # %% field types
@@ -251,6 +298,14 @@ class FieldKindRule(ABC):
         :param annotation: A resolved field type, without ``None`` in a union.
         :return: The kind of field it is, or None when the rule does not apply.
         """
+
+    def offered_type(self, annotation: Any) -> Any:
+        """
+        :param annotation: A field type the rule applies to.
+        :return: The type a step's value is read as, the field type itself unless the
+            rule offers it as another.
+        """
+        return annotation
 
 
 @dataclass(frozen=True)
@@ -316,17 +371,45 @@ class ArmRule(FieldKindRule):
 @dataclass(frozen=True)
 class PlanObjectRule(FieldKindRule):
     """
-    An object the plan places, which a step names by its identity.
+    An object the plan places, which a step names by its identity: taken as itself, its
+    grasp, or the annotation its library's collection names.
+    """
+
+    contributed: FrozenSet[str] = frozenset()
+    """
+    The dotted paths of the annotation classes packages contribute for the objects of
+    their library models.
     """
 
     def kind_of(self, annotation: Any) -> Optional[ActionFieldKind]:
         if annotation in PLAN_OBJECT_TYPES:
             return ActionFieldKind.BODY
+        if isinstance(annotation, type) and class_path(annotation) in self.contributed:
+            return ActionFieldKind.BODY
         return None
+
+
+@dataclass(frozen=True)
+class ObjectTypeRule(FieldKindRule):
+    """
+    A class of annotation to look for, which a step picks among the kinds of the plan's
+    free objects, :class:`ObjectType`.
+    """
+
+    def kind_of(self, annotation: Any) -> Optional[ActionFieldKind]:
+        if get_origin(annotation) is type and get_args(annotation) == (
+            SemanticAnnotation,
+        ):
+            return ActionFieldKind.ENUM
+        return None
+
+    def offered_type(self, annotation: Any) -> Any:
+        return ObjectType
 
 
 FIELD_KIND_RULES: Tuple[FieldKindRule, ...] = (
     SurfaceSampleRule(),
+    ObjectTypeRule(),
     ArmRule(),
     PlanObjectRule(),
     SubclassRule(Enum, ActionFieldKind.ENUM),
@@ -336,6 +419,7 @@ FIELD_KIND_RULES: Tuple[FieldKindRule, ...] = (
         excluded=(AbstractRobotPart,),
     ),
     SubclassRule(Body, ActionFieldKind.BODY),
+    SubclassRule(VolumetricBoundingBox, ActionFieldKind.REGION),
     SubclassRule(Pose3Dimensional, ActionFieldKind.POSE),
     SubclassRule(Pose2Dimensional, ActionFieldKind.POSE),
     SubclassRule(bool, ActionFieldKind.BOOLEAN),
@@ -389,7 +473,8 @@ class ClassifiedType:
 
     python_type: Any
     """
-    The type itself, without ``None`` in a union.
+    The type a step's value is read as: the field type without ``None`` in a union, or
+    the type its rule offers it as.
     """
 
 
@@ -404,6 +489,23 @@ class FieldKinds:
     The rules, in the order they are tried.
     """
 
+    def admit_contributed_annotations(self, *, class_paths: FrozenSet[str]) -> FieldKinds:
+        """
+        :param class_paths: The dotted paths of the annotation classes packages
+            contribute for the objects of their library models.
+        :return: These rules, the objects of the plan also taken as those annotations.
+        """
+        return FieldKinds(
+            rules=tuple(
+                (
+                    PlanObjectRule(contributed=class_paths)
+                    if isinstance(rule, PlanObjectRule)
+                    else rule
+                )
+                for rule in self.rules
+            )
+        )
+
     def classify(self, annotation: Any) -> Optional[ClassifiedType]:
         """
         :param annotation: A resolved field type.
@@ -413,7 +515,9 @@ class FieldKinds:
         for rule in self.rules:
             kind = rule.kind_of(annotation)
             if kind is not None:
-                return ClassifiedType(kind=kind, python_type=annotation)
+                return ClassifiedType(
+                    kind=kind, python_type=rule.offered_type(annotation)
+                )
         members = UnionMembers(annotation).present()
         if len(members) == 1 and members[0] is not annotation:
             return self.classify(members[0])
@@ -679,6 +783,14 @@ class DiscoveredAction:
         :return: The action's keyword argument it stands for.
         """
         return self.field_names.get(identifier, identifier)
+
+    def looks_for_objects(self) -> bool:
+        """
+        :return: Whether the action looks for objects in a region it is given.
+        """
+        return any(
+            offered.kind is ActionFieldKind.REGION for offered in self.schema.fields
+        )
 
 
 @dataclass
@@ -972,7 +1084,9 @@ class DiscoveredActions:
             if ACTION_NAMES.matches(discovered.action_class, name):
                 return discovered
         raise UnknownAction(
-            name, [discovered.schema.name for discovered in self.actions]
+            name,
+            [discovered.schema.name for discovered in self.actions],
+            missing_namespace(IdKind.ACTION, name),
         )
 
 
@@ -982,9 +1096,9 @@ class ActionDiscovery:
     Finds the concrete action dataclasses of the actions package.
     """
 
-    modules: ActionModules = field(default_factory=ActionModules)
+    modules: ActionModules = field(default_factory=ActionModules.workspace)
     """
-    The actions package's modules.
+    The actions package's modules and the registry's actions.
     """
 
     kinds: FieldKinds = field(default_factory=FieldKinds)
@@ -999,21 +1113,25 @@ class ActionDiscovery:
             :class:`~abc.ABC` directly is no action a step can be.
         """
         failed = self.modules.import_all()
-        prefix = f"{self.modules.package.__name__}."
         classes = {
             candidate
             for candidate in recursive_subclasses(Action)
-            if candidate.__module__.startswith(prefix)
+            if self.modules.offers(candidate)
             and dataclasses.is_dataclass(candidate)
             and not inspect.isabstract(candidate)
             and ABC not in candidate.__bases__
         }
         sources: Dict[type, ClassSource] = {}
+        kinds = self.kinds.admit_contributed_annotations(
+            class_paths=ContributedAnnotations(
+                registry=self.modules.registry
+            ).class_paths()
+        )
         discovered = [
             ActionSchemaBuilder(
                 action_class=candidate,
-                group=self.modules.group_of(candidate.__module__),
-                kinds=self.kinds,
+                group=self.modules.group_of(candidate),
+                kinds=kinds,
                 sources=sources,
             ).build()
             for candidate in classes

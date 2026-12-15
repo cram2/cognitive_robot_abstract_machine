@@ -1,0 +1,19 @@
+{
+  "formatVersion": "1.0",
+  "robot": "tracy",
+  "label": "Tracy",
+  "realRobot": {
+    "commandingGiskard": "giskardpy.middleware.ros2.scripts.iai_robots.tracy.tracy_velocity",
+    "simulatingGiskard": "giskardpy.middleware.ros2.scripts.iai_robots.tracy.tracy_standalone",
+    "velocityCommandTopics": [
+      {"arm": "left", "topic": "left_arm/forward_velocity_controller/commands"},
+      {"arm": "right", "topic": "right_arm/forward_velocity_controller/commands"}
+    ],
+    "cameraTopics": [
+      "/camera/color/image_raw",
+      "/camera/depth/image_raw",
+      "/camera/color/camera_info"
+    ],
+    "guide": "the guide to the real Tracy"
+  }
+}

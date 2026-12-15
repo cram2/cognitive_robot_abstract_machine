@@ -31,14 +31,25 @@ from cramera_bridge.exceptions import (
     RobotDescriptionUnavailable,
     UnknownWorkspaceClass,
 )
-from cramera_bridge.export.assets import MeshReference
-from cramera_bridge.export.urdf import URDF_SUFFIX, XACRO_SUFFIX, UrdfBundle
+from cramera_bridge.export.assets import BundledAssets, MeshReference
+from cramera_bridge.export.urdf import (
+    URDF_SUFFIX,
+    XACRO_SUFFIX,
+    UrdfBundle,
+    UrdfDocument,
+)
 from cramera_bridge.export.urdf_environment import UrdfEnvironmentBundle
 from cramera_bridge.scenes.bundle_world import BundleEnvironment
 from cramera_bridge.scenes.semantics import UsdPrimAnnotation
-from cramera_bridge.names import ANNOTATION_NAMES, ENUM_NAMES, ROBOT_NAMES
+from cramera_bridge.names import (
+    ANNOTATION_NAMES,
+    ENUM_NAMES,
+    ROBOT_NAMES,
+    missing_namespace,
+)
 from cramera_protocol.bundle.files import MeshFormat
 from cramera_protocol.live_messages import SurfaceDescription
+from cramera_protocol.registry import IdKind, Registry
 from cramera_protocol.plan_builder import (
     ActionCatalog,
     EnvironmentAnnotations,
@@ -60,6 +71,7 @@ from semantic_digital_twin.robots.robot_parts import (
 )
 from semantic_digital_twin.semantic_annotations import mixins
 from semantic_digital_twin.semantic_annotations.mixins import HasSupportingSurface
+from semantic_digital_twin.world_description.world_entity import Body
 from xacro import XacroException
 
 OBJECT_PACKAGE_URI = "package://iai_objects/objects"
@@ -227,15 +239,26 @@ class RobotAnnotations:
     The package whose modules define the robot annotations.
     """
 
+    registry: Registry = field(default_factory=Registry.installed)
+    """
+    The identifier registry, whose robots' modules are imported besides
+    :attr:`package`'s.
+    """
+
     def annotations(self) -> List[Type[AbstractRobot]]:
         """
         :return: Every concrete robot annotation with a model description, sorted by
-            name, after importing every module of :attr:`package`; a module that fails
-            to import, such as one needing a ROS package this machine lacks, hides only
-            its own robots.
+            name, after importing every module of :attr:`package` and the module of
+            every robot the registry declares; a module that fails to import, such as
+            one needing a ROS package this machine lacks or one of a package that is
+            not installed, hides only its own robots.
         """
         for module in pkgutil.iter_modules(self.package.__path__):
             ActionModules.imported(f"{self.package.__name__}.{module.name}")
+        for module in sorted(
+            {entry.module for entry in self.registry.entries(IdKind.ROBOT)}
+        ):
+            ActionModules.imported(module)
         concrete = [
             annotation
             for annotation in recursive_subclasses(AbstractRobot)
@@ -255,7 +278,9 @@ class RobotAnnotations:
             if ROBOT_NAMES.matches(annotation, name):
                 return annotation
         raise UnknownWorkspaceClass(
-            name, [ROBOT_NAMES.identifier_of(annotation) for annotation in annotations]
+            name,
+            [ROBOT_NAMES.identifier_of(annotation) for annotation in annotations],
+            missing_namespace(IdKind.ROBOT, name),
         )
 
 
@@ -297,6 +322,39 @@ class RobotDescription:
         """
         return ROBOT_NAMES.identifier_of(self.annotation)
 
+    def reads_its_own_description(self) -> bool:
+        """
+        :return: Whether the annotation reads a description in a format other than URDF
+            itself, such as MJCF, and it is installed.
+        """
+        return (
+            issubclass(self.annotation, AbstractRobot)
+            and self.annotation.from_description.__func__
+            is not AbstractRobot.from_description.__func__
+            and self.annotation.is_description_installed()
+        )
+
+    def write_from_world(self, directory: Path, identifier: str) -> Path:
+        """
+        :param directory: The directory receiving ``<identifier>.urdf`` and its meshes.
+        :param identifier: The robot's identifier.
+        :return: The URDF of the world the annotation reads from its description.
+        """
+        robot = self.annotation.from_description()
+        world = robot._world
+        bodies = [
+            world.root,
+            *world.get_kinematic_structure_entities_of_branch(root=world.root),
+        ]
+        document = UrdfDocument(
+            world=world,
+            assets=BundledAssets(bundle_root=directory),
+            mesh_directory=identifier,
+        )
+        written = [body for body in dict.fromkeys(bodies) if isinstance(body, Body)]
+        report = document.write(written, identifier, identity_root=world.root)
+        return directory / report.urdf
+
     def write(self, directory: Path) -> Path:
         """
         :param directory: The directory receiving ``<identifier>.urdf`` and the meshes
@@ -306,6 +364,8 @@ class RobotDescription:
             its xacro does not expand.
         """
         identifier = self.identifier()
+        if self.reads_its_own_description():
+            return self.write_from_world(directory, identifier)
         # xacro reports an argument or package it cannot substitute only by raising, so
         # this is the one place where that report becomes an unavailable description
         try:

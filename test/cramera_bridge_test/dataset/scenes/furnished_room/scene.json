@@ -1,0 +1,21 @@
+{
+ "name": "furnished_room",
+ "formatVersion": "1.0",
+ "environmentName": "A furnished room",
+ "task": "Static",
+ "framesPerSecond": 1.0,
+ "models": [
+  {
+   "name": "environment",
+   "urdf": "environment.urdf",
+   "prefix": "",
+   "robot": false,
+   "links": 5,
+   "movableJoints": [],
+   "preserveMaterials": false
+  }
+ ],
+ "objects": [],
+ "segments": [],
+ "missingAssets": []
+}

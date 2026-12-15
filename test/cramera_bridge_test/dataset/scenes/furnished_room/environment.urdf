@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A room of fixed bodies, each a box on the floor: a table whose top covers 1 m by
+     2 m around (1, 0) at 0.8 m, a chair at (3, 0) and a wall along x = 4. -->
+<robot name="furnished_room">
+  <link name="root" />
+  <link name="Floor__floor">
+    <collision>
+      <origin xyz="0 0 -0.05" />
+      <geometry><box size="10 10 0.1" /></geometry>
+    </collision>
+  </link>
+  <link name="Table__table">
+    <collision>
+      <origin xyz="0.5 1.0 0.4" />
+      <geometry><box size="1.0 2.0 0.8" /></geometry>
+    </collision>
+  </link>
+  <link name="Seat__chair">
+    <collision>
+      <origin xyz="0 0 0.25" />
+      <geometry><box size="0.4 0.4 0.5" /></geometry>
+    </collision>
+  </link>
+  <link name="Wall__wall">
+    <collision>
+      <origin xyz="0 0 1.0" />
+      <geometry><box size="0.2 10 2.0" /></geometry>
+    </collision>
+  </link>
+  <joint name="Floor__floor__attachment" type="fixed">
+    <parent link="root" />
+    <child link="Floor__floor" />
+  </joint>
+  <joint name="Table__table__attachment" type="fixed">
+    <parent link="root" />
+    <child link="Table__table" />
+    <origin xyz="0.5 -1.0 0.0" />
+  </joint>
+  <joint name="Seat__chair__attachment" type="fixed">
+    <parent link="root" />
+    <child link="Seat__chair" />
+    <origin xyz="3.0 0.0 0.0" />
+  </joint>
+  <joint name="Wall__wall__attachment" type="fixed">
+    <parent link="root" />
+    <child link="Wall__wall" />
+    <origin xyz="4.0 0.0 0.0" />
+  </joint>
+</robot>

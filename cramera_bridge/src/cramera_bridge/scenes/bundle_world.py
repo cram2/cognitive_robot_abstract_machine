@@ -18,6 +18,7 @@ from cramera_bridge.exceptions import BundleNotFound, UnknownPrimLink
 from cramera_bridge.geometry import COLOR_CHANNEL_MAXIMUM
 from cramera_bridge.scenes.environment import SceneEnvironment
 from cramera_bridge.scenes.inferred_annotations import InferredAnnotations
+from cramera_bridge.scenes.layout import LayoutPlacement
 from cramera_bridge.scenes.semantics import (
     SemanticClassMapping,
     Semantics,
@@ -30,6 +31,7 @@ from cramera_protocol.bundle.scene import (
     SceneDescription,
 )
 from cramera_protocol.bundle.trajectory import Trajectory
+from cramera_protocol.environment_layout import EnvironmentLayout
 from cramera_protocol.geometry import Pose
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types import (
@@ -240,9 +242,20 @@ class BundleEnvironment(SceneEnvironment):
     The annotations added for authored prim classes.
     """
 
+    layout: EnvironmentLayout | None = field(default=None, kw_only=True)
+    """
+    Where a person moved bodies of the environment; None stands every body where the
+    bundle places it.
+    """
+
     contents: BundleContents = field(init=False)
     """
     What the bundle holds.
+    """
+
+    links: Dict[str, Body] = field(init=False, default_factory=dict)
+    """
+    The environment's bodies by link name, once the scene was added to a world.
     """
 
     def __post_init__(self) -> None:
@@ -262,8 +275,9 @@ class BundleEnvironment(SceneEnvironment):
     def populate(self, world: World) -> None:
         """
         Add the environment models with their joints at the first recorded values, the
-        free objects, and the prim annotations; an environment without prims, such as
-        one loaded from a URDF, gets the annotations CRAM's reasoner infers instead.
+        bodies a layout moved at their new poses, the free objects, and the prim
+        annotations; an environment without prims, such as one loaded from a URDF, gets
+        the annotations CRAM's reasoner infers instead.
 
         :param world: The world receiving the scene.
         """
@@ -288,6 +302,9 @@ class BundleEnvironment(SceneEnvironment):
         self.annotate(world, links, objects)
         if not self.contents.semantics.prims:
             InferredAnnotations(world).add(links.values())
+        if self.layout is not None:
+            LayoutPlacement(layout=self.layout).apply(world=world, bodies=links)
+        self.links = links
         names = {body.id: name for name, body in links.items()}
         for description in descriptions:
             names[objects[description.key].id] = description.identifier

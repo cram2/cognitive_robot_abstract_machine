@@ -1,0 +1,71 @@
+<?xml version="1.0"?>
+<!-- An open box of 22 x 30 x 20 cm, its origin at the middle of its bottom: a floor, four
+     walls 15 cm tall and a rail along its y-axis across the top, 18 cm above the floor,
+     which a gripper holds from above. The rail leaves the box open on both sides of it.
+     The floor is the root link; the walls and the rail are a second link fixed to it, so
+     what is set down inside rests on a flat body of its own. -->
+<robot name="rail_tote">
+  <material name="grey">
+    <color rgba="0.35 0.38 0.42 1"/>
+  </material>
+  <link name="rail_tote_body">
+    <inertial>
+      <origin xyz="0 0 0.0085"/>
+      <mass value="0.15"/>
+      <inertia ixx="0.001" iyy="0.0005" izz="0.0015" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.0085"/>
+      <geometry><box size="0.2 0.28 0.017"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.0085"/>
+      <geometry><box size="0.2 0.28 0.017"/></geometry>
+    </collision>
+  </link>
+  <link name="rail_tote_walls">
+    <inertial>
+      <origin xyz="0 0 0.09"/>
+      <mass value="0.55"/>
+      <inertia ixx="0.008" iyy="0.0045" izz="0.0092" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <collision>
+      <origin xyz="-0.1 0 0.075"/>
+      <geometry><box size="0.02 0.30 0.15"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.1 0 0.075"/>
+      <geometry><box size="0.02 0.30 0.15"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0 -0.14 0.075"/>
+      <geometry><box size="0.18 0.02 0.15"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0 0.14 0.075"/>
+      <geometry><box size="0.18 0.02 0.15"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0 0 0.18"/>
+      <geometry><box size="0.02 0.28 0.04"/></geometry>
+    </collision>
+  </link>
+  <joint name="rail_tote_walls_fixed" type="fixed">
+    <parent link="rail_tote_body"/>
+    <child link="rail_tote_walls"/>
+    <origin xyz="0 0 0"/>
+  </joint>
+  <link name="rail_tote_rail_grip"/>
+  <joint name="rail_tote_rail_grip_fixed" type="fixed">
+    <parent link="rail_tote_walls"/>
+    <child link="rail_tote_rail_grip"/>
+    <origin xyz="0 0 0.18"/>
+  </joint>
+  <link name="rail_tote_volume"/>
+  <joint name="rail_tote_volume_fixed" type="fixed">
+    <parent link="rail_tote_body"/>
+    <child link="rail_tote_volume"/>
+    <origin xyz="0 0 0.08"/>
+  </joint>
+</robot>

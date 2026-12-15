@@ -316,7 +316,7 @@ class RecordedPlan(RunTable):
     stored_plan: Mapped[int]
     """
     The ``database_id`` of the plan's row in the ``StatechartMappingDAO`` table CRAM's
-    own mapping writes.
+    own mapping writes: a plan is stored as the statechart it runs as.
     """
 
 

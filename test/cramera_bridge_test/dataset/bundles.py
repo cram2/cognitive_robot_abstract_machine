@@ -22,6 +22,11 @@ A bundle converted with free objects: a shelf with a collision box and a tote wh
 URDF holds its shape and collision boxes, with the prims it carries placed on it.
 """
 
+FURNISHED_ROOM_BUNDLE = DATASET / "scenes" / "furnished_room"
+"""
+An environment of boxes fixed to its root: a floor, a table, a chair and a wall.
+"""
+
 SEMANTICS_WITH_MISSING_LINK = (
     DATASET / "scenes" / "semantics" / "semantics_with_missing_link.json"
 )

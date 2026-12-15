@@ -4,6 +4,7 @@ CRAM worlds built from scene bundles.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import xml.etree.ElementTree as ElementTree
@@ -31,7 +32,10 @@ from cramera_bridge.world_objects import WorldObjects
 from cramera_protocol.bundle.files import BundleFile
 from cramera_protocol.bundle.scene import SceneDescription
 from cramera_protocol.bundle.trajectory import Trajectory
-from semantic_digital_twin.semantic_annotations.semantic_annotations import Fridge
+from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+    Fridge,
+    Table,
+)
 from semantic_digital_twin.world_description.connections import (
     ActiveConnection1DOF,
     Connection6DoF,
@@ -114,6 +118,29 @@ def test_an_authored_class_adds_its_annotation(world, annotated_bundle):
     ]
     [fridge] = world.get_semantic_annotations_by_type(semantic_annotation_type=Fridge)
     assert fridge.root.name.name == fridge_link
+
+
+def test_a_prim_of_the_generic_table_class_is_annotated_as_a_table(annotated_bundle):
+    """
+    A scene that names a link a table, without a domain class of its own, gets the
+    table annotation a plan places on and looks at.
+    """
+    semantics_file = annotated_bundle / BundleFile.SEMANTICS
+    semantics = json.loads(semantics_file.read_text(encoding="utf-8"))
+    path, entry = next(
+        (path, entry)
+        for path, entry in semantics["prims"].items()
+        if not entry.get("sdt", {}).get(SemanticAttributeName.CLASS)
+        and entry["link"] != "World"
+    )
+    entry.setdefault("sdt", {})[SemanticAttributeName.CLASS] = AuthoredClass.TABLE
+    semantics_file.write_text(json.dumps(semantics), encoding="utf-8")
+
+    world = BundleEnvironment(directory=annotated_bundle).create_world()
+
+    assert [
+        table.root.name.name for table in world.get_semantic_annotations_by_type(semantic_annotation_type=Table)
+    ] == [entry["link"]]
 
 
 def test_a_prim_on_a_missing_link_is_refused(annotated_bundle):
