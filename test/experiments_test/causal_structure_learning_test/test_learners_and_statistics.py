@@ -192,6 +192,27 @@ def test_changing_distribution_runs_and_holds_only_with_regimes():
     ) == (False, True, False)
 
 
+def test_direct_lingams_assumptions_hold_only_for_linear_non_gaussian_columns():
+    specifications = [
+        DatasetSpecification(
+            mechanism=mechanism,
+            node_count=6,
+            hidden_count=0,
+            sample_count=1000,
+            seed_sequence=ComparableSeedSequence(entropy=(0,)),
+        )
+        for mechanism in Mechanism
+    ]
+
+    assert {
+        specification.mechanism
+        for specification in specifications
+        if BenchmarkLearner.DIRECT_LINEAR_NON_GAUSSIAN.assumptions_hold(
+            specification=specification
+        )
+    } == {Mechanism.LINEAR_NON_GAUSSIAN}
+
+
 # %% paired tests
 
 

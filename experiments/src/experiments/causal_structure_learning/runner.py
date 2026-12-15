@@ -258,7 +258,10 @@ class StructureLearningRunExecution:
             status=RunStatus.FINISHED,
             learning_seconds=learning_seconds,
             graph_scores=GraphScores.between(
-                learned=learned, truth=scored_truth, knowledge=knowledge
+                learned=learned,
+                learner=self.run.learner,
+                truth=scored_truth,
+                knowledge=knowledge,
             ),
             identification=IdentificationShares.from_outcomes(
                 outcomes=[
