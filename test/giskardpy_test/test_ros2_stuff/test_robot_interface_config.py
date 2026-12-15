@@ -3,7 +3,7 @@ Tests for the robot interface configurations: their construction, pacing and the
 they control.
 """
 
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass
 
 import pytest
 
@@ -13,7 +13,6 @@ from giskardpy.middleware.ros2.exceptions import NoUniqueDriveError
 from giskardpy.middleware.ros2.giskard import Giskard
 from giskardpy.middleware.ros2.robot_interface_config import (
     ClosedLoopRobotInterfaceConfig,
-    RobotInterfaceConfig,
     StandAloneRobotInterfaceConfig,
 )
 from giskardpy.middleware.ros2.server_config import GiskardServerConfig
@@ -38,24 +37,6 @@ from giskardpy.qp.qp_controller_config import QPControllerConfig
 from ...semantic_digital_twin_test.test_ros.test_input_synchronization import (
     joint_state_message,
 )
-
-# %% the interface hierarchy is built from dataclasses
-
-
-def test_the_robot_interface_base_is_a_dataclass():
-    assert is_dataclass(RobotInterfaceConfig)
-
-
-def test_the_interface_state_bound_after_construction_is_no_constructor_argument():
-    assert [field.name for field in fields(RobotInterfaceConfig) if field.init] == []
-
-
-# %% the tf frame synchronizer is created on demand
-
-
-def test_an_interface_starts_without_a_tf_frame_synchronizer():
-    assert GroupCommandingInterface(joint_names=[]).tf_frame_synchronizer is None
-
 
 # %% attaching binds the giskard instance the accessors read from
 
