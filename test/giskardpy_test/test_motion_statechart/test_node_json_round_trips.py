@@ -115,6 +115,12 @@ from giskardpy.motion_statechart.tasks.joint_tasks import (
     JointPositionList,
     JointVelocityLimit,
 )
+from giskardpy.motion_statechart.tasks.pouring import (
+    FillByTransferTask,
+    KeepProjectileInReceiver,
+    KeepSourceRimAboveReceiverRim,
+    PouringTask,
+)
 from giskardpy.motion_statechart.tasks.pointing import (
     Pointing,
     PointingCone,
@@ -130,6 +136,7 @@ from semantic_digital_twin.collision_checking.collision_rules import (
 from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, EndEffector
+from semantic_digital_twin.semantic_annotations.pouring_stream import PouringStream
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
     Point3Dimensional,
@@ -185,6 +192,16 @@ def _lidar(world: World) -> Lidar:
     :return: The lidar on the base of the PR2.
     """
     return world.get_semantic_annotations_by_type(semantic_annotation_type=Lidar)[0]
+
+
+def _stream(world: World) -> PouringStream:
+    """
+    :return: The stream from the held cup into the cup on the table.
+    """
+    [stream] = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=PouringStream
+    )
+    return stream
 
 
 def _point(world: World) -> Point3Dimensional:
@@ -945,6 +962,50 @@ def _collision_cases() -> list[NodeRoundTripCase]:
     ]
 
 
+def _pouring_cases() -> list[NodeRoundTripCase]:
+    """
+    :return: The pouring nodes whose JSON round trip is tested.
+    """
+    return [
+        NodeRoundTripCase(
+            node_type=PouringTask,
+            build_nodes=lambda world: [
+                PouringTask(
+                    container=_stream(world).source,
+                    goal_value=0.6,
+                    fill_level_tolerance=0.05,
+                )
+            ],
+            world_fixture=WorldFixture.TRACY_POURING_WORLD,
+        ),
+        NodeRoundTripCase(
+            node_type=FillByTransferTask,
+            build_nodes=lambda world: [
+                FillByTransferTask(
+                    receiver=_stream(world).receiver,
+                    goal_value=0.7,
+                    fill_level_tolerance=0.05,
+                )
+            ],
+            world_fixture=WorldFixture.TRACY_POURING_WORLD,
+        ),
+        NodeRoundTripCase(
+            node_type=KeepProjectileInReceiver,
+            build_nodes=lambda world: [
+                KeepProjectileInReceiver(receiver=_stream(world).receiver)
+            ],
+            world_fixture=WorldFixture.TRACY_POURING_WORLD,
+        ),
+        NodeRoundTripCase(
+            node_type=KeepSourceRimAboveReceiverRim,
+            build_nodes=lambda world: [
+                KeepSourceRimAboveReceiverRim(receiver=_stream(world).receiver)
+            ],
+            world_fixture=WorldFixture.TRACY_POURING_WORLD,
+        ),
+    ]
+
+
 def _cases() -> list[NodeRoundTripCase]:
     """
     :return: One case per motion statechart node class that needs no ROS.
@@ -955,6 +1016,7 @@ def _cases() -> list[NodeRoundTripCase]:
         *_feature_cases(),
         *_monitor_cases(),
         *_collision_cases(),
+        *_pouring_cases(),
     ]
 
 

@@ -34,10 +34,8 @@ from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import ActiveConnection
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 
-from ..test_motion_statechart.test_pouring import (
-    PouringSetup,
-    TransferMotion,
-)
+from ..test_motion_statechart.pouring_scene import PouringSetup
+from ..test_motion_statechart.test_pouring import TransferMotion
 
 # %% a Giskard simulating Tracy
 
