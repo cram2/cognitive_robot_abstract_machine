@@ -31,6 +31,9 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
     ProductUnit,
     SumUnit,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.base import (
+    UnivariateInputLayer,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
@@ -418,6 +421,31 @@ def test_rest_of_a_deterministic_split_is_zero_on_every_constraint(learner, bits
         0.0,
     ]
     assert sum(probability_of_assignments.values()) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("deterministic", [False, True])
+def test_every_leaf_of_a_state_is_in_the_circuit_once(bits, deterministic):
+    """
+    However many trees, univariate distributions and point masses use a variable, the
+    circuit holds the leaf of each of its states once.
+    """
+    learner = LearnExtremelyRandomizedCircuit(
+        minimum_rows=16, deterministic=deterministic, number_of_components=3
+    )
+
+    circuit = learner.learn(variables=bits.variables, data=bits.rows())
+
+    [leaf_layer] = [
+        layer
+        for layer in circuit.root.all_layers()
+        if isinstance(layer, UnivariateInputLayer)
+    ]
+    variable_states = learner.variable_states_of_training_rows(
+        variables=bits.variables, data=bits.rows()
+    )
+    assert leaf_layer.number_of_nodes == sum(
+        states.number_of_states for states in variable_states
+    )
 
 
 # %% greedy ordering

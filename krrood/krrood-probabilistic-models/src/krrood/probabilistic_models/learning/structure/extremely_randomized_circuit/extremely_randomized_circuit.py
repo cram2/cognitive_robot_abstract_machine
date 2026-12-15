@@ -47,6 +47,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.ed
     DenseEdgeMatrix,
     SparseEntries,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.inner_layer_edge import (
+    InnerLayerEdges,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.product_layer import (
     ProductLayer,
 )
@@ -441,14 +444,10 @@ class SmoothedStateTransitions(ChowLiuTreeParameters):
     count of the parent's and the child's state in the rows plus the smoothing.
     """
 
-    variable_states: list[VariableStates]
+    leaf_layers: list[Layer]
     """
-    The states of every variable of the tree, by its index in the tree.
-    """
-
-    columns: tuple[int, ...]
-    """
-    The column of every variable of the tree among the circuit's variables.
+    The layer of the leaves of every state of every variable of the tree, by its index
+    in the tree.
     """
 
     states: npt.NDArray[np.int64]
@@ -463,21 +462,17 @@ class SmoothedStateTransitions(ChowLiuTreeParameters):
     """
 
     def input_layer(self, *, variable_index: int) -> Layer:
-        states = self.variable_states[variable_index]
-        return states.leaf_layer(
-            variable_index=self.columns[variable_index],
-            states=np.arange(states.number_of_states),
-        )
+        return self.leaf_layers[variable_index]
 
     def transition_weights(self, *, parent: int | None, child: int) -> DenseEdgeValues:
-        child_states = self.variable_states[child].number_of_states
+        child_states = self.leaf_layers[child].number_of_nodes
         if parent is None:
             return (
                 np.bincount(self.states[:, child], minlength=child_states)[None, :]
                 + self.smoothing
             )
         counts = np.full(
-            (self.variable_states[parent].number_of_states, child_states),
+            (self.leaf_layers[parent].number_of_nodes, child_states),
             self.smoothing,
         )
         np.add.at(counts, (self.states[:, parent], self.states[:, child]), 1.0)
@@ -523,6 +518,12 @@ class RegionGraphCompilation:
     mutual_information: BinnedMutualInformation
     """
     The estimator of the mutual information a tree of its own is spanned over.
+    """
+
+    leaf_layers_of_columns: dict[int, Layer] = field(init=False, default_factory=dict)
+    """
+    The layer of the leaves of every state of every column built so far, which every
+    unit over the column shares.
     """
 
     def region_layer(
@@ -695,8 +696,7 @@ class RegionGraphCompilation:
         :return: The tree's parameters from the smoothed counts of the rows.
         """
         return SmoothedStateTransitions(
-            variable_states=[self.variable_states[column] for column in columns],
-            columns=columns,
+            leaf_layers=[self.leaf_layer(column=column) for column in columns],
             states=self.states[np.ix_(rows, columns)],
             smoothing=self.smoothing,
         )
@@ -710,14 +710,32 @@ class RegionGraphCompilation:
         :return: The layer whose node ``i`` is the product of the leaves of the states
             of assignment ``i``.
         """
-        return ProductLayer.node_wise_product_or_only_child(
-            child_layers=[
-                self.variable_states[column].leaf_layer(
-                    variable_index=column, states=assignments[:, position]
-                )
-                for position, column in enumerate(columns)
-            ]
+        number_of_assignments = len(assignments)
+        return ProductLayer.from_edges(
+            child_layers=[self.leaf_layer(column=column) for column in columns],
+            edges=InnerLayerEdges(
+                nodes=np.tile(np.arange(number_of_assignments), len(columns)),
+                child_layer_indices=np.repeat(
+                    np.arange(len(columns)), number_of_assignments
+                ),
+                child_nodes=assignments.T.reshape(-1),
+            ),
+            number_of_nodes=number_of_assignments,
         )
+
+    def leaf_layer(self, *, column: int) -> Layer:
+        """
+        :param column: A column.
+        :return: The layer whose node ``i`` is the leaf of state ``i`` of the column,
+            one layer per column.
+        """
+        if column not in self.leaf_layers_of_columns:
+            variable_states = self.variable_states[column]
+            self.leaf_layers_of_columns[column] = variable_states.leaf_layer(
+                variable_index=column,
+                states=np.arange(variable_states.number_of_states),
+            )
+        return self.leaf_layers_of_columns[column]
 
     @staticmethod
     def mixture_layer(
