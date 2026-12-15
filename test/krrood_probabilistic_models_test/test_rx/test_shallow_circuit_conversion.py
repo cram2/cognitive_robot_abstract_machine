@@ -40,12 +40,14 @@ def product_of_mixture_and_leaf(
         ],
     ):
         mixture.add_subcircuit(
-            leaf(UniformDistribution(variable=x, interval=interval), circuit),
-            np.log(weight),
+            subcircuit=leaf(
+                UniformDistribution(variable=x, interval=interval), circuit
+            ),
+            log_weight=np.log(weight),
         )
-    root.add_subcircuit(mixture)
+    root.add_subcircuit(subcircuit=mixture)
     root.add_subcircuit(
-        leaf(
+        subcircuit=leaf(
             UniformDistribution(
                 variable=y, interval=SimpleInterval.from_data(lower=0, upper=1)
             ),
@@ -70,7 +72,7 @@ def mixture_of_products_of_mixtures(
             mixture = SumUnit(probabilistic_circuit=circuit)
             for weight, lower, upper in [(0.2, 0, 1), (0.8, 1, 4)]:
                 mixture.add_subcircuit(
-                    leaf(
+                    subcircuit=leaf(
                         UniformDistribution(
                             variable=variable,
                             interval=SimpleInterval.from_data(
@@ -79,10 +81,10 @@ def mixture_of_products_of_mixtures(
                         ),
                         circuit,
                     ),
-                    np.log(weight),
+                    log_weight=np.log(weight),
                 )
-            product.add_subcircuit(mixture)
-        root.add_subcircuit(product, log_weight)
+            product.add_subcircuit(subcircuit=mixture)
+        root.add_subcircuit(subcircuit=product, log_weight=log_weight)
     return circuit
 
 
@@ -108,7 +110,7 @@ def test_conversion_has_one_product_per_mixture_component(
     product_of_mixture_and_leaf: ProbabilisticCircuit, mixture_weights: list[float]
 ):
     shallow = ShallowProbabilisticCircuit.from_probabilistic_circuit(
-        product_of_mixture_and_leaf
+        probabilistic_circuit=product_of_mixture_and_leaf
     )
 
     assert_is_shallow(shallow)
@@ -121,11 +123,11 @@ def test_conversion_keeps_the_likelihood_of_a_product_of_a_mixture(
     product_of_mixture_and_leaf: ProbabilisticCircuit,
 ):
     shallow = ShallowProbabilisticCircuit.from_probabilistic_circuit(
-        product_of_mixture_and_leaf
+        probabilistic_circuit=product_of_mixture_and_leaf
     )
 
-    assert shallow.likelihood(points_on_grid()) == pytest.approx(
-        product_of_mixture_and_leaf.likelihood(points_on_grid())
+    assert shallow.likelihood(events=points_on_grid()) == pytest.approx(
+        product_of_mixture_and_leaf.likelihood(events=points_on_grid())
     )
 
 
@@ -136,7 +138,7 @@ def test_conversion_of_nested_mixtures_is_shallow(
     mixture_of_products_of_mixtures: ProbabilisticCircuit,
 ):
     shallow = ShallowProbabilisticCircuit.from_probabilistic_circuit(
-        mixture_of_products_of_mixtures
+        probabilistic_circuit=mixture_of_products_of_mixtures
     )
 
     assert_is_shallow(shallow)
@@ -148,23 +150,25 @@ def test_conversion_keeps_the_likelihood_of_nested_mixtures(
     mixture_of_products_of_mixtures: ProbabilisticCircuit,
 ):
     shallow = ShallowProbabilisticCircuit.from_probabilistic_circuit(
-        mixture_of_products_of_mixtures
+        probabilistic_circuit=mixture_of_products_of_mixtures
     )
 
-    assert shallow.likelihood(points_on_grid()) == pytest.approx(
-        mixture_of_products_of_mixtures.likelihood(points_on_grid())
+    assert shallow.likelihood(events=points_on_grid()) == pytest.approx(
+        mixture_of_products_of_mixtures.likelihood(events=points_on_grid())
     )
 
 
 def test_conversion_leaves_the_original_circuit_unchanged(
     mixture_of_products_of_mixtures: ProbabilisticCircuit,
 ):
-    likelihood_before = mixture_of_products_of_mixtures.likelihood(points_on_grid())
+    likelihood_before = mixture_of_products_of_mixtures.likelihood(
+        events=points_on_grid()
+    )
 
     ShallowProbabilisticCircuit.from_probabilistic_circuit(
-        mixture_of_products_of_mixtures
+        probabilistic_circuit=mixture_of_products_of_mixtures
     )
 
     assert mixture_of_products_of_mixtures.likelihood(
-        points_on_grid()
+        events=points_on_grid()
     ) == pytest.approx(likelihood_before)

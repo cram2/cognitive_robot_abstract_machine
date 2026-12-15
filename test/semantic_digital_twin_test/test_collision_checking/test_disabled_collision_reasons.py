@@ -10,12 +10,12 @@ from pathlib import Path
 import pytest
 from lxml import etree
 
+from semantic_digital_twin.adapters.srdf import SRDFAttribute
 from semantic_digital_twin.collision_checking.disabled_collision_reasons import (
     DisabledCollisionReasons,
 )
 from semantic_digital_twin.collision_checking.srdf_disabled_pairs import (
     DisableCollisionReason,
-    DisabledPairAttribute,
 )
 
 # %% files
@@ -63,12 +63,12 @@ def test_saving_changes_only_the_reasons_of_the_given_pairs(srdf_file: Path):
     tag, attributes = expected_elements[3]
     expected_elements[3] = (
         tag,
-        {**attributes, DisabledPairAttribute.REASON: DisableCollisionReason.Default},
+        {**attributes, SRDFAttribute.REASON: DisableCollisionReason.Default},
     )
     links = frozenset(
         {
-            attributes[DisabledPairAttribute.SECOND_LINK],
-            attributes[DisabledPairAttribute.FIRST_LINK],
+            attributes[SRDFAttribute.SECOND_LINK],
+            attributes[SRDFAttribute.FIRST_LINK],
         }
     )
 

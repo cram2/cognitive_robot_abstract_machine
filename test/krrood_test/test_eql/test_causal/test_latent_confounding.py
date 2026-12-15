@@ -188,7 +188,7 @@ def learned_structure(
         for column in rows.columns
     ]
     graph = FastCausalInferenceStructureLearner().learn(
-        rows, nodes, DomainCausalKnowledge()
+        rows=rows, nodes=nodes, domain_knowledge=DomainCausalKnowledge()
     )
     class_diagram = ClassDiagram(classes=[clazz])
     owner = class_diagram.get_wrapped_class(clazz=clazz)
@@ -214,7 +214,10 @@ def learned_structure(
     )
     return {
         clazz: LearnedCausalStructure(
-            relations, nodes, rows, graph_class=AncestralGraph
+            relations=relations,
+            nodes=nodes,
+            training_rows=rows,
+            graph_class=AncestralGraph,
         )
     }
 
@@ -234,14 +237,16 @@ def recorded_tremor_registry() -> CausalCircuitRegistry:
     circuit = StratifiedLearning(
         variables=[variable.name for variable in causes],
         method=JointProbabilityTree(),
-    ).fit(rows, variables)
+    ).fit(data=rows, variables=variables)
     return CausalCircuitRegistry(
         circuits={
             PourWithRecordedTremor: CausalCircuit.from_probabilistic_circuit(
-                circuit,
-                MarginalDeterminismTreeNode.from_variable_order(causes),
-                causes,
-                [by_name["PourWithRecordedTremor.spill"]],
+                circuit=circuit,
+                marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+                    causal_variables=causes
+                ),
+                causal_variables=causes,
+                effect_variables=[by_name["PourWithRecordedTremor.spill"]],
             )
         }
     )
@@ -498,7 +503,7 @@ def structure_of_pours(
     structure = RelationalCausalStructureLearner(
         class_diagram=ClassDiagram(classes=[ConfoundedPour, PouredDrop]),
         learner=FastCausalInferenceStructureLearner(),
-    ).learn(circuit, pours)
+    ).learn(circuit=circuit, instances=pours)
     return circuit, structure
 
 
@@ -659,6 +664,6 @@ def test_an_example_to_part_check_is_refused_with_a_learner_per_scope():
             class_diagram=ClassDiagram(classes=[ConfoundedPour, PouredDrop]),
             learner=FastCausalInferenceStructureLearner(),
             example_to_part_check=ExampleToPartCheck(),
-        ).learn(circuit, pours)
+        ).learn(circuit=circuit, instances=pours)
 
     assert refusal.value.kind is KnowledgeKind.EXAMPLE_TO_PART_CHECK

@@ -372,7 +372,7 @@ def test_the_mass_density_of_the_grasped_object_acts_on_holding_it_through_its_m
     ]
 
     assert (
-        [successor.endpoint.name for successor in graph.successors(mass_density)],
+        [successor.endpoint.name for successor in graph.successors(node=mass_density)],
         mass_density
         in graph.causes_of(
             effect=DeclaredVariable(
@@ -419,7 +419,7 @@ def test_the_squeeze_of_closing_the_fingers_acts_on_whether_its_grasp_holds(
     graph = DeclaredCausalGraph.from_statechart(statechart=statechart)
 
     assert graph.successors(
-        DeclaredVariable(action=closing, endpoint=squeeze.first)
+        node=DeclaredVariable(action=closing, endpoint=squeeze.first)
     ) == [DeclaredVariable(action=grasp, endpoint=squeeze.second)]
 
 

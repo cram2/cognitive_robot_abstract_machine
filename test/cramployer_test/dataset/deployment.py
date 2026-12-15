@@ -4,6 +4,8 @@ An isolated development environment with recorded Docker commands.
 
 from __future__ import annotations
 
+from krrood.patterns.called_positionally import called_positionally
+
 # %% Imports
 import json
 import subprocess
@@ -20,19 +22,23 @@ if TYPE_CHECKING:
 
 
 # %% Command execution
-@dataclass
+@dataclass(kw_only=True)
 class DevelopmentEnvironment:
     """
     Run launcher commands against temporary configuration and Docker mimics.
     """
 
     deployment_directory: Path
-    """Directory containing the launcher and its configuration."""
+    """
+    Directory containing the launcher and its configuration.
+    """
+
     docker_executable: Path
     """
     Executable replacing Docker during the test.
     """
 
+    @called_positionally
     def run(
         self,
         command: CommandName,

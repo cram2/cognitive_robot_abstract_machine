@@ -166,8 +166,8 @@ class DeclaredVariable:
 @dataclass(eq=False, kw_only=True)
 class DeclaredCausalGraph(DirectedAcyclicGraph[DeclaredVariable]):
     """
-    The directed causal relations the actions of a statechart declare, each an edge
-    from its cause to its effect, between the variables of those actions.
+    The directed causal relations the actions of a statechart declare, each an edge from
+    its cause to its effect, between the variables of those actions.
     """
 
     @classmethod
@@ -182,13 +182,15 @@ class DeclaredCausalGraph(DirectedAcyclicGraph[DeclaredVariable]):
             if not isinstance(action, Action):
                 continue
             graph.add_edges_from(
-                (
-                    cls.variable_of(action=action, endpoint=relation.first),
-                    cls.variable_of(action=action, endpoint=relation.second),
+                edges=(
+                    (
+                        cls.variable_of(action=action, endpoint=relation.first),
+                        cls.variable_of(action=action, endpoint=relation.second),
+                    )
+                    for relation in type(action).causal_relations
+                    if (relation.mark_at_first, relation.mark_at_second)
+                    == (EdgeMark.TAIL, EdgeMark.ARROW)
                 )
-                for relation in type(action).causal_relations
-                if (relation.mark_at_first, relation.mark_at_second)
-                == (EdgeMark.TAIL, EdgeMark.ARROW)
             )
         return graph
 
@@ -225,5 +227,5 @@ class DeclaredCausalGraph(DirectedAcyclicGraph[DeclaredVariable]):
         """
         if effect not in self.indices:
             return []
-        ancestors = self.ancestors(effect)
+        ancestors = self.ancestors(node=effect)
         return [variable for variable in self.nodes() if variable in ancestors]

@@ -24,7 +24,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
 
 
 # %% expectation maximization
-@dataclass
+@dataclass(kw_only=True)
 class ProgressiveExpectationMaximization:
     """
     Expectation maximization for one column of a progressive probabilistic circuit.
@@ -54,7 +54,7 @@ class ProgressiveExpectationMaximization:
     """
 
     def learn(
-        self, data: SampleArray, column: CircuitColumn, iterations: int = 1
+        self, *, data: SampleArray, column: CircuitColumn, iterations: int = 1
     ) -> list[float]:
         """
         Learn the parameters of a column.
@@ -69,21 +69,24 @@ class ProgressiveExpectationMaximization:
         :raises UnsupportedLeafDistributionError: If the column has a leaf that cannot
             be learned.
         """
-        self.progressive_circuit.validate_column(column)
+        self.progressive_circuit.validate_column(column=column)
         data = np.asarray(data)
         if len(data) == 0:
             return []
 
-        learnable_units = self.learnable_units(column)
-        self.progressive_circuit.restrict_root_to(column)
+        learnable_units = self.learnable_units(column=column)
+        self.progressive_circuit.restrict_root_to(column=column)
         history = self.expectation_maximization.learn(
-            self.progressive_circuit.circuit, data, learnable_units, iterations
+            circuit=self.progressive_circuit.circuit,
+            data=data,
+            learnable_units=learnable_units,
+            iterations=iterations,
         )
         column.sample_count = len(data)
         self.progressive_circuit.weight_root_by_sample_count()
         return history
 
-    def learnable_units(self, column: CircuitColumn) -> LearnableUnits:
+    def learnable_units(self, *, column: CircuitColumn) -> LearnableUnits:
         """
         Collect the units whose parameters learning a column updates.
 
@@ -92,4 +95,6 @@ class ProgressiveExpectationMaximization:
         :raises UnsupportedLeafDistributionError: If the column has a leaf that cannot
             be learned.
         """
-        return LearnableUnits.from_units(self.progressive_circuit.units_of(column))
+        return LearnableUnits.from_units(
+            units=self.progressive_circuit.units_of(column=column)
+        )

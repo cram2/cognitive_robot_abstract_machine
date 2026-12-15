@@ -12,11 +12,12 @@ import os
 import signal
 import sys
 import traceback
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import partial
 from pathlib import Path
-from typing_extensions import Callable
+from typing_extensions import Callable, Iterator
 
 import rclpy
 from PyQt5.QtCore import QSettings, Qt, QTimer, pyqtSignal
@@ -63,14 +64,12 @@ from semantic_digital_twin.collision_checking.collision_matrix import CollisionC
 from semantic_digital_twin.collision_checking.collision_rules import (
     SelfCollisionMatrixRule,
 )
+from semantic_digital_twin.adapters.srdf import CollisionSRDF
 from semantic_digital_twin.collision_checking.collision_sphere_fitting import (
     SphereEditor,
     SphereFitAccuracy,
     SphereFitOptions,
     SphereFitTarget,
-)
-from semantic_digital_twin.collision_checking.collision_spheres import (
-    SRDFCollisionSpheres,
 )
 from semantic_digital_twin.collision_checking.disabled_collision_reasons import (
     DisabledCollisionReasons,
@@ -192,7 +191,7 @@ class SelfCollisionMatrixInterface:
         robot_world = URDFParser.from_file(file_path=urdf_path).create_world()
         self.robot_name = robot_world.name
         self.self_collision_matrix_rule = SelfCollisionMatrixRule()
-        self._reasons = {}
+        self._replace_reasons(reasons={})
         if self.sphere_publisher is not None:
             self.sphere_publisher.show_shapes(shapes_of_bodies={})
         with self.world.modify_world():
@@ -332,9 +331,48 @@ class SelfCollisionMatrixInterface:
             :meth:`SelfCollisionMatrixRule.compute_self_collision_matrix`.
         """
         self.sphere_editor.update_collision_spheres(world=self.world)
-        reasons = self.self_collision_matrix_rule.compute_self_collision_matrix(
-            robot=self.robot, progress_callback=progress_bar, **kwargs
+        self._replace_reasons(
+            reasons=self.self_collision_matrix_rule.compute_self_collision_matrix(
+                robot=self.robot, progress_callback=progress_bar, **kwargs
+            )
         )
+
+    def load_srdf(self, *, srdf_path: str) -> None:
+        """
+        Load the matrix and the spheres of the robot. If one of them cannot be loaded,
+        both stay as they were.
+
+        :param srdf_path: The SRDF file that holds them.
+        """
+        collision_srdf = CollisionSRDF(srdf_file=Path(srdf_path))
+        loaded_rule = collision_srdf.load_self_collision_matrix(world=self.world)
+        loaded_reasons = DisabledCollisionReasons.from_srdf(path=Path(srdf_path))
+        with self.world.modify_world():
+            collision_srdf.load_collision_spheres(bodies=self.robot.bodies)
+        self.sphere_editor = SphereEditor.from_bodies(bodies=self.bodies)
+        for body in self.bodies:
+            if body.collision_spheres:
+                self.sphere_editor.add_spheres(
+                    body=body, spheres=list(body.collision_spheres)
+                )
+        self.self_collision_matrix_rule = loaded_rule
+        self._replace_reasons(
+            reasons={
+                collision_check: loaded_reasons.reasons_of_link_pairs[
+                    frozenset(body.name.name for body in collision_check.bodies())
+                ]
+                for collision_check in loaded_rule.allowed_collision_pairs
+            }
+        )
+
+    def _replace_reasons(
+        self, *, reasons: dict[CollisionCheck, DisableCollisionReason]
+    ) -> None:
+        """
+        Forget the reasons of all pairs, and give these pairs these reasons.
+
+        :param reasons: The reason of each pair.
+        """
         self._reasons = {}
         for collision_check, reason in reasons.items():
             self.set_reason_for_pair(
@@ -343,46 +381,17 @@ class SelfCollisionMatrixInterface:
                 reason=reason,
             )
 
-    def load_srdf(self, *, srdf_path: str) -> None:
-        """
-        Load the matrix and the spheres of the robot.
-
-        :param srdf_path: The SRDF file that holds them.
-        """
-        with self.world.modify_world():
-            SRDFCollisionSpheres(srdf_file=Path(srdf_path)).load_collision_spheres(
-                bodies=self.robot.bodies
-            )
-        self.sphere_editor = SphereEditor.from_bodies(bodies=self.bodies)
-        for body in self.bodies:
-            if body.collision_spheres:
-                self.sphere_editor.add_spheres(
-                    body=body, spheres=list(body.collision_spheres)
-                )
-        self.self_collision_matrix_rule = SelfCollisionMatrixRule.from_collision_srdf(
-            file_path=srdf_path, world=self.world
-        )
-        self._reasons = {}
-        reasons = DisabledCollisionReasons.from_srdf(path=Path(srdf_path))
-        for collision_check in self.self_collision_matrix_rule.allowed_collision_pairs:
-            link_pair = frozenset(
-                {collision_check.body_a.name.name, collision_check.body_b.name.name}
-            )
-            self.set_reason_for_pair(
-                body_a=collision_check.body_a,
-                body_b=collision_check.body_b,
-                reason=reasons.reasons_of_link_pairs[link_pair],
-            )
-
     def safe_srdf(self, *, file_path: str) -> None:
         """
         Save the matrix and the spheres of the robot.
 
-        :param file_path: The SRDF file to write, which is replaced if it exists.
+        :param file_path: The SRDF file to write. If it exists, its matrix and its spheres
+            are replaced.
         """
         self._sync_reasons_to_collision_pairs()
-        self.self_collision_matrix_rule.save_self_collision_matrix(
-            robot_name=self.robot_name, file_name=file_path
+        collision_srdf = CollisionSRDF(srdf_file=Path(file_path))
+        collision_srdf.save_self_collision_matrix(
+            rule=self.self_collision_matrix_rule, robot_name=self.robot_name
         )
         DisabledCollisionReasons(
             reasons_of_link_pairs={
@@ -392,9 +401,7 @@ class SelfCollisionMatrixInterface:
             }
         ).save_to_srdf(path=Path(file_path))
         self.sphere_editor.update_collision_spheres(world=self.world)
-        SRDFCollisionSpheres(srdf_file=Path(file_path)).save_collision_spheres(
-            bodies=self.enabled_bodies
-        )
+        collision_srdf.save_collision_spheres(bodies=self.enabled_bodies)
 
     def _sync_reasons_to_collision_pairs(self):
         """
@@ -1846,6 +1853,17 @@ class Application(QMainWindow):
         self.disable_bodies_button.setDisabled(active)
         self.compute_srdf_button.setDisabled(active)
 
+    @contextmanager
+    def _show_errors_in_dialog(self) -> Iterator[None]:
+        """
+        Show an error raised inside the block to the user, and keep the tool running.
+        """
+        try:
+            yield
+        except Exception as error:
+            traceback.print_exc()
+            QMessageBox.critical(self, "Error", str(error))
+
     def _load_srdf_button_callback(self) -> None:
         """
         Let the user choose an SRDF file, and show its matrix and spheres.
@@ -1855,18 +1873,13 @@ class Application(QMainWindow):
         )
         if srdf_file is None:
             return
-        try:
-            if os.path.isfile(srdf_file):
-                self.self_collision_matrix_interface.load_srdf(srdf_path=srdf_file)
-                self.synchronize()
-                self.progress.set_progress(value=100, text=f"Loaded {srdf_file}")
-            else:
-                QMessageBox.critical(
-                    self, "Error", f"File does not exist: \n{srdf_file}"
-                )
-        except Exception as e:
-            traceback.print_exc()
-            QMessageBox.critical(self, "Error", str(e))
+        if not os.path.isfile(srdf_file):
+            QMessageBox.critical(self, "Error", f"File does not exist: \n{srdf_file}")
+            return
+        with self._show_errors_in_dialog():
+            self.self_collision_matrix_interface.load_srdf(srdf_path=srdf_file)
+            self.synchronize()
+            self.progress.set_progress(value=100, text=f"Loaded {srdf_file}")
 
     def _load_urdf_file_button_callback(self) -> None:
         """
@@ -1902,8 +1915,9 @@ class Application(QMainWindow):
         )
         if srdf_path is None:
             return
-        self.self_collision_matrix_interface.safe_srdf(file_path=srdf_path)
-        self.progress.set_progress(value=100, text=f"Saved {srdf_path}")
+        with self._show_errors_in_dialog():
+            self.self_collision_matrix_interface.safe_srdf(file_path=srdf_path)
+            self.progress.set_progress(value=100, text=f"Saved {srdf_path}")
 
     def die(self):
         if not rclpy.ok():

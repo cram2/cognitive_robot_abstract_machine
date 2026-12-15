@@ -20,6 +20,7 @@ from PyQt5.QtWidgets import QApplication
 from typing_extensions import Any, Iterator
 
 from krrood.patterns.called_positionally import called_positionally
+from semantic_digital_twin.adapters.srdf import SRDFAttribute, SRDFElement
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionCheck
 from semantic_digital_twin.collision_checking.collision_rules import (
@@ -32,6 +33,7 @@ from semantic_digital_twin.collision_checking.collision_sphere_fitting import (
 from semantic_digital_twin.collision_checking.disabled_collision_reasons import (
     DisabledCollisionReasons,
 )
+from semantic_digital_twin.exceptions import WorldEntityNotFoundError
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.world_description.geometry import Sphere
 
@@ -215,7 +217,7 @@ def test_saving_to_another_srdf_file_keeps_the_loaded_spheres(interface, tmp_pat
     """
     saved_file = tmp_path / "saved.srdf"
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
-    interface.load_srdf(srdf_path=str(PR2.collision_spheres_file))
+    interface.load_srdf(srdf_path=str(PR2.collision_srdf_file))
     loaded_spheres = spheres_of_robot(interface)
 
     interface.safe_srdf(file_path=str(saved_file))
@@ -227,7 +229,7 @@ def test_saving_to_another_srdf_file_keeps_the_loaded_spheres(interface, tmp_pat
 
 def test_loading_another_robot_forgets_the_spheres(interface):
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
-    interface.load_srdf(srdf_path=str(PR2.collision_spheres_file))
+    interface.load_srdf(srdf_path=str(PR2.collision_srdf_file))
 
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
 
@@ -237,7 +239,7 @@ def test_loading_another_robot_forgets_the_spheres(interface):
 def test_spheres_of_disabled_links_are_not_saved(interface, tmp_path):
     saved_file = tmp_path / "saved.srdf"
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
-    interface.load_srdf(srdf_path=str(PR2.collision_spheres_file))
+    interface.load_srdf(srdf_path=str(PR2.collision_srdf_file))
     loaded_spheres = spheres_of_robot(interface)
     disabled_link = "r_forearm_link"
 
@@ -287,7 +289,7 @@ def interface_with_spheres(interface):
     :return: An interface that loaded the PR2 and its spheres.
     """
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
-    interface.load_srdf(srdf_path=str(PR2.collision_spheres_file))
+    interface.load_srdf(srdf_path=str(PR2.collision_srdf_file))
     return interface
 
 
@@ -610,65 +612,6 @@ def test_the_saved_robot_has_the_name_of_the_urdf(interface, tmp_path):
     assert etree.parse(saved_file).getroot().get("name") == urdf_name
 
 
-@pytest.fixture()
-def pr2_interface(interface):
-    """
-    :return: An interface that has loaded the URDF and the SRDF file of the PR2.
-    """
-    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
-    interface.load_srdf(
-        srdf_path=str(
-            files("semantic_digital_twin").joinpath(
-                "../../resources/collision_configs/pr2.srdf"
-            )
-        )
-    )
-    return interface
-
-
-def read_saved_link_pairs(*, interface, path: Path) -> set[frozenset[str]]:
-    """
-    :return: The pairs of links that the interface disables in the file it saves.
-    """
-    interface.safe_srdf(file_path=str(path))
-    return set(DisabledCollisionReasons.from_srdf(path=path).reasons_of_link_pairs)
-
-
-def test_loading_a_urdf_forgets_the_disabled_pairs_of_the_previous_robot(
-    pr2_interface, tmp_path
-):
-    pr2_interface.load_urdf(urdf_path=PR2.get_ros_file_path())
-
-    assert (
-        read_saved_link_pairs(interface=pr2_interface, path=tmp_path / "saved.srdf")
-        == set()
-    )
-
-
-def test_loading_an_srdf_forgets_the_disabled_pairs_of_the_previous_file(
-    pr2_interface, tmp_path
-):
-    """
-    The second file disables only one of the pairs of the first one.
-    """
-    body_a, body_b = next(iter(pr2_interface._reasons))
-    smaller_rule = SelfCollisionMatrixRule(
-        allowed_collision_pairs={
-            CollisionCheck.create_and_validate(body_a=body_a, body_b=body_b)
-        }
-    )
-    smaller_file = tmp_path / "smaller.srdf"
-    smaller_rule.save_self_collision_matrix(
-        robot_name=pr2_interface.robot_name, file_name=str(smaller_file)
-    )
-
-    pr2_interface.load_srdf(srdf_path=str(smaller_file))
-
-    assert read_saved_link_pairs(
-        interface=pr2_interface, path=tmp_path / "saved.srdf"
-    ) == {frozenset({body_a.name.name, body_b.name.name})}
-
-
 def test_the_computed_reasons_are_shown_for_their_pairs(interface):
     """
     A pair that was disabled before and is not computed has no reason any more.
@@ -698,6 +641,112 @@ def test_the_computed_reasons_are_shown_for_their_pairs(interface):
         interface.get_reason_for_pair(body_a=body_b, body_b=body_c),
         interface.get_reason_for_pair(body_a=body_a, body_b=body_c),
     ] == [DisableCollisionReason.Adjacent, DisableCollisionReason.Never, None]
+
+
+@pytest.mark.parametrize(
+    "element",
+    [SRDFElement.DISABLE_ALL_COLLISIONS, SRDFElement.LINK_SPHERE_APPROXIMATION],
+)
+def test_a_failed_load_keeps_the_matrix_and_the_spheres(
+    interface: SelfCollisionMatrixInterface, tmp_path: Path, element: SRDFElement
+) -> None:
+    """
+    A file that names a link the robot does not have changes neither the matrix nor the
+    spheres, whichever of them names the link.
+    """
+    broken_file = tmp_path / "broken.srdf"
+    tree = etree.parse(PR2.collision_srdf_file)
+    etree.SubElement(tree.getroot(), element, {SRDFAttribute.LINK: "missing_link"})
+    tree.write(broken_file)
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    previous_matrix = interface.self_collision_matrix_rule
+
+    with pytest.raises(WorldEntityNotFoundError):
+        interface.load_srdf(srdf_path=str(broken_file))
+
+    assert spheres_of_robot(interface) == {}
+    assert interface.self_collision_matrix_rule is previous_matrix
+
+
+def test_a_failed_save_is_reported_and_keeps_the_file(
+    interface: SelfCollisionMatrixInterface, tmp_path: Path
+) -> None:
+    """
+    Saving over a file that is not valid XML shows an error instead of ending the tool.
+    """
+    truncated_file = tmp_path / "truncated.srdf"
+    truncated_file.write_text(f"<{SRDFElement.ROBOT}>")
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    with patch.object(tool.Application, "init_ui_components"):
+        application = tool.Application()
+    application.self_collision_matrix_interface = interface
+    application.progress = MagicMock()
+
+    application.file_chooser = MagicMock()
+    application.file_chooser.choose_file.return_value = str(truncated_file)
+
+    with patch.object(tool, "QMessageBox") as message_box:
+        application._save_srdf_button_callback()
+
+    message_box.critical.assert_called_once()
+    application.progress.set_progress.assert_not_called()
+    assert truncated_file.read_text() == f"<{SRDFElement.ROBOT}>"
+
+
+def disabled_elements(srdf_file: Path) -> list[dict[str, str]]:
+    """
+    :return: The attributes of each element of an SRDF file that disables collisions.
+    """
+    return [
+        dict(element.attrib)
+        for element in etree.parse(srdf_file)
+        .getroot()
+        .iterchildren(
+            SRDFElement.DISABLE_ALL_COLLISIONS, SRDFElement.DISABLE_SELF_COLLISION
+        )
+    ]
+
+
+@pytest.fixture
+def empty_srdf_file(tmp_path: Path) -> Path:
+    """
+    :return: An SRDF file that disables no collisions and saves no spheres.
+    """
+    srdf_file = tmp_path / "nothing_disabled.srdf"
+    etree.ElementTree(etree.Element(SRDFElement.ROBOT)).write(srdf_file)
+    return srdf_file
+
+
+def test_loading_another_srdf_file_forgets_the_pairs_of_the_first(
+    interface: SelfCollisionMatrixInterface, empty_srdf_file: Path, tmp_path: Path
+) -> None:
+    """
+    Only the matrix of the file loaded last is saved.
+    """
+    saved_file = tmp_path / "saved.srdf"
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    interface.load_srdf(srdf_path=str(PR2.collision_srdf_file))
+
+    interface.load_srdf(srdf_path=str(empty_srdf_file))
+    interface.safe_srdf(file_path=str(saved_file))
+
+    assert disabled_elements(saved_file) == []
+
+
+def test_loading_another_robot_forgets_the_pairs(
+    interface: SelfCollisionMatrixInterface, tmp_path: Path
+) -> None:
+    """
+    No pair of the previous robot is saved for the one loaded last.
+    """
+    saved_file = tmp_path / "saved.srdf"
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    interface.load_srdf(srdf_path=str(PR2.collision_srdf_file))
+
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    interface.safe_srdf(file_path=str(saved_file))
+
+    assert disabled_elements(saved_file) == []
 
 
 def test_add_remove_pair(interface):

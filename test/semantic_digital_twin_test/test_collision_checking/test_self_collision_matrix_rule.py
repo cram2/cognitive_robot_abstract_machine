@@ -13,6 +13,7 @@ import pytest
 from lxml import etree
 
 from semantic_digital_twin.adapters.urdf import URDFParser
+from semantic_digital_twin.adapters.srdf import CollisionSRDF, SRDFAttribute
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionCheck
 from semantic_digital_twin.collision_checking.collision_rules import (
     AllowCollisionBetweenFingers,
@@ -22,7 +23,6 @@ from semantic_digital_twin.collision_checking.collision_rules import (
 )
 from semantic_digital_twin.collision_checking.srdf_disabled_pairs import (
     DisableCollisionReason,
-    DisabledPairAttribute,
 )
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.minimal_robot import MinimalRobot
@@ -176,12 +176,14 @@ def test_saved_pairs_are_sorted_by_name_whatever_the_ids_of_the_bodies(
     )
     srdf_file = tmp_path / "saved.srdf"
 
-    rule.save_self_collision_matrix(robot_name="robot", file_name=str(srdf_file))
+    CollisionSRDF(srdf_file=srdf_file).save_self_collision_matrix(
+        rule=rule, robot_name="robot"
+    )
 
     assert [
         (
-            element.get(DisabledPairAttribute.FIRST_LINK),
-            element.get(DisabledPairAttribute.SECOND_LINK),
+            element.get(SRDFAttribute.FIRST_LINK),
+            element.get(SRDFAttribute.SECOND_LINK),
         )
         for element in etree.parse(srdf_file).getroot()
     ] == [("arm", "arm_tip"), ("arm", "base"), ("arm_tip", "base")]

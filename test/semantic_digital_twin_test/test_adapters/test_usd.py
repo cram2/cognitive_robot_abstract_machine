@@ -987,9 +987,7 @@ def test_create_mesh_shape_shows_omni_pbrs_default_colour_when_none_is_authored(
 
     [shape] = build_subset_mesh_shapes(stage)
 
-    default = OmniPBRInput.DIFFUSE_COLOR_CONSTANT.value.default
-    red, green, blue = linear_to_srgb([default.red, default.green, default.blue])
-    assert shape.color == Color.from_red_green_blue(red=red, green=green, blue=blue)
+    assert shape.color == OmniPBRInput.DIFFUSE_COLOR_CONSTANT.value.default
 
 
 def test_create_mesh_shape_applies_the_diffuse_texture_of_an_omni_pbr_material(
@@ -1405,7 +1403,10 @@ def test_create_mesh_shape_shows_an_opacity_above_one_as_fully_opaque():
     assert shape.color.opacity == 1.0
 
 
-def test_create_mesh_shape_shows_glass_passing_more_light_than_reaches_it_as_clear():
+def test_create_mesh_shape_shows_glass_brighter_than_white_as_white_glass():
+    """
+    OmniGlass's default glass colour is white.
+    """
     stage = build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
         OmniGlassInput.shader_identifier
     )
@@ -1415,10 +1416,18 @@ def test_create_mesh_shape_shows_glass_passing_more_light_than_reaches_it_as_cle
         value_type=Sdf.ValueTypeNames.Color3f,
         value=Gf.Vec3f(2.0, 2.0, 2.0),
     )
+    white_glass_stage = (
+        build_stage_with_a_quad_bound_to_a_material_definition_language_shader(
+            OmniGlassInput.shader_identifier
+        )
+    )
 
     [shape] = build_subset_mesh_shapes(stage)
+    [white_glass_shape] = build_subset_mesh_shapes(white_glass_stage)
 
-    assert shape.color.opacity == 0.0
+    assert shape.color.to_red_green_blue_opacity() == pytest.approx(
+        white_glass_shape.color.to_red_green_blue_opacity()
+    )
 
 
 def test_create_mesh_shape_shows_glass_of_an_index_of_refraction_below_one_as_reflecting_nothing():

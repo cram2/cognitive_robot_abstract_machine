@@ -10,12 +10,9 @@ from pathlib import Path
 from lxml import etree
 from typing_extensions import Self
 
-from semantic_digital_twin.collision_checking.collision_rules import (
-    SelfCollisionMatrixRule,
-)
+from semantic_digital_twin.adapters.srdf import SRDFAttribute, SRDFElement
 from semantic_digital_twin.collision_checking.srdf_disabled_pairs import (
     DisableCollisionReason,
-    DisabledPairAttribute,
 )
 
 
@@ -41,7 +38,7 @@ class DisabledCollisionReasons:
         return cls(
             reasons_of_link_pairs={
                 cls._read_link_pair(element=element): DisableCollisionReason(
-                    element.get(DisabledPairAttribute.REASON)
+                    element.get(SRDFAttribute.REASON)
                 )
                 for element in cls._find_disabled_pairs(tree=etree.parse(path))
             }
@@ -57,9 +54,7 @@ class DisabledCollisionReasons:
         for element in self._find_disabled_pairs(tree=tree):
             link_pair = self._read_link_pair(element=element)
             if link_pair in self.reasons_of_link_pairs:
-                element.set(
-                    DisabledPairAttribute.REASON, self.reasons_of_link_pairs[link_pair]
-                )
+                element.set(SRDFAttribute.REASON, self.reasons_of_link_pairs[link_pair])
         tree.write(path, xml_declaration=True, encoding=tree.docinfo.encoding)
 
     @staticmethod
@@ -70,8 +65,7 @@ class DisabledCollisionReasons:
         """
         return list(
             tree.getroot().iterchildren(
-                SelfCollisionMatrixRule.SRDF_DISABLE_SELF_COLLISION,
-                SelfCollisionMatrixRule.SRDF_MOVEIT_DISABLE_COLLISIONS,
+                SRDFElement.DISABLE_SELF_COLLISION, SRDFElement.DISABLE_COLLISIONS
             )
         )
 
@@ -83,7 +77,7 @@ class DisabledCollisionReasons:
         """
         return frozenset(
             {
-                element.attrib[DisabledPairAttribute.FIRST_LINK],
-                element.attrib[DisabledPairAttribute.SECOND_LINK],
+                element.attrib[SRDFAttribute.FIRST_LINK],
+                element.attrib[SRDFAttribute.SECOND_LINK],
             }
         )

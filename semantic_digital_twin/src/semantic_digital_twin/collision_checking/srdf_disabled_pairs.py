@@ -1,5 +1,5 @@
 """
-How SRDF files describe the pairs of links that are not checked for collisions.
+Why SRDF files do not check a pair of links for collisions.
 """
 
 from __future__ import annotations
@@ -46,24 +46,3 @@ class DisableCollisionReason(StrEnum):
         :return: The member that stands for all such values.
         """
         return cls.Unknown
-
-
-class DisabledPairAttribute(StrEnum):
-    """
-    The attributes of an element that disables a pair of links in SRDF files.
-    """
-
-    FIRST_LINK = "link1"
-    """
-    The name of one of the links.
-    """
-
-    SECOND_LINK = "link2"
-    """
-    The name of the other link.
-    """
-
-    REASON = "reason"
-    """
-    The :class:`DisableCollisionReason`, which is optional.
-    """
