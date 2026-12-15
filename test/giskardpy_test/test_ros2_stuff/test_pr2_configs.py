@@ -50,6 +50,7 @@ def set_up_pr2_velocity_interface(
         world_source=pr2_world_specification,
         robot_interface_config=pr2_velocity_interface,
         server_config=GiskardServerConfig(),
+        publishes_visualization_markers=False,
         qp_controller_config=QPControllerConfig(target_frequency=20),
     ).setup()
     return pr2_velocity_interface

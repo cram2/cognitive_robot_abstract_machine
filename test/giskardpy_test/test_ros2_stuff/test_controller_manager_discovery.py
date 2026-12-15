@@ -671,6 +671,7 @@ def closed_loop_tracy(tracy_world_specification: WorldSpecification) -> Giskard:
         world_source=tracy_world_specification,
         robot_interface_config=TracyVelocityInterface(),
         server_config=GiskardServerConfig(),
+        publishes_visualization_markers=False,
         qp_controller_config=QPControllerConfig(target_frequency=25),
     )
 
@@ -762,6 +763,7 @@ def closed_loop_daisy(daisy_world_specification: WorldSpecification) -> Giskard:
         world_source=daisy_world_specification,
         robot_interface_config=DAiSyVelocityInterface(),
         server_config=GiskardServerConfig(),
+        publishes_visualization_markers=False,
         qp_controller_config=QPControllerConfig(target_frequency=25),
     )
 

@@ -24,6 +24,7 @@ def test_garmi_giskard_weights_the_velocity_of_its_base(init_background_node):
         ),
         robot_interface_config=GarmiVelocityInterface(),
         server_config=GiskardServerConfig(),
+        publishes_visualization_markers=False,
         qp_controller_config=QPControllerConfig(target_frequency=40),
     )
 

@@ -66,6 +66,7 @@ def test_an_interrupt_while_waiting_for_goals_shuts_ros_down(
         world_source=WorldWithMinimalRobot(world=mini_world),
         robot_interface_config=InterruptedWhileIdleInterface(),
         server_config=GiskardServerConfig(),
+        publishes_visualization_markers=False,
         qp_controller_config=QPControllerConfig(target_frequency=50),
     )
 
@@ -130,6 +131,7 @@ def test_an_interface_that_fails_to_connect_makes_giskard_fail(
         world_source=WorldWithMinimalRobot(world=mini_world),
         robot_interface_config=UnreachableRobotInterface(),
         server_config=GiskardServerConfig(),
+        publishes_visualization_markers=False,
         qp_controller_config=QPControllerConfig(target_frequency=50),
     )
 
@@ -146,6 +148,7 @@ def test_a_world_that_fails_to_build_makes_giskard_fail_with_that_error(
         world_source=UnbuildableWorld(),
         robot_interface_config=StandAloneRobotInterfaceConfig(),
         server_config=GiskardServerConfig(),
+        publishes_visualization_markers=False,
         qp_controller_config=QPControllerConfig(target_frequency=50),
     )
 

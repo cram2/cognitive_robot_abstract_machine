@@ -63,6 +63,7 @@ class StretchTester(GiskardTester):
             ),
             robot_interface_config=StandAloneRobotInterfaceConfig(),
             server_config=GiskardServerConfig(),
+            publishes_visualization_markers=False,
             qp_controller_config=QPControllerConfig.create_with_simulation_defaults(),
         )
 

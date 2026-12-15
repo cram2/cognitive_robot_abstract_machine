@@ -104,6 +104,12 @@ class Giskard:
     The control frequency and the tuning of the controller.
     """
 
+    publishes_visualization_markers: bool = True
+    """
+    Whether Giskard publishes its world and the closest points of its collision checks
+    as visualization markers.
+    """
+
     world: World = field(init=False)
     """
     The world Giskard controls, created from :attr:`world_source` during :meth:`setup`.
@@ -144,8 +150,8 @@ class Giskard:
     Publishes the world as visualization markers.
     """
 
-    collision_marker_publisher: CollisionVisualizationMarkerPublisher = field(
-        init=False
+    collision_marker_publisher: CollisionVisualizationMarkerPublisher | None = field(
+        init=False, default=None
     )
     """
     Publishes the closest points of the collision checks as visualization markers.
@@ -363,6 +369,8 @@ class Giskard:
         self.tf_publisher = TFPublisher.create_with_ignore_existing_tf(
             node=background_node.get_node(), world=self.world
         )
+        if not self.publishes_visualization_markers:
+            return
         background_node.get_node().get_logger().info("Starting the visualization.")
         self.viz_marker_publisher = VizMarkerPublisher(
             node=background_node.get_node(), _world=self.world

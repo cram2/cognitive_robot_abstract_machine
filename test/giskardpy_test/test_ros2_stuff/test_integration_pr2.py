@@ -101,6 +101,7 @@ class PR2Tester(GiskardTester):
             ),
             robot_interface_config=StandAloneRobotInterfaceConfig(),
             server_config=GiskardServerConfig(),
+            publishes_visualization_markers=False,
             qp_controller_config=QPControllerConfig(
                 target_frequency=20,
             ),
