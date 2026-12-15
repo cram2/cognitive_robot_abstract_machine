@@ -15,7 +15,8 @@ import urllib.request
 from abc import ABC, abstractmethod
 from collections import Counter
 import dataclasses
-from dataclasses import dataclass, field
+import functools
+from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 from pathlib import Path
 
@@ -82,14 +83,11 @@ class BenchmarkDataset:
     The test rows.
     """
 
-    variables: SortedSet = field(init=False)
-    """
-    One variable per column: symbolic over the values of all splits, or continuous.
-    """
-
-    def __post_init__(self) -> None:
+    @functools.cached_property
+    def variables(self) -> SortedSet:
         """
-        Infer :attr:`variables` from the values of all splits.
+        :return: One variable per column: symbolic over the values of all splits, or
+            continuous.
         """
         variables: list[Variable] = []
         for column in self.train.columns:
@@ -104,7 +102,7 @@ class BenchmarkDataset:
             variables.append(
                 Symbolic(name=column, domain=Set.from_iterable(iterable=values))
             )
-        self.variables = SortedSet(variables)
+        return SortedSet(variables)
 
     @property
     def is_symbolic(self) -> bool:
