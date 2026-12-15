@@ -226,6 +226,47 @@ class EdgePositions:
 # %% edge matrices
 
 
+@dataclass(kw_only=True, eq=False)
+class ChildColumnSelection:
+    """
+    The nodes of every child layer that the edges of a matrix read, and the matrix with
+    the same edges over only those nodes.
+    """
+
+    child_nodes: list[npt.NDArray[np.int64] | None]
+    """
+    The nodes of every child layer that some edge reads, in increasing order; ``None``
+    for a child layer whose every node is read.
+    """
+
+    edges: EdgeMatrix
+    """
+    The edges, their columns the positions of their child nodes among the read nodes of
+    all child layers, in the order of the child layers.
+    """
+
+    def read_child_values(self, *, child_values: list[BackendArray]) -> BackendArray:
+        """
+        :param child_values: The values of every child layer, its nodes in the last axis,
+            arrays of one backend.
+        :return: The values of the read nodes, joined in the order of the child layers,
+            the columns of :attr:`edges` in the last axis.
+        """
+        return array_namespace(*child_values).concat(
+            [
+                (
+                    values
+                    if nodes is None
+                    else self.edges.structure_array_copies.values_at_positions(
+                        values=values, positions=nodes
+                    )
+                )
+                for values, nodes in zip(child_values, self.child_nodes)
+            ],
+            axis=-1,
+        )
+
+
 @dataclass(eq=False, kw_only=True)
 class EdgeMatrix(ABC):
     """
@@ -406,6 +447,51 @@ class EdgeMatrix(ABC):
             they are used with.
         """
         return StructureArrayCopies()
+
+    @functools.cached_property
+    def child_column_selections(self) -> dict[tuple[int, ...], ChildColumnSelection]:
+        """
+        :return: The selections of :meth:`child_column_selection` made so far, by the
+            numbers of nodes of the child layers.
+        """
+        return {}
+
+    def child_column_selection(
+        self, *, child_layer_sizes: tuple[int, ...]
+    ) -> ChildColumnSelection:
+        """
+        :param child_layer_sizes: The number of nodes of every child layer, whose nodes
+            are the columns of this matrix in the order of the layers.
+        :return: The nodes of every child layer that an edge reads, and this matrix over
+            only them.
+        """
+        if child_layer_sizes in self.child_column_selections:
+            return self.child_column_selections[child_layer_sizes]
+        offsets = np.cumsum((0,) + child_layer_sizes)
+        read_columns = np.unique(self.columns)
+        child_layer_of_columns = (
+            np.searchsorted(offsets, read_columns, side="right") - 1
+        )
+        child_nodes = []
+        for child_layer_index, size in enumerate(child_layer_sizes):
+            nodes = (
+                read_columns[child_layer_of_columns == child_layer_index]
+                - offsets[child_layer_index]
+            )
+            child_nodes.append(None if len(nodes) == size else nodes)
+        selection = ChildColumnSelection(
+            child_nodes=child_nodes,
+            edges=type(self).from_edge_positions(
+                rows=self.rows,
+                columns=np.searchsorted(read_columns, self.columns),
+                shape=MatrixShape2D(
+                    number_of_rows=self.shape.number_of_rows,
+                    number_of_columns=len(read_columns),
+                ),
+            ),
+        )
+        self.child_column_selections[child_layer_sizes] = selection
+        return selection
 
     @functools.cached_property
     def gather(self) -> npt.NDArray[np.int64]:
