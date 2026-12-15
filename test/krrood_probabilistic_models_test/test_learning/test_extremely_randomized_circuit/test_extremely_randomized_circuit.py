@@ -90,7 +90,7 @@ def split_regions(*, region_graph: RandomConditioningRegionGraph) -> list[SliceR
     return [
         region
         for region in region_graph.regions()
-        if isinstance(region, SliceRegion) and region_graph.partitions(region=region)
+        if isinstance(region, SliceRegion) and region_graph.successors(node=region)
     ]
 
 
@@ -131,7 +131,7 @@ def test_partitions_hold_the_rows_satisfying_their_constraint_and_the_rest(
     regions = split_regions(region_graph=region_graph)
     assert regions
     for region in regions:
-        partitions = region_graph.partitions(region=region)
+        partitions = region_graph.successors(node=region)
         constrained_columns = region_graph.columns(
             region=region_graph.constrained_region(partition=partitions[0])
         )
@@ -164,7 +164,7 @@ def test_a_region_has_at_most_one_partition_per_constraint_and_the_rest(learner,
     region_graph = first_region_graph(learner=learner, bits=bits)
 
     for region in split_regions(region_graph=region_graph):
-        partitions = region_graph.partitions(region=region)
+        partitions = region_graph.successors(node=region)
         assert 2 <= len(partitions) <= learner.number_of_constraints + 1
         assert [partition.constraint for partition in partitions].count(None) == 1
 
@@ -180,7 +180,7 @@ def test_a_partition_splits_its_region_into_constrained_and_remaining_variables(
     region_graph = first_region_graph(learner=learner, bits=bits)
 
     for region in split_regions(region_graph=region_graph):
-        for partition in region_graph.partitions(region=region):
+        for partition in region_graph.successors(node=region):
             constrained = region_graph.constrained_region(partition=partition)
             remaining = region_graph.remaining_region(partition=partition)
             remaining_variables = (
@@ -211,7 +211,7 @@ def test_too_few_rows_leave_the_root_a_leaf(bits):
 
     region_graph = first_region_graph(learner=learner, bits=bits)
 
-    assert region_graph.partitions(region=region_graph.root) == []
+    assert region_graph.successors(node=region_graph.root) == []
 
 
 def test_structured_decomposable_regions_over_one_scope_are_split_alike(bits):
@@ -232,7 +232,7 @@ def test_structured_decomposable_regions_over_one_scope_are_split_alike(bits):
     for region_graph in region_graphs:
         for region in split_regions(region_graph=region_graph):
             constrained = region_graph.constrained_region(
-                partition=region_graph.partitions(region=region)[0]
+                partition=region_graph.successors(node=region)[0]
             )
             constrained_of_scopes.setdefault(tuple(region.variables), set()).add(
                 tuple(constrained.variables)
@@ -311,7 +311,7 @@ def test_root_weights_are_the_shares_of_the_partitions_rows(learner, bits):
     root = region_graph.root
     shares = [
         len(partition.rows) / len(root.rows)
-        for partition in region_graph.partitions(region=root)
+        for partition in region_graph.successors(node=root)
     ]
     assert sorted(np.exp(circuit.root.log_weights).tolist()) == pytest.approx(
         sorted(shares)

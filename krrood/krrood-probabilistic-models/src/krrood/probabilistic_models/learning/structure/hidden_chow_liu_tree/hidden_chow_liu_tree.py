@@ -178,11 +178,7 @@ class ChowLiuTree:
                 mixtures.pop(child)
                 for child in np.flatnonzero(self.parents == variable_index).tolist()
             )
-            units = (
-                factors[0]
-                if len(factors) == 1
-                else ProductLayer.node_wise_product_of(child_layers=factors)
-            )
+            units = ProductLayer.node_wise_product_or_only_child(child_layers=factors)
             parent = int(self.parents[variable_index])
             weights = parameters.transition_weights(
                 parent=None if parent < 0 else parent, child=variable_index

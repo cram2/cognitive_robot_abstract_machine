@@ -161,7 +161,7 @@ class RandomConditioningRegionGraph(BipartiteRegionGraph, DependsOnSeedSequence)
         columns = {self.variables.index(variable) for variable in region.variables}
         return tuple(column for column in self.ordering if column in columns)
 
-    def region_over(
+    def slice_region(
         self, *, columns: tuple[int, ...], rows: npt.NDArray[np.int64]
     ) -> SliceRegion:
         """
@@ -173,13 +173,6 @@ class RandomConditioningRegionGraph(BipartiteRegionGraph, DependsOnSeedSequence)
             variables=SortedSet(self.variables[column] for column in columns),
             rows=rows,
         )
-
-    def partitions(self, *, region: SliceRegion) -> list[ConstraintPartition]:
-        """
-        :param region: A region of the graph.
-        :return: The partitions of the region, none for a leaf.
-        """
-        return self.successors(node=region)
 
     def constrained_region(
         self, *, partition: ConstraintPartition
@@ -241,7 +234,7 @@ class RandomConditioningRegionGraph(BipartiteRegionGraph, DependsOnSeedSequence)
         :return: This region graph.
         """
         generator = self.seed_sequence.random_number_generator()
-        root = self.region_over(
+        root = self.slice_region(
             columns=tuple(self.ordering), rows=np.arange(len(self.states))
         )
         self.add_node(node=root)
@@ -261,7 +254,7 @@ class RandomConditioningRegionGraph(BipartiteRegionGraph, DependsOnSeedSequence)
             )
             if remaining is None:
                 continue
-            number_of_partitions = len(self.partitions(region=region))
+            number_of_partitions = len(self.successors(node=region))
             number_of_leaf_regions += number_of_partitions + len(remaining) - 1
             splittable.extend(remaining)
         return self
@@ -345,7 +338,7 @@ class RandomConditioningRegionGraph(BipartiteRegionGraph, DependsOnSeedSequence)
                 ),
             )
             if remaining_columns:
-                remaining_region = self.region_over(
+                remaining_region = self.slice_region(
                     columns=remaining_columns, rows=partition.rows
                 )
                 self.add_edge(parent=partition, child=remaining_region)
@@ -541,7 +534,7 @@ class RegionGraphCompilation:
         :return: The single unit of the region: a Chow-Liu tree for a leaf, else a sum
             over its partitions weighted by their shares of its rows.
         """
-        partitions = region_graph.partitions(region=region)
+        partitions = region_graph.successors(node=region)
         if not partitions:
             return self.chow_liu_tree_layer(
                 columns=region_graph.columns(region=region), rows=region.rows
@@ -567,7 +560,9 @@ class RegionGraphCompilation:
                 factors.append(
                     self.region_layer(region_graph=region_graph, region=remaining)
                 )
-            partition_layers.append(self.product_layer(factors=factors))
+            partition_layers.append(
+                ProductLayer.node_wise_product_or_only_child(child_layers=factors)
+            )
         return self.mixture_layer(
             child_layers=partition_layers,
             log_weights=np.log([len(partition.rows) for partition in partitions])
@@ -614,8 +609,8 @@ class RegionGraphCompilation:
             masses of the assignments no constraint takes.
         """
         if not self.deterministic:
-            return self.product_layer(
-                factors=[
+            return ProductLayer.node_wise_product_or_only_child(
+                child_layers=[
                     self.univariate_layer(column=column, rows=partition.rows)
                     for column in columns
                 ]
@@ -715,25 +710,14 @@ class RegionGraphCompilation:
         :return: The layer whose node ``i`` is the product of the leaves of the states
             of assignment ``i``.
         """
-        return self.product_layer(
-            factors=[
+        return ProductLayer.node_wise_product_or_only_child(
+            child_layers=[
                 self.variable_states[column].leaf_layer(
                     variable_index=column, states=assignments[:, position]
                 )
                 for position, column in enumerate(columns)
             ]
         )
-
-    @staticmethod
-    def product_layer(*, factors: list[Layer]) -> Layer:
-        """
-        :param factors: Layers over disjoint scopes with equally many nodes.
-        :return: The only factor, else the layer whose node ``i`` multiplies node ``i``
-            of every factor.
-        """
-        if len(factors) == 1:
-            return factors[0]
-        return ProductLayer.node_wise_product_of(child_layers=factors)
 
     @staticmethod
     def mixture_layer(

@@ -388,9 +388,9 @@ class RegionGraph(BipartiteRegionGraph, DependsOnSeedSequence):
             )
             for variable in region.variables
         ]
-        if len(univariate_layers) == 1:
-            return univariate_layers[0]
-        return ProductLayer.node_wise_product_of(child_layers=univariate_layers)
+        return ProductLayer.node_wise_product_or_only_child(
+            child_layers=univariate_layers
+        )
 
     def input_layer(
         self,

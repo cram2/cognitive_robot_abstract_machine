@@ -106,6 +106,17 @@ class ProductLayer(InnerLayer):
         )
 
     @classmethod
+    def node_wise_product_or_only_child(cls, *, child_layers: list[Layer]) -> Layer:
+        """
+        :param child_layers: The child layers, all with the same number of nodes.
+        :return: The only child layer, else the node-wise product of
+            :meth:`node_wise_product_of`.
+        """
+        if len(child_layers) == 1:
+            return child_layers[0]
+        return cls.node_wise_product_of(child_layers=child_layers)
+
+    @classmethod
     def cross_product(cls, *, child_layers: list[Layer]) -> Self:
         """
         :param child_layers: The child layers.
