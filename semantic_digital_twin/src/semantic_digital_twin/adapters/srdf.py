@@ -20,6 +20,9 @@ from semantic_digital_twin.collision_checking.collision_matrix import CollisionC
 from semantic_digital_twin.collision_checking.collision_rules import (
     SelfCollisionMatrixRule,
 )
+from semantic_digital_twin.collision_checking.srdf_disabled_pairs import (
+    DisableCollisionReason,
+)
 from semantic_digital_twin.exceptions import WorldEntityNotFoundError
 from semantic_digital_twin.world_description.geometry import Sphere
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
@@ -94,7 +97,7 @@ class SRDFAttribute(StrEnum):
 
     REASON = "reason"
     """
-    Why a pair of links is not checked, as a :class:`DisabledPairReason`.
+    Why a pair of links is not checked, as a :class:`DisableCollisionReason`.
     """
 
     CENTER = "center"
@@ -105,17 +108,6 @@ class SRDFAttribute(StrEnum):
     RADIUS = "radius"
     """
     The radius of a sphere.
-    """
-
-
-class DisabledPairReason(StrEnum):
-    """
-    The reasons saved for not checking a pair of links.
-    """
-
-    UNKNOWN = "Unknown"
-    """
-    A :class:`SelfCollisionMatrixRule` does not record why it allows a pair.
     """
 
 
@@ -206,7 +198,7 @@ class CollisionSRDF:
         """
         :param rule: The rule holding the matrix.
         :return: The elements describing the matrix, the links first and then the pairs,
-            both sorted by name.
+            both sorted by name, as are the links of each pair.
         """
         links = [
             etree.Element(
@@ -222,11 +214,11 @@ class CollisionSRDF:
                 {
                     SRDFAttribute.FIRST_LINK: first_link,
                     SRDFAttribute.SECOND_LINK: second_link,
-                    SRDFAttribute.REASON: DisabledPairReason.UNKNOWN,
+                    SRDFAttribute.REASON: DisableCollisionReason.Unknown,
                 },
             )
             for first_link, second_link in sorted(
-                (check.body_a.name.name, check.body_b.name.name)
+                sorted(body.name.name for body in check.bodies())
                 for check in rule.allowed_collision_pairs
             )
         ]

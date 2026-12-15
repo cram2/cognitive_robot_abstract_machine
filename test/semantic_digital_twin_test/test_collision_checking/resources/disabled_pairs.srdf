@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<robot name="disabled_pairs">
+  <disable_all_collisions link="wheel"/>
+  <disable_self_collision link1="base" link2="torso" reason="Adjacent"/>
+  <disable_collisions link1="head" link2="base" reason="Never"/>
+  <disable_self_collision link1="head" link2="torso" reason="User"/>
+  <disable_self_collision link1="arm" link2="torso"/>
+</robot>
