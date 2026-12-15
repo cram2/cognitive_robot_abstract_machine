@@ -23,8 +23,10 @@ from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
 from semantic_digital_twin.spatial_computations.exceptions import (
+    InteriorSamplingFailed,
     InvalidRadiusLimits,
     InvalidSphereCount,
+    InvalidSurfacePointCount,
     ShapeEnclosesNoVolume,
 )
 from semantic_digital_twin.world_description.geometry import Shape, Sphere
@@ -241,21 +243,45 @@ class MeshSamples:
         interior_point_count: int,
         surface_point_count: int,
         random_generator: np.random.Generator,
+        maximum_interior_sampling_rounds: int = 10,
     ) -> Self:
         """
+        Interior points are drawn in the oriented bounding box of *mesh*, as many per
+        round as are expected to give *interior_point_count* inside it.
+
         :param mesh: A mesh that encloses a volume.
         :param interior_point_count: The number of points to draw inside *mesh*.
         :param surface_point_count: The number of points to draw on its surface.
         :param random_generator: The source of randomness of every draw.
+        :param maximum_interior_sampling_rounds: The rounds of drawing after which too
+            few interior points mean that *mesh* misreports which points it contains.
         :return: Points drawn uniformly from the volume and the surface of *mesh*.
+        :raises InteriorSamplingFailed: If too few interior points were found.
         """
+        bounding_box = mesh.bounding_box_oriented
+        candidate_count = math.ceil(
+            interior_point_count * bounding_box.volume / mesh.volume
+        )
         interior_points = np.empty((0, 3))
-        while len(interior_points) < interior_point_count:
-            candidates = random_generator.uniform(
-                *mesh.bounds, size=(interior_point_count, 3)
+        for _ in range(maximum_interior_sampling_rounds):
+            candidates = trimesh.transform_points(
+                random_generator.uniform(
+                    -bounding_box.primitive.extents / 2,
+                    bounding_box.primitive.extents / 2,
+                    size=(candidate_count, 3),
+                ),
+                bounding_box.primitive.transform,
             )
             interior_points = np.concatenate(
                 [interior_points, candidates[mesh.contains(candidates)]]
+            )
+            if len(interior_points) >= interior_point_count:
+                break
+        else:
+            raise InteriorSamplingFailed(
+                interior_point_count=interior_point_count,
+                found_point_count=len(interior_points),
+                round_count=maximum_interior_sampling_rounds,
             )
         surface_points, face_indices = trimesh.sample.sample_surface(
             mesh, surface_point_count, seed=random_generator
@@ -624,6 +650,7 @@ class SphereApproximation:
             the interior samples.
         :raises InvalidRadiusLimits: If no positive, finite radius lies between
             :attr:`minimum_radius` and :attr:`maximum_radius`, or the former is negative.
+        :raises InvalidSurfacePointCount: If no point would be drawn on the surface.
         """
         if not self.mesh.is_volume:
             raise ShapeEnclosesNoVolume(face_count=len(self.mesh.faces))
@@ -640,6 +667,8 @@ class SphereApproximation:
                 sphere_count=self.sphere_count,
                 interior_point_count=self.interior_point_count,
             )
+        if self.surface_point_count < 1:
+            raise InvalidSurfacePointCount(surface_point_count=self.surface_point_count)
 
     @cached_property
     def mesh(self) -> trimesh.Trimesh:
