@@ -561,20 +561,36 @@ class SceneDescription:
 
 
 @dataclass(frozen=True, kw_only=True)
+class JointFrame:
+    """The joint values of one recorded frame."""
+
+    joint_positions: dict[str, float]
+    """The value of each joint, by its name."""
+
+    recorded_at: float | None = None
+    """When the frame was recorded, in seconds since the epoch, where the
+    recording stamped it."""
+
+@dataclass(frozen=True, kw_only=True)
 class Trajectory:
-    """The joint values of every recorded frame."""
+    """The frames of a recorded run."""
 
-    frames: list[dict[str, float]]
-    """The value of each joint, by name, in every frame."""
-
-    frame_times: list[float] = field(default_factory=list)
-    """When each frame was recorded, in seconds."""
+    frames: list[JointFrame]
+    """The recorded frames, in recording order."""
 
     def frame_count(self) -> int:
         """
         :return: How many frames the trajectory holds.
         """
         return len(self.frames)
+
+    def frame_times(self) -> tuple[float, ...]:
+        """
+        :return: When each frame that was stamped was recorded, in recording order.
+        """
+        return tuple(
+            frame.recorded_at for frame in self.frames if frame.recorded_at is not None
+        )
 
     @classmethod
     def from_json(cls, *, data: Any) -> Self:
@@ -583,7 +599,13 @@ class Trajectory:
         :return: The trajectory.
         """
         reader = DocumentReader(data=data, document="trajectory")
+        times = list(reader.get(TrajectoryKey.FRAME_TIMES, []))
         return cls(
-            frames=[dict(frame) for frame in reader[TrajectoryKey.FRAMES]],
-            frame_times=list(reader.get(TrajectoryKey.FRAME_TIMES, [])),
+            frames=[
+                JointFrame(
+                    joint_positions=dict(positions),
+                    recorded_at=times[index] if index < len(times) else None,
+                )
+                for index, positions in enumerate(reader[TrajectoryKey.FRAMES])
+            ]
         )

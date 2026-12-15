@@ -1,7 +1,5 @@
-"""
-The stretch of a recording worth replaying around one answered moment, in the frames of
-the recording.
-"""
+"""The stretch of a recording worth replaying around one answered moment, in
+the frames of the recording."""
 
 from __future__ import annotations
 
@@ -15,36 +13,27 @@ from cramera_bridge.questions.recorded.documents import Trajectory
 from cramera_bridge.questions.contract import ReplayWindow
 
 REPLAY_LEAD_SECONDS = 1.0
-"""
-How long before its moment a replay starts.
-"""
+"""How long before its moment a replay starts."""
 
 REPLAY_TAIL_SECONDS = 1.0
-"""
-How long after its moment a replay ends.
-"""
+"""How long after its moment a replay ends."""
 
 MOMENT_TOLERANCE_SECONDS = 1.0
-"""
-How long before the first frame or after the last a moment may lie and still be
-replayed: a detector and the recording look at the same state change one after the
-other.
-"""
+"""How long before the first frame or after the last a moment may lie and still
+be replayed: a detector and the recording look at the same state change one
+after the other."""
 
 # %% windows
 
 
 @dataclass(frozen=True)
 class FrameTimeline:
-    """
-    The frames of a recording by when each was recorded.
-    """
+    """The frames of a recording by when each was recorded."""
 
     frame_times: Sequence[float] = field(default_factory=tuple)
-    """
-    The wall-clock time of every frame, in seconds since the epoch, in recording order;
-    empty for a running world or a recording that did not stamp its frames.
-    """
+    """The wall-clock time of every frame, in seconds since the epoch, in
+    recording order; empty for a running world or a recording that did not
+    stamp its frames."""
 
     @classmethod
     def of_trajectory(cls, trajectory: Optional[Trajectory]) -> FrameTimeline:
@@ -52,7 +41,7 @@ class FrameTimeline:
         :param trajectory: A recorded trajectory, or None for a bundle without one.
         :return: The trajectory's frames by when each was recorded.
         """
-        return cls(() if trajectory is None else tuple(trajectory.frame_times))
+        return cls(() if trajectory is None else trajectory.frame_times())
 
     def nearest_frame(self, at: float) -> int:
         """

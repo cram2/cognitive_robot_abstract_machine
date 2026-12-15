@@ -1,6 +1,4 @@
-"""
-Building, evaluating and rendering queries.
-"""
+"""Building, evaluating and rendering queries."""
 
 from __future__ import annotations
 
@@ -8,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from cramera_bridge.questions.recorded.documents import Trajectory
+from cramera_bridge.questions.recorded.documents import JointFrame, Trajectory
 from cramera_bridge.questions.contract import (
     AnswerColumn,
     AnswerKind,
@@ -40,9 +38,8 @@ MOMENT = datetime(2026, 10, 1, 10, 0, tzinfo=timezone.utc)
 RECORDING = FrameTimeline(
     [MOMENT.timestamp() + offset for offset in (-1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5)]
 )
-"""
-A recording of seven frames at two frames per second, ``MOMENT`` on its fourth.
-"""
+"""A recording of seven frames at two frames per second, ``MOMENT`` on its
+fourth."""
 
 
 def runner_over(shelf, **names) -> QueryRunner:
@@ -248,6 +245,8 @@ def test_a_moment_between_two_frames_is_on_the_earlier_one():
 def test_the_timeline_of_a_bundle_without_a_trajectory_is_empty():
     assert FrameTimeline.of_trajectory(None).frame_times == ()
     assert (
-        FrameTimeline.of_trajectory(Trajectory(frames=[{}])).window_around(MOMENT)
+        FrameTimeline.of_trajectory(
+            Trajectory(frames=[JointFrame(joint_positions={})])
+        ).window_around(MOMENT)
         is None
     )

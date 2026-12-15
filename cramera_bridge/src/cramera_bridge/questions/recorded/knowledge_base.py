@@ -1,6 +1,4 @@
-"""
-What a recorded scene knows, as entities a query ranges over.
-"""
+"""What a recorded scene knows, as entities a query ranges over."""
 
 from __future__ import annotations
 
@@ -46,58 +44,38 @@ from cramera_bridge.questions.replay import FrameTimeline
 from cramera_bridge.questions.workspace_classes import WorkspaceClassIndex
 
 RECORDED_PRECISION = 3
-"""
-Decimal places of a recorded position, duration or joint value.
-"""
+"""Decimal places of a recorded position, duration or joint value."""
 
 PLAN_NODE_PREFIX = "plan_node_"
-"""
-The start of the name given to a recorded plan node without an identity.
-"""
+"""The start of the name given to a recorded plan node without an identity."""
 
 NAME_SEPARATOR = "/"
-"""
-Separates a model prefix from a link or joint name.
-"""
+"""Separates a model prefix from a link or joint name."""
 
 # %% legacy robot parts
 
 
 class LegacyRobotPart(StrEnum):
-    """
-    The part names the earliest recordings listed under ``robot.parts`` without
-    annotations; each is read as the role and side it names.
-    """
+    """The part names the earliest recordings listed under ``robot.parts``
+    without annotations; each is read as the role and side it names."""
 
     LEFT_ARM = "left_arm"
-    """
-    The left arm.
-    """
+    """The left arm."""
 
     RIGHT_ARM = "right_arm"
-    """
-    The right arm.
-    """
+    """The right arm."""
 
     ARM = "arm"
-    """
-    The only arm.
-    """
+    """The only arm."""
 
     LEFT_GRIPPER = "left_gripper"
-    """
-    The left arm's gripper.
-    """
+    """The left arm's gripper."""
 
     RIGHT_GRIPPER = "right_gripper"
-    """
-    The right arm's gripper.
-    """
+    """The right arm's gripper."""
 
     GRIPPER = "gripper"
-    """
-    The only arm's gripper.
-    """
+    """The only arm's gripper."""
 
     def side(self) -> Optional[PartSide]:
         """
@@ -140,14 +118,10 @@ class LegacyRobotPart(StrEnum):
 
 @dataclass(frozen=True)
 class RecordedParts:
-    """
-    The robot parts a recording describes.
-    """
+    """The robot parts a recording describes."""
 
     robot: RobotDescription
-    """
-    The recorded robot.
-    """
+    """The recorded robot."""
 
     def parts(self) -> List[RobotPart]:
         """
@@ -169,59 +143,37 @@ class RecordedParts:
 
 @dataclass
 class RecordedKnowledge:
-    """
-    The entities of one recorded scene.
-    """
+    """The entities of one recorded scene."""
 
     bundle: RecordedBundle
-    """
-    The bundle the entities were read from.
-    """
+    """The bundle the entities were read from."""
 
     robot: Optional[RecordedRobot] = None
-    """
-    The recorded robot.
-    """
+    """The recorded robot."""
 
     parts: List[RobotPart] = field(default_factory=list)
-    """
-    The recorded robot's parts.
-    """
+    """The recorded robot's parts."""
 
     grippers: List[RecordedGripper] = field(default_factory=list)
-    """
-    The robot's end effectors.
-    """
+    """The robot's end effectors."""
 
     arms: List[RecordedArm] = field(default_factory=list)
-    """
-    The robot's arms.
-    """
+    """The robot's arms."""
 
     objects: List[RecordedObject] = field(default_factory=list)
-    """
-    The free objects.
-    """
+    """The free objects."""
 
     steps: List[RecordedStep] = field(default_factory=list)
-    """
-    The steps of the run.
-    """
+    """The steps of the run."""
 
     joints: List[JointMotion] = field(default_factory=list)
-    """
-    How far each recorded joint moved.
-    """
+    """How far each recorded joint moved."""
 
     plan_nodes: List[RecordedPlanNode] = field(default_factory=list)
-    """
-    The nodes of the executed plans.
-    """
+    """The nodes of the executed plans."""
 
     events: List[DetectedEventRecord] = field(default_factory=list)
-    """
-    What detectors saw.
-    """
+    """What detectors saw."""
 
     @classmethod
     def of_bundle(cls, bundle: RecordedBundle) -> RecordedKnowledge:
@@ -272,8 +224,7 @@ class RecordedKnowledge:
         ]
 
     def read_robot(self, robot: RobotDescription) -> None:
-        """
-        Read the robot, its arms and their grippers from its parts.
+        """Read the robot, its arms and their grippers from its parts.
 
         :param robot: The recorded robot.
         """
@@ -351,7 +302,7 @@ class RecordedKnowledge:
             return []
         values: Dict[str, List[float]] = {}
         for frame in trajectory.frames:
-            for joint, value in frame.items():
+            for joint, value in frame.joint_positions.items():
                 values.setdefault(joint, []).append(value)
         return [
             JointMotion(

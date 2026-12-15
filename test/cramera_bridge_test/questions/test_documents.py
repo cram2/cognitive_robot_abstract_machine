@@ -10,6 +10,7 @@ from cramera_bridge.questions.recorded.documents import (
     ModelDescription,
     ModelKey,
     ObjectDescription,
+    Trajectory,
 )
 
 # %% reading keys
@@ -72,3 +73,23 @@ def test_an_object_whose_pose_lacks_a_coordinate_is_refused():
     with pytest.raises(MalformedQuestionDocument) as refused:
         ObjectDescription.from_json(data={"id": "milk", "key": "m", "spawn": [1, 2]})
     assert refused.value.document == "object"
+
+
+# %% trajectory
+
+
+def test_each_frame_carries_its_joint_values_and_the_time_it_was_recorded():
+    trajectory = Trajectory.from_json(
+        data={"frames": [{"a": 0.5}, {"a": 1.5, "b": 2.0}], "at": [10.0, 10.5]}
+    )
+    assert trajectory.frame_count() == 2
+    assert [frame.joint_positions for frame in trajectory.frames] == [
+        {"a": 0.5},
+        {"a": 1.5, "b": 2.0},
+    ]
+    assert trajectory.frame_times() == (10.0, 10.5)
+
+
+def test_a_trajectory_without_frame_times_has_none():
+    trajectory = Trajectory.from_json(data={"frames": [{"a": 0.5}]})
+    assert trajectory.frame_times() == ()
