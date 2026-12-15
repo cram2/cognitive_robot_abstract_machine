@@ -126,7 +126,44 @@ class Partition(RegionGraphNode):
 
 
 @dataclass(eq=False, kw_only=True)
-class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
+class BipartiteRegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
+    """
+    A directed acyclic graph whose regions and partitions alternate: every child of a
+    region is a partition, whose child regions are over disjoint parts of the region's
+    variables that together cover them.
+    """
+
+    def regions(self) -> Iterable[VariableRegion]:
+        """
+        :return: An iterator over all regions.
+        """
+        for node in self.nodes():
+            if isinstance(node, VariableRegion):
+                yield node
+
+    def partition_nodes(self) -> Iterable[Partition]:
+        """
+        :return: An iterator over all partitions.
+        """
+        for node in self.nodes():
+            if isinstance(node, Partition):
+                yield node
+
+    @property
+    def root(self) -> VariableRegion:
+        """
+        :return: The root of the region graph.
+        """
+        possible_roots = [
+            node for node in self.nodes() if self.in_degree(node=node) == 0
+        ]
+        if len(possible_roots) > 1:
+            raise MultipleRootsError(roots=possible_roots)
+        return possible_roots[0]
+
+
+@dataclass(eq=False, kw_only=True)
+class RegionGraph(BipartiteRegionGraph, DependsOnSeedSequence):
     """
     A region graph is a directed acyclic bipartite graph that represents a (potentially
     repeated) partition of variables, built as in Algorithm 1 of
@@ -214,22 +251,6 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
             )
         return self
 
-    def regions(self) -> Iterable[VariableRegion]:
-        """
-        :return: An iterator over all regions.
-        """
-        for node in self.nodes():
-            if isinstance(node, VariableRegion):
-                yield node
-
-    def partition_nodes(self) -> Iterable[Partition]:
-        """
-        :return: An iterator over all partitions.
-        """
-        for node in self.nodes():
-            if isinstance(node, Partition):
-                yield node
-
     def random_split(
         self,
         *,
@@ -260,18 +281,6 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
                 depth=depth - 1,
                 random_number_generator=random_number_generator,
             )
-
-    @property
-    def root(self) -> VariableRegion:
-        """
-        :return: The root of the region graph.
-        """
-        possible_roots = [
-            node for node in self.nodes() if self.in_degree(node=node) == 0
-        ]
-        if len(possible_roots) > 1:
-            raise MultipleRootsError(roots=possible_roots)
-        return possible_roots[0]
 
     # %% circuits
 

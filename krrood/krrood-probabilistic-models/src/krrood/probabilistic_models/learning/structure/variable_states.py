@@ -23,6 +23,15 @@ from krrood.probabilistic_models.distributions.distributions import (
     UnivariateDistribution,
 )
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
+    Layer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.discrete_layer import (
+    SymbolicLayer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.uniform_layer import (
+    UniformLayer,
+)
 from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedStructureVariableError,
     ValueOutsideDomainError,
@@ -73,6 +82,16 @@ class VariableStates(Generic[VariableType], SubClassSafeGeneric, ABC):
         :return: The distribution of the variable given the state, zero outside it.
         """
 
+    @abstractmethod
+    def leaf_layer(
+        self, *, variable_index: int, states: npt.NDArray[np.int64]
+    ) -> Layer:
+        """
+        :param variable_index: The index of the variable among the circuit's variables.
+        :param states: States of the variable.
+        :return: The layer whose node ``i`` is the leaf distribution of state ``i``.
+        """
+
 
 @dataclass(kw_only=True)
 class SymbolicStates(VariableStates[Symbolic]):
@@ -94,6 +113,16 @@ class SymbolicStates(VariableStates[Symbolic]):
         return SymbolicDistribution(
             variable=self.variable,
             probabilities=MissingDict(float, {hash(element): 1.0}),
+        )
+
+    def leaf_layer(
+        self, *, variable_index: int, states: npt.NDArray[np.int64]
+    ) -> SymbolicLayer:
+        return SymbolicLayer.from_distributions(
+            variable_index=variable_index,
+            distributions=[
+                self.leaf_distribution(state=state) for state in states.tolist()
+            ],
         )
 
 
@@ -158,6 +187,16 @@ class IntervalStates(VariableStates[Continuous]):
         )
         return UniformDistribution(
             variable=self.variable, interval=interval.simple_sets[0]
+        )
+
+    def leaf_layer(
+        self, *, variable_index: int, states: npt.NDArray[np.int64]
+    ) -> UniformLayer:
+        return UniformLayer.from_distributions(
+            variable_index=variable_index,
+            distributions=[
+                self.leaf_distribution(state=state) for state in states.tolist()
+            ],
         )
 
 

@@ -19,24 +19,41 @@ from sortedcontainers import SortedSet
 from krrood.probabilistic_models.learning.structure.exceptions import NoRowsToFitError
 from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
     ChowLiuTree,
+    ChowLiuTreeParameters,
 )
 from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
 )
-from krrood.probabilistic_models.learning.structure.strudel.strudel import (
-    DistinctStates,
-    StructuredDeterministicCircuit,
+from krrood.probabilistic_models.learning.structure.region_graph.region_graph import (
+    BipartiteRegionGraph,
+    Partition,
+    VariableRegion,
 )
 from krrood.probabilistic_models.learning.structure.variable_states import (
     StateDiscretization,
     VariableStates,
 )
-from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
-    ProbabilisticCircuit,
-    ProductUnit,
-    SumUnit,
-    Unit,
-    leaf,
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    DenseEdgeValues,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.folding import (
+    LayerFolding,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
+    Layer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+    DenseEdgeMatrix,
+    SparseEntries,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.product_layer import (
+    ProductLayer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
+    SumLayer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
+    LayeredProbabilisticCircuit,
 )
 from krrood.probabilistic_models.seed_sequence import DependsOnSeedSequence
 
@@ -44,11 +61,32 @@ from krrood.probabilistic_models.seed_sequence import DependsOnSeedSequence
 # %% random region graph
 
 
-@dataclass(kw_only=True)
-class SlicePartition:
+@dataclass(eq=False, kw_only=True)
+class SliceRegion(VariableRegion):
     """
-    A partition of a random region graph: the rows of its region that satisfy one
-    logical constraint, or the rows that satisfy none of its siblings' constraints.
+    A region over a slice of the training rows, split by logical constraints over some
+    of its variables or left a leaf (the paper's *S*-region, or the root).
+    """
+
+    rows: npt.NDArray[np.int64]
+    """
+    The indices of the training rows of the region.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class ConstrainedRegion(VariableRegion):
+    """
+    The leaf region over the variables a split constrains, below one of its partitions
+    (the paper's *Q*- or *R*-region).
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class ConstraintPartition(Partition):
+    """
+    The rows of a region that satisfy one logical constraint, or the rows that satisfy
+    none of its siblings' constraints.
     """
 
     rows: npt.NDArray[np.int64]
@@ -58,77 +96,109 @@ class SlicePartition:
 
     constraint: tuple[int, ...] | None
     """
-    The state of every constrained column of the region that the rows satisfy, ``None``
-    for the rows that satisfy no constraint of the siblings.
-    """
-
-    remaining: SliceRegion | None
-    """
-    The region over the rows and the columns of the region that are not constrained,
-    ``None`` if every column is.
+    The state of every constrained column, in the order of the columns, that the rows
+    satisfy; ``None`` for the rows that satisfy no constraint of the siblings.
     """
 
 
-@dataclass(kw_only=True)
-class SliceRegion:
+@dataclass(eq=False, kw_only=True)
+class RandomConditioningRegionGraph(BipartiteRegionGraph):
     """
-    A region of a random region graph: a slice of the training rows over some columns,
-    split horizontally into partitions or left as a leaf.
-    """
-
-    rows: npt.NDArray[np.int64]
-    """
-    The indices of the training rows of the region.
+    A random region graph whose regions are split horizontally by logical constraints,
+    every partition then vertically into a region over the constrained variables and a
+    region over the rest (Algorithm 1 of :cite:`dimauro2021random`).
     """
 
-    columns: tuple[int, ...]
+    variables: SortedSet
     """
-    The columns of the region's scope, in the order the constrained columns are drawn
-    from when the circuit is structured decomposable.
-    """
-
-    depth: int
-    """
-    The number of constraints conditioning the rows of the region.
+    The variables of the circuit, one per column of the rows.
     """
 
-    constrained_columns: tuple[int, ...] = ()
+    ordering: list[int]
     """
-    The columns the constraints of the partitions assign, empty for a leaf region.
-    """
-
-    partitions: list[SlicePartition] = field(default_factory=list)
-    """
-    The partitions of the rows, empty for a leaf region.
+    The order of the columns, in which the constrained columns of a region are drawn
+    when the circuit is structured decomposable.
     """
 
-    def leaf_regions_over_remaining_columns(self) -> list[SliceRegion]:
+    def columns(self, *, region: VariableRegion) -> tuple[int, ...]:
         """
-        :return: This region if it is a leaf, else the leaf regions below it over the
-            columns no constraint above them assigns.
+        :param region: A region of the graph.
+        :return: The columns of the region's variables, in the order of
+            :attr:`ordering`.
         """
-        if not self.partitions:
-            return [self]
+        columns = {self.variables.index(variable) for variable in region.variables}
+        return tuple(column for column in self.ordering if column in columns)
+
+    def region_over(
+        self, *, columns: tuple[int, ...], rows: npt.NDArray[np.int64]
+    ) -> SliceRegion:
+        """
+        :param columns: Columns.
+        :param rows: Indices of training rows.
+        :return: A new region over the variables of the columns and the rows.
+        """
+        return SliceRegion(
+            variables=SortedSet(self.variables[column] for column in columns),
+            rows=rows,
+        )
+
+    def partitions(self, *, region: SliceRegion) -> list[ConstraintPartition]:
+        """
+        :param region: A region of the graph.
+        :return: The partitions of the region, none for a leaf.
+        """
+        return self.successors(node=region)
+
+    def constrained_region(
+        self, *, partition: ConstraintPartition
+    ) -> ConstrainedRegion:
+        """
+        :param partition: A partition of the graph.
+        :return: The region over the variables its split constrains.
+        """
+        return next(
+            child
+            for child in self.successors(node=partition)
+            if isinstance(child, ConstrainedRegion)
+        )
+
+    def remaining_region(self, *, partition: ConstraintPartition) -> SliceRegion | None:
+        """
+        :param partition: A partition of the graph.
+        :return: The region over the variables its split leaves unconstrained, ``None``
+            if it constrains every variable.
+        """
+        return next(
+            (
+                child
+                for child in self.successors(node=partition)
+                if isinstance(child, SliceRegion)
+            ),
+            None,
+        )
+
+    def leaf_slice_regions(self) -> list[SliceRegion]:
+        """
+        :return: The regions over slices of the rows that are not split.
+        """
         return [
             region
-            for partition in self.partitions
-            if partition.remaining is not None
-            for region in partition.remaining.leaf_regions_over_remaining_columns()
+            for region in self.regions()
+            if isinstance(region, SliceRegion) and not self.successors(node=region)
         ]
 
-    def deepest_conditioning(self) -> int:
+    def constrained_prefix_length(self) -> int:
         """
-        :return: The most constraints conditioning the rows of a region below this one,
-            this region included.
+        :return: The number of leading columns of :attr:`ordering` that a split
+            constrains, when the circuit is structured decomposable.
         """
-        return max(
-            [self.depth + 1 if self.partitions else self.depth]
-            + [
-                partition.remaining.deepest_conditioning()
-                for partition in self.partitions
-                if partition.remaining is not None
-            ]
-        )
+        constrained_positions = [
+            self.ordering.index(column)
+            for region in self.regions()
+            if isinstance(region, ConstrainedRegion)
+            for column in self.columns(region=region)
+        ]
+        return max(constrained_positions, default=-1) + 1
 
 
 # %% vtree
@@ -149,41 +219,40 @@ class SharedDependencyTree:
     """
 
     @classmethod
-    def from_leaf_regions(
+    def from_region_graphs(
         cls,
         *,
-        leaf_regions: list[SliceRegion],
+        region_graphs: list[RandomConditioningRegionGraph],
         states: npt.NDArray[np.int64],
-        ordering: list[int],
         conjunction_length: int,
-        conditioned_blocks: int,
         mutual_information: BinnedMutualInformation,
     ) -> SharedDependencyTree:
         """
-        :param leaf_regions: The leaf regions over remaining columns of every circuit
-            that shares the tree.
+        :param region_graphs: The region graphs that share the tree, over one ordering.
         :param states: The state of every column in every training row.
-        :param ordering: The order the constrained columns are drawn in.
         :param conjunction_length: The number of columns of a constraint.
-        :param conditioned_blocks: The most constraints conditioning a region.
         :param mutual_information: The estimator of the mutual information.
         :return: The tree whose blocks maximize the mutual information summed over the
-            slices of the leaf regions.
+            slices of the leaf regions of every graph (Theorem 1 of the paper).
         """
         number_of_columns = states.shape[1]
         summed_information = np.zeros((number_of_columns, number_of_columns))
-        for region in leaf_regions:
-            columns = np.array(region.columns)
-            summed_information[np.ix_(columns, columns)] += (
-                mutual_information.estimate_from_levels(
-                    levels=states[np.ix_(region.rows, columns)]
+        for region_graph in region_graphs:
+            for region in region_graph.leaf_slice_regions():
+                columns = np.array(region_graph.columns(region=region))
+                summed_information[np.ix_(columns, columns)] += (
+                    mutual_information.estimate_from_levels(
+                        levels=states[np.ix_(region.rows, columns)]
+                    )
                 )
-            )
-        conditioned = conditioned_blocks * conjunction_length
+        ordering = region_graphs[0].ordering
+        constrained = max(
+            region_graph.constrained_prefix_length() for region_graph in region_graphs
+        )
         blocks = [
             ordering[start : start + conjunction_length]
-            for start in range(0, conditioned, conjunction_length)
-        ] + ([ordering[conditioned:]] if ordering[conditioned:] else [])
+            for start in range(0, constrained, conjunction_length)
+        ] + ([ordering[constrained:]] if ordering[constrained:] else [])
         parents = np.full(number_of_columns, -1, dtype=np.int64)
         for previous, block in zip([None] + blocks[:-1], blocks):
             tree = ChowLiuTree.from_mutual_information(
@@ -216,14 +285,68 @@ class SharedDependencyTree:
         )
 
 
+# %% parameters
+
+
+@dataclass(kw_only=True)
+class SmoothedStateTransitions(ChowLiuTreeParameters):
+    """
+    The parameters of a Chow-Liu tree over states :cite:`chow1968approximating`: every
+    variable's units are the leaves of its states, and the weight of a transition is the
+    count of the parent's and the child's state in the rows plus the smoothing.
+    """
+
+    variable_states: list[VariableStates]
+    """
+    The states of every variable of the tree, by its index in the tree.
+    """
+
+    columns: tuple[int, ...]
+    """
+    The column of every variable of the tree among the circuit's variables.
+    """
+
+    states: npt.NDArray[np.int64]
+    """
+    The state of every variable of the tree in every row it is fitted to, one column per
+    variable of the tree.
+    """
+
+    smoothing: float
+    """
+    The count added to every transition.
+    """
+
+    def input_layer(self, *, variable_index: int) -> Layer:
+        states = self.variable_states[variable_index]
+        return states.leaf_layer(
+            variable_index=self.columns[variable_index],
+            states=np.arange(states.number_of_states),
+        )
+
+    def transition_weights(self, *, parent: int | None, child: int) -> DenseEdgeValues:
+        child_states = self.variable_states[child].number_of_states
+        if parent is None:
+            return (
+                np.bincount(self.states[:, child], minlength=child_states)[None, :]
+                + self.smoothing
+            )
+        counts = np.full(
+            (self.variable_states[parent].number_of_states, child_states),
+            self.smoothing,
+        )
+        np.add.at(counts, (self.states[:, parent], self.states[:, child]), 1.0)
+        return counts
+
+
 # %% compilation
 
 
 @dataclass(kw_only=True)
 class RegionGraphCompilation:
     """
-    Compiles random region graphs into one circuit whose parameters are smoothed counts
-    of the training rows.
+    Compiles random region graphs into layers whose parameters are smoothed counts of
+    the training rows.
     """
 
     variable_states: list[VariableStates]
@@ -238,7 +361,7 @@ class RegionGraphCompilation:
 
     smoothing: float
     """
-    The count added to every state, edge or assignment (Laplace correction).
+    The count added to every state, transition or assignment (Laplace correction).
     """
 
     deterministic: bool
@@ -257,60 +380,60 @@ class RegionGraphCompilation:
     The estimator of the mutual information a tree of its own is spanned over.
     """
 
-    circuit: ProbabilisticCircuit = field(default_factory=ProbabilisticCircuit)
-    """
-    The circuit.
-    """
-
-    leaves: dict[tuple[int, int], Unit] = field(default_factory=dict)
-    """
-    The leaf of every state of every column, by column and state.
-    """
-
-    def region_unit(self, *, region: SliceRegion) -> Unit:
+    def region_layer(
+        self, *, region_graph: RandomConditioningRegionGraph, region: SliceRegion
+    ) -> Layer:
         """
-        :param region: A region.
-        :return: The unit of the region: a Chow-Liu tree for a leaf, else a sum over
-            its partitions weighted by their shares of its rows.
+        :param region_graph: The region graph.
+        :param region: A region over a slice of the rows.
+        :return: The single unit of the region: a Chow-Liu tree for a leaf, else a sum
+            over its partitions weighted by their shares of its rows.
         """
-        if not region.partitions:
-            return self.chow_liu_tree_unit(region=region)
+        partitions = region_graph.partitions(region=region)
+        if not partitions:
+            return self.chow_liu_tree_layer(
+                columns=region_graph.columns(region=region), rows=region.rows
+            )
         constraints = [
             partition.constraint
-            for partition in region.partitions
+            for partition in partitions
             if partition.constraint is not None
         ]
-        log_weighted_children = []
-        for partition in region.partitions:
-            constrained = self.constrained_unit(
-                columns=region.constrained_columns,
-                partition=partition,
-                constraints=constraints,
-            )
-            unit = (
-                constrained
-                if partition.remaining is None
-                else self.new_product(
-                    children=[
-                        constrained,
-                        self.region_unit(region=partition.remaining),
-                    ]
+        partition_layers = []
+        for partition in partitions:
+            factors = [
+                self.constrained_layer(
+                    columns=region_graph.columns(
+                        region=region_graph.constrained_region(partition=partition)
+                    ),
+                    partition=partition,
+                    constraints=constraints,
                 )
-            )
-            log_weighted_children.append(
-                (float(np.log(len(partition.rows)) - np.log(len(region.rows))), unit)
-            )
-        return self.new_sum(log_weighted_children=log_weighted_children)
+            ]
+            remaining = region_graph.remaining_region(partition=partition)
+            if remaining is not None:
+                factors.append(
+                    self.region_layer(region_graph=region_graph, region=remaining)
+                )
+            partition_layers.append(self.product_layer(factors=factors))
+        return self.mixture_layer(
+            child_layers=partition_layers,
+            log_weights=np.log([len(partition.rows) for partition in partitions])
+            - np.log(len(region.rows)),
+        )
 
-    def chow_liu_tree_unit(self, *, region: SliceRegion) -> Unit:
+    def chow_liu_tree_layer(
+        self, *, columns: tuple[int, ...], rows: npt.NDArray[np.int64]
+    ) -> SumLayer:
         """
-        :param region: A leaf region.
-        :return: The circuit of the Chow-Liu tree over the region's columns with
-            conditional probabilities from the smoothed counts of its rows.
+        :param columns: Columns.
+        :param rows: Indices of training rows.
+        :return: The Chow-Liu tree over the columns with conditional probabilities from
+            the smoothed counts of the rows.
         """
-        region_states = self.states[np.ix_(region.rows, region.columns)]
+        region_states = self.states[np.ix_(rows, columns)]
         tree = (
-            self.shared_tree.chow_liu_tree(columns=region.columns)
+            self.shared_tree.chow_liu_tree(columns=columns)
             if self.shared_tree is not None
             else ChowLiuTree.from_mutual_information(
                 mutual_information=self.mutual_information.estimate_from_levels(
@@ -318,29 +441,20 @@ class RegionGraphCompilation:
                 )
             )
         )
-        structure = StructuredDeterministicCircuit.from_chow_liu_tree(
-            tree=tree,
-            variable_states=[self.variable_states[column] for column in region.columns],
+        return tree.build_layers(
+            parameters=self.smoothed_transitions(columns=columns, rows=rows)
         )
-        structure.estimate_parameters(
-            flows=structure.flows(
-                states=DistinctStates.from_states(states=region_states)
-            ),
-            pseudocount=self.smoothing,
-        )
-        units = self.circuit.add_from_subgraph(subgraph=structure.circuit.graph)
-        return units[structure.circuit.root.index]
 
-    def constrained_unit(
+    def constrained_layer(
         self,
         *,
         columns: tuple[int, ...],
-        partition: SlicePartition,
+        partition: ConstraintPartition,
         constraints: list[tuple[int, ...]],
-    ) -> Unit:
+    ) -> Layer:
         """
         :param columns: The constrained columns.
-        :param partition: A partition of the region.
+        :param partition: A partition of a split region.
         :param constraints: The constraints of the partitions of the region.
         :return: The distribution of the constrained columns in the partition: the
             product of their smoothed univariate distributions, or when deterministic
@@ -348,62 +462,40 @@ class RegionGraphCompilation:
             masses of the assignments no constraint takes.
         """
         if not self.deterministic:
-            return self.new_product(
-                children=[
-                    self.univariate_unit(column=column, rows=partition.rows)
+            return self.product_layer(
+                factors=[
+                    self.univariate_layer(column=column, rows=partition.rows)
                     for column in columns
                 ]
             )
         if partition.constraint is not None:
-            return self.point_mass_unit(
-                columns=columns, assignment=partition.constraint
+            return self.point_masses_layer(
+                columns=columns, assignments=np.array([partition.constraint])
             )
-        return self.unconstrained_assignments_unit(
+        return self.unconstrained_assignments_layer(
             columns=columns, rows=partition.rows, constraints=constraints
         )
 
-    def univariate_unit(self, *, column: int, rows: npt.NDArray[np.int64]) -> Unit:
+    def univariate_layer(self, *, column: int, rows: npt.NDArray[np.int64]) -> SumLayer:
         """
         :param column: A column.
         :param rows: Indices of training rows.
         :return: The distribution of the column's states, each weighted by its count in
             the rows plus the smoothing.
         """
-        number_of_states = self.variable_states[column].number_of_states
-        counts = (
-            np.bincount(self.states[rows, column], minlength=number_of_states)
-            + self.smoothing
-        )
-        log_weights = np.log(counts) - np.log(counts.sum())
-        return self.new_sum(
-            log_weighted_children=[
-                (float(log_weight), self.state_leaf(column=column, state=state))
-                for state, log_weight in enumerate(log_weights)
-            ]
+        return ChowLiuTree(
+            parents=np.array([-1], dtype=np.int64), order=np.array([0], dtype=np.int64)
+        ).build_layers(
+            parameters=self.smoothed_transitions(columns=(column,), rows=rows)
         )
 
-    def point_mass_unit(
-        self, *, columns: tuple[int, ...], assignment: tuple[int, ...]
-    ) -> Unit:
-        """
-        :param columns: Columns.
-        :param assignment: A state of every column.
-        :return: The product of the leaves of the states.
-        """
-        return self.new_product(
-            children=[
-                self.state_leaf(column=column, state=state)
-                for column, state in zip(columns, assignment)
-            ]
-        )
-
-    def unconstrained_assignments_unit(
+    def unconstrained_assignments_layer(
         self,
         *,
         columns: tuple[int, ...],
         rows: npt.NDArray[np.int64],
         constraints: list[tuple[int, ...]],
-    ) -> Unit:
+    ) -> SumLayer:
         """
         :param columns: The constrained columns.
         :param rows: The rows that satisfy no constraint.
@@ -436,55 +528,81 @@ class RegionGraphCompilation:
                 for assignment in free_assignments
             ]
         )
-        log_weights = np.log(weights) - np.log(weights.sum())
-        return self.new_sum(
-            log_weighted_children=[
-                (
-                    float(log_weight),
-                    self.point_mass_unit(columns=columns, assignment=assignment),
+        return self.mixture_layer(
+            child_layers=[
+                self.point_masses_layer(
+                    columns=columns, assignments=np.array(free_assignments)
                 )
-                for assignment, log_weight in zip(free_assignments, log_weights)
+            ],
+            log_weights=np.log(weights) - np.log(weights.sum()),
+        )
+
+    # %% layers
+
+    def smoothed_transitions(
+        self, *, columns: tuple[int, ...], rows: npt.NDArray[np.int64]
+    ) -> SmoothedStateTransitions:
+        """
+        :param columns: The columns of a tree.
+        :param rows: Indices of the training rows the tree is fitted to.
+        :return: The tree's parameters from the smoothed counts of the rows.
+        """
+        return SmoothedStateTransitions(
+            variable_states=[self.variable_states[column] for column in columns],
+            columns=columns,
+            states=self.states[np.ix_(rows, columns)],
+            smoothing=self.smoothing,
+        )
+
+    def point_masses_layer(
+        self, *, columns: tuple[int, ...], assignments: npt.NDArray[np.int64]
+    ) -> Layer:
+        """
+        :param columns: Columns.
+        :param assignments: Assignments of a state to every column, one per row.
+        :return: The layer whose node ``i`` is the product of the leaves of the states
+            of assignment ``i``.
+        """
+        return self.product_layer(
+            factors=[
+                self.variable_states[column].leaf_layer(
+                    variable_index=column, states=assignments[:, position]
+                )
+                for position, column in enumerate(columns)
             ]
         )
 
-    # %% units
+    @staticmethod
+    def product_layer(*, factors: list[Layer]) -> Layer:
+        """
+        :param factors: Layers over disjoint scopes with equally many nodes.
+        :return: The only factor, else the layer whose node ``i`` multiplies node ``i``
+            of every factor.
+        """
+        if len(factors) == 1:
+            return factors[0]
+        return ProductLayer.node_wise_product_of(child_layers=factors)
 
-    def state_leaf(self, *, column: int, state: int) -> Unit:
+    @staticmethod
+    def mixture_layer(
+        *, child_layers: list[Layer], log_weights: npt.NDArray[np.float64]
+    ) -> SumLayer:
         """
-        :param column: A column.
-        :param state: A state of its variable.
-        :return: The leaf of the state, zero outside it.
+        :param child_layers: Layers over one scope.
+        :param log_weights: The logarithm of the weight of every node of the layers, in
+            the order of the layers.
+        :return: The layer of one sum unit over every node of the layers.
         """
-        key = (column, state)
-        if key not in self.leaves:
-            self.leaves[key] = leaf(
-                self.variable_states[column].leaf_distribution(state=state),
-                self.circuit,
-            )
-        return self.leaves[key]
-
-    def new_product(self, *, children: list[Unit]) -> Unit:
-        """
-        :param children: Units over disjoint scopes.
-        :return: The only child, else a new product unit of the children.
-        """
-        if len(children) == 1:
-            return children[0]
-        unit = ProductUnit(probabilistic_circuit=self.circuit)
-        for child in children:
-            unit.add_subcircuit(subcircuit=child)
-        return unit
-
-    def new_sum(self, *, log_weighted_children: list[tuple[float, Unit]]) -> SumUnit:
-        """
-        :param log_weighted_children: Units over one scope, each with the logarithm of
-            its weight.
-        :return: A new sum unit of them.
-        """
-        unit = SumUnit(probabilistic_circuit=self.circuit)
-        for log_weight, child in log_weighted_children:
-            unit.add_subcircuit(subcircuit=child, log_weight=log_weight)
-        return unit
+        return SumLayer.from_entries(
+            child_layers=child_layers,
+            log_weights=SparseEntries(
+                data=np.asarray(log_weights, dtype=float),
+                rows=np.zeros(len(log_weights), dtype=np.int64),
+                columns=np.arange(len(log_weights)),
+            ),
+            number_of_nodes=1,
+            edge_matrix_type=DenseEdgeMatrix,
+        )
 
 
 # %% learner
@@ -522,7 +640,7 @@ class LearnExtremelyRandomizedCircuit(StateDiscretization, DependsOnSeedSequence
 
     smoothing: float = 0.01
     """
-    The count added to every state, edge or assignment (the paper's α).
+    The count added to every state, transition or assignment (the paper's α).
     """
 
     deterministic: bool = False
@@ -551,12 +669,12 @@ class LearnExtremelyRandomizedCircuit(StateDiscretization, DependsOnSeedSequence
 
     def learn(
         self, *, variables: SortedSet, data: npt.NDArray[np.float64]
-    ) -> ProbabilisticCircuit:
+    ) -> LayeredProbabilisticCircuit:
         """
         :param variables: The symbolic and continuous variables, one per column of the
             rows.
         :param data: The training rows, encoded as the circuits read them.
-        :return: The circuit.
+        :return: The circuit, with numpy parameters.
         :raises NoRowsToFitError: If the rows are empty.
         :raises UnsupportedStructureVariableError: If a variable is neither symbolic nor
             continuous.
@@ -567,44 +685,69 @@ class LearnExtremelyRandomizedCircuit(StateDiscretization, DependsOnSeedSequence
             variables=variables, data=data
         )
         states = self.states_of_rows(variable_states=variable_states, data=data)
-        ordering = (
-            self.greedy_ordering(states=states)
-            if self.structured_decomposable
-            else list(range(states.shape[1]))
-        )
-        roots = [
-            self.random_region_graph(
-                states=states,
-                ordering=ordering,
-                generator=seed_sequence.random_number_generator(),
-            )
-            for seed_sequence in self.seed_sequence.children(
-                number=self.number_of_components
-            )
-        ]
+        region_graphs = self.random_region_graphs(variables=variables, states=states)
         compilation = RegionGraphCompilation(
             variable_states=variable_states,
             states=states,
             smoothing=self.smoothing,
             deterministic=self.deterministic,
             shared_tree=(
-                self.shared_dependency_tree(
-                    roots=roots, states=states, ordering=ordering
+                SharedDependencyTree.from_region_graphs(
+                    region_graphs=region_graphs,
+                    states=states,
+                    conjunction_length=self.conjunction_length,
+                    mutual_information=self.mutual_information,
                 )
                 if self.structured_decomposable
                 else None
             ),
             mutual_information=self.mutual_information,
         )
-        components = [compilation.region_unit(region=root) for root in roots]
-        if len(components) > 1:
-            compilation.new_sum(
-                log_weighted_children=[
-                    (float(-np.log(len(components))), component)
-                    for component in components
-                ]
+        components = [
+            compilation.region_layer(
+                region_graph=region_graph, region=region_graph.root
             )
-        return compilation.circuit
+            for region_graph in region_graphs
+        ]
+        root = (
+            components[0]
+            if len(components) == 1
+            else compilation.mixture_layer(
+                child_layers=components,
+                log_weights=np.full(len(components), -np.log(len(components))),
+            )
+        )
+        return LayeredProbabilisticCircuit(
+            variables=SortedSet(variables),
+            root=LayerFolding(root=root).folded_root(),
+        )
+
+    def random_region_graphs(
+        self, *, variables: SortedSet, states: npt.NDArray[np.int64]
+    ) -> list[RandomConditioningRegionGraph]:
+        """
+        :param variables: The variables, one per column.
+        :param states: The state of every column in every training row.
+        :return: One random region graph per component, each from a child of the seed
+            sequence, over the greedy ordering when structured decomposable.
+        """
+        ordering = (
+            self.greedy_ordering(states=states)
+            if self.structured_decomposable
+            else list(range(states.shape[1]))
+        )
+        return [
+            self.random_region_graph(
+                region_graph=RandomConditioningRegionGraph(
+                    variables=variables, ordering=ordering
+                ),
+                states=states,
+                generator=seed_sequence.random_number_generator(),
+            )
+            for seed_sequence in self.seed_sequence.children(
+                number=self.number_of_components
+            )
+        ]
 
     def greedy_ordering(self, *, states: npt.NDArray[np.int64]) -> list[int]:
         """
@@ -631,85 +774,87 @@ class LearnExtremelyRandomizedCircuit(StateDiscretization, DependsOnSeedSequence
     def random_region_graph(
         self,
         *,
+        region_graph: RandomConditioningRegionGraph,
         states: npt.NDArray[np.int64],
-        ordering: list[int],
         generator: np.random.Generator,
-    ) -> SliceRegion:
+    ) -> RandomConditioningRegionGraph:
         """
+        Grow the region graph from a root over every row and column by splitting a
+        random leaf region over remaining columns, until more than
+        :attr:`maximum_leaf_regions` regions are leaves or none can be split.
+
+        :param region_graph: An empty region graph.
         :param states: The state of every column in every training row.
-        :param ordering: The order the constrained columns are drawn in when the circuit
-            is structured decomposable.
         :param generator: The source of the random choices.
-        :return: The root of a random region graph over every row and column
-            (Algorithm 1 of :cite:`dimauro2021random`), grown by splitting a random
-            leaf region over remaining columns until more than
-            :attr:`maximum_leaf_regions` regions are leaves or none can be split.
+        :return: The region graph.
         """
-        root = SliceRegion(
-            rows=np.arange(len(states)), columns=tuple(ordering), depth=0
+        root = region_graph.region_over(
+            columns=tuple(region_graph.ordering), rows=np.arange(len(states))
         )
+        region_graph.add_node(node=root)
         splittable = [root]
         number_of_leaf_regions = 1
         while splittable and number_of_leaf_regions <= self.maximum_leaf_regions:
             region = splittable.pop(int(generator.integers(len(splittable))))
-            if len(region.columns) < self.conjunction_length:
+            columns = region_graph.columns(region=region)
+            if len(columns) < self.conjunction_length:
                 continue
-            constrained_columns = self.constrained_columns(
-                region=region, generator=generator
-            )
-            region.partitions = self.partitions(
-                states=states,
+            remaining = self.split(
+                region_graph=region_graph,
                 region=region,
-                constrained_columns=constrained_columns,
+                constrained_columns=self.constrained_columns(
+                    columns=columns, generator=generator
+                ),
+                states=states,
                 generator=generator,
             )
-            if not region.partitions:
+            if remaining is None:
                 continue
-            region.constrained_columns = constrained_columns
-            remaining = [
-                partition.remaining
-                for partition in region.partitions
-                if partition.remaining is not None
-            ]
-            number_of_leaf_regions += len(region.partitions) + len(remaining) - 1
+            number_of_partitions = len(region_graph.partitions(region=region))
+            number_of_leaf_regions += number_of_partitions + len(remaining) - 1
             splittable.extend(remaining)
-        return root
+        return region_graph
 
     def constrained_columns(
-        self, *, region: SliceRegion, generator: np.random.Generator
+        self, *, columns: tuple[int, ...], generator: np.random.Generator
     ) -> tuple[int, ...]:
         """
-        :param region: A region with at least :attr:`conjunction_length` columns.
+        :param columns: The columns of a region, at least :attr:`conjunction_length`.
         :param generator: The source of the random choice.
-        :return: The first columns of the region when structured decomposable, else
-            random ones, in the order of the region's columns.
+        :return: The first columns when structured decomposable, else random ones, in
+            the order of the columns.
         """
         if self.structured_decomposable:
-            return region.columns[: self.conjunction_length]
+            return columns[: self.conjunction_length]
         chosen = set(
             generator.choice(
-                region.columns, size=self.conjunction_length, replace=False
+                columns, size=self.conjunction_length, replace=False
             ).tolist()
         )
-        return tuple(column for column in region.columns if column in chosen)
+        return tuple(column for column in columns if column in chosen)
 
-    def partitions(
+    def split(
         self,
         *,
-        states: npt.NDArray[np.int64],
+        region_graph: RandomConditioningRegionGraph,
         region: SliceRegion,
         constrained_columns: tuple[int, ...],
+        states: npt.NDArray[np.int64],
         generator: np.random.Generator,
-    ) -> list[SlicePartition]:
+    ) -> list[SliceRegion] | None:
         """
-        :param states: The state of every column in every training row.
-        :param region: A region.
+        Split the region into up to :attr:`number_of_constraints` partitions of the rows
+        that satisfy a constraint over the constrained columns and the partition of the
+        rest, each with at least :attr:`minimum_rows` rows (Algorithm 2 of
+        :cite:`dimauro2021random`), the constraints tried in random order.
+
+        :param region_graph: The region graph of the region.
+        :param region: A leaf region.
         :param constrained_columns: The columns the constraints assign.
+        :param states: The state of every column in every training row.
         :param generator: The source of the order the constraints are tried in.
-        :return: Up to :attr:`number_of_constraints` partitions of the rows that satisfy
-            a constraint and the partition of the rest, each with at least
-            :attr:`minimum_rows` rows (Algorithm 2 of :cite:`dimauro2021random`); none
-            if no constraint qualifies.
+        :return: The new regions over the columns left unconstrained, ``None`` if no
+            constraint qualifies and the region stays a leaf.
         """
         assignments, assignment_of_rows, counts = np.unique(
             states[np.ix_(region.rows, constrained_columns)],
@@ -728,53 +873,34 @@ class LearnExtremelyRandomizedCircuit(StateDiscretization, DependsOnSeedSequence
                 accepted.append(assignment)
                 rows_left -= count
         if not accepted:
-            return []
+            return None
         remaining_columns = tuple(
-            column for column in region.columns if column not in constrained_columns
+            column
+            for column in region_graph.columns(region=region)
+            if column not in constrained_columns
         )
         rows_of_partitions = [
             (tuple(assignments[assignment].tolist()), assignment_of_rows == assignment)
             for assignment in accepted
         ] + [(None, ~np.isin(assignment_of_rows, accepted))]
-        return [
-            SlicePartition(
-                rows=region.rows[in_partition],
-                constraint=constraint,
-                remaining=(
-                    SliceRegion(
-                        rows=region.rows[in_partition],
-                        columns=remaining_columns,
-                        depth=region.depth + 1,
+        remaining = []
+        for constraint, in_partition in rows_of_partitions:
+            partition = ConstraintPartition(
+                rows=region.rows[in_partition], constraint=constraint
+            )
+            region_graph.add_edge(parent=region, child=partition)
+            region_graph.add_edge(
+                parent=partition,
+                child=ConstrainedRegion(
+                    variables=SortedSet(
+                        region_graph.variables[column] for column in constrained_columns
                     )
-                    if remaining_columns
-                    else None
                 ),
             )
-            for constraint, in_partition in rows_of_partitions
-        ]
-
-    def shared_dependency_tree(
-        self,
-        *,
-        roots: list[SliceRegion],
-        states: npt.NDArray[np.int64],
-        ordering: list[int],
-    ) -> SharedDependencyTree:
-        """
-        :param roots: The roots of the region graphs that share the tree.
-        :param states: The state of every column in every training row.
-        :param ordering: The order the constrained columns are drawn in.
-        :return: The tree of the leaf regions over remaining columns of every graph.
-        """
-        return SharedDependencyTree.from_leaf_regions(
-            leaf_regions=[
-                region
-                for root in roots
-                for region in root.leaf_regions_over_remaining_columns()
-            ],
-            states=states,
-            ordering=ordering,
-            conjunction_length=self.conjunction_length,
-            conditioned_blocks=max(root.deepest_conditioning() for root in roots),
-            mutual_information=self.mutual_information,
-        )
+            if remaining_columns:
+                remaining_region = region_graph.region_over(
+                    columns=remaining_columns, rows=partition.rows
+                )
+                region_graph.add_edge(parent=partition, child=remaining_region)
+                remaining.append(remaining_region)
+        return remaining

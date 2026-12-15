@@ -11,6 +11,7 @@ import itertools
 import numpy as np
 import pytest
 from scipy.special import logsumexp
+from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.adapters.circuit_representations import (
     CircuitRepresentations,
@@ -18,6 +19,7 @@ from krrood.probabilistic_models.adapters.circuit_representations import (
 from krrood.probabilistic_models.learning.structure.exceptions import NoRowsToFitError
 from krrood.probabilistic_models.learning.structure.extremely_randomized_circuit.extremely_randomized_circuit import (
     LearnExtremelyRandomizedCircuit,
+    RandomConditioningRegionGraph,
     RegionGraphCompilation,
     SliceRegion,
 )
@@ -70,52 +72,45 @@ def states_of_rows(
     )
 
 
-def region_graph_of_first_component(
+def first_region_graph(
     *, learner: LearnExtremelyRandomizedCircuit, bits: DependentBits
-) -> SliceRegion:
+) -> RandomConditioningRegionGraph:
     """
-    :return: The region graph of the first component the learner draws, unordered.
+    :return: The region graph of the first component the learner draws.
     """
-    return learner.random_region_graph(
-        states=states_of_rows(learner=learner, bits=bits),
-        ordering=list(range(bits.number_of_variables)),
-        generator=learner.seed_sequence.children(number=1)[0].random_number_generator(),
-    )
+    return learner.random_region_graphs(
+        variables=bits.variables, states=states_of_rows(learner=learner, bits=bits)
+    )[0]
 
 
-def split_regions(*, region: SliceRegion) -> list[SliceRegion]:
+def split_regions(*, region_graph: RandomConditioningRegionGraph) -> list[SliceRegion]:
     """
-    :return: The region and every region below it that is split into partitions.
+    :return: The regions of the graph that are split into partitions.
     """
-    if not region.partitions:
-        return []
-    return [region] + [
-        split
-        for partition in region.partitions
-        if partition.remaining is not None
-        for split in split_regions(region=partition.remaining)
+    return [
+        region
+        for region in region_graph.regions()
+        if isinstance(region, SliceRegion) and region_graph.partitions(region=region)
     ]
 
 
-def layered(*, circuit: ProbabilisticCircuit) -> LayeredProbabilisticCircuit:
+def node_circuit(*, circuit: LayeredProbabilisticCircuit) -> ProbabilisticCircuit:
     """
-    :return: The circuit converted into a layered circuit.
+    :return: The circuit with one node per unit.
     """
     return CircuitRepresentations().convert(
-        circuit=circuit, representation=LayeredProbabilisticCircuit
+        circuit=circuit, representation=ProbabilisticCircuit
     )
 
 
-def total_probability(*, circuit: ProbabilisticCircuit, bits: DependentBits) -> float:
+def total_probability(
+    *, circuit: LayeredProbabilisticCircuit, bits: DependentBits
+) -> float:
     """
     :return: The probability the circuit gives every assignment of the bits, summed.
     """
     return float(
-        np.exp(
-            logsumexp(
-                layered(circuit=circuit).log_likelihood(events=bits.every_assignment())
-            )
-        )
+        np.exp(logsumexp(circuit.log_likelihood(events=bits.every_assignment())))
     )
 
 
@@ -131,25 +126,27 @@ def test_partitions_hold_the_rows_satisfying_their_constraint_and_the_rest(
     partition keeps at least the minimum number of rows.
     """
     states = states_of_rows(learner=learner, bits=bits)
-    root = region_graph_of_first_component(learner=learner, bits=bits)
+    region_graph = first_region_graph(learner=learner, bits=bits)
 
-    regions = split_regions(region=root)
+    regions = split_regions(region_graph=region_graph)
     assert regions
     for region in regions:
-        region_states = states[np.ix_(region.rows, region.constrained_columns)]
-        constraints = [
-            partition.constraint
-            for partition in region.partitions
-            if partition.constraint is not None
-        ]
+        partitions = region_graph.partitions(region=region)
+        constrained_columns = region_graph.columns(
+            region=region_graph.constrained_region(partition=partitions[0])
+        )
+        region_states = states[np.ix_(region.rows, constrained_columns)]
         satisfied = {
-            constraint: region.rows[np.all(region_states == constraint, axis=1)]
-            for constraint in constraints
+            partition.constraint: region.rows[
+                np.all(region_states == partition.constraint, axis=1)
+            ]
+            for partition in partitions
+            if partition.constraint is not None
         }
         rest = region.rows[
             ~np.isin(region.rows, np.concatenate(list(satisfied.values())))
         ]
-        for partition in region.partitions:
+        for partition in partitions:
             expected = (
                 rest
                 if partition.constraint is None
@@ -164,34 +161,34 @@ def test_a_region_has_at_most_one_partition_per_constraint_and_the_rest(learner,
     A split region has between two and the number of constraints plus one partitions,
     exactly one of them the rest.
     """
-    root = region_graph_of_first_component(learner=learner, bits=bits)
+    region_graph = first_region_graph(learner=learner, bits=bits)
 
-    for region in split_regions(region=root):
-        assert 2 <= len(region.partitions) <= learner.number_of_constraints + 1
-        assert [partition.constraint for partition in region.partitions].count(
-            None
-        ) == 1
+    for region in split_regions(region_graph=region_graph):
+        partitions = region_graph.partitions(region=region)
+        assert 2 <= len(partitions) <= learner.number_of_constraints + 1
+        assert [partition.constraint for partition in partitions].count(None) == 1
 
 
-def test_remaining_regions_drop_the_constrained_columns(learner, bits):
+def test_a_partition_splits_its_region_into_constrained_and_remaining_variables(
+    learner, bits
+):
     """
-    The region below a partition is over the columns of its parent that no constraint of
-    the parent assigns, and there is none once every column is assigned.
+    Below every partition, the region over the constrained variables and the region over
+    the rest together cover the variables of the split region, without overlap; there is
+    no region over the rest once every variable is constrained.
     """
-    root = region_graph_of_first_component(learner=learner, bits=bits)
+    region_graph = first_region_graph(learner=learner, bits=bits)
 
-    for region in split_regions(region=root):
-        remaining_columns = tuple(
-            column
-            for column in region.columns
-            if column not in region.constrained_columns
-        )
-        for partition in region.partitions:
-            assert (
-                partition.remaining is None
-                if not remaining_columns
-                else partition.remaining.columns == remaining_columns
+    for region in split_regions(region_graph=region_graph):
+        for partition in region_graph.partitions(region=region):
+            constrained = region_graph.constrained_region(partition=partition)
+            remaining = region_graph.remaining_region(partition=partition)
+            remaining_variables = (
+                SortedSet() if remaining is None else remaining.variables
             )
+            assert len(constrained.variables) == learner.conjunction_length
+            assert not set(constrained.variables) & set(remaining_variables)
+            assert constrained.variables | remaining_variables == region.variables
 
 
 def test_region_graph_stops_growing_once_leaf_regions_exceed_the_maximum(bits):
@@ -200,9 +197,9 @@ def test_region_graph_stops_growing_once_leaf_regions_exceed_the_maximum(bits):
     """
     learner = LearnExtremelyRandomizedCircuit(minimum_rows=16, maximum_leaf_regions=1)
 
-    root = region_graph_of_first_component(learner=learner, bits=bits)
+    region_graph = first_region_graph(learner=learner, bits=bits)
 
-    assert split_regions(region=root) == [root]
+    assert split_regions(region_graph=region_graph) == [region_graph.root]
 
 
 def test_too_few_rows_leave_the_root_a_leaf(bits):
@@ -212,9 +209,36 @@ def test_too_few_rows_leave_the_root_a_leaf(bits):
     """
     learner = LearnExtremelyRandomizedCircuit(minimum_rows=bits.number_of_rows)
 
-    root = region_graph_of_first_component(learner=learner, bits=bits)
+    region_graph = first_region_graph(learner=learner, bits=bits)
 
-    assert root.partitions == []
+    assert region_graph.partitions(region=region_graph.root) == []
+
+
+def test_structured_decomposable_regions_over_one_scope_are_split_alike(bits):
+    """
+    With the flag set, every region of every component of an ensemble that is split over
+    the same variables is split on the same constrained variables, so the region graphs
+    respect one vtree.
+    """
+    learner = LearnExtremelyRandomizedCircuit(
+        minimum_rows=16, structured_decomposable=True, number_of_components=3
+    )
+
+    region_graphs = learner.random_region_graphs(
+        variables=bits.variables, states=states_of_rows(learner=learner, bits=bits)
+    )
+
+    constrained_of_scopes = {}
+    for region_graph in region_graphs:
+        for region in split_regions(region_graph=region_graph):
+            constrained = region_graph.constrained_region(
+                partition=region_graph.partitions(region=region)[0]
+            )
+            constrained_of_scopes.setdefault(tuple(region.variables), set()).add(
+                tuple(constrained.variables)
+            )
+    assert constrained_of_scopes
+    assert all(len(constrained) == 1 for constrained in constrained_of_scopes.values())
 
 
 # %% compilation
@@ -251,7 +275,9 @@ def test_learned_circuit_is_smooth_and_decomposable(bits, deterministic):
         minimum_rows=16, deterministic=deterministic
     )
 
-    circuit = learner.learn(variables=bits.variables, data=bits.rows())
+    circuit = node_circuit(
+        circuit=learner.learn(variables=bits.variables, data=bits.rows())
+    )
 
     for unit in circuit.nodes():
         if isinstance(unit, SumUnit):
@@ -269,53 +295,24 @@ def test_deterministic_circuit_has_only_deterministic_sums(bits):
 
     circuit = learner.learn(variables=bits.variables, data=bits.rows())
 
-    assert layered(circuit=circuit).is_deterministic()
-
-
-def test_structured_decomposable_regions_over_one_scope_are_split_alike(bits):
-    """
-    With the flag set, every region of every component of an ensemble that is split over
-    the same columns is split on the same constrained columns, so the region graphs
-    respect one vtree.
-    """
-    learner = LearnExtremelyRandomizedCircuit(
-        minimum_rows=16, structured_decomposable=True, number_of_components=3
-    )
-    states = states_of_rows(learner=learner, bits=bits)
-    ordering = learner.greedy_ordering(states=states)
-
-    roots = [
-        learner.random_region_graph(
-            states=states,
-            ordering=ordering,
-            generator=seed_sequence.random_number_generator(),
-        )
-        for seed_sequence in learner.seed_sequence.children(
-            number=learner.number_of_components
-        )
-    ]
-
-    constrained_columns_of_scopes = {}
-    for root in roots:
-        for region in split_regions(region=root):
-            constrained_columns_of_scopes.setdefault(region.columns, set()).add(
-                region.constrained_columns
-            )
-    assert constrained_columns_of_scopes
-    assert all(
-        len(constrained) == 1 for constrained in constrained_columns_of_scopes.values()
-    )
+    assert circuit.is_deterministic()
 
 
 def test_root_weights_are_the_shares_of_the_partitions_rows(learner, bits):
     """
     The weight of every partition of the root is the share of the root's rows it holds.
     """
-    root = region_graph_of_first_component(learner=learner, bits=bits)
+    region_graph = first_region_graph(learner=learner, bits=bits)
 
-    circuit = learner.learn(variables=bits.variables, data=bits.rows())
+    circuit = node_circuit(
+        circuit=learner.learn(variables=bits.variables, data=bits.rows())
+    )
 
-    shares = [len(partition.rows) / len(root.rows) for partition in root.partitions]
+    root = region_graph.root
+    shares = [
+        len(partition.rows) / len(root.rows)
+        for partition in region_graph.partitions(region=root)
+    ]
     assert sorted(np.exp(circuit.root.log_weights).tolist()) == pytest.approx(
         sorted(shares)
     )
@@ -327,7 +324,9 @@ def test_ensemble_mixes_its_components_with_equal_weights(bits):
     """
     learner = LearnExtremelyRandomizedCircuit(minimum_rows=16, number_of_components=3)
 
-    circuit = learner.learn(variables=bits.variables, data=bits.rows())
+    circuit = node_circuit(
+        circuit=learner.learn(variables=bits.variables, data=bits.rows())
+    )
 
     assert np.exp(circuit.root.log_weights).tolist() == pytest.approx(
         [1 / learner.number_of_components] * learner.number_of_components
@@ -342,40 +341,51 @@ def test_learning_twice_with_one_seed_gives_the_same_circuit(learner, bits):
     second = learner.learn(variables=bits.variables, data=bits.rows())
 
     events = bits.every_assignment()
-    assert layered(circuit=first).log_likelihood(events=events).tolist() == (
-        layered(circuit=second).log_likelihood(events=events).tolist()
+    assert first.log_likelihood(events=events).tolist() == (
+        second.log_likelihood(events=events).tolist()
     )
 
 
-def test_univariate_weights_are_the_smoothed_counts(learner, bits):
+def compilation_of_bits(
+    *,
+    learner: LearnExtremelyRandomizedCircuit,
+    bits: DependentBits,
+    deterministic: bool,
+) -> RegionGraphCompilation:
     """
-    A univariate distribution weighs every state by its count in the rows plus the
-    smoothing.
+    :return: The compilation of region graphs over the bits with the learner's
+        smoothing.
     """
-    states = states_of_rows(learner=learner, bits=bits)
-    compilation = RegionGraphCompilation(
+    return RegionGraphCompilation(
         variable_states=learner.variable_states_of_training_rows(
             variables=bits.variables, data=bits.rows()
         ),
-        states=states,
+        states=states_of_rows(learner=learner, bits=bits),
         smoothing=learner.smoothing,
-        deterministic=False,
+        deterministic=deterministic,
         shared_tree=None,
         mutual_information=BinnedMutualInformation(),
     )
+
+
+def test_univariate_distribution_is_the_smoothed_counts(learner, bits):
+    """
+    A univariate distribution gives every state its count in the rows plus the
+    smoothing, normalized.
+    """
+    compilation = compilation_of_bits(learner=learner, bits=bits, deterministic=False)
     rows = np.arange(100)
 
-    unit = compilation.univariate_unit(column=0, rows=rows)
+    layer = compilation.univariate_layer(column=0, rows=rows)
 
-    counts = np.bincount(states[rows, 0], minlength=2) + learner.smoothing
-    weight_of_children = {
-        child: float(np.exp(log_weight))
-        for log_weight, child in unit.log_weighted_subcircuits
-    }
-    assert [
-        weight_of_children[compilation.state_leaf(column=0, state=state)]
-        for state in range(2)
-    ] == pytest.approx((counts / counts.sum()).tolist())
+    circuit = LayeredProbabilisticCircuit(
+        variables=SortedSet(bits.variables[:1]), root=layer
+    )
+    counts = np.bincount(compilation.states[rows, 0], minlength=2) + learner.smoothing
+    events = DependentBits.hashes_of_bits(bits=np.array([[0], [1]]))
+    assert np.exp(circuit.log_likelihood(events=events)).tolist() == pytest.approx(
+        (counts / counts.sum()).tolist()
+    )
 
 
 def test_rest_of_a_deterministic_split_is_zero_on_every_constraint(learner, bits):
@@ -383,29 +393,24 @@ def test_rest_of_a_deterministic_split_is_zero_on_every_constraint(learner, bits
     The distribution of the rows that satisfy no constraint gives every constraint's
     assignment probability zero and sums to one over the others.
     """
-    states = states_of_rows(learner=learner, bits=bits)
-    compilation = RegionGraphCompilation(
-        variable_states=learner.variable_states_of_training_rows(
-            variables=bits.variables, data=bits.rows()
-        ),
-        states=states,
-        smoothing=learner.smoothing,
-        deterministic=True,
-        shared_tree=None,
-        mutual_information=BinnedMutualInformation(),
-    )
+    compilation = compilation_of_bits(learner=learner, bits=bits, deterministic=True)
+    states = compilation.states
     constraints = [(0, 0), (1, 1)]
 
-    compilation.unconstrained_assignments_unit(
+    layer = compilation.unconstrained_assignments_layer(
         columns=(0, 1),
         rows=np.flatnonzero(states[:, 0] != states[:, 1]),
         constraints=constraints,
     )
 
+    circuit = LayeredProbabilisticCircuit(
+        variables=SortedSet(bits.variables[:2]), root=layer
+    )
     assignments = list(itertools.product([0, 1], repeat=2))
-    events = DependentBits.hashes_of_bits(bits=np.array(assignments))
     probabilities = np.exp(
-        layered(circuit=compilation.circuit).log_likelihood(events=events)
+        circuit.log_likelihood(
+            events=DependentBits.hashes_of_bits(bits=np.array(assignments))
+        )
     )
     probability_of_assignments = dict(zip(assignments, probabilities.tolist()))
     assert [probability_of_assignments[constraint] for constraint in constraints] == [
@@ -447,7 +452,7 @@ def test_learned_circuit_over_mixed_variables_is_a_density(mixed_rows, mixed_var
         minimum_rows=50, conjunction_length=1, number_of_intervals=8
     )
 
-    circuit = layered(circuit=learner.learn(variables=mixed_variables, data=mixed_rows))
+    circuit = learner.learn(variables=mixed_variables, data=mixed_rows)
 
     [intervals, _] = learner.variable_states_of_training_rows(
         variables=mixed_variables, data=mixed_rows
