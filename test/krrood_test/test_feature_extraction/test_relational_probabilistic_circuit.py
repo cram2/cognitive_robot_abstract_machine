@@ -120,9 +120,9 @@ def layered_relational_probabilistic_circuit(scenario):
 @pytest.fixture
 def room_query_4():
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(4)],
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
+        objects=[a(SceneObject)() for _ in range(4)],
     )
     query.resolve()
     return query
@@ -538,15 +538,15 @@ def test_a_circuit_from_the_database_grounds_to_the_same_variables(
 
 def test_ground_variable_count_scales_with_query_size(relational_probabilistic_circuit):
     query_2 = a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(2)],
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
+        objects=[a(SceneObject)() for _ in range(2)],
     )
     query_2.resolve()
     query_4 = a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(4)],
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
+        objects=[a(SceneObject)() for _ in range(4)],
     )
     query_4.resolve()
     assert len(relational_probabilistic_circuit.ground(query=query_4).variables) > len(
@@ -806,9 +806,9 @@ def layered_correlated_relational_probabilistic_circuit() -> (
 @pytest.fixture
 def correlated_room_query():
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(3)],
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
+        objects=[a(SceneObject)() for _ in range(3)],
     )
     query.resolve()
     return query
@@ -1112,8 +1112,8 @@ def layered_nested_relational_probabilistic_circuit() -> RelationalProbabilistic
 
 def _room_query(object_types: list) -> Any:
     return a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
         objects=[a(SceneObject)(type=object_type) for object_type in object_types],
     )
 
@@ -1399,8 +1399,8 @@ def test_layered_grounding_of_a_query_that_determines_every_statistic_is_the_gro
     relational_probabilistic_circuit, layered_relational_probabilistic_circuit
 ):
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
         objects=[
             a(SceneObject)(type=SceneObjectType.TABLE),
             a(SceneObject)(type=SceneObjectType.CHAIR),

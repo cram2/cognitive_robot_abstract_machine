@@ -554,10 +554,9 @@ def landing() -> Match[Throw]:
     """
     throw = a(Throw)(
         parameters=a(ThrowParameters)(
-            angle=..., speed=..., release=a(ReleasePoint)(height=...)
+            release=a(ReleasePoint)()
         ),
-        measurements=a(ThrowMeasurements)(reached_angle=...),
-        succeeded=...,
+        measurements=a(ThrowMeasurements)(),
     )
     throw.causes_effect(throw.succeeded == True)  # noqa: E712
     return throw

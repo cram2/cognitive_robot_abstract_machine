@@ -67,11 +67,10 @@ def tools_relation(toolbox_circuit) -> ExchangeableRelation:
 @pytest.fixture
 def two_hammers_and_a_screwdriver() -> Match:
     query = a(Toolbox)(
-        capacity=...,
         tools=[
-            a(Hammer)(mass=..., head_mass=...),
-            a(Hammer)(mass=..., head_mass=...),
-            a(Screwdriver)(mass=..., tip_width=...),
+            a(Hammer)(),
+            a(Hammer)(),
+            a(Screwdriver)(),
         ],
     )
     query.resolve()
@@ -207,7 +206,7 @@ def test_grounding_conditions_the_owner_on_the_counts_of_the_query(
 
 
 def test_grounding_a_part_of_a_class_never_fitted_raises(toolbox_circuit):
-    query = a(Toolbox)(capacity=..., tools=[a(Wrench)(mass=..., jaw_width=...)])
+    query = a(Toolbox)(tools=[a(Wrench)()])
     query.resolve()
     with pytest.raises(UnknownPartClassError):
         toolbox_circuit.ground(query=query)

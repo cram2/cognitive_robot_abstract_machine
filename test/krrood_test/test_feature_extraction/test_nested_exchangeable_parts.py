@@ -68,12 +68,12 @@ def nested_relational_probabilistic_circuit():
 @pytest.fixture
 def nested_query():
     query = a(SceneWithExchangeableParts)(
-        objects=[a(SceneObject)(type=...)],
+        objects=[a(SceneObject)()],
         rooms=[
             a(SceneRoom)(
-                position=a(KRROODPosition)(x=..., y=..., z=...),
-                orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-                objects=[a(SceneObject)(type=...) for _ in range(2)],
+                position=a(KRROODPosition)(),
+                orientation=a(KRROODOrientation)(),
+                objects=[a(SceneObject)() for _ in range(2)],
             )
             for _ in range(2)
         ],
@@ -161,9 +161,9 @@ def test_a_nested_query_samples_back_into_an_instance(
 # %% three levels deep
 def _room_query(object_count: int):
     return a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(object_count)],
+        position=a(KRROODPosition)(),
+        orientation=a(KRROODOrientation)(),
+        objects=[a(SceneObject)() for _ in range(object_count)],
     )
 
 

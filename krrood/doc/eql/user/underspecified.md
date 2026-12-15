@@ -76,7 +76,8 @@ query = a(KRROODPosition)()
 
 A field the pattern does not state is *unconstrained*.  With the `ProbabilisticBackend`, the
 backend samples a value for that dimension from the **marginal** of the probabilistic model —
-no restriction is applied.  `...` stands only for elements of a list, never for a field.
+no restriction is applied.  `...` stands for elements of a collection, or asks for the value
+of an optional field (see [Match](match.md)).
 
 A generative backend's `unstated_field_treatment` decides what happens to an unstated field
 that has a default:
@@ -103,7 +104,7 @@ backend = ProbabilisticBackend(follows_optional_fields=True)
 ```{important}
 The `ProbabilisticBackend` draws fields whose Python type appears in
 {py:data}`krrood.random_events.variable.compatible_types` — currently `int`, `float`, `bool`,
-and `enum.Enum` subclasses — and relations when its registry gives their structures.  A
+and `enum.Enum` subclasses.  A
 required field holding a dataclass is drawn as a nested pattern of that dataclass.  A field
 it cannot draw keeps its default, is `None` if its type admits it, and otherwise raises
 `UnstatedFieldCannotBeDrawn`.  Evaluating

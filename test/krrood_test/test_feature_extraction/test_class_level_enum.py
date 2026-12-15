@@ -60,9 +60,7 @@ def test_query_conditioned_on_a_class_level_enum_yields_that_value(
     enum member itself matched nothing and the query found no solution at all.
     """
     query = a(StationedPickingRobot)(
-        station=RobotStation.LAB,
-        skill=...,
-        attempts=[a(GraspAttempt)(arm=..., grasped=...)],
+        station=RobotStation.LAB, attempts=[a(GraspAttempt)()]
     )
     backend = ProbabilisticBackend(
         model_registry=RelationalCircuitRegistry(

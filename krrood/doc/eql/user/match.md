@@ -39,8 +39,11 @@ instance with any value there, and a generative backend draws one, as its
 
 ## Any number of elements with `...`
 
-`...` stands only for elements of a list, tuple or set, never for a field: `an(Type)(x=...)`
-and `an(Type)(...)` raise `EllipsisOutsideOfCollection`. In a list, every `...` stands for
+`...` stands for elements of a list, tuple or set, or for the value of an optional field
+that holds no collection: there a selective backend reads it as any value, and a generative
+backend draws it even where it would leave the field unset. `an(Type)(x=...)` on a required
+or collection field, and `an(Type)(...)`, raise `EllipsisOutsideOfCollection`. In a list,
+every `...` stands for
 any number of elements, none included, at its place:
 
 ```{code-cell} ipython3
