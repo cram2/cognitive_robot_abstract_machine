@@ -1728,4 +1728,3 @@ class ProbabilisticLibrariesNotInstalled(DataclassException):
             library.distribution_name for library in self.missing_libraries
         )
         return f"Install {distribution_names} to build probabilistic queries."
-

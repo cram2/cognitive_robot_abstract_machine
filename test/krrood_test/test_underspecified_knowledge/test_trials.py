@@ -553,9 +553,7 @@ def landing() -> Match[Throw]:
         structure says which features are its causes.
     """
     throw = a(Throw)(
-        parameters=a(ThrowParameters)(
-            release=a(ReleasePoint)()
-        ),
+        parameters=a(ThrowParameters)(release=a(ReleasePoint)()),
         measurements=a(ThrowMeasurements)(),
     )
     throw.causes_effect(throw.succeeded == True)  # noqa: E712

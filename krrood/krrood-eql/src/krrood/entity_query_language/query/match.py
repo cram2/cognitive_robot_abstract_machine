@@ -701,8 +701,8 @@ class Match(
         :param key: The name of the field holding the collection.
         :param value: The elements the pattern states.
         :param parent: The match whose variable owns the field.
-        :raises SequencePatternForUnorderedCollection: If a list or tuple is stated for a
-            field holding a collection without order.
+        :raises SequencePatternForUnorderedCollection: If a list or tuple is stated for
+            a field holding a collection without order.
         """
         if isinstance(value, (set, frozenset)):
             self._resolve_set_like_value(key=key, value=value, parent=parent)
