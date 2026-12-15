@@ -20,6 +20,7 @@ from krrood.probabilistic_models.adapters.circuit_representations import (
 from krrood.probabilistic_models.learning.structure.exceptions import (
     NoRowsToFitError,
     UnsupportedStructureVariableError,
+    ValueOutsideDomainError,
 )
 from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
     ChowLiuTree,
@@ -27,15 +28,14 @@ from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_
 from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
 )
-from krrood.probabilistic_models.learning.structure.strudel.exceptions import (
-    ValueOutsideDomainError,
-)
 from krrood.probabilistic_models.learning.structure.strudel.strudel import (
     DistinctStates,
-    IntervalStates,
     Strudel,
     StructuredDeterministicCircuit,
     SumEdge,
+)
+from krrood.probabilistic_models.learning.structure.variable_states import (
+    IntervalStates,
     SymbolicStates,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
