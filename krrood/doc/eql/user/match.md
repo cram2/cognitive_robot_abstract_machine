@@ -34,14 +34,14 @@ robot_pattern = an(ExampleRobot)(name="R2D2")
 ## Fields a pattern does not state
 
 A field the pattern does not state takes any value: a selective backend finds every
-instance with any value there, and a generative backend draws one, as its
+instance with any value there, and a generative backend generates one, as its
 `unstated_field_treatment` says (see [Underspecified Queries](underspecified.md)).
 
 ## Any number of elements with `...`
 
 `...` stands for elements of a list, tuple or set, or for the value of an optional field
 that holds no collection: there a selective backend reads it as any value, and a generative
-backend draws it even where it would leave the field unset. `an(Type)(x=...)` on a required
+backend generates it even where it would leave the field unset. `an(Type)(x=...)` on a required
 or collection field, and `an(Type)(...)`, raise `EllipsisOutsideOfCollection`. In a list,
 every `...` stands for
 any number of elements, none included, at its place:

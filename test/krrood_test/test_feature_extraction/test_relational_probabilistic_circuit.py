@@ -17,7 +17,7 @@ from sqlalchemy import select
 from typing_extensions import Any, get_args
 
 from krrood.adapters.json_serializer import from_json, to_json
-from krrood.parametrization.parameterizer import RandomVariableDrawing
+from krrood.parametrization.parameterizer import RandomVariableGeneration
 from krrood.entity_query_language.factories import a, an, variable
 from krrood.ormatic.data_access_objects.helper import to_dao
 from krrood.probabilistic_models.distributions.distributions import IntegerDistribution
@@ -1173,7 +1173,7 @@ def nested_query_with_rooms_of_one_shape():
             _room_query([chair, chair, table]),
         ],
     )
-    RandomVariableDrawing().draw_unstated_fields(pattern=query)
+    RandomVariableGeneration().state_fields_to_generate(expression=query)
     query.resolve()
     return query
 

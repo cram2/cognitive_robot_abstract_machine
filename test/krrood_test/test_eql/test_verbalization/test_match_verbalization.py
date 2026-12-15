@@ -148,7 +148,7 @@ def test_over_cap_singles_pronominalise_and_coordinate_with_and():
 
 def test_every_drawn_field_predicts_in_header():
     """
-    Every field a generative backend draws is predicted → *"and predict its … values"*
+    Every field a generative backend generates is predicted → *"and predict its … values"*
     in the header.
     """
     text = verbalize_expression(a(Position)(), backend=ProbabilisticBackend())
@@ -168,7 +168,7 @@ def test_single_drawn_field_predicts_singular_value():
 
 def test_mixed_concrete_and_drawn_fields():
     """
-    Concrete kwargs go to *"given that"*; the fields a generative backend draws are
+    Concrete kwargs go to *"given that"*; the fields a generative backend generates are
     predicted in the header.
     """
     text = verbalize_expression(a(Position)(x=1), backend=ProbabilisticBackend())
@@ -248,7 +248,7 @@ def test_nested_predict_groups_per_sub_object():
 
 def test_nested_predict_with_where_range_on_sub_object():
     """
-    A nested predict block, the unstated orientation drawn as well, coexists with a
+    A nested predict block, the unstated orientation generated as well, coexists with a
     ``where`` block that folds a sub- object range.
     """
     pose = a(Pose)(position=a(Position)())

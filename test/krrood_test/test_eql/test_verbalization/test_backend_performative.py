@@ -118,7 +118,7 @@ def test_selective_backend_does_not_predict_an_unstated_field():
 
 def test_generative_backend_predicts_an_unstated_field():
     """
-    A generative backend draws an unstated field, so it is said as predicted.
+    A generative backend generates an unstated field, so it is said as predicted.
     """
     text = verbalize_expression(a(Position)(x=1), backend=ProbabilisticBackend())
     assert Keywords.PREDICT.text in text

@@ -192,7 +192,7 @@ class MutagenesisQuestion(ABC):
         that grounding has to retain the statistics over them rather than integrate them
         out.
 
-        :param specified: Molecule attributes to mark or fix; the rest are drawn.
+        :param specified: Molecule attributes to mark or fix; the rest are generated.
         :return: The molecule query.
         """
         parts: dict[str, Any] = {

@@ -76,7 +76,7 @@ class AttributeGroup:
 
         >>> from krrood.entity_query_language.verbalization.grammar.match.planner import MatchPlanner
         >>> robot = a(Robot)(name="R2", operational=True)
-        >>> ProbabilisticBackend().draw_unstated_fields(pattern=robot)
+        >>> ProbabilisticBackend().state_fields_to_generate(expression=robot)
         >>> plan = MatchPlanner(node=robot).plan()
         >>> len(plan.groups[0].concrete)
         2
@@ -85,11 +85,11 @@ class AttributeGroup:
 
     @property
     def predicted(self) -> list[AttributeAssignment]:
-        """:return: The assignments left to be drawn (the *"predict …"* part).
+        """:return: The assignments left to be generated (the *"predict …"* part).
 
         >>> from krrood.entity_query_language.verbalization.grammar.match.planner import MatchPlanner
         >>> robot = a(Robot)(name="R2", operational=True)
-        >>> ProbabilisticBackend().draw_unstated_fields(pattern=robot)
+        >>> ProbabilisticBackend().state_fields_to_generate(expression=robot)
         >>> plan = MatchPlanner(node=robot).plan()
         >>> len(plan.groups[0].predicted)
         1
@@ -168,13 +168,20 @@ class MatchPlanner(Planner[Match, MatchPlan]):
             if attribute_match.is_assigned_to_ellipsis
             and attribute_match.index_access is None
         ]
+        classified = {
+            **{
+                id(condition): self._as_assignment(condition=condition)
+                for condition in match._conditions_
+            },
+            **{
+                id(attribute_match): self._classify_predicted_attribute(
+                    attribute_match=attribute_match
+                )
+                for attribute_match in predicted
+            },
+        }
         owner_groups, other = group_by_owner(
-            [*match._conditions_, *predicted],
-            lambda item: (
-                self._classify_predicted_attribute(attribute_match=item)
-                if isinstance(item, AttributeMatch)
-                else self._as_assignment(condition=item)
-            ),
+            [*match._conditions_, *predicted], lambda item: classified[id(item)]
         )
         groups = [
             AttributeGroup(object=group.owner, assignments=group.items)

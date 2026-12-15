@@ -53,7 +53,7 @@ from krrood.parametrization.model_registries import (
     FullyFactorizedRegistry,
 )
 from krrood.parametrization.parameterizer import (
-    RandomVariableDrawing,
+    RandomVariableGeneration,
     UnderspecifiedParameters,
     SelectedAttributesParameters,
 )
@@ -80,7 +80,7 @@ T = TypeVar("T")
 
 
 @dataclass(kw_only=True)
-class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
+class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
     """
     A backend that samples instances from a tractable probabilistic model.
 
@@ -209,7 +209,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
             its log-likelihood under the model, most likely first.
         :raises NoSolutionFound: If the match's conditions leave the model no solution.
         """
-        parameters = UnderspecifiedParameters(statement=expression, field_drawing=self)
+        parameters = UnderspecifiedParameters(statement=expression, field_generation=self)
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
@@ -246,7 +246,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
         :raises ValueOutsideVariableDomain: If a value the bindings give is outside the
             domain of a variable of the model.
         """
-        parameters = UnderspecifiedParameters(statement=expression, field_drawing=self)
+        parameters = UnderspecifiedParameters(statement=expression, field_generation=self)
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
@@ -533,7 +533,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
         :raises EffectNotIdentified: If the structure leaves the effect of a cause
             unidentified, with no candidate sets.
         """
-        parameters = UnderspecifiedParameters(statement=expression, field_drawing=self)
+        parameters = UnderspecifiedParameters(statement=expression, field_generation=self)
         structure = self.causal_structures.get(parameters.queried_class)
         if structure is None:
             raise NoLearnedCausalStructure(
@@ -818,7 +818,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableDrawing):
             :class:`~krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit.CausalCircuit`.
         :return: Every scoreable candidate, ranked highest-scoring first.
         """
-        parameters = UnderspecifiedParameters(statement=expression, field_drawing=self)
+        parameters = UnderspecifiedParameters(statement=expression, field_generation=self)
         if (
             not parameters.search_cause_variables
             and parameters.queried_class in self.causal_structures

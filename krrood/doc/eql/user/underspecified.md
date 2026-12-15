@@ -63,7 +63,7 @@ The deterministic
 {py:class}`~krrood.entity_query_language.backends.EntityQueryLanguageGenerativeBackend` instead
 *enumerates*: concrete literals and `variable(..., domain=...)` are used directly, unstated
 enum fields are enumerated over their members, and an unstated field of any other type keeps
-its default, or raises `UnstatedFieldCannotBeDrawn` if it has none. Under the default
+its default, or raises `UnstatedFieldCannotBeGenerated` if it has none. Under the default
 *selective* evaluation (no generative backend), the same kwargs act
 as ordinary structural equality conditions over existing objects.
 ```
@@ -79,11 +79,17 @@ backend samples a value for that dimension from the **marginal** of the probabil
 no restriction is applied.  `...` stands for elements of a collection, or asks for the value
 of an optional field (see [Match](match.md)).
 
-A generative backend's `unstated_field_treatment` decides what happens to an unstated field
-that has a default:
+A generative backend's `unstated_field_treatment` decides which unstated fields it fills:
 
-- `UnstatedFieldTreatment.DRAW_EVERY_FIELD` (the default) draws it like any other field.
-- `UnstatedFieldTreatment.KEEP_DEFAULTS` leaves it to its default.
+- `UnstatedFieldTreatment.KEEP_DEFAULTS` fills only fields without a default.
+- `UnstatedFieldTreatment.FILL_EVERY_VALUE` (the default) fills fields with a default too.
+- `UnstatedFieldTreatment.FILL_EVERY_FIELD_AND_PART` also fills an optional field holding a
+  dataclass, one with a default or typed `Part | None`, as a nested pattern, except where a
+  pattern enclosing it already builds that dataclass, so generation always ends.
+
+The first two leave such an optional part at its default, or `None` without one.  A required
+field that would close a cycle of nested patterns raises `RequiredFieldsFormACycle`: state it
+in the pattern.
 
 ```python
 from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
@@ -91,24 +97,14 @@ from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTrea
 backend = ProbabilisticBackend(unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS)
 ```
 
-An optional field holding a dataclass, one with a default or typed `Part | None`, keeps its
-default or is `None`.  With `follows_optional_fields=True`, the backend draws it as a nested
-pattern too, except where a pattern enclosing it already builds that dataclass, so drawing
-always ends.  A required field that would close such a cycle raises
-`RequiredFieldsFormACycle`: state it in the pattern.
-
-```python
-backend = ProbabilisticBackend(follows_optional_fields=True)
-```
-
 ```{important}
-The `ProbabilisticBackend` draws fields whose Python type appears in
+The `ProbabilisticBackend` generates fields whose Python type appears in
 {py:data}`krrood.random_events.variable.compatible_types` — currently `int`, `float`, `bool`,
 and `enum.Enum` subclasses.  A
-required field holding a dataclass is drawn as a nested pattern of that dataclass.  A field
-it cannot draw keeps its default, is `None` if its type admits it, and otherwise raises
-`UnstatedFieldCannotBeDrawn`.  Evaluating
-a pattern states the fields it draws in the pattern: its fields are drawn once, by the first
+required field holding a dataclass is generated as a nested pattern of that dataclass.  A field
+it cannot generate keeps its default, is `None` if its type admits it, and otherwise raises
+`UnstatedFieldCannotBeGenerated`.  Evaluating
+a pattern states the fields it generates in the pattern: its fields are generated once, by the first
 backend that evaluates it.
 ```
 

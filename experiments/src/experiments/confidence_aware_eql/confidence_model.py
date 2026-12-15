@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
-from krrood.parametrization.parameterizer import RandomVariableDrawing
+from krrood.parametrization.parameterizer import RandomVariableGeneration
 from krrood.entity_query_language.factories import a
 from krrood.entity_query_language.query.match import Match
 from krrood.exceptions import DataclassException
@@ -78,7 +78,7 @@ def _build_grounding_query(domain_class: type, instance: Any) -> Match:
     """
     Build a query mirroring an instance's collection structure for relational grounding:
     a sub-query per child of each collection relationship, every other field without a
-    default left to be drawn and every field with one kept at it.
+    default left to be generated and every field with one kept at it.
 
     :param domain_class: The domain class the query is built for.
     :param instance: The domain instance whose collection structure the query mirrors.
@@ -99,9 +99,9 @@ def _build_grounding_query(domain_class: type, instance: Any) -> Match:
                 for child in getattr(instance, field.name)
             ]
     query = a(domain_class)(**kwargs)
-    RandomVariableDrawing(
+    RandomVariableGeneration(
         unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
-    ).draw_unstated_fields(pattern=query)
+    ).state_fields_to_generate(expression=query)
     query.resolve()
     return query
 

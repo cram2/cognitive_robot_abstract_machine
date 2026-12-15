@@ -12,7 +12,7 @@ from krrood.parametrization.exceptions import (
 from krrood.parametrization.model_registries import FullyFactorizedRegistry
 from ..dataset.derived_attributes import Rectangle
 from ..dataset.semantic_world_like_classes import Body
-from krrood.entity_query_language.exceptions import UnstatedFieldCannotBeDrawn
+from krrood.entity_query_language.exceptions import UnstatedFieldCannotBeGenerated
 from krrood.entity_query_language.factories import (
     variable,
     a,
@@ -58,7 +58,7 @@ def test_an_unstated_field_that_cannot_be_drawn_raises():
             TestEnum, [TestEnum.OPTION_A, TestEnum.OPTION_B, TestEnum.OPTION_C]
         )
     )
-    with pytest.raises(UnstatedFieldCannotBeDrawn):
+    with pytest.raises(UnstatedFieldCannotBeGenerated):
         parameters = UnderspecifiedParameters(statement=prob_q)
 
 

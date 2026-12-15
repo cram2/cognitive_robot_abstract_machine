@@ -42,8 +42,8 @@ from krrood.entity_query_language.operators.core_logical_operators import (
     flatten_operands,
 )
 from krrood.entity_query_language.query.match import Match, AttributeMatch
-from krrood.entity_query_language.query.unstated_field_drawing import (
-    UnstatedFieldDrawing,
+from krrood.entity_query_language.query.unstated_field_generation import (
+    UnstatedFieldGeneration,
 )
 from krrood.entity_query_language.query.unstated_fields import UnstatedField
 from krrood.parametrization.random_events_translator import (
@@ -217,14 +217,14 @@ class SampleColumn:
 
 
 @dataclass(kw_only=True)
-class RandomVariableDrawing(UnstatedFieldDrawing):
+class RandomVariableGeneration(UnstatedFieldGeneration):
     """
-    Drawing the unstated fields of a pattern as random variables of a model.
+    Generating the unstated fields of a pattern as random variables of a model.
     """
 
-    def can_draw(self, *, unstated_field: UnstatedField) -> bool:
+    def can_generate(self, *, unstated_field: UnstatedField) -> bool:
         """
-        A field of a type a random variable takes can be drawn.
+        A field of a type a random variable takes can be generated.
         """
         value_type = UnderspecifiedParameters._process_attribute_match_type(
             type_=unstated_field.value_type
@@ -248,9 +248,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
     The match to extract information from.
     """
 
-    field_drawing: UnstatedFieldDrawing = field(default_factory=RandomVariableDrawing)
+    field_generation: UnstatedFieldGeneration = field(default_factory=RandomVariableGeneration)
     """
-    What draws the fields the statement does not state.
+    What generates the fields the statement does not state.
     """
 
     _random_event_compiler: WhereExpressionToRandomEventTranslator | None = field(
@@ -355,10 +355,10 @@ class UnderspecifiedParameters(ModelQueryParameters):
 
     def __post_init__(self) -> None:
         """
-        Leaves the fields the statement does not state to :attr:`field_drawing`, builds
+        Leaves the fields the statement does not state to :attr:`field_generation`, builds
         the statement and translates its conditions into the truncation of the model.
         """
-        self.field_drawing.draw_unstated_fields(pattern=self.statement)
+        self.field_generation.state_fields_to_generate(expression=self.statement)
         self.statement._get_expression_().build()
         self._random_event_compiler = WhereExpressionToRandomEventTranslator(
             conditions_root=and_(*self.statement._where_conditions_)

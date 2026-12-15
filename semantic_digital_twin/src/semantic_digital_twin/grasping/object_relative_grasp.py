@@ -108,7 +108,7 @@ class ObjectRelativeGrasp(ABC):
         :param result: The result the grasp is asked to have had; any result when
             ``None``.
         :return: A pattern of this kind of grasp that states none of its parameters, so
-            a generative backend draws them, for a statement to narrow down with
+            a generative backend generates them, for a statement to narrow down with
             ``where``.
         """
         return a(cls)(result=result)

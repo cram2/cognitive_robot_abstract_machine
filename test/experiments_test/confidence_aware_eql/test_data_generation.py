@@ -15,7 +15,7 @@ from semantic_digital_twin.world_description.world_entity import Body
 
 from experiments.confidence_aware_eql.confidence_model import ConfidenceModel
 from experiments.confidence_aware_eql.data_generation import (
-    InertialMassDrawing,
+    InertialMassGeneration,
     MassDistribution,
     generate_familiar_objects,
 )
@@ -38,7 +38,7 @@ def test_underspecified_query_has_exactly_one_mass_variable():
     """
     query = a(Cup)(root=a(Body)(inertial=an(Inertial)()))
     parameters = UnderspecifiedParameters(
-        statement=query, field_drawing=InertialMassDrawing()
+        statement=query, field_generation=InertialMassGeneration()
     )
     assert len(parameters.variables) == 1
 

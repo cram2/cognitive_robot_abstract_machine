@@ -458,7 +458,7 @@ intervening on several of them together would.
 Neither has a notion of a causal graph. Rather than failing the whole query, they
 **warn** (via the `krrood` logger). A selective backend selects nothing (nothing
 equals `cause`'s wrapped `Ellipsis`), unlike a field the pattern does not state, which
-takes any value. The generative backend draws `cause` like an unstated field: it enumerates
+takes any value. The generative backend generates `cause` like an unstated field: it enumerates
 it if the field is an enum, and otherwise raises
 {py:class}`~krrood.entity_query_language.exceptions.UnderspecifiedStatementInfeasibleForEntityQueryLanguageGeneration`. Pass
 `raise_on_unresolvable_cause=True` to a backend's constructor to fail loudly instead --

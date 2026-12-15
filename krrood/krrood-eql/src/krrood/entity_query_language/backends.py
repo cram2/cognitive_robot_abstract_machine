@@ -14,6 +14,7 @@ import logging
 from krrood.entity_query_language.verbalization.vocabulary.english import Directive
 
 from krrood.entity_query_language.core.base_expressions import (
+    HasExpression,
     Bindings,
     Selectable,
     SymbolicExpression,
@@ -29,8 +30,8 @@ from krrood.entity_query_language.exceptions import (
 )
 from krrood.entity_query_language.factories import set_of, variable
 from krrood.entity_query_language.query.match import Match, AttributeMatch
-from krrood.entity_query_language.query.unstated_field_drawing import (
-    UnstatedFieldDrawing,
+from krrood.entity_query_language.query.unstated_field_generation import (
+    UnstatedFieldGeneration,
 )
 from krrood.entity_query_language.query.unstated_fields import UnstatedField
 from krrood.patterns.classproperty import classproperty
@@ -85,6 +86,16 @@ class QueryBackend(ABC):
         :return: An iterable of answers.
         """
 
+    @abstractmethod
+    def state_fields_to_generate(self, *, expression: HasExpression) -> None:
+        """
+        State in the patterns of the expression the fields they do not state and that
+        this backend generates when it evaluates them; a backend that generates nothing
+        states none.
+
+        :param expression: The expression this backend would evaluate.
+        """
+
     def _warn_or_raise_on_unresolved_cause_(self, *, expression: Evaluable) -> None:
         """
         Warn (or, if :attr:`raise_on_unresolvable_cause` is set, raise) when
@@ -119,14 +130,17 @@ class SelectiveBackend(QueryBackend, ABC):
         self._warn_or_raise_on_unresolved_cause_(expression=expression)
         yield from self._evaluate(expression=expression)
 
+    def state_fields_to_generate(self, *, expression: HasExpression) -> None:
+        return None
+
     @abstractmethod
     def _evaluate(self, *, expression: Evaluable) -> Iterable[T]: ...
 
 
 @dataclass(kw_only=True)
-class GenerativeBackend(QueryBackend, UnstatedFieldDrawing, ABC):
+class GenerativeBackend(UnstatedFieldGeneration, QueryBackend, ABC):
     """
-    Generative backends are backends that generate new elements, drawing the fields a
+    Generative backends are backends that generate new elements, filling the fields a
     pattern does not state.
 
     Generative backends have to take match expressions as input, since they need to construct new objects, and currently
@@ -143,7 +157,7 @@ class GenerativeBackend(QueryBackend, UnstatedFieldDrawing, ABC):
             raise GenerativeBackendQueryIsNotUnderspecifiedVariable(
                 expression=expression
             )
-        self.draw_unstated_fields(pattern=expression)
+        self.state_fields_to_generate(expression=expression)
         yield from self._evaluate(expression=expression)
 
     @abstractmethod
@@ -188,9 +202,9 @@ class EntityQueryLanguageGenerativeBackend(GenerativeBackend):
         """
         return True
 
-    def can_draw(self, *, unstated_field: UnstatedField) -> bool:
+    def can_generate(self, *, unstated_field: UnstatedField) -> bool:
         """
-        Only an enum field can be drawn: its values are enumerated.
+        Only an enum field can be generated: its values are enumerated.
         """
         return (
             not unstated_field.holds_collection
@@ -232,7 +246,7 @@ class EntityQueryLanguageGenerativeBackend(GenerativeBackend):
 
         :param attribute_match: The attribute match to check.
         :raises UnderspecifiedStatementInfeasibleForEntityQueryLanguageGeneration: If a
-            non-enum leaf is left to be drawn or marked ``cause``, which
+            non-enum leaf is left to be generated or marked ``cause``, which
             deterministic generation cannot enumerate (use the
             :class:`~krrood.parametrization.probabilistic_backend.ProbabilisticBackend` instead).
         """

@@ -13,19 +13,42 @@ from dataclasses import dataclass
 
 class UnstatedFieldTreatment(enum.Enum):
     """
-    What generating instances of a pattern does with a field the pattern does not state
-    and that has a default.
-    """
-
-    DRAW_EVERY_FIELD = enum.auto()
-    """
-    The field is drawn like a field without a default.
+    Which of the fields a pattern does not state generating its instances fills, and
+    which it leaves at their default, or ``None`` without one.
     """
 
     KEEP_DEFAULTS = enum.auto()
     """
-    The field keeps its default.
+    Only fields without a default are filled; an optional field holding a dataclass is
+    left unset.
     """
+
+    FILL_EVERY_VALUE = enum.auto()
+    """
+    Fields with a default are filled too; an optional field holding a dataclass is left
+    unset.
+    """
+
+    FILL_EVERY_FIELD_AND_PART = enum.auto()
+    """
+    Every field is filled, an optional field holding a dataclass as a nested pattern of
+    it, unless a pattern enclosing it builds that dataclass.
+    """
+
+    def leaves_unset(self, *, unstated_field: UnstatedField) -> bool:
+        """
+        :param unstated_field: A field a pattern does not state.
+        :return: Whether this treatment leaves the field at its default, or ``None``
+            without one, whatever can fill it.
+        """
+        holds_optional_part = (
+            unstated_field.dataclass_type is not None and unstated_field.is_optional
+        )
+        if self is UnstatedFieldTreatment.KEEP_DEFAULTS:
+            return unstated_field.has_default or holds_optional_part
+        if self is UnstatedFieldTreatment.FILL_EVERY_VALUE:
+            return holds_optional_part
+        return False
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -62,7 +85,7 @@ class UnstatedField:
 
     dataclass_type: type | None
     """
-    The dataclass whose instance the field holds, which is drawn as a nested pattern of
+    The dataclass whose instance the field holds, which is generated as a nested pattern of
     it; ``None`` if the field holds no instance of a dataclass.
     """
 

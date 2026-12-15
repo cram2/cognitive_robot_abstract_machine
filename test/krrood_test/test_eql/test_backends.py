@@ -683,7 +683,7 @@ def test_probabilistic_backend_samples_bindings_with_their_log_likelihood(
     rectangle_backend,
 ):
     query = a(Rectangle)()
-    rectangle_backend.draw_unstated_fields(pattern=query)
+    rectangle_backend.state_fields_to_generate(expression=query)
     width = query._find_assigned_variable_(access_path_name="Rectangle.width")
     height = query._find_assigned_variable_(access_path_name="Rectangle.height")
     rows = list(rectangle_backend.sample_bindings(expression=query))
@@ -700,7 +700,7 @@ def test_probabilistic_backend_computes_the_log_likelihood_of_given_bindings(
     rectangle_backend,
 ):
     query = a(Rectangle)()
-    rectangle_backend.draw_unstated_fields(pattern=query)
+    rectangle_backend.state_fields_to_generate(expression=query)
     width = query._find_assigned_variable_(access_path_name="Rectangle.width")
     height = query._find_assigned_variable_(access_path_name="Rectangle.height")
     rectangle_width, rectangle_height = RECTANGLE_SIDES[1]
@@ -712,7 +712,7 @@ def test_probabilistic_backend_computes_the_log_likelihood_of_given_bindings(
 
 def test_bindings_the_model_cannot_produce_have_no_likelihood(rectangle_backend):
     query = a(Rectangle)()
-    rectangle_backend.draw_unstated_fields(pattern=query)
+    rectangle_backend.state_fields_to_generate(expression=query)
     width = query._find_assigned_variable_(access_path_name="Rectangle.width")
     height = query._find_assigned_variable_(access_path_name="Rectangle.height")
     first_width, _ = RECTANGLE_SIDES[0]
