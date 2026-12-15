@@ -50,11 +50,11 @@ any number of elements, none included, at its place:
 from dataclasses import dataclass, field
 from krrood.entity_query_language.factories import an
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, eq=False)
 class ExamplePart:
     name: str
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, eq=False)
 class ExampleGripper(ExamplePart):
     pass
 
