@@ -1,6 +1,4 @@
-"""
-Recording the answers of recorded bundles for viewers without krrood.
-"""
+"""Recording the answers of recorded bundles for viewers without krrood."""
 
 from __future__ import annotations
 
@@ -20,10 +18,7 @@ from cramera_bridge.questions.workspace_classes import WorkspaceClassIndex
 from .dataset.files import SceneName
 
 RECORDING_TIME = datetime(2026, 10, 23, 9, 30, 15, 123456, tzinfo=timezone.utc)
-"""
-When the tests pretend to record.
-"""
-
+"""When the tests pretend to record."""
 
 @pytest.fixture
 def recorder(scenes) -> AnswerRecorder:
@@ -42,7 +37,7 @@ def test_every_bundle_of_the_directory_is_offered(recorder):
 def test_the_recorded_answers_are_the_desks_answers(recorder):
     recorded = recorder.record(SceneName.ANNOTATED)
     knowledge = RecordedKnowledge.of_bundle(
-        RecordedBundle.of_catalog(recorder.catalog(), SceneName.ANNOTATED)
+        RecordedBundle.of_files(files=recorder.files(), name=SceneName.ANNOTATED)
     )
     desk = knowledge.desk(recorder.class_index)
     assert recorded.presets == desk.preset_catalog()
@@ -65,7 +60,7 @@ def test_every_graph_view_is_recorded(recorder):
     assert recorded.graph(view=GraphViewName.KINEMATICS) == recorder.graph_views.build(
         GraphViewName.KINEMATICS.value,
         RecordedKnowledge.of_bundle(
-            RecordedBundle.of_catalog(recorder.catalog(), SceneName.ANNOTATED)
+            RecordedBundle.of_files(files=recorder.files(), name=SceneName.ANNOTATED)
         ),
     )
 

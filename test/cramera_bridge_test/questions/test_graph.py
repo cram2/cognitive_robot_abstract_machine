@@ -1,6 +1,4 @@
-"""
-The views of a recorded scene's knowledge graph.
-"""
+"""The views of a recorded scene's knowledge graph."""
 
 from __future__ import annotations
 
@@ -28,12 +26,12 @@ from .dataset.files import PREFIXED_LINKS_URDF, SceneName
 
 
 @pytest.fixture
-def knowledge(catalog) -> RecordedKnowledge:
+def knowledge(files) -> RecordedKnowledge:
     """
     :return: The knowledge of the annotated recording.
     """
     return RecordedKnowledge.of_bundle(
-        RecordedBundle.of_catalog(catalog, SceneName.ANNOTATED)
+        RecordedBundle.of_files(files=files, name=SceneName.ANNOTATED)
     )
 
 

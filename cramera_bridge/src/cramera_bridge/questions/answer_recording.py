@@ -1,9 +1,7 @@
-"""
-``cramera-record-answers``: answers the ready-made questions of recorded bundles and
-builds their graph views with krrood, and writes them into each bundle as
-``recorded_answers.json``, so viewers without krrood, such as the static demo site, can
-show them.
-"""
+"""``cramera-record-answers``: answers the ready-made questions of recorded
+bundles and builds their graph views with krrood, and writes them into each
+bundle as ``recorded_answers.json``, so viewers without krrood, such as the
+static demo site, can show them."""
 
 from __future__ import annotations
 
@@ -17,7 +15,6 @@ from pathlib import Path
 
 from typing_extensions import Callable, List, Optional, Sequence
 
-from cramera.scenes import SceneCatalog, SceneDirectory, SceneSource
 from cramera_bridge.questions.contract import (
     GraphViewName,
     QueryRequest,
@@ -27,56 +24,45 @@ from cramera_bridge.questions.contract import (
 from cramera_bridge.questions.recorded.documents import BundleFileName
 from cramera_bridge.questions.graph.views import GraphViews
 from cramera_bridge.questions.recorded.bundle import RecordedBundle
+from cramera_bridge.questions.recorded.bundle_files import DirectoryBundleFiles
 from cramera_bridge.questions.recorded.knowledge_base import RecordedKnowledge
 from cramera_bridge.questions.workspace_classes import WorkspaceClassIndex
 
 Clock = Callable[[], datetime]
-"""
-Tells the current time in UTC.
-"""
+"""Tells the current time in UTC."""
 
 # %% recording
 
 
 @dataclass
 class AnswerRecorder:
-    """
-    Records the answers of the bundles of one scenes directory.
-    """
+    """Records the answers of the bundles of one scenes directory."""
 
     scenes: Path
-    """
-    The scenes directory holding the bundles.
-    """
+    """The scenes directory holding the bundles."""
 
     class_index: WorkspaceClassIndex = field(
         default_factory=WorkspaceClassIndex.of_installed_packages
     )
-    """
-    The workspace classes a query may name.
-    """
+    """The workspace classes a query may name."""
 
     graph_views: GraphViews = field(default_factory=GraphViews)
-    """
-    Builds the graph views.
-    """
+    """Builds the graph views."""
 
     clock: Clock = field(default=lambda: datetime.now(timezone.utc))
-    """
-    Tells when the answers are recorded.
-    """
+    """Tells when the answers are recorded."""
 
-    def catalog(self) -> SceneCatalog:
+    def files(self) -> DirectoryBundleFiles:
         """
-        :return: The catalog of the scenes directory.
+        :return: The bundles of the scenes directory.
         """
-        return SceneCatalog([SceneDirectory(self.scenes, SceneSource.DEMO)])
+        return DirectoryBundleFiles(root=self.scenes)
 
     def scene_names(self) -> List[str]:
         """
         :return: The names of every readable bundle of the directory.
         """
-        return [entry.name for entry in self.catalog().index().scenes]
+        return self.files().bundle_names()
 
     def record(self, name: str) -> RecordedAnswers:
         """
@@ -84,7 +70,7 @@ class AnswerRecorder:
         :return: Its ready-made questions with their answers, and its graph views.
         """
         knowledge = RecordedKnowledge.of_bundle(
-            RecordedBundle.of_catalog(self.catalog(), name)
+            RecordedBundle.of_files(files=self.files(), name=name)
         )
         desk = knowledge.desk(self.class_index)
         presets = desk.preset_catalog()
@@ -113,8 +99,7 @@ class AnswerRecorder:
         )
 
     def write(self, name: str) -> Path:
-        """
-        Record a bundle's answers into the bundle.
+        """Record a bundle's answers into the bundle.
 
         :param name: A bundle of the directory.
         :return: The file written.
@@ -130,21 +115,16 @@ class AnswerRecorder:
 
 
 class RecordOption(StrEnum):
-    """
-    The command's options.
-    """
+    """The command's options."""
 
     SCENE = "--scene"
-    """
-    A bundle to record; every bundle of the directory when none is named.
-    """
-
+    """A bundle to record; every bundle of the directory when none is named."""
 
 def main(arguments: Optional[Sequence[str]] = None) -> int:
-    """
-    Record the answers of a scenes directory's bundles.
+    """Record the answers of a scenes directory's bundles.
 
-    :param arguments: The command-line arguments; the process arguments when None.
+    :param arguments: The command-line arguments; the process arguments
+        when None.
     :return: The process exit code.
     """
     parser = argparse.ArgumentParser(

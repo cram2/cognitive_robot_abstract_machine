@@ -1,6 +1,5 @@
-"""
-Shared fixtures of the question engine's tests: the recorded scenes of the dataset.
-"""
+"""Shared fixtures of the question engine's tests: the recorded scenes of the
+dataset."""
 
 from __future__ import annotations
 
@@ -9,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from cramera.scenes import SceneCatalog, SceneDirectory, SceneSource
+from cramera_bridge.questions.recorded.bundle_files import DirectoryBundleFiles
 
 from .dataset.files import SCENES
 
@@ -25,8 +24,8 @@ def scenes(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def catalog(scenes: Path) -> SceneCatalog:
+def files(scenes: Path) -> DirectoryBundleFiles:
     """
-    :return: A catalog of the dataset's scenes.
+    :return: The bundles of the dataset's scenes.
     """
-    return SceneCatalog([SceneDirectory(scenes, SceneSource.LOCAL)])
+    return DirectoryBundleFiles(root=scenes)

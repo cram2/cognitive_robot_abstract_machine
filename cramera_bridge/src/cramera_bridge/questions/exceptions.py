@@ -1,8 +1,7 @@
-"""
-Errors the question engine raises.
+"""Errors the question engine raises.
 
-Errors a request can cause derive from :class:`~cramera.exceptions.ViewerError`, so the
-HTTP boundary answers them with their own status.
+Errors a request can cause derive from :class:`QuestionError`, which
+tells the status the request is answered with.
 """
 
 from __future__ import annotations
@@ -12,16 +11,81 @@ from http import HTTPStatus
 
 from typing_extensions import List
 
-from cramera.exceptions import ViewerError
-
 # %% base
 
 
 @dataclass
-class QuestionError(ViewerError):
+class QuestionError(Exception):
+    """A question that cannot be asked or answered."""
+
+    def __post_init__(self) -> None:
+        super().__init__(self.message())
+
+    def message(self) -> str:
+        """
+        :return: The sentence a person reads when this error is raised.
+        """
+        return type(self).__name__
+
+    def status(self) -> HTTPStatus:
+        """
+        :return: The HTTP status a request that raised this error is answered with.
+        """
+        return HTTPStatus.BAD_REQUEST
+
+
+# %% bundles
+
+
+@dataclass
+class UnknownBundle(QuestionError):
+    """A bundle name no scenes store holds."""
+
+    name: str
     """
-    A question that cannot be asked or answered.
+    The bundle name that was requested.
     """
+
+    def status(self) -> HTTPStatus:
+        return HTTPStatus.NOT_FOUND
+
+    def message(self) -> str:
+        return f"No scenes store holds a bundle named {self.name!r}."
+
+
+@dataclass
+class BundleFileMissing(QuestionError):
+    """A file a bundle is asked for that it does not hold."""
+
+    bundle: str
+    """
+    The bundle that was asked.
+    """
+
+    relative: str
+    """The file's path relative to the bundle directory."""
+
+    def status(self) -> HTTPStatus:
+        return HTTPStatus.NOT_FOUND
+
+    def message(self) -> str:
+        return f"The bundle {self.bundle!r} holds no file {self.relative!r}."
+
+
+@dataclass
+class BundleFileOutsideBundle(QuestionError):
+    """A path asked of a bundle that leads out of the bundle's directory."""
+
+    bundle: str
+    """
+    The bundle that was asked.
+    """
+
+    relative: str
+    """The path that was requested."""
+
+    def message(self) -> str:
+        return f"The path {self.relative!r} leads out of the bundle {self.bundle!r}."
 
 
 # %% queries
@@ -29,9 +93,7 @@ class QuestionError(ViewerError):
 
 @dataclass
 class EmptyQuery(QuestionError):
-    """
-    A query whose source holds no statement.
-    """
+    """A query whose source holds no statement."""
 
     def message(self) -> str:
         return "The query is empty."
@@ -39,9 +101,7 @@ class EmptyQuery(QuestionError):
 
 @dataclass
 class UnknownScope(QuestionError):
-    """
-    A body of knowledge that is not on offer.
-    """
+    """A body of knowledge that is not on offer."""
 
     scope: str
     """
@@ -49,9 +109,7 @@ class UnknownScope(QuestionError):
     """
 
     offered: List[str]
-    """
-    The scopes on offer.
-    """
+    """The scopes on offer."""
 
     def status(self) -> HTTPStatus:
         return HTTPStatus.NOT_FOUND
@@ -62,9 +120,8 @@ class UnknownScope(QuestionError):
 
 @dataclass
 class UnknownVocabularyName(QuestionError):
-    """
-    A name whose members were asked for although no type of that name is in reach.
-    """
+    """A name whose members were asked for although no type of that name is in
+    reach."""
 
     name: str
     """
@@ -83,9 +140,7 @@ class UnknownVocabularyName(QuestionError):
 
 @dataclass
 class UnknownGraphView(QuestionError):
-    """
-    A graph view no builder knows.
-    """
+    """A graph view no builder knows."""
 
     view: str
     """
@@ -104,9 +159,7 @@ class UnknownGraphView(QuestionError):
 
 @dataclass
 class DuplicateGraphNode(QuestionError):
-    """
-    A graph view that would hold two nodes of the same identity.
-    """
+    """A graph view that would hold two nodes of the same identity."""
 
     identifier: str
     """
@@ -122,9 +175,8 @@ class DuplicateGraphNode(QuestionError):
 
 @dataclass
 class MalformedQuestionDocument(QuestionError):
-    """
-    A request document that lacks what the engine needs or holds a value it does not know.
-    """
+    """A request document that lacks what the engine needs or holds a value it
+    does not know."""
 
     document: str
     """
@@ -132,9 +184,7 @@ class MalformedQuestionDocument(QuestionError):
     """
 
     missing: str
-    """
-    The field that is missing or holds an unknown value.
-    """
+    """The field that is missing or holds an unknown value."""
 
     def message(self) -> str:
         return f"The {self.document} document has no valid {self.missing!r}."

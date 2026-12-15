@@ -1,6 +1,4 @@
-"""
-A recorded scene bundle read through the protocol documents of its files.
-"""
+"""A recorded scene bundle read through the protocol documents of its files."""
 
 from __future__ import annotations
 
@@ -9,7 +7,7 @@ from dataclasses import dataclass
 
 from typing_extensions import Optional
 
-from cramera.scenes import SceneCatalog
+from cramera_bridge.questions.recorded.bundle_files import BundleFiles
 from cramera_bridge.questions.recorded.documents import (
     BundleFileName,
     ModelDescription,
@@ -23,46 +21,34 @@ from cramera_bridge.questions.recorded.urdf import UrdfStructure
 
 @dataclass(frozen=True)
 class RecordedBundle:
-    """
-    The files of one bundle that questions are answered from.
-    """
+    """The files of one bundle that questions are answered from."""
 
     name: str
-    """
-    The bundle's name.
-    """
+    """The bundle's name."""
 
     scene: SceneDescription
-    """
-    The scene description.
-    """
+    """The scene description."""
 
     trajectory: Optional[Trajectory] = None
-    """
-    The trajectory, when the bundle has one.
-    """
+    """The trajectory, when the bundle has one."""
 
     statecharts: Optional[dict] = None
-    """
-    The recorded statecharts, when the bundle has them.
-    """
+    """The recorded statecharts, when the bundle has them."""
 
     robot_structure: Optional[UrdfStructure] = None
-    """
-    The kinematic tree of the robot model, when the bundle has one.
-    """
+    """The kinematic tree of the robot model, when the bundle has one."""
 
     @classmethod
-    def of_catalog(cls, catalog: SceneCatalog, name: str) -> RecordedBundle:
+    def of_files(cls, *, files: BundleFiles, name: str) -> RecordedBundle:
         """
-        :param catalog: The scenes the viewer shows.
+        :param files: The store holding the bundle.
         :param name: A bundle name.
         :return: The bundle's documents.
-        :raises UnknownScene: When no scenes directory holds the bundle.
-        :raises FileNotInDirectory: When a file the scene declares is missing.
+        :raises UnknownBundle: When the store holds no such bundle.
+        :raises BundleFileMissing: When a file the scene declares is missing.
         :raises ProtocolError: When a file does not hold its document.
         """
-        reader = BundleReader(catalog, name)
+        reader = BundleReader(files=files, name=name)
         scene = SceneDescription.from_json(data=reader.json(BundleFileName.SCENE))
         robot_model = cls.robot_model(scene)
         return cls(
@@ -79,7 +65,9 @@ class RecordedBundle:
             robot_structure=(
                 None
                 if robot_model is None
-                else UrdfStructure.of_file(catalog.bundle_file(name, robot_model.urdf))
+                else UrdfStructure.of_file(
+                    files.file(bundle=name, relative=robot_model.urdf)
+                )
             ),
         )
 
@@ -101,32 +89,25 @@ class RecordedBundle:
 
 @dataclass(frozen=True)
 class BundleReader:
-    """
-    Reads the JSON files of one bundle, confined to the bundle.
-    """
+    """Reads the JSON files of one bundle, confined to the bundle."""
 
-    catalog: SceneCatalog
-    """
-    The scenes the viewer shows.
-    """
+    files: BundleFiles
+    """The store holding the bundle."""
 
     name: str
-    """
-    The bundle's name.
-    """
+    """The bundle's name."""
 
     def json(self, relative: str) -> object:
         """
         :param relative: A file of the bundle.
         :return: The file's decoded content.
         """
-        path = self.catalog.bundle_file(self.name, relative)
+        path = self.files.file(bundle=self.name, relative=relative)
         return json.loads(path.read_text(encoding="utf-8"))
 
     def stamp(self) -> int:
         """
         :return: When the bundle's scene description last changed, in nanoseconds.
         """
-        return (
-            self.catalog.bundle_file(self.name, BundleFileName.SCENE).stat().st_mtime_ns
-        )
+        scene = self.files.file(bundle=self.name, relative=BundleFileName.SCENE)
+        return scene.stat().st_mtime_ns

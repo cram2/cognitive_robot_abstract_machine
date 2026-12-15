@@ -1,6 +1,4 @@
-"""
-What a recorded scene knows.
-"""
+"""What a recorded scene knows."""
 
 from __future__ import annotations
 
@@ -33,22 +31,22 @@ from .dataset.files import SceneName
 
 
 @pytest.fixture
-def annotated(catalog) -> RecordedKnowledge:
+def annotated(files) -> RecordedKnowledge:
     """
     :return: The knowledge of the annotated recording.
     """
     return RecordedKnowledge.of_bundle(
-        RecordedBundle.of_catalog(catalog, SceneName.ANNOTATED)
+        RecordedBundle.of_files(files=files, name=SceneName.ANNOTATED)
     )
 
 
 @pytest.fixture
-def legacy(catalog) -> RecordedKnowledge:
+def legacy(files) -> RecordedKnowledge:
     """
     :return: The knowledge of one of the earliest recordings.
     """
     return RecordedKnowledge.of_bundle(
-        RecordedBundle.of_catalog(catalog, SceneName.LEGACY)
+        RecordedBundle.of_files(files=files, name=SceneName.LEGACY)
     )
 
 
@@ -66,15 +64,15 @@ def scene_data(scenes, name: SceneName) -> dict:
 # %% bundle
 
 
-def test_the_bundle_reads_every_declared_file(catalog):
-    bundle = RecordedBundle.of_catalog(catalog, SceneName.ANNOTATED)
+def test_the_bundle_reads_every_declared_file(files):
+    bundle = RecordedBundle.of_files(files=files, name=SceneName.ANNOTATED)
     assert bundle.trajectory.frame_count() == len(bundle.statecharts["frames"])
     assert bundle.robot_structure.joints[0].joint_type is UrdfJointType.PRISMATIC
     assert bundle.robot_structure.joint_carrying("base_link") is None
 
 
-def test_a_rewritten_scene_changes_the_stamp(catalog, scenes):
-    reader = BundleReader(catalog, SceneName.ANNOTATED)
+def test_a_rewritten_scene_changes_the_stamp(files, scenes):
+    reader = BundleReader(files=files, name=SceneName.ANNOTATED)
     before = reader.stamp()
     path = scenes / SceneName.ANNOTATED / BundleFileName.SCENE
     path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -193,13 +191,13 @@ def test_a_detection_replays_the_frames_of_the_recording_around_it(annotated):
     }
 
 
-def test_a_recording_without_frame_times_offers_no_replay(catalog, scenes):
+def test_a_recording_without_frame_times_offers_no_replay(files, scenes):
     path = scenes / SceneName.ANNOTATED / BundleFileName.TRAJECTORY
     data = json.loads(path.read_text(encoding="utf-8"))
     del data[TrajectoryKey.FRAME_TIMES]
     path.write_text(json.dumps(data), encoding="utf-8")
     knowledge = RecordedKnowledge.of_bundle(
-        RecordedBundle.of_catalog(catalog, SceneName.ANNOTATED)
+        RecordedBundle.of_files(files=files, name=SceneName.ANNOTATED)
     )
     preset = knowledge.event_questions().listed()[0]
     answer = knowledge.desk(WorkspaceClassIndex()).answer_query(
