@@ -231,7 +231,7 @@ def test_a_sequence_keeps_its_children_that_are_not_left_out() -> None:
     assert rebuilt.nodes == [rebuild.built[second]]
 
 
-# %% children a node holds beyond those it creates
+# %% a control structure node built anew copies the children it holds
 
 
 def _rebuilt_in_a_statechart_of_its_own(
@@ -247,7 +247,19 @@ def _rebuilt_in_a_statechart_of_its_own(
     return rebuilt
 
 
-def test_a_node_creating_its_children_is_built_anew_holding_those_it_was_handed(
+def test_a_node_built_anew_holds_the_children_it_created_without_creating_them_again(
+    statechart_context: StatechartContext,
+) -> None:
+    sequence = SequenceCreatingItsSteps(name="steps")
+    Statechart(context=statechart_context).add_node(node=sequence)
+    rebuild = RebuildLeavingNodesOut()
+
+    rebuilt = _rebuilt_in_a_statechart_of_its_own(sequence, rebuild, statechart_context)
+
+    assert rebuilt.nodes == [rebuild.built[child] for child in sequence.nodes]
+
+
+def test_a_node_built_anew_holds_the_children_it_was_handed_in_their_places(
     statechart_context: StatechartContext,
 ) -> None:
     handed = _succeeding("handed")
@@ -258,13 +270,11 @@ def test_a_node_creating_its_children_is_built_anew_holding_those_it_was_handed(
 
     rebuilt = _rebuilt_in_a_statechart_of_its_own(sequence, rebuild, statechart_context)
 
+    assert rebuilt.nodes == [rebuild.built[child] for child in sequence.nodes]
     assert rebuilt.nodes[0] is rebuild.built[handed]
-    assert [child.name for child in rebuilt.nodes] == [
-        child.name for child in sequence.nodes
-    ]
 
 
-def test_a_child_added_after_a_node_created_its_children_keeps_its_place_when_built_anew(
+def test_a_node_built_anew_holds_a_child_added_after_it_expanded_in_its_place(
     statechart_context: StatechartContext,
 ) -> None:
     sequence = SequenceCreatingItsSteps(name="steps")
@@ -275,13 +285,26 @@ def test_a_child_added_after_a_node_created_its_children_keeps_its_place_when_bu
 
     rebuilt = _rebuilt_in_a_statechart_of_its_own(sequence, rebuild, statechart_context)
 
+    assert rebuilt.nodes == [rebuild.built[child] for child in sequence.nodes]
     assert rebuilt.nodes[-1] is rebuild.built[added]
-    assert [child.name for child in rebuilt.nodes] == [
-        child.name for child in sequence.nodes
-    ]
 
 
-def test_a_child_built_anew_refers_to_the_child_its_parent_created_again(
+def test_a_node_built_anew_holds_the_replacement_of_a_child_it_created(
+    statechart_context: StatechartContext,
+) -> None:
+    sequence = SequenceCreatingItsSteps(name="steps")
+    statechart = Statechart(context=statechart_context)
+    statechart.add_node(node=sequence)
+    replacement = ConstTrueNode()
+    statechart.replace(node=sequence.nodes[0], replacement=replacement)
+    rebuild = RebuildLeavingNodesOut()
+
+    rebuilt = _rebuilt_in_a_statechart_of_its_own(sequence, rebuild, statechart_context)
+
+    assert rebuilt.nodes[0] is rebuild.built[replacement]
+
+
+def test_a_child_built_anew_refers_to_the_copy_of_the_child_it_refers_to(
     statechart_context: StatechartContext,
 ) -> None:
     sequence = SequenceCreatingItsSteps(name="steps")
@@ -293,25 +316,6 @@ def test_a_child_built_anew_refers_to_the_child_its_parent_created_again(
     rebuilt = _rebuilt_in_a_statechart_of_its_own(sequence, rebuild, statechart_context)
 
     assert rebuild.built[counter].node is rebuilt.nodes[0]
-
-
-def test_a_created_child_that_was_replaced_is_created_again_rather_than_handed(
-    statechart_context: StatechartContext,
-) -> None:
-    """
-    The node built anew creates the child its expansion created, so the replacement is
-    not handed to it as well.
-    """
-    sequence = SequenceCreatingItsSteps(name="steps")
-    statechart = Statechart(context=statechart_context)
-    statechart.add_node(node=sequence)
-    statechart.replace(node=sequence.nodes[0], replacement=ConstTrueNode())
-
-    rebuilt = _rebuilt_in_a_statechart_of_its_own(
-        sequence, RebuildLeavingNodesOut(), statechart_context
-    )
-
-    assert len(rebuilt.nodes) == len(sequence.nodes)
 
 
 # %% a condition reading the counterparts of the nodes it reads

@@ -591,7 +591,7 @@ class MovesToolCenterPoint(
         arm: Arm,
         cruise_linear_velocity: float | None = None,
         cruise_angular_velocity: float | None = None,
-    ) -> StatechartNode:
+    ) -> CartesianPose:
         """
         :param target: Where the tool center point should end up.
         :param arm: The arm whose tool center point is moved.
@@ -599,9 +599,9 @@ class MovesToolCenterPoint(
             ``None`` for the default of :class:`CartesianPose`.
         :param cruise_angular_velocity: How fast the tool center point turns, in rad/s,
             or ``None`` for the default of :class:`CartesianPose`.
-        :return: The goal moving the tool center point there, beside the task keeping
+        :return: The goal moving the tool center point there, holding the task keeping
             the base still, see
-            :meth:`~coraplex.robot_plans.actions.base.Action.keep_base_still_beside`.
+            :meth:`~coraplex.robot_plans.actions.base.Action.keep_base_still`.
         """
         goal = CartesianPose(
             kinematic_chain=KinematicChain(
@@ -621,7 +621,9 @@ class MovesToolCenterPoint(
             position_threshold=self.position_threshold,
             orientation_threshold=self.orientation_threshold,
         )
-        return self.keep_base_still_beside(node=goal)
+        for node in self.keep_base_still():
+            goal.add_node(node=node)
+        return goal
 
 
 @dataclass(eq=False, repr=False, kw_only=True)

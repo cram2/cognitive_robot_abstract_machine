@@ -399,11 +399,6 @@ class SubtreeRebuild(NodeRebuild, TrialBuilder):
         """
         return self._world.rebind_world_entities(obj=value)
 
-    def take_counterpart(
-        self, *, node: StatechartNode, counterpart: StatechartNode
-    ) -> None:
-        self._rebuilt[node] = counterpart
-
     def __str__(self) -> str:
         candidates = " beside ".join(map(str, self.candidates.values()))
         return f"{candidates} in {self.root.name}"

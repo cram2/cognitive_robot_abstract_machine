@@ -43,27 +43,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# %% a goal reached with the base held
-
-
-@dataclass(eq=False, repr=False, kw_only=True)
-class GoalWithBaseHeld(CoraplexTickedNode, Parallel):
-    """
-    A goal beside the task holding the robot's base where it stands, which belongs to
-    that goal, see :meth:`Action.keep_base_still_beside`.
-    """
-
-    @classproperty
-    def runs_its_children_as_one_step(cls) -> bool:
-        """
-        :return: True: a node put next to the goal runs next to the hold on the base
-            too, not inside this goal.
-        """
-        return True
-
-
-# %% actions
-
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class Action(CoraplexTickedNode, CompositeNode, ABC):
@@ -194,17 +173,6 @@ class Action(CoraplexTickedNode, CompositeNode, ABC):
                 kinematic_chain=KinematicChain(root=self.world.root, tip=robot.root),
             )
         ]
-
-    def keep_base_still_beside(self, *, node: StatechartNode) -> StatechartNode:
-        """
-        :param node: A goal moving the robot.
-        :return: `node` beside the task holding the robot's base, see
-            :meth:`keep_base_still`, or `node` itself where the base is not held.
-        """
-        holds = self.keep_base_still()
-        if not holds:
-            return node
-        return GoalWithBaseHeld(nodes=[node, *holds])
 
     def expand(self) -> None:
         """

@@ -53,11 +53,6 @@ class RebuildLeavingNodesOut(NodeRebuild):
     def rebound(self, *, value: Any) -> Any:
         return value
 
-    def take_counterpart(
-        self, *, node: StatechartNode, counterpart: StatechartNode
-    ) -> None:
-        self.built[node] = counterpart
-
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class NodeSucceedingOnObservingAnExpression(

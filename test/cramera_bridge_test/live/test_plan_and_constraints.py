@@ -165,8 +165,8 @@ def test_a_goal_set_only_when_its_node_starts_is_named_so():
     )
     # the place measures how the cup is held when it starts, and only then sets the
     # pose it carries the cup to
-    step = SmallPlan.prepare(place, TaskContext(world, robot_world.robot)).motion
-    [carry] = [node for node in [step, *step.nodes] if isinstance(node, CartesianPose)]
+    carry = SmallPlan.prepare(place, TaskContext(world, robot_world.robot)).motion
+    assert isinstance(carry, CartesianPose)
     assert DesignatorSummary(carry).parameters(set())["goal_pose"] == POSE_SET_ON_START
 
 

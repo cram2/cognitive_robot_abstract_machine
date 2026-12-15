@@ -262,4 +262,6 @@ class MoveManipulatorAction(
             orientation_threshold=self.orientation_threshold,
             goal_binding_policy=GoalBindingPolicy.Bind_on_start,
         )
-        return self.keep_base_still_beside(node=goal)
+        for node in self.keep_base_still():
+            goal.add_node(node=node)
+        return goal

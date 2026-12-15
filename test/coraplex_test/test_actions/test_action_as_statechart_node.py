@@ -16,7 +16,6 @@ from coraplex.plans.executors import PlanExecutor
 from coraplex.robot_plans.actions.base import (
     Action,
     GoalAction,
-    GoalWithBaseHeld,
     ParallelAction,
     SequentialAction,
     TryAllAction,
@@ -32,7 +31,7 @@ from coraplex.robot_plans.actions.core.placing import PlaceAction
 from coraplex.robot_plans.actions.core.robot_body import (
     MoveTorsoAction,
 )
-from cramph.composites import Sequence
+from cramph.composites import Parallel, Sequence
 from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.exceptions import (
     CompositeNodeWithoutChildrenError,
@@ -796,10 +795,10 @@ def test_an_action_lets_nothing_touch_unless_it_says_so(simple_pr2_context) -> N
 
 def _goal_moving_the_tool(step: StatechartNode) -> StatechartNode:
     """
-    :return: The goal moving the tool center point in `step`, which runs beside the
-        hold on the base only where the robot stands still.
+    :return: The goal moving the tool center point in `step`, which runs in a parallel
+        only where something accompanies it.
     """
-    return step.nodes[0] if isinstance(step, GoalWithBaseHeld) else step
+    return step.nodes[0] if type(step) is Parallel else step
 
 
 def test_a_pick_up_grasps_reattaches_and_lifts_as_its_own_steps(

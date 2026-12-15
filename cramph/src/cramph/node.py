@@ -2470,18 +2470,6 @@ class NodeRebuild(ABC):
         :return: `value` referring to what the nodes built anew refer to.
         """
 
-    @abstractmethod
-    def take_counterpart(
-        self, *, node: StatechartNode, counterpart: StatechartNode
-    ) -> None:
-        """
-        Takes `counterpart` as `node` built anew, so that :meth:`rebuilt` returns it for
-        `node` from now on.
-
-        :param node: A child a node created when it expanded.
-        :param counterpart: The child the node built anew from it created in its place.
-        """
-
 
 # %% how a node ends
 
@@ -2644,16 +2632,10 @@ class CompositeNode(StatechartNode):
     The children of this node.
     """
 
-    children_created_by_expansion: list[StatechartNode] = field(
-        default_factory=list,
-        init=False,
-        repr=False,
-        metadata=JSONMetadata(serialize=True).as_dict(),
-    )
+    expansion_copied: bool = field(default=False, init=False, repr=False)
     """
-    The children :meth:`expand` created, which a node built anew from this one creates
-    again when it expands. Sent along with the node, because a receiver does not expand
-    it again.
+    Whether this node was built anew holding the children another node created when it
+    expanded, so that it does not expand itself, see :meth:`StatechartNode.rebuilt_by`.
     """
 
     structuring_framework: Framework | None = None
@@ -2850,21 +2832,6 @@ class CompositeNode(StatechartNode):
         """
         return None
 
-    def finish_expanding(self, *, held_before_expanding: list[StatechartNode]) -> None:
-        """
-        Records the children :meth:`expand` created, see
-        :attr:`children_created_by_expansion`.
-
-        Called once, right after :meth:`expand`.
-
-        :param held_before_expanding: The children this node held before it expanded.
-        """
-        self.children_created_by_expansion = [
-            child
-            for child in self.nodes
-            if not any(child is held for held in held_before_expanding)
-        ]
-
     def check_children(self) -> None:
         """
         Rejects children this node cannot have, once the statechart is compiled and the
@@ -2953,18 +2920,13 @@ class CompositeNode(StatechartNode):
         the statechart as it is.
 
         :param child: One of :attr:`nodes`.
-        :param substitute: The node to list in its place, which counts as created by
-            :meth:`expand` if `child` does, see :attr:`children_created_by_expansion`.
+        :param substitute: The node to list in its place.
         """
         self.set_children(
             children=[
                 substitute if listed is child else listed for listed in self.nodes
             ]
         )
-        self.children_created_by_expansion = [
-            substitute if created is child else created
-            for created in self.children_created_by_expansion
-        ]
 
     def take_over(self, *, node: StatechartNode) -> None:
         """

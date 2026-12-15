@@ -16,7 +16,7 @@ from coraplex.datastructures.enums import DetectionTechnique
 from coraplex.datastructures.trajectory import PoseTrajectory
 from coraplex.exceptions import NoFloorBelowRobot
 from coraplex.plans.plan_transformation import PlanRewriting
-from coraplex.robot_plans.actions.base import Action, GoalWithBaseHeld
+from coraplex.robot_plans.actions.base import Action
 from coraplex.robot_plans.actions.composite.carrying import CarryAction
 from coraplex.robot_plans.actions.composite.facing import FaceAndLookAtAction
 from coraplex.robot_plans.actions.composite.searching import (
@@ -70,6 +70,7 @@ from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.monitors.overwrite_state_monitors import SetOdometry
 from giskardpy.motion_statechart.tasks.align_planes import KeepHeldBodyUpright
 from giskardpy.motion_statechart.tasks.cartesian_tasks import (
+    CartesianPoseStraight,
     CartesianPose,
     HoldPose,
 )
@@ -1780,12 +1781,12 @@ def test_moving_the_manipulator_relaxes_collisions_only_when_allowed(
     assert len(nodes_of_type(forbidden, CartesianPose)) == 1
 
 
-def test_moving_the_manipulator_holds_the_base_beside_its_pose(
+def test_moving_the_manipulator_hands_what_accompanies_it_to_its_pose(
     multiple_robot_apartment_context,
 ) -> None:
     """
-    The hold on the base runs in a parallel beside the pose rather than in it, so the
-    pose holds only its own tasks.
+    The hold on the base runs in the pose itself, rather than in another parallel around
+    it, so that the motion is a level shallower.
     """
     world, robot, extensions = multiple_robot_apartment_context
     with world.modify_world():
@@ -1800,16 +1801,16 @@ def test_moving_the_manipulator_holds_the_base_beside_its_pose(
 
     [pose] = nodes_of_type(action, CartesianPose)
     [hold_base] = nodes_of_type(action, HoldPose)
-    assert hold_base.parent_node is pose.parent_node
-    assert nodes_of_type(action, Parallel) == [pose.parent_node, pose]
+    assert hold_base.parent_node is pose
+    assert nodes_of_type(action, Parallel) == [pose]
 
 
-def test_a_tool_center_point_goal_runs_beside_the_hold_on_the_base(
+def test_a_pose_of_the_tool_center_point_holds_what_accompanies_it(
     multiple_robot_apartment_context,
 ) -> None:
     """
-    The hold on the base runs in a parallel beside the pose rather than in it, so the
-    pose holds only its own tasks.
+    Every reach moves the tool center point through this goal, so a parallel around it
+    would make every reach a level deeper.
     """
     world, robot, extensions = multiple_robot_apartment_context
     with world.modify_world():
@@ -1824,10 +1825,8 @@ def test_a_tool_center_point_goal_runs_beside_the_hold_on_the_base(
 
     goal = action.tool_center_point_goal(target=Pose3Dimensional(), arm=arm)
 
-    assert (type(goal), [type(node) for node in goal.nodes]) == (
-        GoalWithBaseHeld,
-        [CartesianPose, HoldPose],
-    )
+    assert isinstance(goal, (CartesianPose, CartesianPoseStraight))
+    assert [type(node) for node in goal.nodes] == [HoldPose]
 
 
 @pytest.mark.parametrize(
@@ -1859,8 +1858,7 @@ def test_a_tool_center_point_goal_approaches_at_the_speed_asked_for(
         cruise_linear_velocity=cruise_linear_velocity,
     )
 
-    [pose] = [node for node in [goal, *goal.nodes] if isinstance(node, CartesianPose)]
-    assert pose.cruise_linear_velocity == expected_cruise_linear_velocity
+    assert goal.cruise_linear_velocity == expected_cruise_linear_velocity
 
 
 @pytest.mark.parametrize(
@@ -1892,8 +1890,7 @@ def test_a_tool_center_point_goal_turns_at_the_speed_asked_for(
         cruise_angular_velocity=cruise_angular_velocity,
     )
 
-    [pose] = [node for node in [goal, *goal.nodes] if isinstance(node, CartesianPose)]
-    assert pose.cruise_angular_velocity == expected_cruise_angular_velocity
+    assert goal.cruise_angular_velocity == expected_cruise_angular_velocity
 
 
 def test_a_reach_approaches_at_its_tuned_speeds(

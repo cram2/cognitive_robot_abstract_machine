@@ -15,7 +15,6 @@ from cramph.context import StatechartContext
 from coraplex.plans.executors import PlanExecutor, KinematicallySimulatedPlanExecutor
 from coraplex.plans.failures import MotionMadeNoProgress
 from giskardpy.motion_statechart.exceptions import PositionLimitBlockedError
-from coraplex.robot_plans.actions.base import GoalWithBaseHeld
 from coraplex.robot_plans.actions.core.container import CloseAction
 from coraplex.robot_plans.actions.core.misc import MoveToReach
 from coraplex.robot_plans.actions.core.navigation import (
@@ -531,10 +530,11 @@ def reaching_goals_of(action: ReachAction) -> list[StatechartNode]:
 def lifting_goal_of(action: PickUpAction) -> StatechartNode:
     """
     :return: The goal of an expanded pick up action lifting the grasped object, which
-        runs beside the hold on the base only where the robot stands still.
+        runs in a parallel only where something accompanies it, such as the hold on the
+        base of a robot that stands still.
     """
     lift = action.nodes[-1]
-    return lift.nodes[0] if isinstance(lift, GoalWithBaseHeld) else lift
+    return lift.nodes[0] if type(lift) is Parallel else lift
 
 
 @pytest.mark.parametrize("build_executor", [simulated_executor, robot_executor])
