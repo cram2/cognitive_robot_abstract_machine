@@ -35,6 +35,7 @@ from krrood.patterns.interface import Interface
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import (
     DerivedGenericParameter,
+    MemberTypeDerivedGenericParameter,
     SubClassSafeGeneric,
 )
 from krrood.utils import get_generic_type_parameters
@@ -976,6 +977,63 @@ def test_a_derived_parameter_is_read_from_the_type_its_source_is_bound_to():
         reading_field.name: reading_field.type
         for reading_field in fields(LengthReading)
     } == {"measurement": Metres, "unit": str}
+
+
+def test_a_member_type_derived_parameter_is_read_from_a_class_that_is_not_generic():
+    """
+    A class that binds its source parameter to a class that is not generic reports the
+    derived parameter as bound to the member type read from that class, and narrows the
+    fields typed with it.
+    """
+    ContentType = TypeVar("ContentType")
+    PackageType = TypeVar("PackageType")
+
+    class Parcel:
+        """
+        A package that is not generic, whose contents are of its nested class.
+        """
+
+        class Content:
+            """
+            What a parcel holds.
+            """
+
+    @dataclass(kw_only=True)
+    class Delivery(Generic[PackageType], SubClassSafeGeneric):
+        """
+        A delivered content, whose type the package type fixes.
+        """
+
+        content: ContentType
+        """
+        What was delivered.
+        """
+
+        @classproperty
+        def derived_generic_parameters(cls) -> tuple[DerivedGenericParameter, ...]:
+            return (
+                MemberTypeDerivedGenericParameter(
+                    parameter=ContentType,
+                    source=PackageType,
+                    member_type=lambda package: package.Content,
+                ),
+            )
+
+    @dataclass(kw_only=True)
+    class ParcelDelivery(Delivery[Parcel]):
+        """
+        A delivery of a parcel.
+        """
+
+    assert not Delivery.binds_generic_parameter(parameter=ContentType)
+    assert (
+        ParcelDelivery.get_type_of_generic_parameter(parameter=ContentType)
+        is Parcel.Content
+    )
+    assert {
+        delivery_field.name: delivery_field.type
+        for delivery_field in fields(ParcelDelivery)
+    } == {"content": Parcel.Content}
 
 
 def test_a_derived_parameter_is_read_from_a_generic_class_given_type_arguments():
