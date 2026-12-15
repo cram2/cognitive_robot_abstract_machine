@@ -118,3 +118,23 @@ class DuplicateGraphNode(QuestionError):
 
     def message(self) -> str:
         return f"The graph already holds a node {self.identifier!r}."
+
+
+@dataclass
+class MalformedQuestionDocument(QuestionError):
+    """
+    A request document that lacks what the engine needs or holds a value it does not know.
+    """
+
+    document: str
+    """
+    Which document it is.
+    """
+
+    missing: str
+    """
+    The field that is missing or holds an unknown value.
+    """
+
+    def message(self) -> str:
+        return f"The {self.document} document has no valid {self.missing!r}."

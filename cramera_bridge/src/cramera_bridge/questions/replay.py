@@ -12,7 +12,7 @@ from datetime import datetime
 from typing_extensions import Optional, Sequence
 
 from cramera_protocol.bundle.trajectory import Trajectory
-from cramera_protocol.questions import ReplayWindow
+from cramera_bridge.questions.contract import ReplayWindow
 
 REPLAY_LEAD_SECONDS = 1.0
 """
