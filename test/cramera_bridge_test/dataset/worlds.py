@@ -54,6 +54,16 @@ CUP_MESH = MESHES / "cup.obj"
 An OBJ mesh with a material library beside it.
 """
 
+ROS_PACKAGE_NAME = "cramera_test_objects"
+"""
+The name of the ROS package the ``ros_package`` fixture writes the cup's mesh into.
+"""
+
+PACKAGED_CUP = f"package://{ROS_PACKAGE_NAME}/objects/{CUP_MESH.name}"
+"""
+The ``package://`` reference to the cup's mesh in :data:`ROS_PACKAGE_NAME`.
+"""
+
 ROBOT_NAMES = ("carrier", "refiller")
 """
 The names of the robots of :class:`TwoRobots`, in the order they perform their plans.

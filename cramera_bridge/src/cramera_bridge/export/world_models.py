@@ -21,7 +21,11 @@ from cramera_bridge.export.assets import (
     MaterialLibrary,
     MeshFormat,
 )
-from cramera_bridge.export.textures import SurfaceFile, TexturedSurface
+from cramera_bridge.export.textures import (
+    ColouredSurface,
+    SurfaceFile,
+    TexturedSurface,
+)
 from cramera_bridge.export.urdf import ModelReport, UrdfDocument
 from cramera_bridge.export.world_annotations import WorldAnnotations
 from cramera_bridge.geometry import (
@@ -30,6 +34,7 @@ from cramera_bridge.geometry import (
     PublishedScale,
     SIZE_PRECISION,
 )
+from cramera_bridge.mesh_files import existing_mesh_file
 from cramera_bridge.names import class_path
 from cramera_bridge.robots import RobotParts, RobotRoster
 from cramera_protocol.bundle.files import BundleFile
@@ -312,7 +317,7 @@ class ObjectFiles:
         :param key: The object's key in the trajectory's object poses.
         :param spawn: The object's pose before the run.
         :return: The object: a combined binary glTF mesh when a shape has a
-            :class:`TexturedSurface`, a box for a single untransformed box, a copied
+            :class:`TexturedSurface` or a colour with an opacity below 1, a box for a single untransformed box, a copied
             mesh for a single untransformed mesh at unit scale, a combined binary glTF
             mesh when a mesh file carries a texture, a combined OBJ mesh otherwise, and
             no geometry or colour for a body without shapes.
@@ -323,13 +328,17 @@ class ObjectFiles:
         if not shapes:
             return description
         for shape in shapes:
-            if isinstance(shape, Mesh) and not Path(shape.filename).is_file():
-                raise MissingMeshFile(Path(shape.filename))
+            if isinstance(shape, Mesh) and existing_mesh_file(shape) is None:
+                raise MissingMeshFile(shape.filename)
         description.color = PublishedColor(shapes[0].color).hexadecimal()
         description.height = self.height_of(shapes)
         surfaces = [TexturedSurface.of(shape) for shape in shapes]
-        if any(surface is not None for surface in surfaces):
-            self.write_textured_surfaces(body, shapes, surfaces, key, description)
+        translucent = any(ColouredSurface(shape).opacity < 1 for shape in shapes)
+        if translucent or any(surface is not None for surface in surfaces):
+            # an OBJ vertex colour has no opacity, a glTF material has
+            self.write_textured_surfaces(
+                body, shapes, surfaces, key, description, translucent
+            )
             return description
         if len(shapes) == 1 and self.is_untransformed(shapes[0]):
             if isinstance(shapes[0], Box):
@@ -341,7 +350,9 @@ class ObjectFiles:
         if any(isinstance(shape, Mesh) and shape.is_textured for shape in shapes):
             # an OBJ holds one image, so combining packs the textures into it and
             # breaks every texture that repeats across a face
-            self.write_textured_surfaces(body, shapes, surfaces, key, description)
+            self.write_textured_surfaces(
+                body, shapes, surfaces, key, description, False
+            )
             return description
         self.combine_meshes(body, shapes, key, description)
         return description
@@ -385,11 +396,11 @@ class ObjectFiles:
         """
         Copy a mesh file with the files it references.
 
-        :param mesh: The mesh shape.
+        :param mesh: The mesh shape, whose file :meth:`describe` found.
         :param key: The object's key.
         :param description: The description receiving the mesh and material library.
         """
-        source = Path(mesh.filename)
+        source = existing_mesh_file(mesh)
         assets = BundledAssets(bundle_root=self.output_directory, work=self.work)
         destination = self.object_directory(key) / source.name
         assets.copy_mesh(source, destination)
@@ -439,6 +450,21 @@ class ObjectFiles:
 
         self.work.do(export)
 
+    @staticmethod
+    def surface_of(
+        shape: Shape, surface: Optional[TexturedSurface], translucent: bool
+    ) -> Trimesh:
+        """
+        :param shape: A shape.
+        :param surface: Its textured surface, or None for a shape drawn in its colour.
+        :param translucent: Whether a shape of the body is translucent.
+        :return: The shape's surface: its texture, a material of its colour when the
+            body is translucent, or the shape's own mesh.
+        """
+        if surface is not None:
+            return surface.mesh
+        return ColouredSurface(shape).mesh() if translucent else shape.mesh
+
     def write_textured_surfaces(
         self,
         body: Body,
@@ -446,10 +472,11 @@ class ObjectFiles:
         surfaces: List[Optional[TexturedSurface]],
         key: str,
         description: ObjectDescription,
+        translucent: bool,
     ) -> None:
         """
         Write the shapes, each at its pose in the body, as one binary glTF mesh that
-        keeps their textures.
+        keeps their textures and the opacity of their colours.
 
         :param body: The body.
         :param shapes: Its shapes.
@@ -457,10 +484,12 @@ class ObjectFiles:
             in its colour.
         :param key: The object's key.
         :param description: The description receiving the mesh.
+        :param translucent: Whether a shape's colour is translucent, so that every shape
+            drawn in its colour gets a material of it.
         """
         snapshots = [
             ShapeSnapshot(
-                mesh=shape.mesh if surface is None else surface.mesh,
+                mesh=self.surface_of(shape, surface, translucent),
                 origin=shape.origin.to_np(),
             )
             for shape, surface in zip(shapes, surfaces)

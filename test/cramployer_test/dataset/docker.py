@@ -64,7 +64,7 @@ class RecordedCommandName(StrEnum):
 
 
 # %% Command recording
-@dataclass
+@dataclass(kw_only=True)
 class CommandRecorder:
     """Record Docker arguments and supply container and checkout responses."""
 
@@ -84,7 +84,7 @@ class CommandRecorder:
     source_checkout: str = ""
     """Source checkout reported by the configuration command."""
 
-    def record(self, arguments: list[str]) -> int:
+    def record(self, *, arguments: list[str]) -> int:
         """Record an invocation, emit its response, and return its exit status."""
         with self.command_log.open("a") as stream:
             stream.write(json.dumps(arguments) + "\n")
@@ -106,9 +106,9 @@ class CommandRecorder:
 if __name__ == "__main__":
     raise SystemExit(
         CommandRecorder(
-            Path(os.environ[FixtureEnvironment.COMMAND_LOG]),
-            os.environ.get(FixtureEnvironment.RUNNING_CONTAINERS, ""),
-            os.environ.get(FixtureEnvironment.SOURCE_DIRECTORY, ""),
+            command_log=Path(os.environ[FixtureEnvironment.COMMAND_LOG]),
+            running_containers=os.environ.get(FixtureEnvironment.RUNNING_CONTAINERS, ""),
+            source_directory=os.environ.get(FixtureEnvironment.SOURCE_DIRECTORY, ""),
             failure_argument=os.environ.get(FixtureEnvironment.FAILURE_ARGUMENT, ""),
             failure_status=int(
                 os.environ.get(
@@ -116,5 +116,5 @@ if __name__ == "__main__":
                 )
             ),
             source_checkout=os.environ.get(EnvironmentVariable.SOURCE_CHECKOUT, ""),
-        ).record(sys.argv[1:])
+        ).record(arguments=sys.argv[1:])
     )

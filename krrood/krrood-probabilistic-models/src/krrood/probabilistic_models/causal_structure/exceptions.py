@@ -362,6 +362,55 @@ class RequiredEdgesFormACycle(ProbabilisticModelException):
         return "Remove the required edge that closes the cycle."
 
 
+@dataclass(kw_only=True)
+class UnsupportedRequiredOrForbiddenEdges(ProbabilisticModelException):
+    """
+    Raised when required or forbidden edges are given to a learner that takes only
+    tiers, which it reads as which directed paths may exist.
+    """
+
+    kind: KnowledgeKind
+    """
+    The kind of edges given.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The learner takes only tiers, as which directed paths may exist, and "
+            f"cannot use {self.kind}, which name direct edges."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Give tiers instead, or learn with the Peter-Clark algorithm."
+
+
+@dataclass(kw_only=True)
+class FewValuedColumns(ProbabilisticModelException):
+    """
+    Raised when a learner of continuous columns is given columns of a few values, which
+    its model of the columns does not describe.
+    """
+
+    column_names: list[str]
+    """
+    The names of the columns of few values.
+    """
+
+    maximum_value_count: int
+    """
+    The most distinct values a column may hold and still be refused.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{', '.join(self.column_names)} hold at most {self.maximum_value_count} "
+            "distinct values, too few for a continuous column."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Learn from these columns with a learner of discrete columns."
+
+
 # %% adjustment sets
 
 

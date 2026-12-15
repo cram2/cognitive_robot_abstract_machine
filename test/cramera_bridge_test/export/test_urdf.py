@@ -40,12 +40,14 @@ from semantic_digital_twin.world_description.connections import (
 from semantic_digital_twin.world_description.degree_of_freedom import (
     DegreeOfFreedomLimits,
 )
+from semantic_digital_twin.world_description.geometry import Mesh
 from semantic_digital_twin.world_description.world_entity import Body
 
 from ..dataset.bundles import BUNDLED_CUP_URDF, HINGED_CABINET_MJCF
 from ..dataset.worlds import (
     BRICKS_TEXTURE,
     CUP_MESH,
+    PACKAGED_CUP,
     UV_MAPPED_MESH,
     WrittenSurface,
 )
@@ -155,6 +157,25 @@ def test_a_mesh_is_copied_with_its_material_library(kitchen, tmp_path):
     assert bundled.read_bytes() == CUP_MESH.read_bytes()
     assert (bundled.parent / "cup.mtl").is_file()
     assert report.missing == []
+
+
+def test_a_mesh_named_by_its_ros_package_is_copied(kitchen, tmp_path, ros_package):
+    [mesh] = kitchen.cup.visual.shapes
+    mesh.filename = PACKAGED_CUP
+    report = document(kitchen.world, tmp_path / "bundle").write([kitchen.cup], "cup")
+    written = links_of(tmp_path / "bundle" / report.urdf)[str(kitchen.cup.name)]
+    filename = written.find("visual/geometry/mesh").attrib[UrdfAttribute.FILENAME]
+    assert (tmp_path / "bundle" / filename).read_bytes() == CUP_MESH.read_bytes()
+    assert report.missing == []
+
+
+def test_a_mesh_without_its_file_is_reported_as_the_shape_names_it(kitchen, tmp_path):
+    filename = f"package://no_such_cramera_package/objects/{CUP_MESH.name}"
+    writer = document(kitchen.world, tmp_path / "bundle")
+    geometry = ElementTree.Element(UrdfElement.GEOMETRY)
+    writer.add_mesh(geometry, Mesh(filename=filename))
+    assert geometry.find(UrdfElement.MESH).attrib[UrdfAttribute.FILENAME] == filename
+    assert writer.assets.missing == [filename]
 
 
 # %% textures
