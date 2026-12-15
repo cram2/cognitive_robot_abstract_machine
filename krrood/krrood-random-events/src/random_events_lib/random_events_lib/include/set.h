@@ -68,7 +68,7 @@ public:
     std::size_t hash() const override;
 
     /**
-     * Two set elements are equal if their positions are equal; the number of all elements is not considered.
+     * Two set elements are equal if they are at the same position of collections of the same size.
      *
      * @param other The other simple set.
      * @return True if they are equal.
@@ -78,7 +78,7 @@ public:
     std::string non_empty_to_string() override;
 
     /**
-     * Set elements are ordered by their position; the number of all elements is not considered.
+     * Set elements are ordered by the size of their collection, then by their position.
      *
      * @param other The other simple set.
      * @return True if this comes before the other.

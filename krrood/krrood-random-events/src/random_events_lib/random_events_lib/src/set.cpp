@@ -53,11 +53,17 @@ std::size_t SetElement::hash() const {
 }
 
 bool SetElement::operator==(const AbstractSimpleSet &other) {
-    return element_index == same_kind<SetElement>(other).element_index;
+    const auto &derived_other = same_kind<SetElement>(other);
+    return number_of_all_elements == derived_other.number_of_all_elements &&
+           element_index == derived_other.element_index;
 }
 
 bool SetElement::operator<(const AbstractSimpleSet &other) {
-    return element_index < same_kind<SetElement>(other).element_index;
+    const auto &derived_other = same_kind<SetElement>(other);
+    if (number_of_all_elements != derived_other.number_of_all_elements) {
+        return number_of_all_elements < derived_other.number_of_all_elements;
+    }
+    return element_index < derived_other.element_index;
 }
 
 std::string SetElement::non_empty_to_string() {

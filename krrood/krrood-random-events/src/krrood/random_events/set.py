@@ -115,7 +115,17 @@ class SetElement(AbstractSimpleSet):
     def non_empty_to_string(self) -> str:
         return str(self.element)
 
-    def __hash__(self):
+    def __eq__(self, other: SetElement) -> bool:
+        """
+        Two set elements are equal if they are the same element of the same tuple of all
+        elements.
+        """
+        return (
+            self.all_elements is other.all_elements
+            or self.all_elements == other.all_elements
+        ) and self.cpp_object == other.cpp_object
+
+    def __hash__(self) -> int:
         return hash(self.element)
 
     def __repr__(self):
@@ -204,19 +214,14 @@ class Set(AbstractCompositeSet):
     @classmethod
     def from_iterable(cls, *, iterable: Iterable) -> Self:
         """
-        :param iterable: The elements; a repeated element is one element, and ``None``
-            stands for the empty set element.
+        :param iterable: The elements; a repeated element is one element.
         :return: The set of every element, over all of them.
         """
         all_elements = tuple(dict.fromkeys(iterable))
         return cls.from_simple_sets(
             *[
-                (
-                    SetElement.from_data(element=None, all_elements=all_elements)
-                    if element is None
-                    else SetElement.from_index(index=index, all_elements=all_elements)
-                )
-                for index, element in enumerate(all_elements)
+                SetElement.from_index(index=index, all_elements=all_elements)
+                for index in range(len(all_elements))
             ]
         )
 
@@ -228,7 +233,7 @@ class Set(AbstractCompositeSet):
         return {element: index for index, element in enumerate(self.all_elements)}
 
     @cached_property
-    def cpp_set_elements(self) -> dict[Hashable, Any]:
+    def cpp_set_elements(self) -> dict[Hashable, rl.SetElement]:
         """
         The C++ set element of every element this set holds, by element.
         """

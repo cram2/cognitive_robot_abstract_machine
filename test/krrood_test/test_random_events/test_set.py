@@ -200,13 +200,11 @@ def test_a_set_holding_an_empty_set_element_finds_its_other_elements():
     assert domain.set_element_of(element="blue") is None
 
 
-def test_a_set_from_values_that_include_none_holds_the_set_element_of_each():
-    all_elements = (None, "red", "green")
-    assert Set.from_iterable(iterable=all_elements) == Set.from_simple_sets(
-        *[
-            SetElement.from_data(element=element, all_elements=all_elements)
-            for element in all_elements
-        ]
+def test_a_set_from_values_that_include_none_holds_none_at_its_position():
+    domain = Set.from_iterable(iterable=(None, "red", "green"))
+    assert (
+        domain.set_element_of(element=None).element_index
+        == domain.element_indices[None]
     )
 
 
@@ -254,3 +252,18 @@ def test_a_set_element_knows_the_position_of_its_element():
 
 def test_the_empty_set_element_has_no_position():
     assert SetElement.from_data(element=None, all_elements=(1, 2)).element_index == -1
+
+
+# %% equality of set elements over different elements
+
+
+def test_set_elements_at_the_same_position_of_other_elements_differ():
+    assert SetElement.from_data(
+        element="red", all_elements=("red", "green")
+    ) != SetElement.from_data(element="cat", all_elements=("cat", "dog"))
+
+
+def test_set_elements_of_equal_tuples_of_all_elements_are_equal():
+    assert SetElement.from_data(
+        element="green", all_elements=("red", "green")
+    ) == SetElement.from_data(element="green", all_elements=("red", "green"))

@@ -102,3 +102,12 @@ TEST(SetElement, EqualSetElementsHashAlike) {
 TEST(SetElement, PositionOutsideTheCollectionIsRejected) {
     EXPECT_THROW(SetElement(3, 3), std::invalid_argument);
 }
+
+TEST(SetElement, ElementsOfCollectionsOfDifferentSizesDiffer) {
+    EXPECT_FALSE(*make_shared_set_element(1, 3) == *make_shared_set_element(1, 4));
+}
+
+TEST(SetElement, ElementsOfSmallerCollectionsComeFirst) {
+    EXPECT_TRUE(*make_shared_set_element(2, 3) < *make_shared_set_element(1, 4));
+    EXPECT_FALSE(*make_shared_set_element(1, 4) < *make_shared_set_element(2, 3));
+}

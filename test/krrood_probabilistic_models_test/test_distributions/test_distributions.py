@@ -337,6 +337,50 @@ def test_the_mode_of_elements_with_equal_hashes_is_the_likelier_one(
     )
 
 
+# %% a domain holding None
+
+
+@pytest.fixture
+def none_holding_variable() -> Symbolic:
+    """
+    A symbolic variable whose domain holds ``None`` next to two letters.
+    """
+    return Symbolic(name="x", domain=Set.from_iterable(iterable=(None, "a", "b")))
+
+
+@pytest.fixture
+def none_holding_distribution(none_holding_variable) -> SymbolicDistribution:
+    """
+    A distribution taking ``None`` with probability 0.6 and ``"a"`` with 0.4.
+    """
+    return SymbolicDistribution.from_probabilities_of_elements(
+        variable=none_holding_variable, probabilities={None: 0.6, "a": 0.4}
+    )
+
+
+def test_the_support_holds_none_when_it_is_likely(
+    none_holding_distribution, none_holding_variable
+):
+    assert none_holding_distribution.univariate_support == (
+        none_holding_variable.make_value(value=[None, "a"])
+    )
+
+
+def test_the_mode_is_none_when_it_is_likeliest(
+    none_holding_distribution, none_holding_variable
+):
+    assert (
+        none_holding_distribution.mode().event
+        == SimpleEvent.from_data({none_holding_variable: None}).as_composite_set()
+    )
+
+
+def test_none_is_plotted_with_its_probability(none_holding_distribution):
+    assert none_holding_distribution.probabilities_for_plotting()[str(None)] == (
+        pytest.approx(0.6)
+    )
+
+
 # %% events over a variable of the same name with another domain
 
 
