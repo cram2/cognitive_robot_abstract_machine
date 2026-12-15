@@ -7,9 +7,16 @@ from __future__ import annotations
 # %% Imports
 from dataclasses import dataclass, field
 
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from semantic_digital_twin.robots.robot_parts import AbstractRobot, Camera
+from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.connections import Connection6DoF
+
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
-    RuntimeRobotWorldSource,
     RayTracingCameraConfiguration,
+    RuntimeRobotWorldSource,
     WorldDescriptorSource,
 )
 from robokudo.io.exceptions import (
@@ -20,12 +27,6 @@ from robokudo.io.exceptions import (
     RobotAnnotationMissing,
 )
 from robokudo.utils.module_loader import ModuleLoader
-from semantic_digital_twin.robots.robot_parts import AbstractRobot, Camera
-from krrood_spatial_math.spatial_types import (
-    HomogeneousTransformationMatrix3Dimensional,
-)
-from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.connections import Connection6DoF
 
 # %% Resolved camera context
 
@@ -56,7 +57,7 @@ class RayTracingContextResolver:
     Resolve and cache a ray-tracing context from a configured world source.
     """
 
-    camera_config: RayTracingCameraConfiguration
+    camera_configuration: RayTracingCameraConfiguration
     """
     Camera configuration whose source is resolved.
     """
@@ -85,7 +86,7 @@ class RayTracingContextResolver:
         if self._context is not None:
             return self._context
 
-        source = self.camera_config.source
+        source = self.camera_configuration.source
         if isinstance(source, WorldDescriptorSource):
             world = self._load_descriptor_world(source=source)
             camera = self._select_descriptor_camera(world=world, source=source)
@@ -179,7 +180,7 @@ class RayTracingContextResolver:
         :return: Newly constructed descriptor world.
         """
         world_descriptor = self.module_loader.load_world_descriptor(
-            ros_pkg_name=source.ros_package,
+            ros_package_name=source.ros_package,
             module_name=source.descriptor_name,
         )
         return world_descriptor.world

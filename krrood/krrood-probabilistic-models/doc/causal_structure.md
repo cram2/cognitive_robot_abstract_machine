@@ -68,6 +68,40 @@ supplies or checks that set. Estimation stays in the circuit; nothing in
   with the Bayesian Dirichlet equivalent uniform score instead; it needs at least three
   columns that vary, and the domain causal knowledge only orients the edges it leaves
   undirected.
+  `learning.GreedyRelaxationsOfTheSparsestPermutationStructureLearner` searches over
+  orders of the variables with GRaSP (Lam, Andrews and Ramsey, 2022) and the same score.
+  It assumes no hidden common cause and is pointwise consistent under assumptions
+  weaker than faithfulness; causal-learn tucks any edge at the first level of its
+  search and only covered edges deeper, shuffling with a seeded `random`.
+  `learning.BestOrderScoreSearchStructureLearner` runs BOSS (Andrews et al., 2023):
+  causal-learn's order search followed by `learning.BackwardEquivalenceSearch`, the
+  backward phase of greedy equivalence search, which the paper's proof of asymptotic
+  correctness needs and causal-learn leaves out. The three score-based learners apply
+  tiers, required and forbidden edges after the search, giving the maximally oriented
+  graph, and raise `LearnedGraphViolatesEdgeConstraints` where the found graph breaks
+  them: a forbidden directed edge, a required edge missing or reversed, or an adjacency
+  forbidden both ways.
+  On numbers, the constraint-based learners test with Fisher's z (linear Gaussian
+  columns), the kernel-based test or its randomized approximation (any dependence), and
+  the score-based ones score with the Bayesian information criterion, its penalty set
+  to Schwarz's 0.5 unless given; the columns are then scaled to unit variance instead of
+  discretized, and a column holding no numbers raises `NonNumericColumns`.
+  `learning.ExactScoreSearchStructureLearner` finds the graph of the globally best
+  Bayesian information criterion by A* (Yuan and Malone, 2013) or dynamic programming
+  (Silander and Myllymäki, 2006) on continuous columns, among the graphs obeying the
+  tiers and the required and forbidden edges, and returns its equivalence class
+  oriented by them. Its criterion always takes Schwarz's penalty. Its time and memory
+  grow exponentially, so it refuses more than 15 variables by default.
+  `learning.DirectLinearNonGaussianStructureLearner` runs DirectLiNGAM (Shimizu et al.,
+  2011) on continuous columns: under linear relations with non-Gaussian noise and no
+  hidden common cause it identifies the graph itself, not only its equivalence class.
+  It refuses columns of at most ten distinct values. It takes tiers, read as which
+  directed paths may exist, and refuses required and forbidden edges.
+  `learning.ChangingDistributionStructureLearner` runs phases 1 and 2 of CD-NOD (Huang
+  et al., 2020) on rows from several domains or regimes, with the regime as a context
+  column whose edges point away from it, so an edge from the context marks a mechanism
+  that changes. It assumes any hidden common cause is a function of the context;
+  causal-learn does not implement phase 3, orientation by independent changes.
   `learning.FastCausalInferenceStructureLearner` allows hidden confounders, see
   {ref}`section:hidden-confounders`.
   `learning.RelationalCausalStructureLearner` does the same with any learner on a

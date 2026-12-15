@@ -22,14 +22,14 @@ class AuthorizationSetting(StrEnum):
 
 
 # %% Authorization behavior
-@dataclass
+@dataclass(kw_only=True)
 class DesktopAuthorization:
     """Read fixture cookies and store imported container authorization."""
 
     cookie_file: Path
     """File supplying the desktop authorization records."""
 
-    def execute(self, arguments: list[str]) -> None:
+    def execute(self, *, arguments: list[str]) -> None:
         """Respond to cookie listing and file-import commands."""
         if arguments[0] == AuthorizationSetting.LIST:
             sys.stdout.write(self.cookie_file.read_text())
@@ -39,6 +39,6 @@ class DesktopAuthorization:
 
 # %% Executable
 if __name__ == "__main__":
-    DesktopAuthorization(Path(os.environ[AuthorizationSetting.COOKIE_FILE])).execute(
-        sys.argv[1:]
+    DesktopAuthorization(cookie_file=Path(os.environ[AuthorizationSetting.COOKIE_FILE])).execute(
+        arguments=sys.argv[1:]
     )

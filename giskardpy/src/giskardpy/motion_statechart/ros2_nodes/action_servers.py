@@ -6,7 +6,7 @@ result.
 from __future__ import annotations
 
 import logging
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from dataclasses import dataclass, field
 from functools import partial
 from threading import Lock
@@ -29,7 +29,13 @@ from std_msgs.msg import Header
 from typing_extensions import Callable, TypeVar, Generic
 
 import krrood.symbolic_math.symbolic_math as sm
+from krrood.exceptions import UnboundGenericParameter
 from krrood.patterns.classproperty import classproperty
+from krrood.patterns.subclass_safe_generic import (
+    DerivedGenericParameter,
+    MemberTypeDerivedGenericParameter,
+    SubClassSafeGeneric,
+)
 from cramph.node import EndedByOwner
 from cramph.context import ContextExtension
 from cramph.data_types import LifeCycleValue, ObservationStateValue
@@ -44,10 +50,25 @@ logger = logging.getLogger(__name__)
 
 
 Action = TypeVar("Action")
-ActionGoal = TypeVar("ActionGoal")
-ActionResult = TypeVar("ActionResult")
-ActionFeedback = TypeVar("ActionFeedback")
+"""
+The ROS action a task calls.
+"""
 
+ActionGoal = TypeVar("ActionGoal")
+"""
+The goal message of :data:`Action`.
+"""
+
+ActionResult = TypeVar("ActionResult")
+"""
+The result message of :data:`Action`.
+"""
+
+ActionResultResponse = TypeVar("ActionResultResponse")
+"""
+The response an action client receives for a goal of :data:`Action`, wrapping the goal's
+status and its :data:`ActionResult`.
+"""
 
 # %% goals sent to an action server
 
@@ -77,6 +98,11 @@ class SentGoal:
     Whether the server sent the goal's result.
     """
 
+    is_rejected: bool = field(init=False, default=False)
+    """
+    Whether the server rejected the goal before the task stopped pursuing it.
+    """
+
     _lock: Lock = field(init=False, default_factory=Lock, repr=False)
     """
     Orders cancelling, which runs on the ticking thread, against the server's responses,
@@ -99,7 +125,7 @@ class SentGoal:
         self, *, goal_handle: ClientGoalHandle, record_response: Callable[[], None]
     ) -> None:
         """
-        Calls `record_response` unless the goal is cancelled.
+        Records a rejection and calls `record_response` unless the goal is cancelled.
 
         A goal the server accepted after it was cancelled is cancelled on the server.
         """
@@ -107,6 +133,7 @@ class SentGoal:
             if goal_handle.accepted:
                 self.goal_handle = goal_handle
             if not self.is_cancelled:
+                self.is_rejected = not goal_handle.accepted
                 record_response()
                 return
             if goal_handle.accepted:
@@ -130,21 +157,19 @@ class SentGoal:
 class ActionServerTask(
     MotionStatechartNode,
     EndedByOwner,
-    ABC,
-    Generic[Action, ActionGoal, ActionResult, ActionFeedback],
+    Generic[Action],
+    SubClassSafeGeneric,
 ):
     """
     Abstract base class for tasks that call a ROS2 action server.
+
+    A subclass binds :data:`Action` to the ROS action it calls, which fixes the goal,
+    result and feedback messages as its ``Goal``, ``Result`` and ``Feedback``.
     """
 
     action_topic: str = field(kw_only=True)
     """
     Topic name for the action server.
-    """
-
-    message_type: type[Action] = field(kw_only=True)
-    """
-    Fully specified goal message that can be send out.
     """
 
     _action_client: ActionClient = field(init=False)
@@ -157,9 +182,9 @@ class ActionServerTask(
     Goal to send to the action server.
     """
 
-    _result: ActionResult | None = field(init=False, default=None)
+    _result: ActionResultResponse | None = field(init=False, default=None)
     """
-    The result of the goal last sent, None until it arrived.
+    The response the server sent for the goal last sent, None until it arrived.
     """
 
     _sent_goal: SentGoal | None = field(init=False, default=None)
@@ -171,12 +196,73 @@ class ActionServerTask(
     def required_context_extensions(cls) -> tuple[type[ContextExtension], ...]:
         return super().required_context_extensions + (RosContextExtension,)
 
+    @classproperty
+    def derived_generic_parameters(cls) -> tuple[DerivedGenericParameter, ...]:
+        """
+        The goal, result and result response messages, read from the action.
+        """
+        return (
+            MemberTypeDerivedGenericParameter(
+                parameter=ActionGoal,
+                source=Action,
+                member_type=lambda action: action.Goal,
+            ),
+            MemberTypeDerivedGenericParameter(
+                parameter=ActionResult,
+                source=Action,
+                member_type=lambda action: action.Result,
+            ),
+            MemberTypeDerivedGenericParameter(
+                parameter=ActionResultResponse,
+                source=Action,
+                member_type=lambda action: action.Impl.GetResultService.Response,
+            ),
+        )
+
+    @classproperty
+    def message_type(cls) -> type[Action]:
+        """
+        The ROS action this task calls.
+
+        :raises UnboundGenericParameter: If the class binds no action.
+        """
+        return cls.get_type_of_generic_parameter(parameter=Action)
+
+    def __post_init__(self) -> None:
+        """
+        :raises UnboundGenericParameter: If the class binds no action.
+        """
+        super().__post_init__()
+        if not self.binds_generic_parameter(parameter=Action):
+            raise UnboundGenericParameter(affected_class=type(self), parameter=Action)
+
     @abstractmethod
     def build_action_goal(self) -> None:
         """
         Build the goal message this node sends to the action server.
         """
         ...
+
+    @abstractmethod
+    def is_goal_reached(self, *, result: ActionResult) -> bool:
+        """
+        :return: Whether `result`, the result the server sent for the goal last sent,
+            reports that goal reached.
+        """
+        ...
+
+    def on_tick(self) -> ObservationStateValue:
+        """
+        :return: ``FALSE`` once the server rejected the goal last sent, ``UNKNOWN``
+            until its result arrived, and then whether :meth:`is_goal_reached` holds.
+        """
+        if self._sent_goal is not None and self._sent_goal.is_rejected:
+            return ObservationStateValue.FALSE
+        if self._result is None:
+            return ObservationStateValue.UNKNOWN
+        if self.is_goal_reached(result=self._result.result):
+            return ObservationStateValue.TRUE
+        return ObservationStateValue.FALSE
 
     def set_up(self) -> None:
         """
@@ -319,14 +405,7 @@ class ActionServerTask(
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class NavigateActionServerTask(
-    ActionServerTask[
-        NavigateToPose,
-        NavigateToPose.Goal,
-        NavigateToPose.Result,
-        NavigateToPose.Feedback,
-    ]
-):
+class NavigateActionServerTask(ActionServerTask[NavigateToPose]):
     """
     Node for calling a Navigation2 ROS2 action server to navigate to a given pose.
     """
@@ -391,17 +470,11 @@ class NavigateActionServerTask(
         Differs from :meth:`ActionServerTask.result_callback` in logging the navigation
         status and error code.
         """
-        # TODO: Check the ._result.result calls against a running action server because I'm not sure if all of them are correct
         super().result_callback(future=future)
         logger.info(
-            f"Finished navigation with response status: {self._result.result.status} and result code: {self._result.error_code}"
+            f"Finished navigation with response status: {self._result.status} and "
+            f"error code: {self._result.result.error_code}"
         )
 
-    def on_tick(self) -> ObservationStateValue:
-        if self._result.result:
-            return (
-                ObservationStateValue.TRUE
-                if self._result.error_code == NavigateToPose.Result.NONE
-                else ObservationStateValue.FALSE
-            )
-        return ObservationStateValue.UNKNOWN
+    def is_goal_reached(self, *, result: NavigateToPose.Result) -> bool:
+        return result.error_code == NavigateToPose.Result.NONE

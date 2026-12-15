@@ -20,8 +20,8 @@ from semantic_digital_twin.adapters.sensors.lidar import Lidar, LidarSource
 from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidExternalCollisions,
     AvoidSelfCollisions,
-    SelfCollisionMatrixRule,
 )
+from semantic_digital_twin.adapters.srdf import CollisionSRDF
 from semantic_digital_twin.datastructures.definitions import (
     JointName,
     GripperState,
@@ -55,6 +55,7 @@ from semantic_digital_twin.robots.robot_parts import (
     EndEffector,
 )
 from semantic_digital_twin.datastructures.camera_model import FieldOfViewCameraModel
+from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
     Vector3Dimensional,
@@ -465,7 +466,8 @@ class TiagoRightArm(Arm[TiagoRightGripper]):
 @dataclass(eq=False, kw_only=True)
 class TiagoCamera(RobotCamera[FieldOfViewCameraModel]):
     """
-    Camera attached to its robot model's optical frame.
+    The camera in the Tiago's head, attached to its robot model's optical frame, which
+    iai_tiago_description gives 640 by 480 square pixels and 1.09956 radians across.
     """
 
     @classmethod
@@ -484,8 +486,9 @@ class TiagoCamera(RobotCamera[FieldOfViewCameraModel]):
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
-                    horizontal_angle=0.99483, vertical_angle=0.75049
-                )
+                    horizontal_angle=1.09956, vertical_angle=0.86162
+                ),
+                image_resolution=CameraResolution(width=640, height=480),
             ),
             minimal_height=1.0665,
             maximal_height=1.4165,
@@ -673,7 +676,7 @@ class Tiago(AbstractRobot, HasMobileBase[TiagoMobileBase]):
     def _get_root_body_name(cls) -> str:
         return "base_footprint"
 
-    def _setup_collision_rules(self):
+    def _setup_collision_rules(self) -> None:
         srdf_path = os.path.join(
             Path(files("semantic_digital_twin")).parent.parent,
             "resources",
@@ -681,8 +684,8 @@ class Tiago(AbstractRobot, HasMobileBase[TiagoMobileBase]):
             "tiago_from_our_robot.srdf",
         )
         self._world.collision_manager.add_ignore_collision_rule(
-            rule=SelfCollisionMatrixRule.from_collision_srdf(
-                file_path=srdf_path, world=self._world
+            rule=CollisionSRDF(srdf_file=Path(srdf_path)).load_self_collision_matrix(
+                world=self._world
             )
         )
         self._world.collision_manager.extend_default_rules(
@@ -1140,7 +1143,8 @@ class TiagoMujocoRightArm(Arm[TiagoMujocoRightGripper], ServoedByItsMujocoModel)
 @dataclass(eq=False, kw_only=True)
 class TiagoMujocoCamera(RobotCamera[FieldOfViewCameraModel]):
     """
-    Head-mounted camera with optical forward aligned to the head's positive X axis.
+    Head-mounted camera with optical forward aligned to the head's positive X axis, with
+    the image of :class:`TiagoCamera`.
     """
 
     @classmethod
@@ -1164,8 +1168,9 @@ class TiagoMujocoCamera(RobotCamera[FieldOfViewCameraModel]):
             ),
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
-                    horizontal_angle=0.99483, vertical_angle=0.75049
-                )
+                    horizontal_angle=1.09956, vertical_angle=0.86162
+                ),
+                image_resolution=CameraResolution(width=640, height=480),
             ),
             minimal_height=1.0665,
             maximal_height=1.4165,

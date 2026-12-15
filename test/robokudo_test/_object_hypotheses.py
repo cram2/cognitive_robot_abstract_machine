@@ -5,7 +5,6 @@ Object hypotheses as a perception pipeline reports them, for tests that consume 
 from __future__ import annotations
 
 import numpy as np
-
 from robokudo.types.annotation import (
     BoundingBox3DAnnotation,
     Classification,

@@ -21,8 +21,8 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidCollisionBetweenGroups,
     AvoidExternalCollisions,
     AvoidSelfCollisions,
-    SelfCollisionMatrixRule,
 )
+from semantic_digital_twin.adapters.srdf import CollisionSRDF
 from semantic_digital_twin.datastructures.camera_model import FieldOfViewCameraModel
 from semantic_digital_twin.datastructures.definitions import (
     GripperState,
@@ -584,7 +584,7 @@ class DAiSy(AbstractRobot, HasLeftRightArm[DAiSyLeftArm, DAiSyRightArm]):
     def _get_root_body_name(cls) -> str:
         return "table"
 
-    def _setup_collision_rules(self):
+    def _setup_collision_rules(self) -> None:
         srdf_path = os.path.join(
             Path(files("semantic_digital_twin")).parent.parent,
             "resources",
@@ -592,8 +592,8 @@ class DAiSy(AbstractRobot, HasLeftRightArm[DAiSyLeftArm, DAiSyRightArm]):
             "daisy.srdf",
         )
         self._world.collision_manager.add_ignore_collision_rule(
-            rule=SelfCollisionMatrixRule.from_collision_srdf(
-                file_path=srdf_path, world=self._world
+            rule=CollisionSRDF(srdf_file=Path(srdf_path)).load_self_collision_matrix(
+                world=self._world
             )
         )
 

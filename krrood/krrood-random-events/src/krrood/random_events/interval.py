@@ -21,20 +21,28 @@ class Bound(enum.IntEnum):
 
     CLOSED = 0
     """
-    Represents a closed bound, i. e. the element is included from the interval.
+    The bound value belongs to the interval.
     """
 
     OPEN = 1
     """
-    Represents an open bound, i. e. the element is excluded in the interval.
+    The bound value does not belong to the interval.
     """
+
+    def to_border_type(self) -> rl.BorderType:
+        """
+        :return: The border type the C++ library names this bound with.
+        """
+        return rl.BorderType(self.value)
 
 
 @dataclass(eq=False, kw_only=True)
 class SimpleInterval(sigma_algebra.AbstractSimpleSet):
     """
-    A simple interval.
-    A simple interval is the convex hull of two points.
+    A simple interval, the convex hull of two points.
+
+    A simple interval is a value: setting a bound replaces the C++ object it wraps, so
+    intervals that share that object keep theirs.
 
     .. attention::
         Use :py:func:`from_data` class method to create a simple interval from a dictionary, do not use the constructor directly.
@@ -42,9 +50,12 @@ class SimpleInterval(sigma_algebra.AbstractSimpleSet):
 
     cpp_object: rl.SimpleInterval = field(
         default_factory=lambda: rl.SimpleInterval(
-            0.0, 0.0, Bound.OPEN.value, Bound.OPEN.value
+            0.0, 0.0, rl.BorderType.OPEN, rl.BorderType.OPEN
         )
     )
+    """
+    The C++ simple interval, which holds the bounds and their types.
+    """
 
     @classmethod
     def from_data(
@@ -56,7 +67,9 @@ class SimpleInterval(sigma_algebra.AbstractSimpleSet):
         right: Bound = Bound.OPEN,
     ) -> Self:
         instance = cls.__new__(cls)
-        instance.cpp_object = rl.SimpleInterval(lower, upper, left.value, right.value)
+        instance.cpp_object = rl.SimpleInterval(
+            lower, upper, left.to_border_type(), right.to_border_type()
+        )
         return instance
 
     @property
@@ -67,8 +80,15 @@ class SimpleInterval(sigma_algebra.AbstractSimpleSet):
         return self.cpp_object.lower
 
     @lower.setter
-    def lower(self, value: float):
-        self.cpp_object.lower = value
+    def lower(self, value: float) -> None:
+        """
+        Replace the C++ object with one that has the new lower bound.
+
+        :param value: The new lower bound.
+        """
+        self.cpp_object = rl.SimpleInterval(
+            value, self.upper, self.cpp_object.left, self.cpp_object.right
+        )
 
     @property
     def upper(self) -> float:
@@ -78,8 +98,15 @@ class SimpleInterval(sigma_algebra.AbstractSimpleSet):
         return self.cpp_object.upper
 
     @upper.setter
-    def upper(self, value: float):
-        self.cpp_object.upper = value
+    def upper(self, value: float) -> None:
+        """
+        Replace the C++ object with one that has the new upper bound.
+
+        :param value: The new upper bound.
+        """
+        self.cpp_object = rl.SimpleInterval(
+            self.lower, value, self.cpp_object.left, self.cpp_object.right
+        )
 
     @property
     def left(self) -> Bound:
@@ -89,8 +116,15 @@ class SimpleInterval(sigma_algebra.AbstractSimpleSet):
         return Bound(self.cpp_object.left.value)
 
     @left.setter
-    def left(self, value: Bound):
-        self.cpp_object.left = rl.BorderType(value.value)
+    def left(self, value: Bound) -> None:
+        """
+        Replace the C++ object with one that has the new bound type of the lower bound.
+
+        :param value: The new bound type of the lower bound.
+        """
+        self.cpp_object = rl.SimpleInterval(
+            self.lower, self.upper, value.to_border_type(), self.cpp_object.right
+        )
 
     @property
     def right(self) -> Bound:
@@ -100,25 +134,28 @@ class SimpleInterval(sigma_algebra.AbstractSimpleSet):
         return Bound(self.cpp_object.right.value)
 
     @right.setter
-    def right(self, value: Bound):
-        self.cpp_object.right = rl.BorderType(value.value)
+    def right(self, value: Bound) -> None:
+        """
+        Replace the C++ object with one that has the new bound type of the upper bound.
+
+        :param value: The new bound type of the upper bound.
+        """
+        self.cpp_object = rl.SimpleInterval(
+            self.lower, self.upper, self.cpp_object.left, value.to_border_type()
+        )
 
     @classmethod
     def _from_cpp(cls, *, cpp_object: rl.SimpleInterval) -> Self:
-        return cls.from_data(
-            lower=cpp_object.lower,
-            upper=cpp_object.upper,
-            left=cpp_object.left,
-            right=cpp_object.right,
-        )
+        instance = cls.__new__(cls)
+        instance.cpp_object = cpp_object
+        return instance
 
     def as_composite_set(self) -> Interval:
         return Interval.from_simple_sets(self)
 
     def is_singleton(self) -> bool:
         """
-        # TODO: fix this when random_events_lib is fixed
-        :return: True if the interval is a singleton (contains only one value), False otherwise.
+        :return: Whether the interval holds exactly one value.
         """
         return (
             self.lower == self.upper
@@ -166,6 +203,19 @@ class SimpleInterval(sigma_algebra.AbstractSimpleSet):
             right=Bound[data["right"]],
         )
 
+    def verbalize(self, *, unit: str = "", significant_digits: int = 4) -> str:
+        """
+        :param unit: The unit the bounds are measured in, written after them.
+        :param significant_digits: How many significant digits each bound is written
+            with.
+        :return: The interval in words: its single value for a singleton, else its
+            bounds as "lower to upper", followed by ``unit``.
+        """
+        lower = f"{self.lower:.{significant_digits}g}"
+        upper = f"{self.upper:.{significant_digits}g}"
+        numbers = lower if lower == upper else f"{lower} to {upper}"
+        return f"{numbers} {unit}" if unit else numbers
+
     def center(self) -> float:
         """
         :return: The center point of the interval
@@ -204,9 +254,7 @@ class SimpleInterval(sigma_algebra.AbstractSimpleSet):
         yield from range(rounded_lower, rounded_upper + 1)
 
     def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
-        return SimpleInterval.from_data(
-            lower=self.lower, upper=self.upper, left=self.left, right=self.right
-        )
+        return SimpleInterval._from_cpp(cpp_object=self.cpp_object)
 
 
 @dataclass(eq=False, kw_only=True)
@@ -231,6 +279,7 @@ class Interval(sigma_algebra.AbstractCompositeSet):
     ) -> Self:
         """
         Create an interval from a list of simple intervals.
+
         :param simple_sets: The simple intervals that make up the interval.
         :return: The interval.
         """
@@ -245,12 +294,10 @@ class Interval(sigma_algebra.AbstractCompositeSet):
 
     @classmethod
     def _from_cpp(cls, *, cpp_object: rl.Interval) -> Self:
-        return cls.from_simple_sets(
-            *[
-                SimpleInterval._from_cpp(cpp_object=cpp_simple_interval)
-                for cpp_simple_interval in cpp_object.simple_sets
-            ]
-        )
+        instance = cls.__new__(cls)
+        instance.simple_set_example = SimpleInterval.from_data()
+        instance.cpp_object = cpp_object
+        return instance
 
     def is_singleton(self):
         """

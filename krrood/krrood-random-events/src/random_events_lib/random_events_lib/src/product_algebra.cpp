@@ -1,7 +1,7 @@
-#include <stdexcept>
+#include <functional>
 #include <iterator>
+#include <stdexcept>
 #include <vector>
-#include <sstream>
 #include "product_algebra.h"
 
 //
@@ -29,7 +29,7 @@ AbstractSimpleSetPtr_t SimpleEvent::intersection_with(const AbstractSimpleSetPtr
     //
     // 1) Extract maps and keys
     const auto self_map  = variable_map;  
-    const auto other_ptr = static_cast<SimpleEvent *>(other.get());
+    const auto other_ptr = &same_kind<SimpleEvent>(*other);
     const auto other_map = other_ptr->variable_map;
 
     // Fetch keys in sorted order (no need to build a full std::set for union if we merge two sorted vectors)
@@ -151,13 +151,8 @@ SimpleSetSetPtr_t SimpleEvent::complement() {
     //   - every variable processed earlier is assigned value from this->variable_map
     //   - every variable not yet processed is assigned its full domain
     //
-    // The original did repeated get_variables() and repeated map lookups.  We will:
-    //   1) Collect all keys of variable_map once, in sorted order
-    //   2) Iterate that vector with an index 'idx'—so we know which variables are "before" vs "after"
-    //   3) Build each current_complement with exactly v variable‐map‐inserts, in O(v log v) per iteration
-    //   4) Append to result only if non‐empty
-    //
-    // This eliminates repeated calls to get_variables() inside the loop.
+    // The variables are walked in their sorted order, so the position of a variable tells the ones before it
+    // from the ones after it.
 
     auto result = make_shared_simple_set_set();
 
@@ -183,7 +178,7 @@ SimpleSetSetPtr_t SimpleEvent::complement() {
         auto compl_i = assign_i->complement();
         cur_map->insert({var_i, compl_i});
 
-        // 2c) For every variable before var_i (0..idx−1), assign original (O(1) per lookup)
+        // 2c) Every variable before var_i (0..idx−1) keeps its assignment
         for (size_t k = 0; k < idx; ++k) {
             cur_map->insert({ all_keys[k], all_values[k] });
         }
@@ -201,11 +196,6 @@ SimpleSetSetPtr_t SimpleEvent::complement() {
     return result;
 }
 
-bool SimpleEvent::contains(const ElementaryVariant * /*element*/) {
-    // Original always returned false. We keep that behavior.
-    return false;
-}
-
 bool SimpleEvent::is_empty() {
     // If there are no variables, it’s empty
     if (variable_map->empty()) {
@@ -220,65 +210,37 @@ bool SimpleEvent::is_empty() {
     return false;
 }
 
-std::string *SimpleEvent::non_empty_to_string() {
-    // We want a single heap allocation at the end, so:
-    // 1) Gather all “var: assignment” substrings into a vector of std::string
-    // 2) Compute total length (including commas, braces)
-    // 3) Reserve once, then append everything
+std::string SimpleEvent::non_empty_to_string() {
     if (is_empty()) {
-        // If empty, return “{ }” or however you want to display it; original never handled empty specially,
-        // but to preserve semantics, we just produce "{}".
-        return new std::string("{}");
+        return "{}";
     }
-
-    // 1) Gather “var: assignment” for each kv
-    std::vector<std::string> fragments;
-    fragments.reserve(variable_map->size());
-
-    size_t total_chars = 2;  // for '{' and '}'
-    size_t comma_space = (variable_map->size() > 1) ? ((variable_map->size() - 1) * 2) : 0; // ", " between entries
-    total_chars += comma_space;
-
-    for (auto const &kv : *variable_map) {
-        // format "<var_name>: <assignment_string>"
-        //   - var_name is a std::string*, so *kv.first->name is variable name
-        std::string varpart = *kv.first->name;
-        std::string *raw_assign = kv.second->to_string();
-        std::string assignstr = std::move(*raw_assign);
-        delete raw_assign;
-
-        // Build "var: assign" local
-        std::string combined;
-        combined.reserve(varpart.size() + 2 + assignstr.size());
-        combined.append(varpart);
-        combined.append(": ");
-        combined.append(assignstr);
-
-        total_chars += combined.size();
-        fragments.push_back(std::move(combined));
-    }
-
-    // 2) One final heap allocation
-    auto result = new std::string();
-    result->reserve(total_chars);
-    result->push_back('{');
-
+    std::string result = "{";
     bool first = true;
-    for (auto const &frag : fragments) {
+    for (auto const &[variable, assignment]: *variable_map) {
         if (!first) {
-            result->append(", ");
+            result.append(", ");
         }
         first = false;
-        result->append(frag);
+        result.append(*variable->name);
+        result.append(": ");
+        result.append(assignment->to_string());
     }
-    result->push_back('}');
+    result.push_back('}');
+    return result;
+}
 
+std::size_t SimpleEvent::hash() const {
+    std::size_t result = variable_map->size();
+    for (auto const &[variable, assignment]: *variable_map) {
+        hash_combine(result, std::hash<std::string>{}(*variable->name));
+        hash_combine(result, assignment->hash());
+    }
     return result;
 }
 
 bool SimpleEvent::operator==(const AbstractSimpleSet &other) {
     // Compare two SimpleEvents for equality of variable_map
-    const auto &rhs = static_cast<const SimpleEvent &>(other);
+    const auto &rhs = same_kind<SimpleEvent>(other);
 
     // 1) Quick size check
     if (variable_map->size() != rhs.variable_map->size()) {
@@ -303,7 +265,7 @@ bool SimpleEvent::operator==(const AbstractSimpleSet &other) {
 
 bool SimpleEvent::operator<(const AbstractSimpleSet &other) {
     // Lexicographical compare on (var → assignment) maps
-    const auto &rhs = static_cast<const SimpleEvent &>(other);
+    const auto &rhs = same_kind<SimpleEvent>(other);
 
     auto it1 = variable_map->begin();
     auto it2 = rhs.variable_map->begin();
@@ -549,14 +511,9 @@ AbstractCompositeSetPtr_t Event::simplify() {
     // ---------------------------------------------------------------------------
     // O(n²) greedy in-place simplification.
     //
-    // The old approach called simplify_once() in a loop: each call scanned all
-    // n(n-1)/2 pairs, returned on the FIRST merge, then restarted from (0,0).
-    // For k merges this costs O(k × n²) ≈ O(n³).
-    //
-    // The new approach stays at position i after a successful merge: the newly
-    // merged element at i is immediately rechecked against remaining j’s before
-    // advancing i.  Each pair is examined at most once per outer while-pass,
-    // giving O(n²) total — a factor of O(n) improvement for large events.
+    // After a successful merge the position i is kept: the newly merged element at i
+    // is rechecked against the remaining j's before i advances, so each pair is
+    // examined at most once per outer pass.
     // ---------------------------------------------------------------------------
     std::vector<SimpleEventPtr_t> vec;
     vec.reserve(simple_sets->size());

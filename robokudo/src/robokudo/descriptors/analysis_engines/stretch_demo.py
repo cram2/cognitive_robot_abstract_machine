@@ -19,7 +19,9 @@ grasping it.
 """
 
 from robokudo.analysis_engine import AnalysisEngineInterface
-from robokudo.annotators.cluster_pose_bb import ClusterPoseBBAnnotator
+from robokudo.annotators.cluster_pose_bounding_box import (
+    ClusterPoseBoundingBoxAnnotator,
+)
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.image_cluster_extractor import (
     ColorName,
@@ -112,14 +114,14 @@ class AnalysisEngine(AnalysisEngineInterface):
         # wide RealSense field of view also picks up the other shelf layers, and the
         # query answers with an untyped candidate per layer instead of just the one
         # this engine is meant to find.
-        crop_descriptor = PointcloudCropAnnotator.Descriptor()
+        crop_descriptor = PointcloudCropAnnotator.descriptor_type()
         crop_descriptor.parameters.relative_to_world = True
-        crop_descriptor.parameters.min_x = TARGET_SHELF_MIN_WORLD_X
-        crop_descriptor.parameters.max_x = TARGET_SHELF_MAX_WORLD_X
-        crop_descriptor.parameters.min_y = TARGET_SHELF_MIN_WORLD_Y
-        crop_descriptor.parameters.max_y = TARGET_SHELF_MAX_WORLD_Y
-        crop_descriptor.parameters.min_z = TARGET_SHELF_LAYER_MIN_WORLD_Z
-        crop_descriptor.parameters.max_z = TARGET_SHELF_LAYER_MAX_WORLD_Z
+        crop_descriptor.parameters.minimum_x = TARGET_SHELF_MIN_WORLD_X
+        crop_descriptor.parameters.maximum_x = TARGET_SHELF_MAX_WORLD_X
+        crop_descriptor.parameters.minimum_y = TARGET_SHELF_MIN_WORLD_Y
+        crop_descriptor.parameters.maximum_y = TARGET_SHELF_MAX_WORLD_Y
+        crop_descriptor.parameters.minimum_z = TARGET_SHELF_LAYER_MIN_WORLD_Z
+        crop_descriptor.parameters.maximum_z = TARGET_SHELF_LAYER_MAX_WORLD_Z
 
         # The target object (a cereal box) is glossy enough that the RealSense returns no
         # depth on its face, and depth-based clustering has no way to bound its search to
@@ -128,7 +130,7 @@ class AnalysisEngine(AnalysisEngineInterface):
         # depth, so a hole in the box's depth just means fewer 3D points within an
         # already-correctly-shaped region. Hardcoded to red for now, matching the one
         # object this pipeline currently targets.
-        cluster_descriptor = ImageClusterExtractor.Descriptor()
+        cluster_descriptor = ImageClusterExtractor.descriptor_type()
         cluster_descriptor.parameters.minimum_hue_saturation_value = (
             cluster_descriptor.parameters.color_ranges[ColorName.RED][
                 ColorRangeBound.LOWER
@@ -139,37 +141,25 @@ class AnalysisEngine(AnalysisEngineInterface):
                 ColorRangeBound.UPPER
             ]
         )
-        # The depth hole leaves few valid 3D points under the color mask. Lowered to
-        # ClusterPoseBBAnnotator's own floor (it needs more than 10 points to compute a
-        # pose, cluster_pose_bb.py:161-165) rather than the class default of 62, so a
-        # sparse-but-real detection reaches pose estimation instead of being dropped here
-        # first. Outlier removal is skipped too: pruning an already-sparse, hole-riddled
-        # cloud for statistical outliers risks stripping the real points further.
-        cluster_descriptor.parameters.min_points_threshold = 11
+        # Keep sparse depth masks eligible for pose estimation, which requires more
+        # than ten points.
+        cluster_descriptor.parameters.minimum_points_threshold = 11
         cluster_descriptor.parameters.outlier_removal = True
 
-        # ..note:: PointcloudCropAnnotator crops CASViews.CLOUD, but
-        #     ImageClusterExtractor reads CASViews.COLOR_IMAGE/DEPTH_IMAGE directly, so
-        #     the crop no longer bounds what ImageClusterExtractor searches. Left in
-        #     place for now to see how color-based extraction behaves before deciding
-        #     whether/how to re-bound its search area.
+        # The crop bounds the point cloud; image clustering reads the uncropped images.
         pipeline = Pipeline("StretchPipeline")
         pipeline.add_children(
             [
                 pipeline_init(),
                 QueryAnnotator(),
                 CollectionReaderAnnotator(descriptor=camera_descriptor),
-                ImagePreprocessorAnnotator("ImagePreprocessor"),
+                ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 PointcloudCropAnnotator(descriptor=crop_descriptor),
                 ImageClusterExtractor(descriptor=cluster_descriptor),
-                ClusterPoseBBAnnotator(),
+                ClusterPoseBoundingBoxAnnotator(),
                 WorldUpdatingAnnotator(),
-                # Left unconfigured so that filtering by query stays off: it compares the
-                # requested type against Classification annotations, which this pipeline
-                # does not produce, so filtering a typed query would discard every object.
-                # ..warning:: `GenerateQueryResult.Descriptor.parameters` is a class
-                #     attribute shared by every instance, so overriding it here would
-                #     change the setting for other pipelines in the same process too.
+                # Keep query filtering disabled because this pipeline produces no
+                # Classification annotations for matching requested types.
                 GenerateQueryResult(),
             ]
         )

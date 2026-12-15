@@ -24,7 +24,8 @@ from semantic_digital_twin.semantic_annotations.exceptions import (
     TooFewCableSegmentsError,
 )
 from semantic_digital_twin.world_description.connections import Connection6DoF
-from semantic_digital_twin.world_description.geometry import Color, Cylinder, Sphere
+from krrood_image.color import Color, NamedColor
+from semantic_digital_twin.world_description.geometry import Cylinder, Sphere
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import (
     Body,
@@ -302,7 +303,7 @@ class DeformableCable(SemanticAnnotation):
             .resampled(number_of_segments=number_of_segments)
             .corners
         )
-        shape_color = color if color is not None else Color.WHITE()
+        shape_color = color if color is not None else NamedColor.WHITE.color
         segment_lengths = numpy.linalg.norm(numpy.diff(corners, axis=0), axis=1)
         rod_material = material if material is not None else RodMaterial()
         cable = cls(

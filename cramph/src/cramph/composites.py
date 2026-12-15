@@ -9,6 +9,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from functools import partial
 from itertools import combinations, takewhile
+from weakref import WeakSet
 
 from typing_extensions import Any, Generator, Generic, Iterator, Self, TypeVar
 
@@ -319,6 +320,20 @@ class ControlStructureNode(CompositeNode, ABC):
         self._wire_children()
         if self.statechart.compiler.latest_compile_covers(node=self):
             self.statechart.request_rebuild(node=self)
+
+    def rebuilt_by(self, *, rebuild: NodeRebuild) -> Self | None:
+        """
+        Differs from :meth:`~cramph.node.StatechartNode.rebuilt_by` in copying the
+        structure this node has now instead of expanding again: the node built anew
+        holds every child of this one, built anew, those :meth:`expand` created and
+        those added to it since, and does not expand.
+        """
+        rebuilt = super().rebuilt_by(rebuild=rebuild)
+        if rebuilt is None:
+            return None
+        rebuilt.nodes = rebuild.rebuilt_children(owner=self, children=self.nodes)
+        rebuilt.expansion_copied = True
+        return rebuilt
 
 
 @dataclass(repr=False, eq=False, kw_only=True)
@@ -1383,6 +1398,14 @@ class StatementNode(CompositeNodeChoosingItsChild):
     How many candidates the current run through the statement has yielded.
     """
 
+    _yielded_candidates: WeakSet[StatechartNode] = field(
+        default_factory=WeakSet, init=False, repr=False
+    )
+    """
+    The candidates the statement yielded that are still in use, which tell the candidate
+    a chosen child holds apart from the nodes holding it.
+    """
+
     @property
     def reached_candidate_limit(self) -> bool:
         """
@@ -1421,6 +1444,7 @@ class StatementNode(CompositeNodeChoosingItsChild):
             self._candidates = None
             return None
         self._candidates_pulled += 1
+        self._yielded_candidates.add(candidate)
         return candidate
 
     def go_on_after(self, *, read: list[Any], taken: Any) -> None:
@@ -1470,14 +1494,14 @@ class StatementNode(CompositeNodeChoosingItsChild):
     @property
     def grounded_nodes(self) -> list[StatechartNode]:
         """
-        :return: The node of the statement's type each child chosen so far holds, in
-            the order they were chosen, each found below whatever holds it.
+        :return: The candidate each child chosen so far is or holds, in the order they
+            were chosen, each found below whatever holds it.
         """
         return [
             next(
                 node
                 for node in [child, *child.descendants]
-                if isinstance(node, self.statement._type_)
+                if node in self._yielded_candidates
             )
             for child in self.chosen_children
         ]

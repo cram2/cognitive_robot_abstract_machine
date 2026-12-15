@@ -1,5 +1,5 @@
 """
-Tests of the OpenCV helper utilities.
+Validate image crops, masks, regions, and color conversions.
 """
 
 from __future__ import annotations
@@ -9,42 +9,43 @@ import copy
 import numpy as np
 import open3d as o3d
 import pytest
+import robokudo.cas
+
+# %% Imports
 from cv2 import boundingRect
 from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
-from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
-from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
-
-from robokudo.types.cv import ColorToDepthRatio
-import robokudo.cas
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.pipeline import Pipeline
-from robokudo.types.cv import ImageROI
+from robokudo.types.cv import ColorToDepthRatio, ImageROI
 from robokudo.utils.cv_helper import (
-    adjust_roi,
-    get_hsv_for_rgb_color,
-    crop_image,
-    get_hsv_for_bgr_color,
-    get_scaled_color_image_for_depth_image,
-    draw_rectangle_around_center,
-    clamp_bounding_rect,
-    sanity_checks_bounding_rects,
     adjust_image_roi,
     adjust_mask,
+    adjust_roi,
+    clamp_bounding_rect,
+    crop_image,
     crop_image_roi,
+    draw_rectangle_around_center,
+    get_hsv_for_bgr_color,
+    get_hsv_for_rgb_color,
+    get_scaled_color_image_for_depth_image,
     project_to_color_pixels,
+    sanity_checks_bounding_rects,
 )
+from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
+from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 
 
+# %% Image operations
 class TestUtilsCVHelper(object):
     """
-    Tests of the OpenCV helper functions.
+    Check image operations at boundaries and across camera resolutions.
     """
 
     @pytest.fixture()
     def annotator_in_pipeline(self) -> BaseAnnotator:
         root = Pipeline("Sequence")
-        annotator = ImagePreprocessorAnnotator("1")
+        annotator = ImagePreprocessorAnnotator(name="1")
         root.add_child(annotator)
         return annotator
 
@@ -77,6 +78,7 @@ class TestUtilsCVHelper(object):
     )
     def test_crop_image(
         self,
+        *,
         image_dim_xy: tuple[int, int],
         crop_xy: tuple[int, int],
         crop_wh: tuple[int, int],
@@ -107,6 +109,7 @@ class TestUtilsCVHelper(object):
     )
     def test_crop_image_roi(
         self,
+        *,
         image_dim_xy: tuple[int, int],
         crop_xy: tuple[int, int],
         crop_wh: tuple[int, int],
@@ -133,6 +136,7 @@ class TestUtilsCVHelper(object):
     )
     def test_get_scaled_color_image_for_depth_image(
         self,
+        *,
         scale_factor: tuple[float, float],
         annotator_in_pipeline: BaseAnnotator,
         kinect_intrinsics: o3d.camera.PinholeCameraIntrinsic,
@@ -158,7 +162,7 @@ class TestUtilsCVHelper(object):
         ), f"Image should be scaled to {scalex}, {scaley}"
 
     def test_get_scaled_color_image_for_depth_image_no_depth_ratio(
-        self, annotator_in_pipeline: BaseAnnotator
+        self, *, annotator_in_pipeline: BaseAnnotator
     ):
         cas = annotator_in_pipeline.get_cas()
         cas.set(view_name=robokudo.cas.CASViews.COLOR_TO_DEPTH_RATIO, value=None)
@@ -183,7 +187,7 @@ class TestUtilsCVHelper(object):
         ],
     )
     def test_get_hsv_for_rgb_color(
-        self, rgb: tuple[int, int, int], hsv: tuple[int, int, int]
+        self, *, rgb: tuple[int, int, int], hsv: tuple[int, int, int]
     ):
         hsv_from_rgb = get_hsv_for_rgb_color(rgb)
         assert np.all(hsv == hsv_from_rgb)
@@ -204,7 +208,7 @@ class TestUtilsCVHelper(object):
         ],
     )
     def test_get_hsv_for_bgr_color(
-        self, bgr: tuple[int, int, int], hsv: tuple[int, int, int]
+        self, *, bgr: tuple[int, int, int], hsv: tuple[int, int, int]
     ):
         hsv_from_bgr = get_hsv_for_bgr_color(bgr)
         assert np.all(hsv == hsv_from_bgr)
@@ -255,7 +259,7 @@ class TestUtilsCVHelper(object):
         ],
     )
     def test_draw_rectangle_around_center(
-        self, center: tuple[int, int], size: tuple[int, int], expected_points: int
+        self, *, center: tuple[int, int], size: tuple[int, int], expected_points: int
     ):
         x, y = center
         w, h = size
@@ -290,7 +294,7 @@ class TestUtilsCVHelper(object):
         ],
     )
     def test_clamp_bounding_rect(
-        self, points: tuple[int, int, int, int], adjusted: tuple[int, int, int, int]
+        self, *, points: tuple[int, int, int, int], adjusted: tuple[int, int, int, int]
     ):
         image_width = 512
         image_height = 512
@@ -326,7 +330,7 @@ class TestUtilsCVHelper(object):
             (np.array([(4096, 4096), (4096, 4096)]), False),
         ],
     )
-    def test_sanity_checks_bounding_rects(self, points: np.ndarray, valid: bool):
+    def test_sanity_checks_bounding_rects(self, *, points: np.ndarray, valid: bool):
         image_width = 512
         image_height = 512
 
@@ -346,7 +350,7 @@ class TestUtilsCVHelper(object):
         ],
     )
     def test_adjust_roi_within_boundaries(
-        self, image_dim: tuple[int, int], roi: tuple[int, int, int, int], offset: int
+        self, *, image_dim: tuple[int, int], roi: tuple[int, int, int, int], offset: int
     ):
         w, h = image_dim
         image = np.zeros((h, w, 3), dtype=np.uint8)
@@ -382,7 +386,7 @@ class TestUtilsCVHelper(object):
         ],
     )
     def test_adjust_roi_boundary_conditions(
-        self, image_dim: tuple[int, int], roi: tuple[int, int, int, int], offset: int
+        self, *, image_dim: tuple[int, int], roi: tuple[int, int, int, int], offset: int
     ):
         w, h = image_dim
         image = np.zeros((h, w, 3), dtype=np.uint8)
@@ -420,7 +424,7 @@ class TestUtilsCVHelper(object):
         ],
     )
     def test_adjust_image_roi_within_boundaries(
-        self, image_dim: tuple[int, int], roi: tuple[int, int, int, int], offset: int
+        self, *, image_dim: tuple[int, int], roi: tuple[int, int, int, int], offset: int
     ):
         w, h = image_dim
 
@@ -461,7 +465,7 @@ class TestUtilsCVHelper(object):
         ],
     )
     def test_adjust_image_roi_boundary_conditions(
-        self, image_dim: tuple[int, int], roi: tuple[int, int, int, int], offset: int
+        self, *, image_dim: tuple[int, int], roi: tuple[int, int, int, int], offset: int
     ):
         w, h = image_dim
         offset = offset
@@ -510,7 +514,7 @@ class TestUtilsCVHelper(object):
             (np.zeros((512, 512), dtype=np.uint8), -10, 0),
         ],
     )
-    def test_adjust_mask(self, mask: np.ndarray, offset: int, fill_value: int):
+    def test_adjust_mask(self, *, mask: np.ndarray, offset: int, fill_value: int):
         new_mask = adjust_mask(mask, offset, fill_value=fill_value)
         assert np.all(new_mask == fill_value)
         assert np.all(new_mask.shape[:2] == np.array(mask.shape[:2]) + (offset * 2))
@@ -583,7 +587,10 @@ def depth_camera_model() -> PinholeCameraModel:
 
 def test_points_are_projected_to_color_pixels(
     half_resolution: ColorToDepthRatio, depth_camera_model: PinholeCameraModel
-):
+) -> None:
+    """
+    Project depth-camera coordinates into the full-resolution color image.
+    """
     points = np.array([[0.5, -0.4, 2.0], [0.0, 0.0, 1.0]])
 
     np.testing.assert_array_equal(

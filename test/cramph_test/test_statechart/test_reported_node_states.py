@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 import pytest
 
 from cramph.context import StatechartContext
-from cramph.data_types import LifeCycleValue
+from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.exceptions import ReportedNodeNotInStatechartError
 from cramph.executor import StatechartExecutor
 from cramph.monitors import CountTicks
@@ -151,7 +151,7 @@ def test_the_reported_states_reach_the_nodes_of_the_copy(
     """
     tick(executor=server_and_copy.server_executor, ticks=2)
 
-    server_and_copy.report().apply_to(statechart=server_and_copy.copy)
+    server_and_copy.report().apply(statechart=server_and_copy.copy)
 
     assert server_and_copy.copy.life_cycle_state == (
         server_and_copy.server_statechart.life_cycle_state
@@ -184,7 +184,7 @@ def test_a_node_at_another_index_on_the_server_takes_over_its_own_state(
     statechart_executor.compile(statechart=statechart)
     tick(executor=statechart_executor, ticks=2)
 
-    server_and_copy.report().apply_to(statechart=server_and_copy.copy)
+    server_and_copy.report().apply(statechart=server_and_copy.copy)
 
     assert (
         server_and_copy.copied_node(name="removed").life_cycle_state,
@@ -201,7 +201,7 @@ def test_a_node_the_server_does_not_report_keeps_its_state(
     server_and_copy.copy.add_node(node=(added := CountTicks(name="added", ticks=1)))
     tick(executor=server_and_copy.server_executor, ticks=2)
 
-    server_and_copy.report().apply_to(statechart=server_and_copy.copy)
+    server_and_copy.report().apply(statechart=server_and_copy.copy)
 
     assert added.life_cycle_state == LifeCycleValue.NOT_STARTED
 
@@ -215,7 +215,7 @@ def test_a_reported_node_the_copy_does_not_hold_is_rejected(
     server_and_copy.server_statechart.add_node(node=CountTicks(name="new", ticks=1))
 
     with pytest.raises(ReportedNodeNotInStatechartError):
-        server_and_copy.report().apply_to(statechart=server_and_copy.copy)
+        server_and_copy.report().apply(statechart=server_and_copy.copy)
 
 
 def test_a_broken_statechart_reports_no_node(
@@ -234,6 +234,38 @@ def test_a_broken_statechart_reports_no_node(
     assert server_and_copy.report().node_ids == []
 
 
+# %% comparing reports
+
+
+def test_reports_of_unchanged_states_at_two_ticks_report_the_same_states(
+    server_and_copy: ServerAndCopy,
+) -> None:
+    statechart = server_and_copy.server_statechart
+    earlier = server_and_copy.publisher.report(statechart=statechart, tick_count=1)
+
+    later = server_and_copy.publisher.report(statechart=statechart, tick_count=2)
+
+    assert later.reports_same_states_as(other=earlier)
+
+
+def test_a_changed_last_observation_is_a_change_of_the_reported_states(
+    server_and_copy: ServerAndCopy,
+) -> None:
+    """
+    The history of a statechart does not record the last observations, so a report must
+    not be compared through it.
+    """
+    statechart = server_and_copy.server_statechart
+    earlier = server_and_copy.publisher.report(statechart=statechart, tick_count=0)
+    first = statechart.nodes[0]
+
+    statechart.last_observation_state[first] = ObservationStateValue.TRUE
+
+    assert not server_and_copy.publisher.report(
+        statechart=statechart, tick_count=0
+    ).reports_same_states_as(other=earlier)
+
+
 # %% the history of the copy
 
 
@@ -248,7 +280,7 @@ def test_the_observers_of_the_copy_learn_the_reported_tick(
     tick(executor=server_and_copy.server_executor, ticks=3)
     report = server_and_copy.report()
 
-    report.apply_to(statechart=server_and_copy.copy)
+    report.apply(statechart=server_and_copy.copy)
 
     assert observer.ticks == [report.tick_count]
 
@@ -261,8 +293,8 @@ def test_the_same_states_reported_twice_are_recorded_once(
     """
     tick(executor=server_and_copy.server_executor, ticks=3)
 
-    server_and_copy.report().apply_to(statechart=server_and_copy.copy)
-    server_and_copy.report().apply_to(statechart=server_and_copy.copy)
+    server_and_copy.report().apply(statechart=server_and_copy.copy)
+    server_and_copy.report().apply(statechart=server_and_copy.copy)
 
     assert len(server_and_copy.copy.state_history.items) == 1
 

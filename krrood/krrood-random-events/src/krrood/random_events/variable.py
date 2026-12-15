@@ -8,7 +8,19 @@ import copy
 import enum
 from abc import abstractmethod
 from dataclasses import dataclass, field
-from typing_extensions import Self, Any, Optional, Iterable, Type, Union, assert_never
+from typing_extensions import (
+    Self,
+    Any,
+    Optional,
+    Iterable,
+    Type,
+    Union,
+    assert_never,
+    get_args,
+    get_origin,
+)
+
+from krrood.patterns.specificity_ranking import concrete_subclasses
 
 
 from krrood.random_events import random_events_lib as rl
@@ -166,31 +178,62 @@ class Symbolic(Variable):
             domain=cpp_object.domain._from_cpp(cpp_object=cpp_object.domain),
         )
 
-    def make_value(self, *, value) -> Set:
+    def make_value(self, *, value: Any) -> Set:
+        """
+        Like :meth:`Variable.make_value`; a set over other elements than the domain
+        stands for those of its elements the domain holds, and a set element over other
+        elements for its element of the domain.
+        """
+        if isinstance(value, Set):
+            if self.holds_positions_in_domain(value=value):
+                return value
+            return Set.from_simple_sets(
+                *[
+                    set_element
+                    for set_element in (
+                        self.domain.set_element_of(element=simple_set.element)
+                        for simple_set in value.simple_sets
+                    )
+                    if set_element is not None
+                ]
+            )
         if self.names_one_element(value=value):
             value = [value]
 
         parsed_value = []
 
-        # try to match the values to the set elements
-        for v in value:
-            # if the value is already a SetElement, append it
-            if isinstance(v, SetElement):
-                parsed_value.append(v)
-
-            # if not, try to find the matching element
+        for given_element in value:
+            if isinstance(given_element, SetElement) and self.holds_positions_in_domain(
+                value=given_element
+            ):
+                parsed_value.append(given_element)
             else:
-                matches = [
-                    elem for elem in self.domain.simple_sets if elem.element == v
-                ]
-                if len(matches) == 0:
+                match = self.domain.set_element_of(
+                    element=(
+                        given_element.element
+                        if isinstance(given_element, SetElement)
+                        else given_element
+                    )
+                )
+                if match is None:
                     raise ValueError(
                         f"Value {value} not in domain of variable {self}. "
                         f"Domain is {self.domain}"
                     )
-                parsed_value += matches
+                parsed_value.append(match)
 
         return Set.from_simple_sets(*parsed_value)
+
+    def holds_positions_in_domain(self, *, value: Set | SetElement) -> bool:
+        """
+        :param value: A set or set element.
+        :return: Whether the value is over the elements of the domain, so that its
+            positions are positions in the domain.
+        """
+        return (
+            value.all_elements is self.domain.all_elements
+            or value.all_elements == self.domain.all_elements
+        )
 
     @staticmethod
     def names_one_element(*, value: Any) -> bool:
@@ -233,15 +276,35 @@ class Integer(Variable):
         return Continuous.make_value(self, value=value)
 
 
+def is_variable_type(type_: Any) -> bool:
+    """
+    :param type_: A type hint.
+    :return: Whether a variable of :func:`variable_from_name_and_type` ranges over
+        values of the type: one of :data:`compatible_types`, or ``type[X]`` of a class
+        ``X``.
+    """
+    if get_origin(type_) is type:
+        return all(isinstance(argument, type) for argument in get_args(type_))
+    return isinstance(type_, type) and issubclass(type_, compatible_types)
+
+
 def variable_from_name_and_type(name: str, type_: type) -> Variable:
     """
     Create a variable from a name and type.
+
+    A variable of ``type[X]`` ranges over ``X`` and its concrete subclasses.
 
     :param name: The name of the variable
     :param type_: The type of the variable
     :return: The created variable
     """
-    if issubclass(type_, enum.Enum):
+    if get_origin(type_) is type:
+        [base] = get_args(type_)
+        result = Symbolic(
+            name=name,
+            domain=Set.from_iterable(iterable=[base, *concrete_subclasses(base)]),
+        )
+    elif issubclass(type_, enum.Enum):
         result = Symbolic(name=name, domain=Set.from_iterable(iterable=type_))
     elif issubclass(type_, bool):
         result = Symbolic(name=name, domain=Set.from_iterable(iterable=[True, False]))

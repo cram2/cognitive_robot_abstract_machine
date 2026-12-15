@@ -19,20 +19,24 @@ The module uses:
    Currently limited to refining against a single pre-loaded model.
 """
 
+# %% Imports
 from __future__ import annotations
 
-import logging
 import copy
 import math
+from dataclasses import dataclass, field
 from pathlib import Path
 from timeit import default_timer
 
 import numpy as np
 import open3d as o3d
+
 from py_trees.common import Status
 
-from robokudo.annotators.core import BaseAnnotator, ThreadedAnnotator
+from robokudo.annotators.core import ThreadedAnnotator
 from robokudo.cas import CASViews
+from robokudo.datastructures.annotator_descriptor import AnnotatorDescriptor
+from robokudo.datastructures.annotator_parameters import AnnotatorParameters
 from robokudo.types.annotation import PoseAnnotation
 from robokudo.types.scene import ObjectHypothesis
 from robokudo.utils.file_loader import FileLoader
@@ -43,10 +47,38 @@ from robokudo.utils.transform import (
     get_translation_from_transform_matrix,
 )
 
-logger = logging.getLogger(__name__)
+# %% ICPPoseRefinement parameters
 
 
-class ICPPoseRefinementAnnotator(ThreadedAnnotator):
+@dataclass(kw_only=True)
+class ICPPoseRefinementParameters(AnnotatorParameters):
+    """Parameters for configuring model loading."""
+
+    ros_package_name: str | None = None
+    """If set, use use data_path as a relative path to self.ros_package_name"""
+
+    data_path: str | None = None
+    """Relative Path to the folder containing the models"""
+
+
+# %% ICPPoseRefinement descriptor
+
+
+@dataclass(kw_only=True)
+class ICPPoseRefinementDescriptor(AnnotatorDescriptor[ICPPoseRefinementParameters]):
+    """Declarative configuration of :class:`ICPPoseRefinementAnnotator`."""
+
+    parameters: ICPPoseRefinementParameters = field(
+        default_factory=ICPPoseRefinementParameters.from_defaults
+    )
+    """Effective settings initialized from application and annotator defaults."""
+
+
+# %% ICPPoseRefinement annotator
+
+
+@dataclass(kw_only=True, eq=False)
+class ICPPoseRefinementAnnotator(ThreadedAnnotator[ICPPoseRefinementDescriptor]):
     """Pose refinement using iterative closest point (ICP).
 
     This annotator:
@@ -65,34 +97,18 @@ class ICPPoseRefinementAnnotator(ThreadedAnnotator):
        Currently limited to refining against a single pre-loaded model.
     """
 
-    class Descriptor(BaseAnnotator.Descriptor):
-        """Configuration descriptor for ICP refinement."""
+    class_name_to_ply_model: dict[str, o3d.geometry.PointCloud] = field(
+        init=False, repr=False
+    )
+    """Reference point cloud loaded for each configured object class."""
 
-        class Parameters:
-            """Parameters for configuring model loading."""
+    annotator_deactivated: bool = field(init=False, repr=False)
+    """Whether unavailable model data prevents pose refinement."""
 
-            def __init__(self) -> None:
-                self.ros_pkg_path: str | None = None
-                """If set, use use data_path as a relative path to self.ros_pkg_path"""
-
-                self.data_path: str | None = None
-                """Relative Path to the folder containing the models"""
-
-        # Overwrite the parameters explicitly to enable auto-completion
-        parameters = Parameters()
-
-    def __init__(
-        self,
-        name: str = "ICPPoseRefinementAnnotator",
-        descriptor: ICPPoseRefinementAnnotator.Descriptor | None = None,
-    ) -> None:
-        """Initialize the ICP pose refiner.
-
-        :param name: Name of this annotator instance
-        :param descriptor: Configuration descriptor
-        """
-        super().__init__(name, descriptor)
-        logger.debug("%s.__init__()" % self.__class__.__name__)
+    def __post_init__(self) -> None:
+        """Initialize annotator resources after :meth:`robokudo.annotators.core.ThreadedAnnotator.__post_init__`."""
+        super().__post_init__()
+        self.rk_logger.debug("%s.__init__()" % self.__class__.__name__)
 
         # Data structure for available classes -> PLY files
         self.class_name_to_ply_model = dict()
@@ -100,7 +116,7 @@ class ICPPoseRefinementAnnotator(ThreadedAnnotator):
         # Load PLY PointClouds (not Meshes!) for all objects
         ply_path = self.get_model_path(class_name="JeroenCup")
         if ply_path is None or not ply_path.exists():
-            logger.error("Couldn't lookup model path. Deactivating Annotator.")
+            self.rk_logger.error("Couldn't lookup model path. Deactivating Annotator.")
             self.annotator_deactivated = True
         else:
             self.annotator_deactivated = False
@@ -119,34 +135,34 @@ class ICPPoseRefinementAnnotator(ThreadedAnnotator):
         :param class_name: Name of object class to load model for
         :return: Path to PLY file or None if not found
         """
-        if self.descriptor.parameters.ros_pkg_path is not None:
-            # if using ros_pkg_path, data_path has to be set as well!
+        if self.descriptor.parameters.ros_package_name is not None:
+            # if using ros_package_name, data_path has to be set as well!
             assert self.descriptor.parameters.data_path is not None
 
             data_folder_path = FileLoader.get_path_to_file_in_ros_package(
-                ros_pkg_name=self.descriptor.parameters.ros_pkg_path,
+                ros_package_name=self.descriptor.parameters.ros_package_name,
                 relative_path=self.descriptor.parameters.data_path,
             )
         elif self.descriptor.parameters.data_path is not None:
             data_folder_path = Path(self.descriptor.parameters.data_path)
 
             if not data_folder_path.exists():
-                logger.error(f"'{data_folder_path}' is not existing.")
+                self.rk_logger.error(f"'{data_folder_path}' is not existing.")
                 return None
 
             if not data_folder_path.is_dir():
-                logger.error(f"No directory found at '{data_folder_path}.'")
+                self.rk_logger.error(f"No directory found at '{data_folder_path}.'")
                 return None
 
         else:
-            logger.error(
+            self.rk_logger.error(
                 f"Can't look up necessary input data. Please check Parameters of this Annotator.'"
             )
             return None
 
         ply_path = data_folder_path.joinpath(f"{class_name}.ply")
         if not ply_path.exists():
-            logger.error(f"No ply model found at '{ply_path}'")
+            self.rk_logger.error(f"No ply model found at '{ply_path}'")
         return ply_path
 
     def compute(self) -> Status:
@@ -170,7 +186,7 @@ class ICPPoseRefinementAnnotator(ThreadedAnnotator):
             error_message = (
                 f"{type(self).__name__} couldn't find model files and is deactivated."
             )
-            logger.warning(error_message)
+            self.rk_logger.warning(error_message)
             self.feedback_message = error_message
             return Status.SUCCESS  # Don't fail the whole pipeline
 
@@ -278,7 +294,7 @@ class ICPPoseRefinementAnnotator(ThreadedAnnotator):
                 if best_registration_result is None:
                     continue  # Abort here if we didn't find a good fit
 
-                logger.info(
+                self.rk_logger.info(
                     f"Selected pose {best_registration_result_idx} as the best one"
                 )
                 # Visualize ICP Result

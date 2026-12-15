@@ -65,7 +65,7 @@ class BackendArrayJSONSerializer(ExternalClassJSONSerializer[BackendArray]):
         JSON names :class:`numpy.ndarray` as its type.
         """
         return NumpyNDarrayJSONSerializer.to_json(
-            instance=HasParameterArrays.host_copy(instance), **kwargs
+            instance=HasParameterArrays.host_copy(array=instance), **kwargs
         )
 
     @classmethod
@@ -270,8 +270,8 @@ number of nodes of the child layers).
 
 States: TypeAlias = npt.NDArray[np.int64]
 """
-The states of a discrete variable, sorted ascending: the hash of the domain element for
-a symbolic variable and the value itself for an integer variable.
+The states of a discrete variable, sorted ascending: the position of the domain element
+for a symbolic variable and the value itself for an integer variable.
 """
 
 StateIndices: TypeAlias = npt.NDArray[np.int64]

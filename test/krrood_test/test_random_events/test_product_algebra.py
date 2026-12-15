@@ -525,5 +525,21 @@ def test_fill_missing_variables_updates_simple_sets_read_before():
     assert event.simple_sets[0][y] == y.domain
 
 
+# %% hashes of equal events
+
+
+def test_equal_simple_events_hash_alike():
+    x = Continuous(name="x")
+    assert hash(SimpleEvent.from_data({x: closed(0, 1)})) == hash(
+        SimpleEvent.from_data({x: closed(0, 1)})
+    )
+
+
+def test_an_event_finds_an_equal_event_in_a_dictionary():
+    x = Continuous(name="x")
+    events = {SimpleEvent.from_data({x: closed(0, 1)}).as_composite_set(): "unit"}
+    assert events[SimpleEvent.from_data({x: closed(0, 1)}).as_composite_set()] == "unit"
+
+
 if __name__ == "__main__":
     unittest.main()

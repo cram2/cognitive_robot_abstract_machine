@@ -29,6 +29,7 @@ from giskardpy.middleware.ros2.child_choices import (
 from giskardpy.middleware.ros2.client_presence import ClientWatchdog, HeartbeatPresence
 from giskardpy.middleware.ros2.control_loop import ControlLoop
 from cramph.reported_statechart import NodeStatesPublisher
+from cramph.ros.statechart_topic import StatechartSynchronizerOnTopic, StatechartTopic
 from giskardpy.middleware.ros2.feedback_publisher import ActionFeedbackPublisher
 from giskardpy.middleware.ros2.graceful_shutdown import GracefulShutdownSignals
 from giskardpy.middleware.ros2.cycle_counter import CycleCounter
@@ -245,6 +246,12 @@ class Giskard:
         outgoing_world_updates = OutgoingWorldUpdates(
             world_synchronizer=self.world_synchronizer
         )
+        statechart_synchronizer = StatechartSynchronizerOnTopic(
+            sender=self.world_synchronizer.origin.sender,
+            topic=StatechartTopic(node=background_node.get_node()),
+            required_participants=[self.world_synchronizer],
+        )
+        self.executor.extensions.append(statechart_synchronizer)
         feedback_publisher = ActionFeedbackPublisher(
             executor=self.executor,
             action_server=action_server,
@@ -252,6 +259,7 @@ class Giskard:
             node_states_publisher=NodeStatesPublisher(
                 sender=self.world_synchronizer.origin.sender
             ),
+            statechart_synchronizer=statechart_synchronizer,
         )
         cycle_counter = CycleCounter()
         world_updates = IncomingWorldUpdates(
@@ -283,6 +291,7 @@ class Giskard:
             idle_frequency=self.server_config.idle_frequency,
             debug_expression_publishing=self.debug_expression_publishing,
             trajectory_recording=self.trajectory_recording,
+            statechart_synchronizer=statechart_synchronizer,
         )
 
     def receive_child_choices(

@@ -5,8 +5,7 @@ The PR2 robot: its topics, joints, sensors, grippers and other robot parts.
 from __future__ import annotations
 
 # %% Imports
-import os
-from abc import ABC
+from abc import ABC, abstractmethod
 from collections import defaultdict
 from dataclasses import dataclass
 from enum import StrEnum
@@ -21,17 +20,23 @@ from semantic_digital_twin.collision_checking.collision_matrix import (
     MaxAvoidedCollisionsOverride,
 )
 from semantic_digital_twin.collision_checking.collision_rules import (
-    SelfCollisionMatrixRule,
+    AllowCollisionWithFloor,
     AvoidExternalCollisions,
     AvoidSelfCollisions,
 )
+from semantic_digital_twin.adapters.srdf import CollisionSRDF
 from semantic_digital_twin.datastructures.definitions import (
     JointName,
+    JointStateType,
     StaticJointState,
     GripperState,
     TorsoState,
 )
 from semantic_digital_twin.datastructures.camera_model import FieldOfViewCameraModel
+from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
+from semantic_digital_twin.datastructures.exceptions import (
+    ConnectionNotInJointStateError,
+)
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -57,6 +62,7 @@ from semantic_digital_twin.robots.robot_parts import (
     RobotCamera,
     AbstractRobot,
     EndEffector,
+    HasGripperActionServers,
 )
 from krrood_spatial_math.spatial_types import Vector3Dimensional
 from semantic_digital_twin.world_description.connection_properties import (
@@ -67,6 +73,7 @@ from semantic_digital_twin.world_description.connection_properties import (
 )
 from semantic_digital_twin.world_description.connections import (
     ActiveConnection,
+    ActiveConnection1DOF,
     OmniDrive,
 )
 from semantic_digital_twin.world_description.world_entity import (
@@ -82,9 +89,10 @@ class PR2Topic(StrEnum):
     conventional name.
     """
 
-    ODOMETRY = "odom"
+    ODOMETRY = "odometry/filtered"
     """
-    The topic the mobile base reports its odometry on.
+    The topic the pose of the mobile base in ``odom_combined`` is reported on, the
+    output of the localization filter that fuses the wheel odometry.
     """
 
 
@@ -123,11 +131,39 @@ class PR2Joint(JointName):
     RIGHT_GRIPPER_LEFT_FINGER = "r_gripper_l_finger_joint"
     RIGHT_GRIPPER_RIGHT_FINGER = "r_gripper_r_finger_joint"
 
+    LEFT_GRIPPER_GAP = "l_gripper_joint"
+    """
+    The distance between the left gripper's fingertips, which its controller commands.
+    """
+
+    RIGHT_GRIPPER_GAP = "r_gripper_joint"
+    """
+    The distance between the right gripper's fingertips, which its controller commands.
+    """
+
+
+class PR2GripperAction(StrEnum):
+    """
+    The names the drivers of the PR2's grippers serve their
+    ``pr2_controllers_msgs/Pr2GripperCommand`` actions under.
+    """
+
+    LEFT = "/l_gripper_controller/gripper_action"
+    """
+    The action moving the left gripper.
+    """
+
+    RIGHT = "/r_gripper_controller/gripper_action"
+    """
+    The action moving the right gripper.
+    """
+
 
 @dataclass(eq=False, kw_only=True)
 class PR2KinectV1(RobotCamera[FieldOfViewCameraModel]):
     """
-    Kinect V1 camera attached to its RGB optical frame.
+    Kinect V1 camera attached to its RGB optical frame, taking 640 by 480 color images
+    57 by 43 degrees across, as its datasheet gives them.
     """
 
     def setup_hardware_interfaces(self) -> None:
@@ -153,7 +189,8 @@ class PR2KinectV1(RobotCamera[FieldOfViewCameraModel]):
             camera_model=FieldOfViewCameraModel(
                 angular_extent=FieldOfView(
                     horizontal_angle=0.99483, vertical_angle=0.75049
-                )
+                ),
+                image_resolution=CameraResolution(width=640, height=480),
             ),
             minimal_height=1.27,
             maximal_height=1.60,
@@ -295,13 +332,71 @@ class PR2Gripper(
     EndEffector,
     HasTwoFingers[TGenericLeftFinger, TGenericRightFinger],
     ServoedRobotPart,
+    HasGripperActionServers,
     Generic[TGenericLeftFinger, TGenericRightFinger],
     ABC,
 ):
     """
     A gripper of the PR2: two fingers coupled by a mimic linkage, driven through the
-    joint of the thumb.
+    joint of the thumb. Its driver brings the real gripper into every state through a
+    ``pr2_controllers_msgs/Pr2GripperCommand`` action, which takes the gap between the
+    fingertips.
     """
+
+    @classproperty
+    def gap_per_finger_angle(cls) -> float:
+        """
+        How far the fingertips move apart per radian the fingers open, in m/rad, as
+        measured on the real PR2 over its whole opening.
+        """
+        return 0.175
+
+    @classproperty
+    @abstractmethod
+    def gap_joint_name(cls) -> PR2Joint:
+        """
+        The joint whose position is the gap between the fingertips.
+        """
+
+    @classproperty
+    @abstractmethod
+    def gripper_action_name(cls) -> PR2GripperAction:
+        """
+        The name the driver serves this gripper's action under.
+        """
+
+    @property
+    def gap_connection(self) -> ActiveConnection1DOF:
+        """
+        The connection whose position is the gap between the fingertips, in metres.
+        """
+        return self._world.get_connection_by_name(name=self.gap_joint_name)
+
+    def target_gap(self, *, joint_state: JointState) -> float:
+        """
+        :param joint_state: A state of this gripper, which sets the angle of the
+            fingers through any connection the thumb's joint drives.
+        :return: The gap between the fingertips that angle gives, in metres, within the
+            limits of :attr:`gap_connection`.
+        :raises ConnectionNotInJointStateError: If `joint_state` sets no connection the
+            thumb's joint drives.
+        """
+        thumb_connection = self.thumb.root.parent_connection
+        for connection, target_value in joint_state.items():
+            if connection.raw_dof is not thumb_connection.raw_dof:
+                continue
+            finger_angle = (target_value - connection.offset) / connection.multiplier
+            limits = self.gap_connection.dof.limits
+            return min(
+                max(finger_angle * self.gap_per_finger_angle, limits.lower.position),
+                limits.upper.position,
+            )
+        raise ConnectionNotInJointStateError(
+            joint_state=joint_state, connection=thumb_connection
+        )
+
+    def action_topic_serving(self, *, state_type: JointStateType | None) -> str:
+        return self.gripper_action_name
 
     @property
     def drive_of_each_joint(self) -> dict[str, JointDrive]:
@@ -327,6 +422,14 @@ class PR2RightGripper(
     """
     The gripper of the PR2's right arm.
     """
+
+    @classproperty
+    def gap_joint_name(cls) -> PR2Joint:
+        return PR2Joint.RIGHT_GRIPPER_GAP
+
+    @classproperty
+    def gripper_action_name(cls) -> PR2GripperAction:
+        return PR2GripperAction.RIGHT
 
     def setup_joint_states(self) -> list[JointState]:
         right_gripper_joints = self.active_connections
@@ -375,6 +478,14 @@ class PR2LeftGripper(PR2Gripper[PR2LeftGripperLeftFinger, PR2LeftGripperRightFin
     """
     The gripper of the PR2's left arm.
     """
+
+    @classproperty
+    def gap_joint_name(cls) -> PR2Joint:
+        return PR2Joint.LEFT_GRIPPER_GAP
+
+    @classproperty
+    def gripper_action_name(cls) -> PR2GripperAction:
+        return PR2GripperAction.LEFT
 
     def setup_joint_states(self) -> list[JointState]:
         left_gripper_joints = self.active_connections
@@ -542,7 +653,7 @@ class PR2LeftArm(PR2Arm[PR2LeftGripper]):
                         1.38,
                         -2.12,
                         4.2,
-                        -0.073,
+                        -0.1,
                         0.0,
                     ],
                 )
@@ -596,7 +707,7 @@ class PR2RightArm(PR2Arm[PR2RightGripper]):
             mapping=dict(
                 zip(
                     [c for c in self.active_connections],
-                    [-1.712, -0.256, -1.463, -2.12, 1.766, -0.07, 0.051],
+                    [-1.712, -0.256, -1.463, -2.12, 1.766, -0.1, 0.051],
                 )
             ),
             state_type=StaticJointState.PARK,
@@ -763,6 +874,29 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
         simulated joints to follow their commanded positions.
     """
 
+    @classproperty
+    def collision_srdf_file(cls) -> Path | None:
+        """
+        Overrides :meth:`AbstractRobot.collision_srdf_file`.
+
+        Its spheres cover the links of both arms that it does not exclude from all
+        collision checks, and the two front casters.
+        """
+        return (
+            Path(files("semantic_digital_twin")).parent.parent
+            / "resources"
+            / "collision_configs"
+            / "pr2.srdf"
+        )
+
+    @classproperty
+    def base_buffer_zone_distance(cls) -> float:
+        """
+        The buffer zone distance, in meters, that keeps the mobile base and its front
+        casters away from obstacles.
+        """
+        return 0.15
+
     @classmethod
     def get_ros_file_path(cls) -> str:
         return "package://iai_pr2_description/robots/pr2_with_ft2_cableguide.xacro"
@@ -797,19 +931,27 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
         )
         self.tighten_dof_velocity_limits_of_1dof_connections(new_limits=vel_limits)
 
-    def _setup_collision_rules(self):
-        """
-        Loads the SRDF file for the PR2 robot, if it exists.
-        """
-        srdf_path = os.path.join(
-            Path(files("semantic_digital_twin")).parent.parent,
-            "resources",
-            "collision_configs",
-            "pr2.srdf",
+    def _setup_collision_rules(self) -> None:
+        base = self._world.get_body_in_branch_by_name(
+            branch_root=self.root, name="base_link"
+        )
+        front_casters = {
+            self._world.get_body_in_branch_by_name(
+                branch_root=self.root, name=caster_name
+            )
+            for caster_name in [
+                "fl_caster_rotation_link",
+                "fr_caster_rotation_link",
+            ]
+        }
+        self._world.collision_manager.add_ignore_collision_rule(
+            rule=CollisionSRDF(
+                srdf_file=self.collision_srdf_file
+            ).load_self_collision_matrix(world=self._world)
         )
         self._world.collision_manager.add_ignore_collision_rule(
-            rule=SelfCollisionMatrixRule.from_collision_srdf(
-                file_path=srdf_path, world=self._world
+            rule=AllowCollisionWithFloor(
+                bodies_free_to_touch_floors={base} | front_casters
             )
         )
 
@@ -836,14 +978,18 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
                     ),
                 ),
                 AvoidExternalCollisions(
-                    buffer_zone_distance=0.15,
+                    buffer_zone_distance=self.base_buffer_zone_distance,
                     violated_distance=0.05,
                     robot=self,
-                    body_subset={
-                        self._world.get_body_in_branch_by_name(
-                            branch_root=self.root, name="base_link"
-                        )
-                    },
+                    body_subset={base},
+                ),
+                # The front casters reach as far forward as the base, but sit closer to
+                # the floor than the base's violated distance.
+                AvoidExternalCollisions(
+                    buffer_zone_distance=self.base_buffer_zone_distance,
+                    violated_distance=0.0,
+                    robot=self,
+                    body_subset=front_casters,
                 ),
                 AvoidSelfCollisions(
                     buffer_zone_distance=0.05, violated_distance=0.0, robot=self
@@ -855,11 +1001,7 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
             rules=[
                 MaxAvoidedCollisionsOverride(
                     value=2,
-                    bodies={
-                        self._world.get_body_in_branch_by_name(
-                            branch_root=self.root, name="base_link"
-                        )
-                    },
+                    bodies={base},
                 ),
                 MaxAvoidedCollisionsOverride(
                     value=4,
@@ -877,6 +1019,14 @@ class PR2(AbstractRobot, HasMobileBase[PR2MobileBase]):
                             )
                         )
                     ),
+                ),
+                MaxAvoidedCollisionsOverride(
+                    value=4,
+                    bodies={
+                        body
+                        for body in self.bodies_with_collision
+                        if body.collision_spheres
+                    },
                 ),
             ]
         )

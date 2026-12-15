@@ -26,7 +26,8 @@ from semantic_digital_twin.world_description.soft_connections import (
     CosseratRodConnection,
 )
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
-from semantic_digital_twin.world_description.geometry import Cylinder, Color
+from semantic_digital_twin.world_description.geometry import Cylinder
+from krrood_image.color import Color
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
     Vector3Dimensional,
@@ -275,7 +276,7 @@ class SoftTrunk(SemanticAnnotation):
                         ),
                         width=section.radius * 2,
                         height=segment_length,
-                        color=Color.from_rgba(
+                        color=Color.from_red_green_blue(
                             red=0.0, green=color_val, blue=1.0 - color_val, opacity=1.0
                         ),
                     )
@@ -402,7 +403,7 @@ class SoftTrunk(SemanticAnnotation):
                         ),
                         width=section.radius * 2,
                         height=segment_length,
-                        color=Color.from_rgba(
+                        color=Color.from_red_green_blue(
                             red=color_val, green=0.2, blue=1.0 - color_val, opacity=1.0
                         ),
                     )

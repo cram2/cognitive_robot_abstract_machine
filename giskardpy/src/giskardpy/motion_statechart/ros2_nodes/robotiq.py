@@ -7,13 +7,10 @@ their drivers serve.
 
 from __future__ import annotations
 
-import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from control_msgs.action import ParallelGripperCommand
-from rclpy.task import Future
 
-from cramph.data_types import ObservationStateValue
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.tasks.gripper import (
     MoveFingers,
@@ -27,31 +24,17 @@ from semantic_digital_twin.robots.robotiq_85_gripper import (
     HasParallelGripperCommandServer,
 )
 
-logger = logging.getLogger(__name__)
-
 # %% the parallel gripper command action server task
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class RobotiqGripperActionServerTask(
-    ActionServerTask[
-        ParallelGripperCommand,
-        ParallelGripperCommand.Goal,
-        ParallelGripperCommand.Result,
-        ParallelGripperCommand.Feedback,
-    ],
+    ActionServerTask[ParallelGripperCommand],
     MovesGripperToConfiguration,
 ):
     """
     Node for calling a Robotiq ROS2 action server using the
     control_msgs/ParallelGripperCommand interface.
-    """
-
-    message_type: type[ParallelGripperCommand] = field(
-        default=ParallelGripperCommand, kw_only=True
-    )
-    """
-    The ROS2 action interface type.
     """
 
     target_position: float
@@ -69,16 +52,6 @@ class RobotiqGripperActionServerTask(
     """
     Maximum gripping force or effort applied by the fingers (in Newtons / effort units,
     up to 125.0).
-    """
-
-    _goal_accepted: bool = field(init=False, default=False)
-    """
-    Whether the server accepted the goal last sent.
-    """
-
-    _done: bool = field(init=False, default=False)
-    """
-    Whether the server answered the goal last sent, by rejecting it or with a result.
     """
 
     @classmethod
@@ -124,48 +97,5 @@ class RobotiqGripperActionServerTask(
         self._action_goal.command.velocity = [float(self.target_velocity)]
         self._action_goal.command.effort = [float(self.target_effort)]
 
-    def send_goal(self) -> None:
-        """
-        Differs from :meth:`ActionServerTask.send_goal` in forgetting whether the server
-        accepted and answered the goal sent before.
-        """
-        self._goal_accepted = False
-        self._done = False
-        super().send_goal()
-
-    def record_goal_response(self, *, accepted: bool) -> None:
-        """
-        Differs from :meth:`ActionServerTask.record_goal_response` in keeping whether
-        the server accepted the goal, and counting a rejected goal as answered.
-        """
-        super().record_goal_response(accepted=accepted)
-        self._goal_accepted = accepted
-        self._done = not accepted
-
-    def result_callback(self, *, future: Future) -> None:
-        """
-        Differs from :meth:`ActionServerTask.result_callback` in marking the goal as
-        answered.
-        """
-        super().result_callback(future=future)
-        self._done = True
-        logger.info(
-            f"Gripper action finished. "
-            f"Reached goal: {self._result.result.reached_goal}, "
-            f"Stalled: {self._result.result.stalled}"
-        )
-
-    def on_tick(self) -> ObservationStateValue:
-        """
-        :return: ``TRUE`` once the server reported the fingers at the goal or stalled
-            on an object or their limit, ``FALSE`` once it rejected the goal or
-            reported neither, and ``UNKNOWN`` until it answered.
-        """
-        if not self._done:
-            return ObservationStateValue.UNKNOWN
-        if not self._goal_accepted:
-            return ObservationStateValue.FALSE
-        action_result = self._result.result
-        if action_result.reached_goal or action_result.stalled:
-            return ObservationStateValue.TRUE
-        return ObservationStateValue.FALSE
+    def is_goal_reached(self, *, result: ParallelGripperCommand.Result) -> bool:
+        return result.reached_goal or result.stalled

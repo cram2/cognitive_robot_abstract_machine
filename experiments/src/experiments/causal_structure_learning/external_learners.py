@@ -195,10 +195,10 @@ class TetradStructureLearner(DiscretizedTableStructureLearner[AncestralGraph]):
         listed = text.split("Graph Edges:")[1].split("Graph Attributes:")[0]
         return [
             GraphEdge(
-                node_of[first],
-                node_of[second],
-                TetradEndpoint(at_first).mark,
-                TetradEndpoint(at_second).mark,
+                first=node_of[first],
+                second=node_of[second],
+                mark_at_first=TetradEndpoint(at_first).mark,
+                mark_at_second=TetradEndpoint(at_second).mark,
             )
             for first, at_first, at_second, second in re.findall(
                 r"^\d+\.\s+(\S+)\s+([o<-])-([o>-])\s+(\S+)", listed, re.M
@@ -290,10 +290,10 @@ class PcalgStructureLearner(DiscretizedTableStructureLearner[AncestralGraph]):
         names, matrix = learned["nodes"], learned["amat"]
         return [
             GraphEdge(
-                node_of[names[first]],
-                node_of[names[second]],
-                PcalgMark(matrix[second][first]).mark,
-                PcalgMark(matrix[first][second]).mark,
+                first=node_of[names[first]],
+                second=node_of[names[second]],
+                mark_at_first=PcalgMark(matrix[second][first]).mark,
+                mark_at_second=PcalgMark(matrix[first][second]).mark,
             )
             for first in range(len(names))
             for second in range(first + 1, len(names))

@@ -5,7 +5,6 @@ Invalid settings for ROS stereo camera acquisition.
 from __future__ import annotations
 
 # %% Imports
-
 from dataclasses import dataclass
 
 from robokudo.io.exceptions import InvalidStereoCameraConfiguration

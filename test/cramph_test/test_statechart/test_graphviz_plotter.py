@@ -410,7 +410,7 @@ def test_condition_term_is_colored_by_the_value_of_the_term() -> None:
     )
     term_color = ObservationDrawingStyle.of_observation(
         observation=term_value
-    ).color.to_hex()
+    ).color.to_hexadecimal()
     term = f"{observed.unique_name}.{LifeCyclePredicate.IS_SUCCEEDED.attribute_name}"
     assert f'<FONT COLOR="{term_color}">"{term}"</FONT>' in label
 
@@ -435,7 +435,7 @@ def test_condition_term_is_colored_when_its_node_name_reads_as_an_operator() -> 
     )
     term_color = ObservationDrawingStyle.of_observation(
         observation=term_value
-    ).color.to_hex()
+    ).color.to_hexadecimal()
     term = f"{observed.unique_name}.{ObservationPredicate.LAST_OBSERVED_TRUE.attribute_name}"
     assert f'<FONT COLOR="{term_color}">"{term}"</FONT>' in label
 
@@ -452,10 +452,10 @@ def test_condition_without_terms_is_spelled_out() -> None:
 
     true_color = ObservationDrawingStyle.of_observation(
         observation=ObservationStateValue.TRUE
-    ).color.to_hex()
+    ).color.to_hexadecimal()
     disabled_color = StatechartGraphviz(
         statechart=statechart
-    ).disabled_condition_color.to_hex()
+    ).disabled_condition_color.to_hexadecimal()
 
     label = find_node(draw(statechart), owner).get_label()
 
@@ -479,10 +479,10 @@ def test_condition_boolean_constants_coloring_in_running_state() -> None:
 
     false_color = ObservationDrawingStyle.of_observation(
         observation=ObservationStateValue.FALSE
-    ).color.to_hex()
+    ).color.to_hexadecimal()
     disabled_color = StatechartGraphviz(
         statechart=statechart
-    ).disabled_condition_color.to_hex()
+    ).disabled_condition_color.to_hexadecimal()
 
     label = find_node(draw(statechart), owner).get_label()
 
@@ -574,7 +574,7 @@ def test_conditions_are_grayed_out_when_not_triggerable(
     label = find_node(draw(statechart), node).get_label()
     disabled_color = StatechartGraphviz(
         statechart=statechart
-    ).disabled_condition_color.to_hex()
+    ).disabled_condition_color.to_hexadecimal()
 
     for condition, term in [
         (
@@ -613,7 +613,7 @@ def test_conditions_are_grayed_out_when_not_triggerable(
             variable = condition.variables[0]
             resolved_color = ObservationDrawingStyle.of_observation(
                 observation=variable.resolve()
-            ).color.to_hex()
+            ).color.to_hexadecimal()
             assert f'<FONT COLOR="{resolved_color}">"{term}"</FONT>' in label
         else:
             assert (
@@ -649,7 +649,7 @@ def test_terminal_node_condition_graying(
     label = find_node(draw(statechart), terminal_node).get_label()
     disabled_color = StatechartGraphviz(
         statechart=statechart
-    ).disabled_condition_color.to_hex()
+    ).disabled_condition_color.to_hexadecimal()
 
     can_trigger = TransitionKind.START.can_trigger_from(life_cycle=life_cycle_state)
     if can_trigger:

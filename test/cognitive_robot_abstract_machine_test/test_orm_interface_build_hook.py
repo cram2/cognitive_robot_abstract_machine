@@ -13,8 +13,8 @@ from cognitive_robot_abstract_machine.exceptions import (
     UnknownORMBuildChoiceError,
 )
 from cognitive_robot_abstract_machine.orm_interfaces import (
-    OrmPackage,
-    WorkspaceOrmInterfaces,
+    ObjectRelationalMappingPackage,
+    WorkspaceObjectRelationalMappingInterfaces,
 )
 
 from ..orm_interface_build import ORM_BUILD_OPTION, OrmBuild, regenerate_orm_interfaces
@@ -47,7 +47,7 @@ def recorded_builds(monkeypatch) -> list[list[str]]:
     """
     builds: list[list[str]] = []
     monkeypatch.setattr(
-        WorkspaceOrmInterfaces,
+        WorkspaceObjectRelationalMappingInterfaces,
         "regenerate",
         lambda interfaces: builds.append(
             [interface.package_name for interface in interfaces.interfaces]
@@ -71,27 +71,48 @@ class TestOrmInterfacesBuiltOnlyByTheXdistController:
     build again.
     """
 
-    def test_worker_leaves_the_interfaces_alone(self, monkeypatch, recorded_builds):
+    def test_worker_leaves_the_interfaces_alone(self, *, monkeypatch, recorded_builds):
         monkeypatch.setenv(PytestEnvironmentVariable.XDIST_WORKER, "gw0")
 
-        assert regenerate_orm_interfaces(OrmPackage.SEMANTIC_DIGITAL_TWIN) is False
+        assert (
+            regenerate_orm_interfaces(
+                ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN
+            )
+            is False
+        )
         assert recorded_builds == []
 
-    def test_controller_builds_them(self, monkeypatch, recorded_builds):
+    def test_controller_builds_them(self, *, monkeypatch, recorded_builds):
         monkeypatch.delenv(PytestEnvironmentVariable.XDIST_WORKER, raising=False)
 
-        assert regenerate_orm_interfaces(OrmPackage.SEMANTIC_DIGITAL_TWIN) is True
+        assert (
+            regenerate_orm_interfaces(
+                ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN
+            )
+            is True
+        )
         assert recorded_builds == [
-            [OrmPackage.PROBABILISTIC_MODELS, OrmPackage.SEMANTIC_DIGITAL_TWIN]
+            [
+                ObjectRelationalMappingPackage.PROBABILISTIC_MODELS,
+                ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN,
+            ]
         ]
 
-    def test_a_second_ask_does_not_build_again(self, monkeypatch, recorded_builds):
+    def test_a_second_ask_does_not_build_again(self, *, monkeypatch, recorded_builds):
         monkeypatch.delenv(PytestEnvironmentVariable.XDIST_WORKER, raising=False)
-        regenerate_orm_interfaces(OrmPackage.SEMANTIC_DIGITAL_TWIN)
+        regenerate_orm_interfaces(ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN)
 
-        assert regenerate_orm_interfaces(OrmPackage.SEMANTIC_DIGITAL_TWIN) is True
+        assert (
+            regenerate_orm_interfaces(
+                ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN
+            )
+            is True
+        )
         assert recorded_builds == [
-            [OrmPackage.PROBABILISTIC_MODELS, OrmPackage.SEMANTIC_DIGITAL_TWIN]
+            [
+                ObjectRelationalMappingPackage.PROBABILISTIC_MODELS,
+                ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN,
+            ]
         ]
 
 
@@ -107,13 +128,13 @@ def test_a_run_builds_only_the_interfaces_its_package_needs(
     """
     monkeypatch.delenv(PytestEnvironmentVariable.XDIST_WORKER, raising=False)
 
-    regenerate_orm_interfaces(OrmPackage.CRAMPH)
+    regenerate_orm_interfaces(ObjectRelationalMappingPackage.CRAMPH)
 
     assert recorded_builds == [
         [
-            OrmPackage.PROBABILISTIC_MODELS,
-            OrmPackage.SEMANTIC_DIGITAL_TWIN,
-            OrmPackage.CRAMPH,
+            ObjectRelationalMappingPackage.PROBABILISTIC_MODELS,
+            ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN,
+            ObjectRelationalMappingPackage.CRAMPH,
         ]
     ]
 
@@ -122,7 +143,9 @@ def test_a_run_builds_only_the_interfaces_its_package_needs(
 
 
 @pytest.fixture
-def current_interfaces(workspace: WorkspaceOrmInterfaces) -> WorkspaceOrmInterfaces:
+def current_interfaces(
+    workspace: WorkspaceObjectRelationalMappingInterfaces,
+) -> WorkspaceObjectRelationalMappingInterfaces:
     """
     The interfaces of a checkout that has been built since its sources last changed.
     """
@@ -132,8 +155,8 @@ def current_interfaces(workspace: WorkspaceOrmInterfaces) -> WorkspaceOrmInterfa
 
 @pytest.fixture
 def outdated_interfaces(
-    current_interfaces: WorkspaceOrmInterfaces,
-) -> WorkspaceOrmInterfaces:
+    current_interfaces: WorkspaceObjectRelationalMappingInterfaces,
+) -> WorkspaceObjectRelationalMappingInterfaces:
     """
     The interfaces of a checkout that has not been built since its sources changed.
     """
@@ -148,24 +171,24 @@ class TestWhenAChoiceBuilds:
     """
 
     def test_never_skips_a_checkout_that_has_none(
-        self, outdated_interfaces: WorkspaceOrmInterfaces
+        self, *, outdated_interfaces: WorkspaceObjectRelationalMappingInterfaces
     ):
-        assert OrmBuild.NEVER.builds(outdated_interfaces) is False
+        assert OrmBuild.NEVER.builds(interfaces=outdated_interfaces) is False
 
     def test_always_builds_a_current_checkout(
-        self, current_interfaces: WorkspaceOrmInterfaces
+        self, *, current_interfaces: WorkspaceObjectRelationalMappingInterfaces
     ):
-        assert OrmBuild.ALWAYS.builds(current_interfaces) is True
+        assert OrmBuild.ALWAYS.builds(interfaces=current_interfaces) is True
 
     def test_auto_skips_a_current_checkout(
-        self, current_interfaces: WorkspaceOrmInterfaces
+        self, *, current_interfaces: WorkspaceObjectRelationalMappingInterfaces
     ):
-        assert OrmBuild.AUTO.builds(current_interfaces) is False
+        assert OrmBuild.AUTO.builds(interfaces=current_interfaces) is False
 
     def test_auto_builds_an_outdated_checkout(
-        self, outdated_interfaces: WorkspaceOrmInterfaces
+        self, *, outdated_interfaces: WorkspaceObjectRelationalMappingInterfaces
     ):
-        assert OrmBuild.AUTO.builds(outdated_interfaces) is True
+        assert OrmBuild.AUTO.builds(interfaces=outdated_interfaces) is True
 
 
 class TestTheChoiceReachesTheProcessesOfARun:
@@ -174,7 +197,7 @@ class TestTheChoiceReachesTheProcessesOfARun:
     command line, so the choice is read off the arguments as they were given.
     """
 
-    def test_a_run_stating_no_choice_builds_what_is_outdated(self, monkeypatch):
+    def test_a_run_stating_no_choice_builds_what_is_outdated(self, *, monkeypatch):
         monkeypatch.setattr(sys, "argv", [PYTEST_COMMAND])
         monkeypatch.delenv(PytestEnvironmentVariable.ORM_BUILD, raising=False)
 
@@ -182,28 +205,30 @@ class TestTheChoiceReachesTheProcessesOfARun:
 
     def test_a_choice_joined_to_the_option_is_read(self):
         stated = OrmBuild.stated_on(
-            [PYTEST_COMMAND, f"{ORM_BUILD_OPTION}={OrmBuild.NEVER}"]
+            arguments=[PYTEST_COMMAND, f"{ORM_BUILD_OPTION}={OrmBuild.NEVER}"]
         )
 
         assert stated is OrmBuild.NEVER
 
     def test_a_choice_following_the_option_is_read(self):
-        stated = OrmBuild.stated_on([PYTEST_COMMAND, ORM_BUILD_OPTION, OrmBuild.ALWAYS])
+        stated = OrmBuild.stated_on(
+            arguments=[PYTEST_COMMAND, ORM_BUILD_OPTION, OrmBuild.ALWAYS]
+        )
 
         assert stated is OrmBuild.ALWAYS
 
     def test_a_command_line_without_the_option_states_nothing(self):
-        assert OrmBuild.stated_on([PYTEST_COMMAND, "-q", "test"]) is None
+        assert OrmBuild.stated_on(arguments=[PYTEST_COMMAND, "-q", "test"]) is None
 
     def test_the_environment_states_a_choice_for_runs_that_state_none(
-        self, monkeypatch
+        self, *, monkeypatch
     ):
         monkeypatch.setattr(sys, "argv", [PYTEST_COMMAND])
         monkeypatch.setenv(PytestEnvironmentVariable.ORM_BUILD, OrmBuild.NEVER)
 
         assert OrmBuild.requested() is OrmBuild.NEVER
 
-    def test_a_stated_choice_beats_the_environment(self, monkeypatch):
+    def test_a_stated_choice_beats_the_environment(self, *, monkeypatch):
         monkeypatch.setattr(
             sys, "argv", [PYTEST_COMMAND, f"{ORM_BUILD_OPTION}={OrmBuild.ALWAYS}"]
         )
@@ -213,13 +238,13 @@ class TestTheChoiceReachesTheProcessesOfARun:
 
     def test_an_abbreviated_option_is_read(self):
         stated = OrmBuild.stated_on(
-            [PYTEST_COMMAND, f"{ABBREVIATED_OPTION}={OrmBuild.NEVER}"]
+            arguments=[PYTEST_COMMAND, f"{ABBREVIATED_OPTION}={OrmBuild.NEVER}"]
         )
 
         assert stated is OrmBuild.NEVER
 
     def test_the_registered_option_and_the_one_the_build_read_agree(
-        self, pytestconfig: pytest.Config
+        self, *, pytestconfig: pytest.Config
     ):
         """
         Pytest parses the option after the conftests have already built, so the two
@@ -228,7 +253,7 @@ class TestTheChoiceReachesTheProcessesOfARun:
         registered = pytestconfig.getoption(ORM_BUILD_OPTION)
 
         expected = None if registered is None else OrmBuild(registered)
-        assert OrmBuild.stated_on(sys.argv) is expected
+        assert OrmBuild.stated_on(arguments=sys.argv) is expected
 
 
 class TestARunStatingAChoiceThatDoesNotExist:
@@ -240,13 +265,15 @@ class TestARunStatingAChoiceThatDoesNotExist:
 
     def test_the_option_without_a_choice_is_rejected(self):
         with pytest.raises(MissingORMBuildChoiceError):
-            OrmBuild.stated_on([PYTEST_COMMAND, ORM_BUILD_OPTION])
+            OrmBuild.stated_on(arguments=[PYTEST_COMMAND, ORM_BUILD_OPTION])
 
     def test_a_choice_the_option_does_not_offer_is_rejected(self):
         with pytest.raises(UnknownORMBuildChoiceError):
-            OrmBuild.stated_on([PYTEST_COMMAND, f"{ORM_BUILD_OPTION}={UNKNOWN_CHOICE}"])
+            OrmBuild.stated_on(
+                arguments=[PYTEST_COMMAND, f"{ORM_BUILD_OPTION}={UNKNOWN_CHOICE}"]
+            )
 
-    def test_a_choice_the_environment_does_not_offer_is_rejected(self, monkeypatch):
+    def test_a_choice_the_environment_does_not_offer_is_rejected(self, *, monkeypatch):
         monkeypatch.setattr(sys, "argv", [PYTEST_COMMAND])
         monkeypatch.setenv(PytestEnvironmentVariable.ORM_BUILD, UNKNOWN_CHOICE)
 
@@ -259,11 +286,16 @@ class TestARunThatBuildsNothing:
     A run told not to build reads whatever interfaces the checkout holds.
     """
 
-    def test_it_leaves_the_interfaces_alone(self, monkeypatch, recorded_builds):
+    def test_it_leaves_the_interfaces_alone(self, *, monkeypatch, recorded_builds):
         monkeypatch.delenv(PytestEnvironmentVariable.XDIST_WORKER, raising=False)
         monkeypatch.setattr(
             sys, "argv", [PYTEST_COMMAND, f"{ORM_BUILD_OPTION}={OrmBuild.NEVER}"]
         )
 
-        assert regenerate_orm_interfaces(OrmPackage.SEMANTIC_DIGITAL_TWIN) is False
+        assert (
+            regenerate_orm_interfaces(
+                ObjectRelationalMappingPackage.SEMANTIC_DIGITAL_TWIN
+            )
+            is False
+        )
         assert recorded_builds == []

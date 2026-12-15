@@ -61,12 +61,11 @@ def model(continuous_variable, symbolic_variable) -> ProbabilisticCircuit:
     """
     circuit = ProbabilisticCircuit()
     product = ProductUnit(probabilistic_circuit=circuit)
-    product.add_subcircuit(uniform_leaf(continuous_variable, 0, 1, circuit))
+    product.add_subcircuit(subcircuit=uniform_leaf(continuous_variable, 0, 1, circuit))
     product.add_subcircuit(
-        leaf(
-            SymbolicDistribution(
-                variable=symbolic_variable,
-                probabilities=MissingDict(float, {hash("a"): 0.5, hash("b"): 0.5}),
+        subcircuit=leaf(
+            SymbolicDistribution.from_probabilities_of_elements(
+                variable=symbolic_variable, probabilities={"a": 0.5, "b": 0.5}
             ),
             circuit,
         )
@@ -80,5 +79,5 @@ def controller(model) -> ModelController:
     A controller of :func:`model`.
     """
     controller = ModelController()
-    controller.set_model(model)
+    controller.set_model(model=model)
     return controller

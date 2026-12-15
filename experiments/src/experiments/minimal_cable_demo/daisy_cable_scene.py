@@ -71,7 +71,7 @@ from semantic_digital_twin.semantic_annotations.deformable_cable import (
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color, NamedColor
 from typing_extensions import Any, Self
 
 # %% names in the DAiSy description
@@ -435,7 +435,7 @@ class DAiSyCableDemonstration:
     Giskard moves the robot.
     """
 
-    cable_color: Color = field(default_factory=Color.ORANGE)
+    cable_color: Color = field(default_factory=lambda: NamedColor.ORANGE.color)
     """
     The colour the cable is drawn in.
     """

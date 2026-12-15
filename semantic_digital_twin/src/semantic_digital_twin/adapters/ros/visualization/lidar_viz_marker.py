@@ -19,7 +19,7 @@ from semantic_digital_twin.adapters.ros.semdt_to_ros2_converters import (
     ColorToRos2Converter,
 )
 from semantic_digital_twin.adapters.sensors.lidar import Lidar
-from semantic_digital_twin.world_description.geometry import Color
+from krrood_image.color import Color
 
 # %% publisher
 
@@ -62,7 +62,7 @@ class LidarVisualizationMarkerPublisher(HasROS2Node):
     """
 
     color: Color = field(
-        default_factory=lambda: Color.from_rgba(red=1.0, green=0.0, blue=0.0)
+        default_factory=lambda: Color.from_red_green_blue(red=1.0, green=0.0, blue=0.0)
     )
     """
     The color the points are drawn with.

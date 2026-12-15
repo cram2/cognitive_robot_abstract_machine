@@ -71,6 +71,7 @@ from semantic_digital_twin.mixin import (
     SimulatorAttributeName,
     UniqueSimulatorProperty,
 )
+from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Floor
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
@@ -82,6 +83,7 @@ from semantic_digital_twin.world_description.connections import (
     ScrewAxisConnection,
     WheeledDrive,
 )
+from krrood_image.color import Color
 from semantic_digital_twin.world_description.contact import (
     ContactFriction,
     ContactParameters,
@@ -90,7 +92,6 @@ from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFr
 from semantic_digital_twin.world_description.derivatives import Derivatives
 from semantic_digital_twin.world_description.geometry import (
     Box,
-    Color,
     Cylinder,
     Mesh,
     MeshFileFormat,
@@ -113,6 +114,7 @@ from semantic_digital_twin.world_description.world_modification import (
     AddActuatorModification,
     AddConnectionModification,
     AddKinematicStructureEntityModification,
+    MoveBranchModification,
 )
 from krrood.patterns.called_positionally import called_positionally
 
@@ -536,7 +538,7 @@ class BodyConverter(KinematicStructureEntityConverter, ABC):
         :return: A dictionary of body properties, including additional mass and inertia properties.
         """
         body_props = KinematicStructureEntityConverter._convert(self, entity=entity)
-        inertial = entity.inertial
+        inertial = HasRootBody.material_inertial(body=entity)
         if inertial is not None:
             mass = inertial.mass
             inertia_pos = inertial.center_of_mass.to_np()[:3]
@@ -611,10 +613,10 @@ class ShapeConverter(EntityConverter, ABC):
         geom_pos = [px, py, pz]
         geom_quat = [qw, qx, qy, qz]
         r, g, b, a = (
-            entity.color.R,
-            entity.color.G,
-            entity.color.B,
-            entity.color.A,
+            entity.color.red,
+            entity.color.green,
+            entity.color.blue,
+            entity.color.opacity,
         )
         geom_color = [r, g, b, a]
         geom_props.update(
@@ -1422,7 +1424,9 @@ class MujocoTendon(SimulatorAdditionalProperty):
     """
 
     rgba: Color = field(
-        default_factory=lambda: Color.from_rgba(red=0.5, green=0.5, blue=0.5, opacity=1)
+        default_factory=lambda: Color.from_red_green_blue(
+            red=0.5, green=0.5, blue=0.5, opacity=1
+        )
     )
     """
     Color and transparency of the tendon.
@@ -2926,6 +2930,12 @@ class MujocoBuilder(MultiSimBuilder):
     of its principal axes.
     """
 
+    mesh_face_limit: int = 200_000
+    """
+    The most faces MuJoCo's STL decoder reads from one mesh file; a visual-only mesh
+    with more is drawn from a decimated copy, see :meth:`_within_face_limit`.
+    """
+
     planar_thickness_epsilon: float = 1e-4
     """
     Below this thickness (in meters, measured along a mesh's own best-fit-plane
@@ -3089,6 +3099,9 @@ class MujocoBuilder(MultiSimBuilder):
         """
         Creates an .stl mesh at the location specified by stl_file_path from the original .dae mesh.
 
+        The copy is in metres, as the world reads the mesh: an STL file states no unit,
+        so a Collada file declaring another unit, such as millimetres, is converted.
+
         :param original_mesh_file_path: filepath to the original .dae mesh
         :param stl_file_path: filepath to save the new .stl mesh to
         """
@@ -3096,6 +3109,8 @@ class MujocoBuilder(MultiSimBuilder):
             f"Converting Collada mesh to STL for MuJoCo: {original_mesh_file_path}"
         )
         trimesh_mesh = trimesh.load(original_mesh_file_path, force="mesh")
+        if trimesh_mesh.units is not None:
+            trimesh_mesh.convert_units("meters")
 
         trimesh_mesh.export(stl_file_path)
 
@@ -3260,6 +3275,32 @@ class MujocoBuilder(MultiSimBuilder):
         self._thickened_mesh_paths[mesh_file_path] = thickened_file_path
         return thickened_file_path
 
+    def _within_face_limit(self, *, mesh_file_path: str) -> str:
+        """
+        :param mesh_file_path: A mesh only drawn, never collided with.
+        :return: The mesh, or, for an STL file with more faces than
+            :attr:`mesh_face_limit`, a copy decimated to nine tenths of that limit,
+            written to the asset folder.
+        """
+        if Path(mesh_file_path).suffix.lower() != f".{MeshFileFormat.STL}":
+            return mesh_file_path
+        trimesh_mesh = trimesh.load(mesh_file_path, force="mesh")
+        if len(trimesh_mesh.faces) <= self.mesh_face_limit:
+            return mesh_file_path
+        decimated_file_path = self._asset_file_path_for(
+            source_file_path=mesh_file_path, suffix=f"_decimated.{MeshFileFormat.STL}"
+        )
+        decimated = trimesh_mesh.simplify_quadric_decimation(
+            face_count=self.mesh_face_limit * 9 // 10
+        )
+        decimated.export(decimated_file_path)
+        logger.warning(
+            f"Decimated the visual mesh {mesh_file_path} from "
+            f"{len(trimesh_mesh.faces)} to {len(decimated.faces)} faces for MuJoCo, "
+            f"which reads at most {self.mesh_face_limit} from an STL file."
+        )
+        return decimated_file_path
+
     def _parse_geom(self, *, geom_props: dict[str, Any]) -> bool:
         """
         Parses the geometry properties for a mesh geom. Adds the mesh to the spec if it doesn't exist.
@@ -3292,6 +3333,8 @@ class MujocoBuilder(MultiSimBuilder):
             texture_file_path = wavefront_copy.texture_file_path
 
         mesh_file_path = self._thicken_if_near_planar(mesh_file_path=mesh_file_path)
+        if geom_props.get("contype") == 0:
+            mesh_file_path = self._within_face_limit(mesh_file_path=mesh_file_path)
 
         mesh_scale = [mesh_entity.scale.x, mesh_entity.scale.y, mesh_entity.scale.z]
         geom_props["meshname"] = self._mesh_name_for(
@@ -3635,7 +3678,7 @@ class MujocoBuilder(MultiSimBuilder):
                 tendon.margin = mujoco_tendon.margin
                 tendon.material = mujoco_tendon.material
                 tendon.range = mujoco_tendon.range
-                tendon.rgba = mujoco_tendon.rgba.to_rgba()
+                tendon.rgba = mujoco_tendon.rgba.to_red_green_blue_opacity()
                 tendon.solimp_friction = mujoco_tendon.solver_impedance_friction
                 tendon.solimp_limit = mujoco_tendon.solver_impedance_limit
                 tendon.solref_friction = mujoco_tendon.solver_reference_friction
@@ -4285,10 +4328,17 @@ class MultiSimSynchronizer(ModelChangeCallback, ABC):
                     element_names=self.element_names,
                 )
             elif isinstance(modification, AddConnectionModification):
-                connection = modification.connection
                 self.entity_spawner.spawn(
                     simulator=self.simulator,
-                    entity=connection,
+                    entity=modification.connection,
+                    element_names=self.element_names,
+                )
+            elif isinstance(modification, MoveBranchModification):
+                self.entity_spawner.spawn(
+                    simulator=self.simulator,
+                    entity=self._world.get_parent_connection_by_child_id(
+                        child_id=modification.child_id
+                    ),
                     element_names=self.element_names,
                 )
             elif isinstance(modification, AddActuatorModification):
@@ -4592,16 +4642,9 @@ class MujocoSynchronizer(MultiSimSynchronizer):
     ) -> None:
         """
         Push ``world.state`` into ``_mj_data.qpos`` for every joint-backed
-        connection whose DoF values differ from ``previous_positions``.
-
-        ``_model_lock`` is what serialises access to ``_mj_data`` against the
-        physics thread, and holding it here is not just about torn reads: the
-        model integrates with RK4, and ``mj_step`` writes the integrated qpos
-        back from state it saved at the top of the step, so a write that lands
-        mid-step is overwritten and vanishes. The body then simply carries on
-        from its old pose, with nothing raised anywhere. Acquired inside
-        ``_world_lock`` to match the order ``modify_world`` already
-        establishes.
+        connection whose DoF values differ from ``previous_positions``. A joint
+        without an actuator outside the robots, such as a door hinge, is left to the
+        physics: the next read back replaces the position the world gives it.
 
         :param positions: The current ``world.state`` positions.
         :param previous_positions: The positions as of the last notification,
@@ -4609,6 +4652,9 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         """
         state_index = self._world.state._index
         actuator_name_by_dof_id = self._actuator_names_by_degree_of_freedom()
+        robot_bodies = self._world.robot_body_to_robot_mapping
+        # The integrator overwrites a qpos write that lands mid-step, so the write holds
+        # the model lock, taken inside the world lock in the order modify_world uses.
         with self.simulator._model_lock:
             for joint_backed in self._joint_backed_connections():
                 connection = joint_backed.connection
@@ -4625,6 +4671,8 @@ class MujocoSynchronizer(MultiSimSynchronizer):
                         # An actuated joint is commanded by
                         # :meth:`_command_actuators` instead.
                         if connection.raw_dof.id in actuator_name_by_dof_id:
+                            continue
+                        if connection.child not in robot_bodies:
                             continue
                         self._write_1dof_to_qpos(
                             connection=connection,

@@ -2,14 +2,28 @@
 Exceptions raised by RoboKudo annotators.
 """
 
+# %% Imports
 from __future__ import annotations
 
-# %% Imports
 from dataclasses import dataclass
 
 from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
 
 from robokudo.exceptions import RoboKudoError
+
+
+# %% Query lifecycle
+@dataclass(kw_only=True)
+class QueryServerMissing(RoboKudoError, RuntimeError):
+    """
+    Query processing was requested before the action server was initialized.
+    """
+
+    def error_message(self) -> str:
+        return "The query action server has not been initialized."
+
+    def suggest_correction(self) -> str:
+        return "Initialize the query annotator before processing requests."
 
 
 # %% Collection reader placement

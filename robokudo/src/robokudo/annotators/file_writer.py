@@ -19,25 +19,59 @@ The module uses:
    Designed to work with robokudo.io.file_reader_interface.
 """
 
+# %% Imports
 from __future__ import annotations
 
-# %% Imports
-import logging
 import json
+import logging
+from dataclasses import dataclass, field
 from pathlib import Path
 from timeit import default_timer
 
 import cv2
+from krrood.adapters.json_serializer import to_json
+
 from py_trees.common import Status
 
-from krrood.adapters.json_serializer import to_json
 from robokudo.annotators.core import BaseAnnotator
 from robokudo.cas import CASViews
+from robokudo.datastructures.annotator_descriptor import AnnotatorDescriptor
+from robokudo.datastructures.annotator_parameters import AnnotatorParameters
+
+# %% FileWriter parameters
 
 logger = logging.getLogger(__name__)
 
 
-class FileWriter(BaseAnnotator):
+@dataclass(kw_only=True)
+class FileWriterParameters(AnnotatorParameters):
+    """Parameters for configuring file storage."""
+
+    target_directory: str = "/tmp/"
+    """Directory to store files in"""
+
+    filename_prefix: str = "rk_"
+    """Prefix for generated filenames, make sure that this matches the FileReader filename_prefix"""
+
+
+# %% FileWriter descriptor
+
+
+@dataclass(kw_only=True)
+class FileWriterDescriptor(AnnotatorDescriptor[FileWriterParameters]):
+    """Declarative configuration of :class:`FileWriter`."""
+
+    parameters: FileWriterParameters = field(
+        default_factory=FileWriterParameters.from_defaults
+    )
+    """Effective settings initialized from application and annotator defaults."""
+
+
+# %% FileWriter annotator
+
+
+@dataclass(kw_only=True, eq=False)
+class FileWriter(BaseAnnotator[FileWriterDescriptor]):
     """
     Sensor data storage to filesystem.
 
@@ -49,56 +83,29 @@ class FileWriter(BaseAnnotator):
        Target directory must exist and be writable.
     """
 
-    class Descriptor(BaseAnnotator.Descriptor):
-        """
-        Configuration descriptor for file writer.
-        """
+    initialized: bool = field(default=False, init=False, repr=False)
+    """Whether the configured output directory is available."""
 
-        class Parameters:
-            """
-            Parameters for configuring file storage.
+    target_directory_path: Path = field(init=False, repr=False)
+    """Resolved directory receiving the generated files."""
 
-            .. note::
-               filename_prefix should match FileReader configuration.
-            """
+    def __post_init__(self) -> None:
+        """Initialize annotator resources after :meth:`robokudo.annotators.core.BaseAnnotator.__post_init__`."""
+        super().__post_init__()
 
-            def __init__(self) -> None:
-                self.target_dir: str = "/tmp/"
-                """
-                Directory to store files in
-                """
+        self.rk_logger.debug("%s.__init__()" % self.__class__.__name__)
+        self.rk_logger.debug(
+            f"Writing files to {self.descriptor.parameters.target_directory}"
+        )
+        self.target_directory_path: Path = Path(
+            self.descriptor.parameters.target_directory
+        )
 
-                self.filename_prefix: str = "rk_"
-                """
-                Prefix for generated filenames, make sure that this matches the FileReader filename_prefix
-                """
-
-        # Overwrite the parameters explicitly to enable auto-completion
-        parameters = Parameters()
-
-    def __init__(
-        self,
-        name: str = "FileWriter",
-        descriptor: FileWriter.Descriptor | None = None,
-    ) -> None:
-        """
-        Initialize the file writer.
-
-        :param name: Name of this annotator instance
-        :param descriptor: Configuration descriptor
-        """
-        super().__init__(name, descriptor)
-        self.initialized = False
-
-        logger.debug("%s.__init__()" % self.__class__.__name__)
-        logger.debug(f"Writing files to {self.descriptor.parameters.target_dir}")
-        self.target_dir_path: Path = Path(self.descriptor.parameters.target_dir)
-
-        if self.target_dir_path.exists() and self.target_dir_path.is_dir():
+        if self.target_directory_path.exists() and self.target_directory_path.is_dir():
             self.initialized = True
         else:
-            logger.error(
-                f"{self.descriptor.parameters.target_dir} is not existing or not a directory"
+            self.rk_logger.error(
+                f"{self.descriptor.parameters.target_directory} is not existing or not a directory"
             )
 
     def generate_full_file_path_(
@@ -121,7 +128,7 @@ class FileWriter(BaseAnnotator):
         fn_prefix = self.descriptor.parameters.filename_prefix
         timestamp = self.get_cas().timestamp
         return str(
-            self.target_dir_path.joinpath(
+            self.target_directory_path.joinpath(
                 f"{fn_prefix}{str(timestamp)}_{data_type}.{file_extension}"
             )
         )

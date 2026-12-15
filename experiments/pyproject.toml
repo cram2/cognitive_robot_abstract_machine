@@ -28,6 +28,7 @@ dependencies = [
     "krrood-random-events>=26.11.0",
     "semantic_digital_twin>=26.11.0",
     "krrood_spatial_math[casadi]>=26.11.0",
+    "krrood_image>=26.11.0",
 ]
 
 [tool.setuptools]
@@ -43,6 +44,7 @@ workspace = [
     "cramph",
     "giskardpy",
     "krrood",
+    "krrood_image",
     "krrood_compute_resources",
     "krrood_spatial_math",
     "krrood-random-events",

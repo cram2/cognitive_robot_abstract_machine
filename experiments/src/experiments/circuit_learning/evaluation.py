@@ -52,7 +52,7 @@ class ChunkedLogLikelihoodEvaluation:
 
     def compute_log_likelihoods(self, *, rows: np.ndarray) -> np.ndarray:
         """
-        :param rows: Rows whose symbolic values are hashes of domain elements.
+        :param rows: Rows whose symbolic values are positions in the domain.
         :return: The log-likelihood of every row, on the host.
         """
         return np.concatenate(
@@ -72,19 +72,16 @@ class ChunkedLogLikelihoodEvaluation:
             :attr:`chunk_rows` rows so that every chunk reuses one compiled program.
         """
         parameter = self.circuit.parameters[0]
-        encoded = self.circuit.encoded(chunk)
         if self.compiled_log_likelihood is None:
             data = array_namespace(parameter).asarray(
-                encoded, dtype=parameter.dtype, device=device(parameter)
+                chunk, dtype=parameter.dtype, device=device(parameter)
             )
             return np.asarray(
                 HasParameterArrays.host_copy(
-                    self.circuit.root.log_likelihood_of_nodes(events=data)[:, 0]
+                    array=self.circuit.root.log_likelihood_of_nodes(events=data)[:, 0]
                 )
             )
-        padded = np.pad(encoded, ((0, self.chunk_rows - len(chunk)), (0, 0)), "edge")
+        padded = np.pad(chunk, ((0, self.chunk_rows - len(chunk)), (0, 0)), "edge")
         data = jax.device_put(padded.astype(parameter.dtype), device(parameter))
-        log_likelihoods = self.compiled_log_likelihood.log_likelihood(
-            encoded_events=data
-        )
+        log_likelihoods = self.compiled_log_likelihood.log_likelihood(events=data)
         return np.asarray(log_likelihoods)[: len(chunk)]
