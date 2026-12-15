@@ -18,13 +18,13 @@ from pathlib import Path
 from typing_extensions import Callable, List, Optional, Sequence
 
 from cramera.scenes import SceneCatalog, SceneDirectory, SceneSource
-from cramera_protocol.bundle.files import BundleFile
 from cramera_bridge.questions.contract import (
     GraphViewName,
     QueryRequest,
     RecordedAnswer,
     RecordedAnswers,
 )
+from cramera_bridge.questions.recorded.documents import BundleFileName
 from cramera_bridge.questions.graph.views import GraphViews
 from cramera_bridge.questions.recorded.bundle import RecordedBundle
 from cramera_bridge.questions.recorded.knowledge_base import RecordedKnowledge
@@ -119,7 +119,7 @@ class AnswerRecorder:
         :param name: A bundle of the directory.
         :return: The file written.
         """
-        path = self.scenes / name / BundleFile.RECORDED_ANSWERS
+        path = self.scenes / name / BundleFileName.RECORDED_ANSWERS
         path.write_text(
             json.dumps(self.record(name).to_json(), indent=1) + "\n", encoding="utf-8"
         )

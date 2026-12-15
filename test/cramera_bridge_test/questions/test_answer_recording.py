@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from cramera_protocol.bundle.files import BundleFile
+from cramera_bridge.questions.recorded.documents import BundleFileName
 from cramera_protocol.questions import RecordedAnswers as ProtocolRecordedAnswers
 from cramera_bridge.questions.contract import GraphViewName, QueryRequest
 from cramera_bridge.questions.answer_recording import AnswerRecorder, RecordOption, main
@@ -76,13 +76,13 @@ def test_the_recording_time_is_stamped_in_whole_seconds(recorder):
 
 def test_the_command_writes_the_answers_into_each_named_bundle(scenes):
     assert main([str(scenes), RecordOption.SCENE.value, SceneName.LEGACY.value]) == 0
-    written = scenes / SceneName.LEGACY / BundleFile.RECORDED_ANSWERS
+    written = scenes / SceneName.LEGACY / BundleFileName.RECORDED_ANSWERS
     recorded = ProtocolRecordedAnswers.from_json(json.loads(written.read_text("utf-8")))
     assert recorded.scene == SceneName.LEGACY
-    assert not (scenes / SceneName.ANNOTATED / BundleFile.RECORDED_ANSWERS).exists()
+    assert not (scenes / SceneName.ANNOTATED / BundleFileName.RECORDED_ANSWERS).exists()
 
 
 def test_the_command_records_every_bundle_without_names(scenes):
     assert main([str(scenes)]) == 0
     for scene in SceneName:
-        assert (scenes / scene / BundleFile.RECORDED_ANSWERS).is_file()
+        assert (scenes / scene / BundleFileName.RECORDED_ANSWERS).is_file()

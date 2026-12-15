@@ -8,9 +8,13 @@ import json
 
 import pytest
 
-from cramera_protocol.bundle.files import BundleFile
-from cramera_protocol.bundle.scene import PartRole, PartSide, SceneDescription
-from cramera_protocol.bundle.trajectory import TrajectoryKey
+from cramera_bridge.questions.recorded.documents import (
+    BundleFileName,
+    PartRole,
+    PartSide,
+    SceneDescription,
+    TrajectoryKey,
+)
 from cramera_bridge.questions.contract import QueryRequest, QueryScope, ReplayWindow
 from cramera_bridge.questions.presets import (
     DetectedEventQuestion,
@@ -54,7 +58,9 @@ def scene_data(scenes, name: SceneName) -> dict:
     :param name: A bundle of it.
     :return: The bundle's decoded scene description.
     """
-    return json.loads((scenes / name / BundleFile.SCENE).read_text(encoding="utf-8"))
+    return json.loads(
+        (scenes / name / BundleFileName.SCENE).read_text(encoding="utf-8")
+    )
 
 
 # %% bundle
@@ -62,7 +68,7 @@ def scene_data(scenes, name: SceneName) -> dict:
 
 def test_the_bundle_reads_every_declared_file(catalog):
     bundle = RecordedBundle.of_catalog(catalog, SceneName.ANNOTATED)
-    assert bundle.trajectory.frame_count() == len(bundle.statecharts.frames)
+    assert bundle.trajectory.frame_count() == len(bundle.statecharts["frames"])
     assert bundle.robot_structure.joints[0].joint_type is UrdfJointType.PRISMATIC
     assert bundle.robot_structure.joint_carrying("base_link") is None
 
@@ -70,7 +76,7 @@ def test_the_bundle_reads_every_declared_file(catalog):
 def test_a_rewritten_scene_changes_the_stamp(catalog, scenes):
     reader = BundleReader(catalog, SceneName.ANNOTATED)
     before = reader.stamp()
-    path = scenes / SceneName.ANNOTATED / BundleFile.SCENE
+    path = scenes / SceneName.ANNOTATED / BundleFileName.SCENE
     path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
     assert reader.stamp() >= before
 
@@ -80,7 +86,7 @@ def test_a_rewritten_scene_changes_the_stamp(catalog, scenes):
 
 def test_arms_and_grippers_come_from_the_annotations(annotated, scenes):
     data = scene_data(scenes, SceneName.ANNOTATED)
-    annotations = SceneDescription.from_json(data).robot.part_annotations
+    annotations = SceneDescription.from_json(data=data).robot.part_annotations
     [arm] = annotated.arms
     assert arm.name == annotations[0].name
     assert arm.gripper.name == annotations[1].name
@@ -188,7 +194,7 @@ def test_a_detection_replays_the_frames_of_the_recording_around_it(annotated):
 
 
 def test_a_recording_without_frame_times_offers_no_replay(catalog, scenes):
-    path = scenes / SceneName.ANNOTATED / BundleFile.TRAJECTORY
+    path = scenes / SceneName.ANNOTATED / BundleFileName.TRAJECTORY
     data = json.loads(path.read_text(encoding="utf-8"))
     del data[TrajectoryKey.FRAME_TIMES]
     path.write_text(json.dumps(data), encoding="utf-8")

@@ -10,10 +10,12 @@ from dataclasses import dataclass
 from typing_extensions import Optional
 
 from cramera.scenes import SceneCatalog
-from cramera_protocol.bundle.files import BundleFile
-from cramera_protocol.bundle.scene import ModelDescription, SceneDescription
-from cramera_protocol.bundle.statecharts import Statecharts
-from cramera_protocol.bundle.trajectory import Trajectory
+from cramera_bridge.questions.recorded.documents import (
+    BundleFileName,
+    ModelDescription,
+    SceneDescription,
+    Trajectory,
+)
 from cramera_bridge.questions.recorded.urdf import UrdfStructure
 
 # %% bundle
@@ -40,7 +42,7 @@ class RecordedBundle:
     The trajectory, when the bundle has one.
     """
 
-    statecharts: Optional[Statecharts] = None
+    statecharts: Optional[dict] = None
     """
     The recorded statecharts, when the bundle has them.
     """
@@ -61,7 +63,7 @@ class RecordedBundle:
         :raises ProtocolError: When a file does not hold its document.
         """
         reader = BundleReader(catalog, name)
-        scene = SceneDescription.from_json(reader.json(BundleFile.SCENE))
+        scene = SceneDescription.from_json(data=reader.json(BundleFileName.SCENE))
         robot_model = cls.robot_model(scene)
         return cls(
             name=name,
@@ -69,12 +71,10 @@ class RecordedBundle:
             trajectory=(
                 None
                 if scene.trajectory is None
-                else Trajectory.from_json(reader.json(scene.trajectory))
+                else Trajectory.from_json(data=reader.json(scene.trajectory))
             ),
             statecharts=(
-                None
-                if scene.statecharts is None
-                else Statecharts.from_json(reader.json(scene.statecharts))
+                None if scene.statecharts is None else reader.json(scene.statecharts)
             ),
             robot_structure=(
                 None
@@ -127,4 +127,6 @@ class BundleReader:
         """
         :return: When the bundle's scene description last changed, in nanoseconds.
         """
-        return self.catalog.bundle_file(self.name, BundleFile.SCENE).stat().st_mtime_ns
+        return (
+            self.catalog.bundle_file(self.name, BundleFileName.SCENE).stat().st_mtime_ns
+        )

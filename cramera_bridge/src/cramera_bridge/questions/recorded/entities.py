@@ -9,7 +9,7 @@ from datetime import datetime
 
 from typing_extensions import Optional
 
-from cramera_protocol.bundle.scene import PartSide
+from cramera_bridge.questions.recorded.documents import PartSide
 from cramera_bridge.questions.entity import NamedEntity
 
 # %% values

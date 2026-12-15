@@ -10,15 +10,15 @@ from enum import StrEnum
 
 from typing_extensions import Dict, List, Optional
 
-from cramera_protocol.bundle.scene import (
+from cramera_bridge.questions.recorded.documents import (
     PartRole,
     PartSide,
     PlanNode,
     RobotDescription,
     RobotPart,
     SceneDescription,
+    Trajectory,
 )
-from cramera_protocol.bundle.trajectory import Trajectory
 from cramera_bridge.questions.contract import QueryScope
 from cramera_bridge.questions.desk import QuestionDesk
 from cramera_bridge.questions.highlights import EntityNameKeys
