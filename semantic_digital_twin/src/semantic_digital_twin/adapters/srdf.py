@@ -143,9 +143,7 @@ class CollisionSRDF:
                 for element in root.iterfind(SRDFElement.DISABLE_ALL_COLLISIONS)
             }
         )
-        for element in root.iterchildren(
-            SRDFElement.DISABLE_SELF_COLLISION, SRDFElement.DISABLE_COLLISIONS
-        ):
+        for element in self.find_disabled_pairs(root=root):
             body_a = world.get_body_by_name(
                 name=element.attrib[SRDFAttribute.FIRST_LINK]
             )
@@ -168,7 +166,9 @@ class CollisionSRDF:
     ) -> None:
         """
         Replace the self-collision matrix saved in the file, and keep everything else.
-        The file is created if it does not exist, and may be empty.
+        A pair keeps the reason the file saved for it; a pair the file did not disable
+        gets :attr:`DisableCollisionReason.Unknown`. The file is created if it does not
+        exist, and may be empty.
 
         :param rule: The rule holding the matrix.
         :param robot_name: The name the file gives the robot.
@@ -180,6 +180,7 @@ class CollisionSRDF:
         )
         root = tree.getroot()
         root.set(SRDFAttribute.NAME, robot_name)
+        saved_reasons = self.read_reasons_of_link_pairs(root=root)
         self._remove_elements(
             root=root,
             elements=[
@@ -188,15 +189,21 @@ class CollisionSRDF:
                 SRDFElement.DISABLE_COLLISIONS,
             ],
         )
-        root[:0] = self._elements_from_self_collision_matrix(rule=rule)
+        root[:0] = self._elements_from_self_collision_matrix(
+            rule=rule, reasons_of_link_pairs=saved_reasons
+        )
         self._write(tree=tree)
 
     @staticmethod
     def _elements_from_self_collision_matrix(
-        *, rule: SelfCollisionMatrixRule
+        *,
+        rule: SelfCollisionMatrixRule,
+        reasons_of_link_pairs: dict[frozenset[str], DisableCollisionReason],
     ) -> list[etree._Element]:
         """
         :param rule: The rule holding the matrix.
+        :param reasons_of_link_pairs: The reason of each pair of link names that has
+            one; the other pairs get :attr:`DisableCollisionReason.Unknown`.
         :return: The elements describing the matrix, the links first and then the pairs,
             both sorted by name, as are the links of each pair.
         """
@@ -214,7 +221,10 @@ class CollisionSRDF:
                 {
                     SRDFAttribute.FIRST_LINK: first_link,
                     SRDFAttribute.SECOND_LINK: second_link,
-                    SRDFAttribute.REASON: DisableCollisionReason.Unknown,
+                    SRDFAttribute.REASON: reasons_of_link_pairs.get(
+                        frozenset({first_link, second_link}),
+                        DisableCollisionReason.Unknown,
+                    ),
                 },
             )
             for first_link, second_link in sorted(
@@ -223,6 +233,47 @@ class CollisionSRDF:
             )
         ]
         return links + pairs
+
+    @classmethod
+    def read_reasons_of_link_pairs(
+        cls, *, root: etree._Element
+    ) -> dict[frozenset[str], DisableCollisionReason]:
+        """
+        :param root: The root element of an SRDF file.
+        :return: The reason for each pair of link names the file disables. A link
+            paired with itself is a single name.
+        """
+        return {
+            cls.read_link_pair(element=element): DisableCollisionReason(
+                element.get(SRDFAttribute.REASON)
+            )
+            for element in cls.find_disabled_pairs(root=root)
+        }
+
+    @staticmethod
+    def find_disabled_pairs(*, root: etree._Element) -> list[etree._Element]:
+        """
+        :param root: The root element of an SRDF file.
+        :return: The elements that disable a pair of links.
+        """
+        return list(
+            root.iterchildren(
+                SRDFElement.DISABLE_SELF_COLLISION, SRDFElement.DISABLE_COLLISIONS
+            )
+        )
+
+    @staticmethod
+    def read_link_pair(*, element: etree._Element) -> frozenset[str]:
+        """
+        :param element: An element that disables a pair of links.
+        :return: The names of these links.
+        """
+        return frozenset(
+            {
+                element.attrib[SRDFAttribute.FIRST_LINK],
+                element.attrib[SRDFAttribute.SECOND_LINK],
+            }
+        )
 
     # %% collision spheres
 
