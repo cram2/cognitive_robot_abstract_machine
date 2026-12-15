@@ -40,6 +40,7 @@ from krrood.random_events.set import Set as EventSet
 from krrood.random_events.variable import Symbolic
 
 from semantic_digital_twin.specifications.connections import (
+    Connection6DoFSpecification,
     ScrewAxisConnectionSpecification,
     ConnectionSpecification,
 )
@@ -357,6 +358,28 @@ class HasRootKinematicStructureEntity(
             new_parent=new_parent,
             enable_unsafe_inside_world_block=True,
         )
+
+    def _unmount_strategy(
+        self,
+        *,
+        main_has_root_body_annotation: HasRootBody,
+        relationship: IsPartWholeRelationship,
+    ) -> None:
+        """
+        Undo :meth:`_mount_strategy` in the kinematic structure. The part then hangs
+        from the world root on a free joint and keeps its pose in the world.
+
+        :param main_has_root_body_annotation: The whole this part is removed from.
+        :param relationship: The metadata of the part-whole relationship field the part
+            is removed from. It says how the mount changed the whole.
+        """
+        world = main_has_root_body_annotation._world
+        world.move_branch(
+            branch_root=self.root,
+            new_parent=world.root,
+            enable_unsafe_inside_world_block=True,
+        )
+        Connection6DoFSpecification().reconnect(world=world, child=self.root)
 
     @property
     def global_transform(self) -> HomogeneousTransformationMatrix3Dimensional:

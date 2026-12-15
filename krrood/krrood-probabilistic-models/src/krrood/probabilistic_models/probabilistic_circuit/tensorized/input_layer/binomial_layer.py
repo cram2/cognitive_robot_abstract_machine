@@ -280,7 +280,13 @@ class BinomialLayer(UnivariateInputLayer):
             table=self.log_probabilities_of_successes(),
             successes=namespace.where(possible, successes, 0.0),
         )
-        return namespace.where(possible, log_likelihoods, -namespace.inf)
+        unknown = namespace.isnan(successes)
+        cache.record_known_rows(layer=self, known=~unknown)
+        return namespace.where(
+            unknown,
+            namespace.zeros_like(log_likelihoods),
+            namespace.where(possible, log_likelihoods, -namespace.inf),
+        )
 
     @memoized
     def cumulative_distribution_of_nodes(

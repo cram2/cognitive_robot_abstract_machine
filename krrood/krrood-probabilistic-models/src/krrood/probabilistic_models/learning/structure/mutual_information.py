@@ -14,6 +14,7 @@ import numpy.typing as npt
 import pandas as pd
 from krrood.random_events.variable import Continuous
 from sklearn.feature_selection import mutual_info_classif, mutual_info_regression
+from sklearn.preprocessing import OrdinalEncoder
 from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.causal_structure.discretization import Discretizer
@@ -72,18 +73,40 @@ class BinnedMutualInformation(MutualInformationEstimator):
         :return: The level of every value, counted from zero per variable; every state
             of a symbolic variable is a level of its own.
         """
-        frame = pd.DataFrame(
-            {
-                variable.name: (
-                    data[:, index]
-                    if isinstance(variable, Continuous)
-                    else data[:, index].astype(str)
-                )
-                for index, variable in enumerate(variables)
-            }
-        )
-        levels = Discretizer(bin_count=self.number_of_bins).fit_transform(frame)
-        return levels.to_numpy(dtype=np.int64)
+        result = np.zeros(data.shape, dtype=np.int64)
+        continuous_columns = [
+            index
+            for index, variable in enumerate(variables)
+            if isinstance(variable, Continuous)
+        ]
+        if continuous_columns:
+            frame = pd.DataFrame(
+                {variables[index].name: data[:, index] for index in continuous_columns}
+            )
+            result[:, continuous_columns] = (
+                Discretizer(bin_count=self.number_of_bins)
+                .fit_transform(frame)
+                .to_numpy(dtype=np.int64)
+            )
+        for index, variable in enumerate(variables):
+            if isinstance(variable, Continuous):
+                continue
+            result[:, index] = self.symbolic_levels(values=data[:, index])
+        return result
+
+    @staticmethod
+    def symbolic_levels(*, values: npt.NDArray[np.float64]) -> npt.NDArray[np.int64]:
+        """
+        :param values: The values of a symbolic variable, encoded as the circuits read
+            them.
+        :return: The level of every value: the rank of its text among the texts of the
+            distinct values, as the :class:`Discretizer` gives a column of text.
+        """
+        distinct_values, value_of_rows = np.unique(values, return_inverse=True)
+        level_of_distinct_values = OrdinalEncoder().fit_transform(
+            distinct_values.astype(str)[:, None]
+        )[:, 0]
+        return level_of_distinct_values.astype(np.int64).take(value_of_rows)
 
     def estimate(
         self, *, variables: SortedSet, data: npt.NDArray[np.float64]
@@ -93,28 +116,37 @@ class BinnedMutualInformation(MutualInformationEstimator):
         )
 
     def estimate_from_levels(
-        self, *, levels: npt.NDArray[np.int64]
+        self,
+        *,
+        levels: npt.NDArray[np.int64],
+        row_counts: npt.NDArray[np.int64] | None = None,
     ) -> npt.NDArray[np.float64]:
         """
         :param levels: The level of every value, counted from zero per column, as
             :meth:`discretize_rows` gives them.
+        :param row_counts: How often every row occurs, once each if ``None``.
         :return: The symmetric matrix of the mutual information of the empirical
             distribution of the levels, zero on the diagonal.
         """
-        number_of_rows, number_of_variables = levels.shape
+        number_of_variables = levels.shape[1]
+        if row_counts is None:
+            row_counts = np.ones(len(levels), dtype=np.int64)
         number_of_levels = levels.max(axis=0) + 1
         offsets = np.concatenate([[0], np.cumsum(number_of_levels)])
         total_levels = int(offsets[-1])
         joint_counts = np.zeros((total_levels, total_levels))
-        for start in range(0, number_of_rows, self.rows_per_chunk):
+        for start in range(0, len(levels), self.rows_per_chunk):
             chunk = levels[start : start + self.rows_per_chunk]
             one_hot = np.zeros((len(chunk), total_levels), dtype=np.float32)
             one_hot[
                 np.repeat(np.arange(len(chunk)), number_of_variables),
                 (chunk + offsets[:-1]).ravel(),
             ] = 1.0
-            joint_counts += one_hot.T @ one_hot
-        joint = joint_counts / number_of_rows
+            counts_of_chunk = row_counts[start : start + self.rows_per_chunk]
+            joint_counts += (
+                one_hot * counts_of_chunk[:, None].astype(np.float32)
+            ).T @ one_hot
+        joint = joint_counts / row_counts.sum()
         marginal = np.diag(joint)
         with np.errstate(divide="ignore", invalid="ignore"):
             terms = np.where(

@@ -94,6 +94,11 @@ class StructureRun(ExperimentResult):
     How many parents a node of the true graph has on average.
     """
 
+    regime_count: int
+    """
+    How many regimes the rows were drawn from.
+    """
+
     network: BayesianNetworkName | None
     """
     The network the dataset was drawn from; ``None`` for a random graph.

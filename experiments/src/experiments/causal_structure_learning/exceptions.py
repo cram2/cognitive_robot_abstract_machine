@@ -10,6 +10,7 @@ from krrood.exceptions import DataclassException
 from typing_extensions import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from experiments.causal_structure_learning.datasets import DatasetSpecification
     from experiments.causal_structure_learning.external_learners import (
         ExternalProgram,
     )
@@ -47,6 +48,32 @@ class NoGraphWithEnoughHiddenCauses(DataclassException, ValueError):
 
     def suggest_correction(self) -> str:
         return "Hide fewer nodes, or draw denser or larger graphs."
+
+
+@dataclass(kw_only=True)
+class RegimesNeedRandomDiscreteGraphs(DataclassException, ValueError):
+    """
+    Raised when a dataset of several regimes is asked for from a network or with a
+    continuous mechanism; the benchmark draws regimes for random graphs with a discrete
+    mechanism only.
+    """
+
+    specification: DatasetSpecification
+    """
+    The dataset asked for.
+    """
+
+    def error_message(self) -> str:
+        return (
+            "Datasets of several regimes are drawn from random graphs with a discrete "
+            f"mechanism, which {self.specification.key} is not."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Ask for several regimes on a random graph with the noisy-or or the "
+            "categorical mechanism."
+        )
 
 
 # %% external learners

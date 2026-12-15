@@ -132,6 +132,21 @@ def test_an_edge_to_a_node_the_graph_lacks_raises():
         )
 
 
+def test_an_induced_subgraph_keeps_only_the_edges_between_its_nodes():
+    graph = confounded()
+
+    subgraph = graph.induced_subgraph(names=["X", "Y"])
+
+    assert (subgraph.node_names, subgraph.edges()) == (
+        ["X", "Y"],
+        [
+            GraphEdge.directed_edge(
+                parent=subgraph.node(name="X"), child=subgraph.node(name="Y")
+            )
+        ],
+    )
+
+
 def test_the_edge_between_two_nodes_is_found_from_either_end():
     graph = confounded()
     cause, confounder = graph.node(name="X"), graph.node(name="Z")

@@ -33,6 +33,7 @@ from giskardpy.motion_statechart.mixins import (
     HasCruiseAngularVelocityParameter,
     HasCruiseVelocityParameter,
     HasGoalPoseParameter,
+    HasPositionThresholdParameter,
     HasThresholdParameter,
     HasWeightParameter,
 )
@@ -187,21 +188,32 @@ class BaseOrientation(DrivenBaseRotation):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class BaseHeading(DrivenBaseRotation):
+class BaseHeading(DrivenBaseRotation, HasPositionThresholdParameter):
     """
     Turns the front of the base towards the position of :attr:`goal_pose`, from wherever
     the base is.
+
+    A viewpoint within :attr:`position_threshold` of that position along the floor,
+    where the way towards it is undefined, keeps the heading the base has.
     """
 
     def parent_R_goal(
         self, *, parent_T_base: HomogeneousTransformationMatrix3Dimensional
     ) -> RotationMatrix:
-        parent_V_base_to_goal = self.parent_T_goal.position - self.parent_P_viewpoint(
-            parent_T_base=parent_T_base
+        parent_V_viewpoint_to_goal = (
+            self.parent_T_goal.position
+            - self.parent_P_viewpoint(parent_T_base=parent_T_base)
         )
-        parent_V_base_to_goal.scale(a=1)
+        parent_V_viewpoint_to_goal.z = 0
+        parent_V_heading = sm.if_less_eq(
+            parent_V_viewpoint_to_goal.norm(),
+            self.position_threshold,
+            parent_T_base.rotation_matrix.x_vector(),
+            parent_V_viewpoint_to_goal,
+        )
+        parent_V_heading.scale(a=1)
         return RotationMatrix.from_vectors(
-            x=parent_V_base_to_goal,
+            x=parent_V_heading,
             z=Vector3Dimensional.Z(reference_frame=self.drive_parent),
             reference_frame=self.drive_parent,
         )
@@ -493,12 +505,20 @@ class DifferentialDriveBaseGoal(DrivenBaseGoal):
 
     def _create_motion(self, *, task_parameters: dict[str, Any]) -> None:
         steps = [
-            BaseTurnTowardsGoalPosition(name=f"{self.name}/step1", **task_parameters),
+            BaseTurnTowardsGoalPosition(
+                name=f"{self.name}/step1",
+                position_threshold=self.threshold,
+                **task_parameters,
+            ),
             Parallel(
                 name=f"{self.name}/step2",
                 nodes=[
                     BasePosition(name=f"{self.name}/step2/position", **task_parameters),
-                    BaseHeading(name=f"{self.name}/step2/heading", **task_parameters),
+                    BaseHeading(
+                        name=f"{self.name}/step2/heading",
+                        position_threshold=self.threshold,
+                        **task_parameters,
+                    ),
                 ],
             ),
             Parallel(

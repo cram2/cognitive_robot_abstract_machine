@@ -9,7 +9,10 @@ from pathlib import Path
 import pytest
 from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 
-from experiments.causal_structure_learning.datasets import Mechanism
+from experiments.causal_structure_learning.datasets import (
+    DatasetSpecification,
+    Mechanism,
+)
 from experiments.causal_structure_learning.learners import (
     BenchmarkLearner,
     KnowledgeCondition,
@@ -19,6 +22,7 @@ from experiments.causal_structure_learning.metrics import (
     IdentificationShares,
     InterventionalErrors,
 )
+from experiments.causal_structure_learning.records import StructureLearningRun
 from experiments.causal_structure_learning.report import BenchmarkReport
 from experiments.causal_structure_learning.rows import RefusalReason, StructureRun
 from experiments.causal_structure_learning.runner import (
@@ -55,6 +59,29 @@ def test_a_benchmark_with_every_row_stored_starts_no_run(
     assert benchmark.stored_keys() == {run.key for run in benchmark.runs()}
 
 
+def test_a_learner_on_the_pooled_rows_of_several_regimes_is_scored_like_one_with_them():
+    """
+    The pooled rows hide the regime, which leaves the learner's own class without a true
+    graph; it is scored against the class with the regime observed instead.
+    """
+    run = StructureLearningRun(
+        specification=DatasetSpecification(
+            mechanism=Mechanism.NOISY_OR,
+            node_count=6,
+            hidden_count=0,
+            sample_count=500,
+            seed_sequence=ComparableSeedSequence(entropy=(0,)),
+            regime_count=3,
+        ),
+        learner=BenchmarkLearner.PETER_CLARK_G_SQUARED,
+        knowledge=KnowledgeCondition.NONE,
+    )
+
+    row = StructureLearningRunExecution(run=run).execute()
+
+    assert row.graph_scores.structural_hamming_distance is not None
+
+
 # %% reporting
 
 
@@ -70,6 +97,7 @@ def row_of(learner: BenchmarkLearner, adjacency_recall: float) -> StructureRun:
         node_count=6,
         hidden_count=0,
         expected_parent_count=1.5,
+        regime_count=1,
         network=None,
         sample_count=500,
         seed_sequence=ComparableSeedSequence(entropy=(0,)),
