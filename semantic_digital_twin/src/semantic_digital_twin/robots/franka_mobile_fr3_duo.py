@@ -55,6 +55,7 @@ from semantic_digital_twin.robots.robot_parts import (
     Arm,
     EndEffector,
     Finger,
+    GripsWithASetForce,
     MobileBase,
     RobotCamera,
     ServoedRobotPart,
@@ -455,7 +456,7 @@ class FrankaMobileFR3DuoRightHandRightFinger(FrankaMobileFR3DuoFinger):
 
 
 @dataclass(eq=False, kw_only=True)
-class FrankaMobileFR3DuoGripper(EndEffector, ServoedRobotPart, ABC):
+class FrankaMobileFR3DuoGripper(EndEffector, GripsWithASetForce, ABC):
     """
     A Franka Hand, the parallel gripper on the flange of each arm, whose fingers each
     travel 4 cm.
@@ -484,18 +485,44 @@ class FrankaMobileFR3DuoGripper(EndEffector, ServoedRobotPart, ABC):
         """
         return cls.finger_travel
 
+    @classproperty
+    def default_finger_velocity(cls) -> float:
+        """
+        Slow enough not to knock what it grasps away, while a finger still crosses its
+        whole travel in under a second.
+        """
+        return 0.05
+
+    @classproperty
+    def maximum_grasp_force(cls) -> float:
+        """
+        The hand's continuous grasping force, as Franka's datasheet states it.
+        """
+        return 70.0
+
+    @classproperty
+    def default_grasp_force(cls) -> float:
+        """
+        Enough to hold half a kilogram by friction as low as 0.3, with a margin of two.
+        """
+        return 20.0
+
     @property
     def drive_of_each_joint(self) -> dict[str, JointDrive]:
         """
         The first finger joint, and with it the second.
 
-        Force limit: twice the hand's continuous grasping force of 70 N, as the servo pushes both fingers. Armature
-        and joint damping: MuJoCo Menagerie's Franka Hand (``panda.xml``, ``bf75643``).
+        Force limit: the :attr:`maximum_grasp_force` for each finger the servo pushes. Armature and joint
+        damping: MuJoCo Menagerie's Franka Hand (``panda.xml``, ``bf75643``).
         """
         first_finger, _ = FrankaMobileFR3DuoJoint.finger_joints(side=self.side)
         return {
             first_finger: JointDrive(
-                gains=ServoGains(stiffness=40000.0, damping=120.0, torque_limit=140.0),
+                gains=ServoGains(
+                    stiffness=40000.0,
+                    damping=120.0,
+                    torque_limit=2 * self.maximum_grasp_force,
+                ),
                 armature=0.1,
                 joint_damping=1.0,
             )

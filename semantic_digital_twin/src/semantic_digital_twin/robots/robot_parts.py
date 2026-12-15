@@ -11,7 +11,7 @@ import types
 from abc import ABC, abstractmethod
 from collections import defaultdict
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing_extensions import (
     TYPE_CHECKING,
     Any,
@@ -56,6 +56,7 @@ from semantic_digital_twin.datastructures.robots.gripper_configuration import (
 from semantic_digital_twin.exceptions import (
     CopiedWorldDiffersFromOriginalError,
     DuplicateRobotAssignmentsError,
+    GraspForceBeyondGripper,
     GripperAxesNotPerpendicular,
     MissingDefaultCameraError,
     MoreThanOneBodyHeld,
@@ -550,6 +551,64 @@ class ServoedRobotPart(AbstractRobotPart, ABC):
 
 
 @dataclass(eq=False, kw_only=True)
+class GripsWithASetForce(ServoedRobotPart, ABC):
+    """
+    A gripper whose driver moves the fingers at a set speed until they touch what they
+    grasp and then presses each of them against it with a set force, both of which each
+    grasp may choose.
+    """
+
+    @classproperty
+    @abstractmethod
+    def default_finger_velocity(cls) -> float:
+        """
+        The speed each finger moves at when a motion asks for none, in m/s.
+        """
+
+    @classproperty
+    @abstractmethod
+    def maximum_grasp_force(cls) -> float:
+        """
+        The largest force the driver presses a finger with, in newtons.
+        """
+
+    @classproperty
+    @abstractmethod
+    def default_grasp_force(cls) -> float:
+        """
+        The force a finger presses with when a grasp asks for none, in newtons.
+        """
+
+    def press_with(self, *, grasp_force: float) -> None:
+        """
+        Let the servos of the fingers press each finger with `grasp_force`: a servo
+        driving several fingers through one degree of freedom pushes as hard as all.
+
+        :raises GraspForceBeyondGripper: If `grasp_force` is not within (0,
+            :attr:`maximum_grasp_force`].
+        """
+        if not 0.0 < grasp_force <= self.maximum_grasp_force:
+            raise GraspForceBeyondGripper(gripper=self, grasp_force=grasp_force)
+        finger_dofs = {
+            self._world.get_connection_by_name(name=joint_name).raw_dof
+            for joint_name in self.drive_of_each_joint
+        }
+        for servo in self._world.actuators:
+            if not isinstance(servo, PositionServo):
+                continue
+            [dof] = servo.dofs
+            if dof not in finger_dofs:
+                continue
+            fingers = [
+                connection
+                for connection in self._world.connections
+                if isinstance(connection, ActiveConnection1DOF)
+                and connection.raw_dof is dof
+            ]
+            servo.gains = replace(servo.gains, torque_limit=grasp_force * len(fingers))
+
+
+@dataclass(eq=False, kw_only=True)
 class HasGripperActionServers(AbstractRobotPart, ABC):
     """
     A gripper whose real hardware moves through ROS actions its driver serves, rather
@@ -852,6 +911,7 @@ class EndEffector(AbstractRobotPart, ABC):
         *,
         state_type: GripperState,
         finger_velocity: float | None = None,
+        grasp_force: float | None = None,
     ) -> GripperConfiguration:
         """
         Build the default gripper configuration for a state this end effector declares.
@@ -859,6 +919,7 @@ class EndEffector(AbstractRobotPart, ABC):
         :param state_type: The state type to build the configuration for.
         :param finger_velocity: Optional maximum finger joint velocity (in m/s) to
             enforce during the motion.
+        :param grasp_force: See :attr:`GripperConfiguration.grasp_force`.
         :return: The configuration carrying the declared joint state for that type.
         """
         configuration = GripperStateConfiguration.from_state_type(
@@ -866,6 +927,7 @@ class EndEffector(AbstractRobotPart, ABC):
         )
         if finger_velocity is not None:
             configuration.finger_velocity = finger_velocity
+        configuration.grasp_force = grasp_force
         return configuration
 
     def __post_init__(self) -> None:

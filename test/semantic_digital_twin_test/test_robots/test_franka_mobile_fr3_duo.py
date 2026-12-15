@@ -33,6 +33,10 @@ from semantic_digital_twin.datastructures.definitions import (
     StaticJointState,
     TorsoState,
 )
+from coraplex.plans.failures import ObjectNotHeld
+from giskardpy.motion_statechart.tasks.gripper import MoveGripper
+from giskardpy.motion_statechart.tasks.joint_tasks import JointVelocityLimit
+from semantic_digital_twin.exceptions import GraspForceBeyondGripper
 from semantic_digital_twin.robots.franka_mobile_fr3_duo import (
     FrankaMobileFR3Duo,
     FrankaMobileFR3DuoArmBody,
@@ -719,22 +723,115 @@ def test_the_physics_moves_the_base_with_the_drive(robot: FrankaMobileFR3Duo):
     )
 
 
-def test_each_hand_closes_shut_on_what_it_grasps_with_the_real_hand_s_grasping_force(
+def test_each_hand_closes_shut_and_its_servo_can_press_with_the_real_hand_s_force(
     robot: FrankaMobileFR3Duo,
 ):
     """
     The Franka Hand closes until it touches what it grasps and then presses each finger
-    against it with its continuous grasping force of 70 N.
+    against it with the force it is asked for, up to its continuous 70 N.
 
-    Its servo drives both fingers, so it is sent shut and builds up twice that force
-    before a finger stops 4 mm short of where it is sent.
+    Its servo drives both fingers, so it is sent shut and may exert twice that force.
     """
     for arm in robot.all_arms:
         gripper = arm.end_effector
         [drive] = gripper.drive_of_each_joint.values()
         assert gripper.squeeze >= gripper.finger_travel
-        assert drive.gains.torque_limit == 2 * 70.0
+        assert gripper.maximum_grasp_force == 70.0
+        assert drive.gains.torque_limit == 2 * gripper.maximum_grasp_force
         assert drive.gains.stiffness * 0.004 >= drive.gains.torque_limit
+
+
+def test_each_hand_grips_with_a_modest_force_unless_asked_for_another(
+    robot: FrankaMobileFR3Duo,
+):
+    for arm in robot.all_arms:
+        assert arm.end_effector.default_grasp_force == 20.0
+
+
+def test_each_hand_moves_its_fingers_at_a_modest_speed_unless_asked_for_another(
+    robot: FrankaMobileFR3Duo,
+):
+    """
+    The real hand moves its fingers at the speed its driver is given, never as fast as
+    the servo could.
+    """
+    for arm in robot.all_arms:
+        gripper = arm.end_effector
+        assert gripper.default_finger_velocity == 0.05
+        for asked, capped in ((None, 0.05), (0.02, 0.02)):
+            goal = MoveGripper(
+                two_finger_gripper=gripper, width=0.0, max_joint_velocity=asked
+            )
+            goal.expand()
+            [speed_cap] = [
+                node for node in goal.nodes if isinstance(node, JointVelocityLimit)
+            ]
+            assert speed_cap.max_joint_velocity == capped
+
+
+def test_a_hand_asked_for_a_grasp_force_lets_its_servo_press_each_finger_with_it(
+    robot: FrankaMobileFR3Duo,
+):
+    world = robot._world
+    [arm] = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=FrankaMobileFR3DuoLeftArm
+    )
+    first_finger, _ = FrankaMobileFR3DuoJoint.finger_joints(
+        side=FrankaMobileFR3DuoSide.LEFT
+    )
+    connection = world.get_connection_by_name(name=first_finger)
+    [servo] = [
+        actuator for actuator in world.actuators if connection.raw_dof in actuator.dofs
+    ]
+
+    arm.end_effector.press_with(grasp_force=30.0)
+
+    assert servo.gains.torque_limit == 60.0
+
+
+@pytest.mark.parametrize("grasp_force, servo_limit", [(None, 40.0), (30.0, 60.0)])
+def test_a_pick_up_lets_the_hand_press_with_the_force_it_asks_for(
+    robot: FrankaMobileFR3Duo,
+    cube_on_a_table: Statue,
+    grasp_force: float | None,
+    servo_limit: float,
+):
+    """
+    A pick up that asks for no force grips with the hand's modest default.
+    """
+    world = robot._world
+    [arm] = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=FrankaMobileFR3DuoLeftArm
+    )
+    first_finger, _ = FrankaMobileFR3DuoJoint.finger_joints(
+        side=FrankaMobileFR3DuoSide.LEFT
+    )
+    connection = world.get_connection_by_name(name=first_finger)
+    [servo] = [
+        actuator for actuator in world.actuators if connection.raw_dof in actuator.dofs
+    ]
+    from_above = GraspCandidate(
+        graspable=cube_on_a_table,
+        grasp_pose=Pose3Dimensional.from_xyz_rpy(
+            z=CUBE_EDGE / 2, pitch=np.pi / 2, reference_frame=cube_on_a_table.root
+        ),
+    )
+
+    run_plan(
+        PickUpAction(grasp_candidate=from_above, arm=arm, grasp_force=grasp_force),
+        robot_extensions(robot),
+    )
+
+    assert servo.gains.torque_limit == servo_limit
+
+
+def test_a_hand_refuses_a_grasp_force_beyond_its_own(robot: FrankaMobileFR3Duo):
+    [arm] = robot._world.get_semantic_annotations_by_type(
+        semantic_annotation_type=FrankaMobileFR3DuoLeftArm
+    )
+
+    with pytest.raises(GraspForceBeyondGripper):
+        arm.end_effector.press_with(grasp_force=80.0)
 
 
 @pytest.mark.skipif(
@@ -744,8 +841,8 @@ def test_a_hand_holds_a_one_kilogram_cube_lifted_off_a_table_in_physics(
     robot: FrankaMobileFR3Duo, cube_on_a_table: Statue
 ):
     """
-    The hand grips the cube hard enough that it stays lifted, rather than sliding out
-    between the fingers once the arm has raised it.
+    Asked for a firm grip, the hand presses the cube hard enough that it stays lifted,
+    rather than sliding out between the fingers once the arm has raised it.
 
     MuJoCo's default friction cone lets a held object slide out under its own weight, so
     the simulation resolves friction exactly, as a demo carrying objects does.
@@ -780,7 +877,7 @@ def test_a_hand_holds_a_one_kilogram_cube_lifted_off_a_table_in_physics(
             simulator.get_body_position(body_name=cube.name.name).result[2]
         )
         perform_in_physics(
-            PickUpAction(grasp_candidate=from_above, arm=arm),
+            PickUpAction(grasp_candidate=from_above, arm=arm, grasp_force=50.0),
             robot_extensions(robot),
             simulation,
         )
@@ -792,3 +889,48 @@ def test_a_hand_holds_a_one_kilogram_cube_lifted_off_a_table_in_physics(
         simulation.stop_simulation()
 
     assert held_height - resting_height > 0.05
+
+
+@pytest.mark.skipif(
+    not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
+)
+def test_a_hand_asked_to_grip_gently_lets_a_one_kilogram_cube_slip_in_physics(
+    robot: FrankaMobileFR3Duo, cube_on_a_table: Statue
+):
+    """
+    The force a grasp asks for is the force the fingers press with: 1 N each cannot hold
+    1 kg up by friction, so the grasp fails.
+    """
+    world = robot._world
+    cube = cube_on_a_table.root
+    cube.inertial = Inertial.from_uniform_density(
+        density=1.0 / CUBE_EDGE**3, shapes=cube.collision
+    )
+    ContactParameters.create_for_grasped_object().apply_to(bodies=[cube])
+    [arm] = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=FrankaMobileFR3DuoLeftArm
+    )
+    from_above = GraspCandidate(
+        graspable=cube_on_a_table,
+        grasp_pose=Pose3Dimensional.from_xyz_rpy(
+            z=CUBE_EDGE / 2, pitch=np.pi / 2, reference_frame=cube
+        ),
+    )
+    simulation = MujocoSim(
+        world=world,
+        headless=True,
+        cone=mujoco.mjtCone.mjCONE_ELLIPTIC,
+        impratio=10.0,
+        noslip_iterations=10,
+    )
+    simulation.start_stepped_simulation()
+    try:
+        simulation.step_simulation(duration=timedelta(seconds=1))
+        with pytest.raises(ObjectNotHeld):
+            perform_in_physics(
+                PickUpAction(grasp_candidate=from_above, arm=arm, grasp_force=1.0),
+                robot_extensions(robot),
+                simulation,
+            )
+    finally:
+        simulation.stop_simulation()
