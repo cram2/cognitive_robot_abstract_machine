@@ -179,36 +179,30 @@ class LegacyPlanNodeKind(StrEnum):
 # %% reading
 
 
-@dataclass(frozen=True, kw_only=True)
-class DocumentReader:
-    """Reads the keys of one JSON object of a bundle."""
-
-    data: Any
-    """The decoded JSON value that should be an object."""
+class DocumentReader(dict[str, Any]):
+    """Reads the keys of one JSON object of a bundle: a key the object must
+    have is read with ``reader[key]``, one it may lack with ``reader.get(key,
+    default)``."""
 
     document: str
     """What the object stands for, as an error names it."""
 
-    def required(self, *, key: StrEnum) -> Any:
+    def __init__(self, *, data: Any, document: str) -> None:
         """
-        :param key: A key the object must have.
-        :return: Its value.
-        :raises MalformedQuestionDocument: When the value is no object or lacks the key.
-        """
-        if not isinstance(self.data, Mapping) or key.value not in self.data:
-            raise MalformedQuestionDocument(document=self.document, missing=key.value)
-        return self.data[key.value]
-
-    def optional(self, *, key: StrEnum, default: Any = None) -> Any:
-        """
-        :param key: A key the object may have.
-        :param default: What to return without it.
-        :return: Its value, or the default.
+        :param data: The decoded JSON value that should be an object.
+        :param document: What the object stands for.
         :raises MalformedQuestionDocument: When the value is no object.
         """
-        if not isinstance(self.data, Mapping):
-            raise MalformedQuestionDocument(document=self.document, missing=key.value)
-        return self.data.get(key.value, default)
+        if not isinstance(data, Mapping):
+            raise MalformedQuestionDocument(document=document, missing="a JSON object")
+        super().__init__(data)
+        self.document = document
+
+    def __missing__(self, key: str) -> Any:
+        """
+        :raises MalformedQuestionDocument: Always, as the object lacks the key.
+        """
+        raise MalformedQuestionDocument(document=self.document, missing=str(key))
 
 
 # %% the robot
@@ -240,13 +234,13 @@ class RobotPart:
         :return: The part.
         """
         reader = DocumentReader(data=data, document="robot part")
-        side = reader.optional(key=PartKey.SIDE)
+        side = reader.get(PartKey.SIDE)
         return cls(
-            name=reader.required(key=PartKey.NAME),
-            role=PartRole(reader.required(key=PartKey.ROLE)),
+            name=reader[PartKey.NAME],
+            role=PartRole(reader[PartKey.ROLE]),
             side=None if side is None else PartSide(side),
-            links=list(reader.optional(key=PartKey.LINKS, default=[])),
-            attached_to=reader.optional(key=PartKey.ATTACHED_TO),
+            links=list(reader.get(PartKey.LINKS, [])),
+            attached_to=reader.get(PartKey.ATTACHED_TO),
         )
 
 
@@ -278,19 +272,17 @@ class RobotDescription:
         """
         reader = DocumentReader(data=data, document="robot")
         return cls(
-            name=reader.required(key=RobotKey.NAME),
+            name=reader[RobotKey.NAME],
             parts={
                 name: list(links)
-                for name, links in reader.optional(
-                    key=RobotKey.PARTS, default={}
-                ).items()
+                for name, links in reader.get(RobotKey.PARTS, {}).items()
             },
             part_annotations=[
                 RobotPart.from_json(data=part)
-                for part in reader.optional(key=RobotKey.PART_ANNOTATIONS, default=[])
+                for part in reader.get(RobotKey.PART_ANNOTATIONS, [])
             ],
-            identifier=reader.optional(key=RobotKey.IDENTIFIER),
-            label=reader.optional(key=RobotKey.LABEL),
+            identifier=reader.get(RobotKey.IDENTIFIER),
+            label=reader.get(RobotKey.LABEL),
         )
 
 
@@ -318,10 +310,10 @@ class ModelDescription:
         """
         reader = DocumentReader(data=data, document="model")
         return cls(
-            name=reader.required(key=ModelKey.NAME),
-            urdf=reader.required(key=ModelKey.URDF),
-            robot=reader.required(key=ModelKey.ROBOT),
-            identifier=reader.optional(key=ModelKey.IDENTIFIER),
+            name=reader[ModelKey.NAME],
+            urdf=reader[ModelKey.URDF],
+            robot=reader[ModelKey.ROBOT],
+            identifier=reader.get(ModelKey.IDENTIFIER),
         )
 
 
@@ -377,10 +369,10 @@ class ObjectDescription:
         """
         reader = DocumentReader(data=data, document="object")
         return cls(
-            identifier=reader.required(key=ObjectKey.IDENTIFIER),
-            key=reader.required(key=ObjectKey.KEY),
-            spawn=SpawnPosition.from_json(data=reader.required(key=ObjectKey.SPAWN)),
-            height=reader.optional(key=ObjectKey.HEIGHT),
+            identifier=reader[ObjectKey.IDENTIFIER],
+            key=reader[ObjectKey.KEY],
+            spawn=SpawnPosition.from_json(data=reader[ObjectKey.SPAWN]),
+            height=reader.get(ObjectKey.HEIGHT),
         )
 
 
@@ -414,12 +406,12 @@ class Segment:
         """
         reader = DocumentReader(data=data, document="step")
         return cls(
-            step=reader.required(key=SegmentKey.STEP),
-            start=reader.required(key=SegmentKey.START),
-            end=reader.required(key=SegmentKey.END),
-            action=reader.optional(key=SegmentKey.ACTION),
-            arm=reader.optional(key=SegmentKey.ARM),
-            picks=reader.optional(key=SegmentKey.PICKS),
+            step=reader[SegmentKey.STEP],
+            start=reader[SegmentKey.START],
+            end=reader[SegmentKey.END],
+            action=reader.get(SegmentKey.ACTION),
+            arm=reader.get(SegmentKey.ARM),
+            picks=reader.get(SegmentKey.PICKS),
         )
 
 
@@ -450,11 +442,11 @@ class DetectedEvent:
         """
         reader = DocumentReader(data=data, document="detected event")
         return cls(
-            name=reader.required(key=DetectedEventKey.NAME),
-            event_type=reader.required(key=DetectedEventKey.EVENT_TYPE),
-            timestamp=reader.required(key=DetectedEventKey.TIMESTAMP),
-            tracked_object=reader.optional(key=DetectedEventKey.TRACKED_OBJECT),
-            with_object=reader.optional(key=DetectedEventKey.WITH_OBJECT),
+            name=reader[DetectedEventKey.NAME],
+            event_type=reader[DetectedEventKey.EVENT_TYPE],
+            timestamp=reader[DetectedEventKey.TIMESTAMP],
+            tracked_object=reader.get(DetectedEventKey.TRACKED_OBJECT),
+            with_object=reader.get(DetectedEventKey.WITH_OBJECT),
         )
 
 
@@ -494,17 +486,17 @@ class PlanNode:
         """
         reader = DocumentReader(data=data, document="plan node")
         return cls(
-            kind=PlanNodeKind.of_recorded(kind=reader.required(key=PlanNodeKey.KIND)),
-            label=reader.required(key=PlanNodeKey.LABEL),
-            status=reader.required(key=PlanNodeKey.STATUS),
+            kind=PlanNodeKind.of_recorded(kind=reader[PlanNodeKey.KIND]),
+            label=reader[PlanNodeKey.LABEL],
+            status=reader[PlanNodeKey.STATUS],
             children=[
                 cls.from_json(data=child)
-                for child in reader.optional(key=PlanNodeKey.CHILDREN, default=[])
+                for child in reader.get(PlanNodeKey.CHILDREN, [])
             ],
-            target=reader.optional(key=PlanNodeKey.TARGET),
-            arm=reader.optional(key=PlanNodeKey.ARM),
-            identifier=reader.optional(key=PlanNodeKey.IDENTIFIER),
-            parent=reader.optional(key=PlanNodeKey.PARENT),
+            target=reader.get(PlanNodeKey.TARGET),
+            arm=reader.get(PlanNodeKey.ARM),
+            identifier=reader.get(PlanNodeKey.IDENTIFIER),
+            parent=reader.get(PlanNodeKey.PARENT),
         )
 
 
@@ -553,36 +545,35 @@ class SceneDescription:
         :raises MalformedQuestionDocument: When the file lacks a key the engine needs.
         """
         reader = DocumentReader(data=data, document="scene")
-        robot = reader.optional(key=SceneKey.ROBOT)
-        frames_per_second = reader.optional(
-            key=SceneKey.FRAMES_PER_SECOND,
-            default=reader.optional(key=SceneKey.LEGACY_FRAMES_PER_SECOND),
+        robot = reader.get(SceneKey.ROBOT)
+        frames_per_second = reader.get(
+            SceneKey.FRAMES_PER_SECOND, reader.get(SceneKey.LEGACY_FRAMES_PER_SECOND)
         )
         return cls(
-            name=reader.required(key=SceneKey.NAME),
+            name=reader[SceneKey.NAME],
             frames_per_second=frames_per_second,
-            trajectory=reader.optional(key=SceneKey.TRAJECTORY),
-            statecharts=reader.optional(key=SceneKey.STATECHARTS),
+            trajectory=reader.get(SceneKey.TRAJECTORY),
+            statecharts=reader.get(SceneKey.STATECHARTS),
             models=[
                 ModelDescription.from_json(data=model)
-                for model in reader.optional(key=SceneKey.MODELS, default=[])
+                for model in reader.get(SceneKey.MODELS, [])
             ],
             robot=None if robot is None else RobotDescription.from_json(data=robot),
             objects=[
                 ObjectDescription.from_json(data=entry)
-                for entry in reader.optional(key=SceneKey.OBJECTS, default=[])
+                for entry in reader.get(SceneKey.OBJECTS, [])
             ],
             segments=[
                 Segment.from_json(data=segment)
-                for segment in reader.optional(key=SceneKey.SEGMENTS, default=[])
+                for segment in reader.get(SceneKey.SEGMENTS, [])
             ],
             plan_trees=[
                 PlanNode.from_json(data=tree)
-                for tree in reader.optional(key=SceneKey.PLAN_TREES, default=[])
+                for tree in reader.get(SceneKey.PLAN_TREES, [])
             ],
             detected_events=[
                 DetectedEvent.from_json(data=event)
-                for event in reader.optional(key=SceneKey.DETECTED_EVENTS, default=[])
+                for event in reader.get(SceneKey.DETECTED_EVENTS, [])
             ],
         )
 
@@ -611,8 +602,6 @@ class Trajectory:
         """
         reader = DocumentReader(data=data, document="trajectory")
         return cls(
-            frames=[dict(frame) for frame in reader.required(key=TrajectoryKey.FRAMES)],
-            frame_times=list(
-                reader.optional(key=TrajectoryKey.FRAME_TIMES, default=[])
-            ),
+            frames=[dict(frame) for frame in reader[TrajectoryKey.FRAMES]],
+            frame_times=list(reader.get(TrajectoryKey.FRAME_TIMES, [])),
         )

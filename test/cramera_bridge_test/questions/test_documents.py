@@ -1,0 +1,53 @@
+"""The documents the engine reads from a recorded bundle's files."""
+
+from __future__ import annotations
+
+import pytest
+
+from cramera_bridge.questions.exceptions import MalformedQuestionDocument
+from cramera_bridge.questions.recorded.documents import (
+    DocumentReader,
+    ModelKey,
+    ModelDescription,
+)
+
+# %% reading keys
+
+
+def test_a_key_the_object_has_is_read_and_one_it_lacks_falls_back_to_the_default():
+    reader = DocumentReader(data={"name": "pr2"}, document="model")
+    assert reader[ModelKey.NAME] == "pr2"
+    assert reader.get(ModelKey.IDENTIFIER) is None
+    assert reader.get(ModelKey.IDENTIFIER, "fallback") == "fallback"
+
+
+def test_a_key_the_object_must_have_names_the_document_and_the_key():
+    reader = DocumentReader(data={"name": "pr2"}, document="model")
+    with pytest.raises(MalformedQuestionDocument) as refused:
+        reader[ModelKey.URDF]
+    assert refused.value.document == "model"
+    assert refused.value.missing == ModelKey.URDF.value
+
+
+def test_a_value_that_is_no_object_is_refused():
+    with pytest.raises(MalformedQuestionDocument) as refused:
+        DocumentReader(data=["pr2"], document="model")
+    assert refused.value.document == "model"
+
+
+def test_a_model_without_its_urdf_is_refused():
+    with pytest.raises(MalformedQuestionDocument) as refused:
+        ModelDescription.from_json(data={"name": "pr2", "robot": True})
+    assert refused.value.missing == ModelKey.URDF.value
+
+
+def test_a_model_is_read_with_the_keys_it_has():
+    model = ModelDescription.from_json(
+        data={"name": "pr2", "urdf": "pr2.urdf", "robot": True, "extra": 1}
+    )
+    assert (model.name, model.urdf, model.robot, model.identifier) == (
+        "pr2",
+        "pr2.urdf",
+        True,
+        None,
+    )
