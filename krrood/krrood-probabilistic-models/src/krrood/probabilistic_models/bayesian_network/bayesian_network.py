@@ -45,11 +45,12 @@ class Node:
     The index of the node in the graph of its circuit.
     """
 
-    product_units: dict[Any, ProductUnit] = field(
+    product_units: dict[int, ProductUnit] = field(
         init=False, default_factory=dict, repr=False
     )
     """
-    A dictionary from states of the variable to product units.
+    The product unit of every value of the variable, by the position of the value in the
+    domain of the variable.
 
     Only needed during conversion to probabilistic circuits.
     """
@@ -247,12 +248,13 @@ class Root(Node):
         :param result: The circuit to add the units to.
         """
         self.root = SumUnit(probabilistic_circuit=result)
+        all_elements = self.variable.domain.all_elements
         for value, probability in self.distribution.probabilities.items():
             prod = ProductUnit(probabilistic_circuit=result)
             distribution = leaf(
                 make_dirac(
                     self.variable,
-                    value,
+                    all_elements[value],
                 ),
                 result,
             )
@@ -272,9 +274,14 @@ class ConditionalProbabilityTable(Node):
     The parent in this case must be exactly one node.
     """
 
-    conditional_probability_distributions: dict[Any, SymbolicDistribution] = field(
+    conditional_probability_distributions: dict[int, SymbolicDistribution] = field(
         default_factory=dict
     )
+    """
+    The distribution of this node under every value of the parent, by the position of
+    that value in the domain of the parent's variable.
+    """
+
     __hash__ = Node.__hash__
 
     @property
@@ -297,18 +304,18 @@ class ConditionalProbabilityTable(Node):
         """
         table = [[self.parent.variable.name, self.variable.name, repr(self)]]
 
-        parent_domain_hash_map = self.parent.variable.domain.hash_map
-        own_domain_hash_map = self.variable.domain.hash_map
+        parent_elements = self.parent.variable.domain.all_elements
+        own_elements = self.variable.domain.all_elements
 
         for (
-            parent_hash,
+            parent_index,
             distribution,
         ) in self.conditional_probability_distributions.items():
-            for own_hash, probability in distribution.probabilities.items():
+            for own_index, probability in distribution.probabilities.items():
                 table.append(
                     [
-                        str(parent_domain_hash_map[parent_hash]),
-                        str(own_domain_hash_map[own_hash]),
+                        str(parent_elements[parent_index]),
+                        str(own_elements[own_index]),
                         str(probability),
                     ]
                 )
@@ -327,12 +334,12 @@ class ConditionalProbabilityTable(Node):
             distribution = leaf(
                 make_dirac(
                     self.variable,
-                    value,
+                    value.element,
                 ),
                 result,
             )
             prod.add_subcircuit(subcircuit=distribution)
-            self.product_units[value.element] = prod
+            self.product_units[value.element_index] = prod
 
         parent = self.parent
 
@@ -359,6 +366,11 @@ class ConditionalProbabilisticCircuit(Node):
     conditional_probability_distributions: dict[int, ProbabilisticCircuit] = field(
         default_factory=dict
     )
+    """
+    The circuit of this node under every value of the parent, by the position of that
+    value in the domain of the parent's variable.
+    """
+
     __hash__ = Node.__hash__
 
     @property

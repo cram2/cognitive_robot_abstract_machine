@@ -127,7 +127,7 @@ class RowKernelMixture(LearningMethod):
             probabilities=MissingDict(
                 float,
                 {
-                    hash(symbol): (
+                    symbol.element_index: (
                         1 - spread
                         if symbol.element == value
                         else spread / (len(symbols) - 1)

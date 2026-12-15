@@ -4,6 +4,7 @@
 
 #include "sigma_algebra.h"
 #include <memory>
+#include <functional>
 #include <utility>
 #include <limits>
 
@@ -24,12 +25,12 @@ using IntervalPtr_t = std::shared_ptr<Interval>;
  */
 enum class BorderType {
     /**
-     * Open indicates that a value is included in the interval.
+     * The value at the border is included in the interval.
      */
     CLOSED,
 
     /**
-     * Close indicates that a value is excluded in the interval.
+     * The value at the border is excluded from the interval.
      */
     OPEN
 };
@@ -70,7 +71,7 @@ public:
     double upper = 0;
 
     /**
-     * THe left border type.
+     * The left border type.
      */
     BorderType left = BorderType::OPEN;
 
@@ -92,7 +93,7 @@ public:
 
 
     AbstractSimpleSetPtr_t intersection_with(const AbstractSimpleSetPtr_t &other) override {
-        const auto derived_other = (SimpleInterval *) other.get();
+        const auto derived_other = &same_kind<SimpleInterval>(*other);
 
         // get the new lower and upper bounds
         const double new_lower = std::max(lower, derived_other->lower);
@@ -160,10 +161,6 @@ public:
         return resulting_intervals;
     };
 
-    bool contains(const ElementaryVariant *element) override {
-        return false;
-    };
-
     bool contains(double element) const {
         if (left == BorderType::OPEN and element <= lower) {
             return false;
@@ -195,24 +192,31 @@ public:
      * @return True if they are equal.
      */
     bool operator==(const AbstractSimpleSet &other) override {
-        auto derived_other = (SimpleInterval *) &other;
-        return *this == *derived_other;
+        const SimpleInterval &self = *this;
+        return self == same_kind<SimpleInterval>(other);
     };
 
-    bool operator==(const SimpleInterval &other) {
+    bool operator==(const SimpleInterval &other) const {
         return lower == other.lower and upper == other.upper and left == other.left and right == other.right;
     };
 
-    std::string *non_empty_to_string() override {
+    std::string non_empty_to_string() override {
         const char left_representation = left == BorderType::OPEN ? '(' : '[';
         const char right_representation = right == BorderType::OPEN ? ')' : ']';
-        return new std::string(
-                left_representation + std::to_string(lower) + ", " + std::to_string(upper) + right_representation);
+        return left_representation + std::to_string(lower) + ", " + std::to_string(upper) + right_representation;
+    };
+
+    std::size_t hash() const override {
+        std::size_t result = std::hash<double>{}(lower);
+        hash_combine(result, std::hash<double>{}(upper));
+        hash_combine(result, std::hash<int>{}(static_cast<int>(left)));
+        hash_combine(result, std::hash<int>{}(static_cast<int>(right)));
+        return result;
     };
 
     bool operator<(const AbstractSimpleSet &other) override {
-        const auto derived_other = (SimpleInterval *) &other;
-        return *this < *derived_other;
+        const SimpleInterval &self = *this;
+        return self < same_kind<SimpleInterval>(other);
     };
 
     /**
@@ -224,7 +228,7 @@ public:
      * @param other The other interval
      * @return True if this interval is less than the other interval.
      */
-    bool operator<(const SimpleInterval &other) {
+    bool operator<(const SimpleInterval &other) const {
         if (lower == other.lower) {
             return upper < other.upper;
         }
@@ -237,19 +241,6 @@ public:
     };
 
 };
-
-/**
- * Hash function for simple intervals.
- */
-namespace std {
-    template <>
-    struct hash<SimpleInterval> {
-        size_t operator()(const SimpleInterval &interval) const {
-            return std::hash<double>()(interval.lower) ^ std::hash<double>()(interval.upper) ^
-                   std::hash<int>()(static_cast<int>(interval.left)) ^ std::hash<int>()(static_cast<int>(interval.right));
-        }
-    };
-}
 
 /**
  * Class that represents a composite interval.
@@ -274,11 +265,6 @@ public:
 
     ~Interval() override {
         simple_sets->clear();
-    };
-
-    bool operator <(const AbstractCompositeSet &other) {
-        const auto derived_other = (Interval *) &other;
-        return *this < *derived_other;
     };
 
     AbstractCompositeSetPtr_t simplify() override {

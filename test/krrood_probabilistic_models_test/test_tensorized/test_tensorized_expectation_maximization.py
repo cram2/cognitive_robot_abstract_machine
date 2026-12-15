@@ -290,7 +290,7 @@ def test_full_batch_iterations_learn_the_parameters_of_host_expectation_maximiza
     run = learner_of(
         layer=circuit.root, namespace=differentiable_backend
     ).minimize_until_converged(
-        differentiable_backend.asarray(circuit.encoded(events=case.rows)),
+        differentiable_backend.asarray(case.rows),
         convergence=epochs_of(iterations),
         mini_batches=MiniBatches(batch_size=batch_size),
     )
@@ -335,7 +335,7 @@ def test_a_leaf_learns_from_the_rows_its_value_is_known_in(differentiable_backen
     run = learner_of(
         layer=circuit.root, namespace=differentiable_backend
     ).minimize_until_converged(
-        differentiable_backend.asarray(circuit.encoded(events=rows)),
+        differentiable_backend.asarray(rows),
         convergence=epochs_of(1),
         mini_batches=MiniBatches(batch_size=None),
     )
@@ -379,7 +379,7 @@ def test_the_loss_of_an_epoch_is_the_negative_average_log_likelihood_before_it(
     run = learner_of(
         layer=circuit.root, namespace=differentiable_backend
     ).minimize_until_converged(
-        differentiable_backend.asarray(circuit.encoded(events=case.rows)),
+        differentiable_backend.asarray(case.rows),
         convergence=epochs_of(iterations),
     )
 
@@ -410,7 +410,7 @@ def test_rows_impossible_under_the_circuit_are_left_out_as_by_the_host(
     run = learner_of(
         layer=circuit.root, namespace=differentiable_backend
     ).minimize_until_converged(
-        differentiable_backend.asarray(circuit.encoded(events=rows)),
+        differentiable_backend.asarray(rows),
         convergence=epochs_of(1),
     )
     learned = copy.deepcopy(case.host)
@@ -463,7 +463,7 @@ def test_an_update_after_as_many_batches_as_an_epoch_has_is_a_full_batch_update(
             namespace=differentiable_backend,
             batches_per_update=batches_per_update,
         ).minimize_until_converged(
-            differentiable_backend.asarray(circuit.encoded(events=case.rows)),
+            differentiable_backend.asarray(case.rows),
             convergence=epochs_of(2),
             mini_batches=MiniBatches(batch_size=batch_size),
         )
@@ -506,7 +506,7 @@ def test_a_step_size_blends_the_weights_and_moments_toward_the_full_update(
                 step_size=step,
             )
             .minimize_until_converged(
-                differentiable_backend.asarray(circuit.encoded(events=case.rows)),
+                differentiable_backend.asarray(case.rows),
                 convergence=epochs_of(1),
             )
             .trained_root
@@ -575,7 +575,7 @@ def test_steps_on_rows_learn_what_steps_on_the_batches_of_those_rows_learn(
         namespace=differentiable_backend,
         edge_matrix_type=BlockEdgeMatrix,
     )
-    data = differentiable_backend.asarray(circuit.encoded(events=case.rows))
+    data = differentiable_backend.asarray(case.rows)
     row_indices = list(
         MiniBatches(batch_size=16).row_indices_of_epoch(
             number_of_rows=data.shape[0],
@@ -695,7 +695,7 @@ def test_steps_scaled_by_relative_flow_blend_the_statistics_with_the_top_down_on
         namespace=differentiable_backend,
         edge_matrix_type=BlockEdgeMatrix,
     )
-    data = differentiable_backend.asarray(circuit.encoded(events=case.rows))
+    data = differentiable_backend.asarray(case.rows)
     learner = learner_of(
         layer=circuit.root,
         namespace=differentiable_backend,
@@ -899,7 +899,7 @@ def test_every_update_adds_its_statistics_per_row_to_the_running_average(
         namespace=differentiable_backend,
         edge_matrix_type=BlockEdgeMatrix,
     )
-    data = differentiable_backend.asarray(circuit.encoded(events=case.rows))
+    data = differentiable_backend.asarray(case.rows)
     training = learner_of(
         layer=circuit.root,
         namespace=differentiable_backend,
@@ -971,7 +971,7 @@ def test_a_first_update_with_momentum_is_an_update_without_it(
             step_size=0.3,
             statistics_momentum=statistics_momentum,
         ).minimize_until_converged(
-            differentiable_backend.asarray(circuit.encoded(events=case.rows)),
+            differentiable_backend.asarray(case.rows),
             convergence=epochs_of(1),
         )
         return comparable_parameters(run.trained_root)

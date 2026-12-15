@@ -6,7 +6,7 @@
 #include "variable.h"
 #include <memory>
 
-auto all_elements_int = make_shared_all_elements(std::set<long long>{0, 1, 2});
+auto all_elements_int = 3;
 
 auto s0 = make_shared_set_element(0, all_elements_int);
 auto s1 = make_shared_set_element(1, all_elements_int);
@@ -280,4 +280,14 @@ TEST(ProductAlgebra, UnionDifferentVariables) {
     const auto expected_result = make_shared_event(simple_set_set)->make_disjoint();
 
     ASSERT_TRUE(*union_event == *expected_result);
+}
+
+
+TEST(SimpleEvent, EqualSimpleEventsHashAlike) {
+    auto variable = make_shared_continuous("x");
+    auto first_map = std::make_shared<VariableMap>();
+    first_map->insert({variable, closed(0, 1)});
+    auto second_map = std::make_shared<VariableMap>();
+    second_map->insert({variable, closed(0, 1)});
+    EXPECT_EQ(SimpleEvent(first_map).hash(), SimpleEvent(second_map).hash());
 }
