@@ -1420,6 +1420,10 @@ class EnsembleOfLearnedCircuits(BenchmarkMethod, ABC):
         return self.method.settings()
 
     def supports(self, *, dataset: BenchmarkDataset) -> bool:
+        """
+        Unlike :meth:`BenchmarkMethod.supports`, an ensemble supports exactly the
+        datasets its :attr:`method` does.
+        """
         return self.method.supports(dataset=dataset)
 
     def component_seed_sequences(self) -> list[ComponentSeedSequences]:
