@@ -2,13 +2,13 @@
 Grounding underspecified actions into executable ones.
 """
 
-import threading
-from dataclasses import dataclass
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
 from enum import Enum
 from uuid import UUID, uuid4
 
 import pytest
-from typing_extensions import Callable, ClassVar, Dict, Iterator, List
+from typing_extensions import Callable, Dict, Iterator, List
 
 from krrood.entity_query_language.backends import EntityQueryLanguageGenerativeBackend
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
@@ -20,10 +20,10 @@ from cramph.composites import (
     StatementNode,
 )
 from cramph.context import ContextExtension
-from cramph.data_types import LifeCycleValue
+from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.exceptions import MissingExecutorExtensionError
 from cramph.monitors import CountTicks
-from cramph.node import StatechartNode
+from cramph.node import FailsOnObservingFalse, StatechartNode, SucceedsOnObservingTrue
 
 from coraplex.datastructures.enums import ActionTrialVisualization
 from coraplex.exceptions import MotionDidNotFinish
@@ -34,7 +34,6 @@ from coraplex.plans.failures import (
     PlanFailure,
 )
 from giskardpy.motion_statechart.exceptions import CollisionViolatedError
-from cramph.threaded_nodes import FunctionCall
 from cramph.state_history import StateHistory, StateHistoryObserver
 from coraplex.plans.underspecified import (
     ActionTrial,
@@ -68,6 +67,40 @@ from coraplex.plans.context_extensions import StatementGrounding
 from coraplex.plans.executors import KinematicallySimulatedPlanExecutor
 
 # %% mimics for testing candidate trials without depending on real motion physics
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class SingleAttempt(
+    SucceedsOnObservingTrue, FailsOnObservingFalse, StatechartNode, ABC
+):
+    """
+    Makes one attempt on the tick that starts it, and fails if the attempt reports a
+    failure.
+
+    The attempt does not run in a thread of its own, so it is done within the ticks a
+    timeout counts, however slow the machine running the test is.
+    """
+
+    _reported_failure: PlanFailure | None = field(init=False, default=None)
+    """
+    The failure the last attempt reported, None if it succeeded.
+    """
+
+    @abstractmethod
+    def attempt(self) -> PlanFailure | None:
+        """
+        Make the attempt.
+
+        :return: The failure the attempt reports, None if it succeeded.
+        """
+
+    def on_start(self) -> None:
+        self._reported_failure = self.attempt()
+
+    def on_tick(self) -> ObservationStateValue:
+        if self._reported_failure is None:
+            return ObservationStateValue.TRUE
+        return ObservationStateValue.FALSE
 
 
 @dataclass(kw_only=True)
@@ -136,6 +169,50 @@ def register_probe() -> UUID:
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
+class RecordAttempt(SingleAttempt):
+    """
+    Records the world its attempt runs against and mutates the probed degree of freedom,
+    failing on the configured attempt.
+    """
+
+    probe_key: UUID
+    """
+    Id of the :class:`TrialProbe` the attempt is recorded to.
+    """
+
+    dof_id: UUID
+    """
+    Id of the degree of freedom the attempt mutates.
+    """
+
+    fail_on_attempt_number: int | None
+    """
+    Report :attr:`reported_failure` once the probe has recorded this many calls; never
+    fail if None.
+    """
+
+    reported_failure: Callable[[], PlanFailure]
+    """
+    Builds the failure a failing attempt reports.
+    """
+
+    def attempt(self) -> PlanFailure | None:
+        world = self.context.world
+        probe = _registered_probes[self.probe_key]
+        probe.calls.append(
+            TrialCall(
+                world=world,
+                position_at_entry=world.state[self.dof_id].position,
+            )
+        )
+        world.state[self.dof_id].position = len(probe.calls)
+        world.notify_state_change()
+        if len(probe.calls) == self.fail_on_attempt_number:
+            return self.reported_failure()
+        return None
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
 class RecordingAction(SequentialAction):
     """
     An action whose execution deterministically records itself and can be made to fail
@@ -167,26 +244,13 @@ class RecordingAction(SequentialAction):
 
     def create_steps(self) -> list[StatechartNode]:
         return [
-            FunctionCall(function=self._record_attempt, failure_types=(PlanFailure,))
-        ]
-
-    def _record_attempt(self) -> None:
-        """
-        Record the world this attempt runs against and mutate the probed degree of
-        freedom, failing on the configured attempt.
-        """
-        world = self.world
-        probe = _registered_probes[self.probe_key]
-        probe.calls.append(
-            TrialCall(
-                world=world,
-                position_at_entry=world.state[self.dof_id].position,
+            RecordAttempt(
+                probe_key=self.probe_key,
+                dof_id=self.dof_id,
+                fail_on_attempt_number=self.fail_on_attempt_number,
+                reported_failure=self.reported_failure,
             )
-        )
-        world.state[self.dof_id].position = len(probe.calls)
-        world.notify_state_change()
-        if len(probe.calls) == self.fail_on_attempt_number:
-            raise self.reported_failure()
+        ]
 
 
 # %% mimics claiming slots side by side
@@ -205,19 +269,13 @@ class SlotPosition(float, Enum):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class ClaimSlot(FunctionCall):
+class ClaimSlot(SingleAttempt):
     """
     Claims one of the slots that degrees of freedom stand for, in the world of the
     statechart it runs in, and fails if one claimed it first.
 
     It records every attempt to its probe, if it has one, and fails after claiming on
     the attempt it is told to, as a grasp knocking the object over would.
-    """
-
-    _claiming: ClassVar[threading.Lock] = threading.Lock()
-    """
-    Makes looking at a slot and claiming it one step for every instance, since the
-    nodes started on one tick run side by side in threads of their own.
     """
 
     slot: int
@@ -240,38 +298,22 @@ class ClaimSlot(FunctionCall):
     Fail after claiming once the probe has recorded this many attempts; never if None.
     """
 
-    function: Callable[[], None] | None = None
-    """
-    Unused, since :meth:`claim_slot` is called in its place.
-    """
-
-    failure_types: tuple[type[BaseException], ...] = (PlanFailure,)
-
-    def capture_work_input(self) -> Callable[[], None]:
-        return self.claim_slot
-
-    def claim_slot(self) -> None:
-        """
-        Claim :attr:`slot`, recording the attempt to the probe if there is one.
-
-        :raises PlanFailure: If the slot was claimed first, or this is the attempt this
-            node is told to fail on.
-        """
+    def attempt(self) -> PlanFailure | None:
         world = self.context.world
         state = world.state[self.slot_dof_ids[self.slot]]
         if self.probe_key is not None:
             probe = _registered_probes[self.probe_key]
             probe.calls.append(TrialCall(world=world, position_at_entry=state.position))
-        with self._claiming:
-            if state.position == SlotPosition.CLAIMED:
-                raise PlanFailure()
-            state.position = SlotPosition.CLAIMED
-            world.notify_state_change()
+        if state.position == SlotPosition.CLAIMED:
+            return PlanFailure()
+        state.position = SlotPosition.CLAIMED
+        world.notify_state_change()
         if (
             self.probe_key is not None
             and len(probe.calls) == self.fail_on_attempt_number
         ):
-            raise PlanFailure()
+            return PlanFailure()
+        return None
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
