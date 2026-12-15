@@ -17,6 +17,7 @@ from sqlalchemy import select
 from typing_extensions import Any, get_args
 
 from krrood.adapters.json_serializer import from_json, to_json
+from krrood.parametrization.parameterizer import RandomVariableDrawing
 from krrood.entity_query_language.factories import a, an, variable
 from krrood.ormatic.data_access_objects.helper import to_dao
 from krrood.probabilistic_models.distributions.distributions import IntegerDistribution
@@ -1110,11 +1111,21 @@ def layered_nested_relational_probabilistic_circuit() -> RelationalProbabilistic
     ).fit(instances=_nested_scenes())
 
 
-def _room_query(object_types: list) -> Any:
+def _room_query(object_types: list[SceneObjectType | None]) -> Any:
+    """
+    :param object_types: The type of every object of the room; ``None`` leaves an
+        object's type unstated.
+    :return: The query of a room with these objects.
+    """
     return a(SceneRoom)(
         position=a(KRROODPosition)(),
         orientation=a(KRROODOrientation)(),
-        objects=[a(SceneObject)(type=object_type) for object_type in object_types],
+        objects=[
+            a(SceneObject)()
+            if object_type is None
+            else a(SceneObject)(type=object_type)
+            for object_type in object_types
+        ],
     )
 
 
@@ -1141,7 +1152,7 @@ def nested_query_with_undetermined_room_statistics():
     """
     query = a(SceneWithExchangeableParts)(
         objects=[a(SceneObject)(type=SceneObjectType.TABLE)],
-        rooms=[_room_query([SceneObjectType.CHAIR]), _room_query([..., ...])],
+        rooms=[_room_query([SceneObjectType.CHAIR]), _room_query([None, None])],
     )
     query.resolve()
     return query
@@ -1162,6 +1173,7 @@ def nested_query_with_rooms_of_one_shape():
             _room_query([chair, chair, table]),
         ],
     )
+    RandomVariableDrawing().draw_unstated_fields(pattern=query)
     query.resolve()
     return query
 
@@ -1173,7 +1185,7 @@ def nested_query_with_undetermined_rooms_of_one_shape():
     """
     query = a(SceneWithExchangeableParts)(
         objects=[a(SceneObject)(type=SceneObjectType.TABLE)],
-        rooms=[_room_query([..., ...]), _room_query([..., ...])],
+        rooms=[_room_query([None, None]), _room_query([None, None])],
     )
     query.resolve()
     return query
@@ -1677,7 +1689,7 @@ def _building_query(objects_per_room_per_floor: list[list[int]]) -> Any:
     query = a(SceneBuilding)(
         floors=[
             a(SceneFloor)(
-                rooms=[_room_query([...] * objects) for objects in objects_per_room]
+                rooms=[_room_query([None] * objects) for objects in objects_per_room]
             )
             for objects_per_room in objects_per_room_per_floor
         ]

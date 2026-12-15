@@ -10,6 +10,10 @@ import itertools
 from dataclasses import dataclass, field, replace
 
 import numpy as np
+from krrood.entity_query_language.query.unstated_field_drawing import (
+    UnstatedFieldDrawing,
+)
+from krrood.parametrization.parameterizer import RandomVariableDrawing
 from krrood.random_events.product_algebra import Event
 from sortedcontainers import SortedSet
 from typing_extensions import TYPE_CHECKING, Any, Generic, TypeVar
@@ -599,17 +603,23 @@ class RelationalGrounding:
     relations of the circuit and of every nested template.
     """
 
+    field_drawing: UnstatedFieldDrawing = field(default_factory=RandomVariableDrawing)
+    """
+    What draws the fields a query does not state.
+    """
+
     def ground(self, *, query: Match) -> GroundableCircuit:
         """
         :param query: An underspecified, resolved query whose structure determines which
             parts are grounded and how many child objects every exchangeable relation
-            contains.
+            contains; its unstated fields are left to :attr:`field_drawing`.
         :return: The grounded circuit over all variables implied by the query.
         :raises CircuitNotFittedError: If the relational circuit is not fitted.
         """
         relational_circuit = self.relational_circuit
         if relational_circuit.class_probabilistic_circuit is None:
             raise CircuitNotFittedError()
+        self.field_drawing.draw_unstated_fields(pattern=query)
         circuit = copy.deepcopy(relational_circuit.class_probabilistic_circuit)
         if not relational_circuit.exchangeable_distribution_templates:
             return circuit
