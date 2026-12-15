@@ -71,9 +71,6 @@ from semantic_digital_twin.collision_checking.collision_sphere_fitting import (
     SphereFitOptions,
     SphereFitTarget,
 )
-from semantic_digital_twin.collision_checking.disabled_collision_reasons import (
-    DisabledCollisionReasons,
-)
 from semantic_digital_twin.collision_checking.srdf_disabled_pairs import (
     DisableCollisionReason,
 )
@@ -346,7 +343,7 @@ class SelfCollisionMatrixInterface:
         """
         collision_srdf = CollisionSRDF(srdf_file=Path(srdf_path))
         loaded_rule = collision_srdf.load_self_collision_matrix(world=self.world)
-        loaded_reasons = DisabledCollisionReasons.from_srdf(path=Path(srdf_path))
+        loaded_reasons = collision_srdf.load_disabled_pair_reasons(world=self.world)
         with self.world.modify_world():
             collision_srdf.load_collision_spheres(bodies=self.robot.bodies)
         self.sphere_editor = SphereEditor.from_bodies(bodies=self.bodies)
@@ -356,14 +353,7 @@ class SelfCollisionMatrixInterface:
                     body=body, spheres=list(body.collision_spheres)
                 )
         self.self_collision_matrix_rule = loaded_rule
-        self._replace_reasons(
-            reasons={
-                collision_check: loaded_reasons.reasons_of_link_pairs[
-                    frozenset(body.name.name for body in collision_check.bodies())
-                ]
-                for collision_check in loaded_rule.allowed_collision_pairs
-            }
-        )
+        self._replace_reasons(reasons=loaded_reasons)
 
     def _replace_reasons(
         self, *, reasons: dict[CollisionCheck, DisableCollisionReason]
@@ -388,35 +378,20 @@ class SelfCollisionMatrixInterface:
         :param file_path: The SRDF file to write. If it exists, its matrix and its spheres
             are replaced.
         """
-        self._sync_reasons_to_collision_pairs()
+        reasons = {
+            CollisionCheck.create_and_validate(body_a=body_a, body_b=body_b): reason
+            for (body_a, body_b), reason in self._reasons.items()
+            if reason is not None
+        }
+        self.self_collision_matrix_rule.allowed_collision_pairs = set(reasons)
         collision_srdf = CollisionSRDF(srdf_file=Path(file_path))
         collision_srdf.save_self_collision_matrix(
-            rule=self.self_collision_matrix_rule, robot_name=self.robot_name
+            rule=self.self_collision_matrix_rule,
+            reasons=reasons,
+            robot_name=self.robot_name,
         )
-        DisabledCollisionReasons(
-            reasons_of_link_pairs={
-                frozenset({body_a.name.name, body_b.name.name}): reason
-                for (body_a, body_b), reason in self._reasons.items()
-                if reason is not None
-            }
-        ).save_to_srdf(path=Path(file_path))
         self.sphere_editor.update_collision_spheres(world=self.world)
         collision_srdf.save_collision_spheres(bodies=self.enabled_bodies)
-
-    def _sync_reasons_to_collision_pairs(self):
-        """
-        Synchronizes the _reasons dictionary back into allowed_collision_pairs.
-        This ensures UI changes are persisted when saving the SRDF.
-        """
-        self.self_collision_matrix_rule.allowed_collision_pairs.clear()
-        for (body_a, body_b), reason in self._reasons.items():
-            if reason is not None:
-                collision_check = CollisionCheck.create_and_validate(
-                    body_a=body_a, body_b=body_b
-                )
-                self.self_collision_matrix_rule.allowed_collision_pairs.add(
-                    collision_check
-                )
 
     def add_body(self, *, body: Body):
         self.self_collision_matrix_rule.allowed_collision_bodies.discard(body)

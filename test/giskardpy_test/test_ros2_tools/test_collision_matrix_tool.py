@@ -20,7 +20,11 @@ from PyQt5.QtWidgets import QApplication
 from typing_extensions import Any, Iterator
 
 from krrood.patterns.called_positionally import called_positionally
-from semantic_digital_twin.adapters.srdf import SRDFAttribute, SRDFElement
+from semantic_digital_twin.adapters.srdf import (
+    CollisionSRDF,
+    SRDFAttribute,
+    SRDFElement,
+)
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionCheck
 from semantic_digital_twin.collision_checking.collision_rules import (
@@ -29,9 +33,6 @@ from semantic_digital_twin.collision_checking.collision_rules import (
 from semantic_digital_twin.collision_checking.collision_sphere_fitting import (
     SphereFitAccuracy,
     SphereFitOptions,
-)
-from semantic_digital_twin.collision_checking.disabled_collision_reasons import (
-    DisabledCollisionReasons,
 )
 from semantic_digital_twin.exceptions import WorldEntityNotFoundError
 from semantic_digital_twin.robots.pr2 import PR2
@@ -579,6 +580,9 @@ def test_typing_a_larger_number_does_not_lower_the_other_limit(fit_options_box):
 
 
 def test_saving_keeps_the_reasons_of_the_loaded_srdf_file(interface, tmp_path):
+    """
+    Each pair is saved with the reason the loaded file gives it.
+    """
     loaded_file = Path(
         files("semantic_digital_twin").joinpath(
             "../../resources/collision_configs/pr2.srdf"
@@ -587,19 +591,14 @@ def test_saving_keeps_the_reasons_of_the_loaded_srdf_file(interface, tmp_path):
     saved_file = tmp_path / "saved.srdf"
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
     interface.load_srdf(srdf_path=str(loaded_file))
-    link_pairs = [
-        frozenset({check.body_a.name.name, check.body_b.name.name})
-        for check in interface.self_collision_matrix_rule.allowed_collision_pairs
-    ]
 
     interface.safe_srdf(file_path=str(saved_file))
 
-    loaded_reasons = DisabledCollisionReasons.from_srdf(path=loaded_file)
-    saved_reasons = DisabledCollisionReasons.from_srdf(path=saved_file)
-    assert saved_reasons.reasons_of_link_pairs == {
-        link_pair: loaded_reasons.reasons_of_link_pairs[link_pair]
-        for link_pair in link_pairs
-    }
+    assert CollisionSRDF(srdf_file=saved_file).load_disabled_pair_reasons(
+        world=interface.world
+    ) == CollisionSRDF(srdf_file=loaded_file).load_disabled_pair_reasons(
+        world=interface.world
+    )
 
 
 def test_the_saved_robot_has_the_name_of_the_urdf(interface, tmp_path):

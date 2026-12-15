@@ -44,9 +44,6 @@ from semantic_digital_twin.collision_checking.collision_sphere_fitting import (
     SphereFitAccuracy,
     SphereFitOptions,
 )
-from semantic_digital_twin.collision_checking.disabled_collision_reasons import (
-    DisabledCollisionReasons,
-)
 from semantic_digital_twin.testing import StateChangeCounter
 from semantic_digital_twin.spatial_computations.raytracer import RayTracer
 from semantic_digital_twin.spatial_computations.sphere_approximation import (
@@ -75,7 +72,6 @@ ignore_classes = {
     StateChangeCounter,
     ForwardKinematicsManager,
     RayTracer,
-    DisabledCollisionReasons,
     MeshFileStorage,
     # The steps and results of fitting spheres to a mesh; a world stores the Sphere
     # shapes the fit produces, not the fit.
