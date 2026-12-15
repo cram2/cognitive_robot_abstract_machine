@@ -213,16 +213,16 @@ class MissingMeshFile(CramPublisherError):
     A mesh shape whose file does not exist.
     """
 
-    path: Path
+    filename: str
     """
-    The file the shape names.
+    The file the shape names, as it names it.
     """
 
     def status(self) -> HTTPStatus:
         return HTTPStatus.INTERNAL_SERVER_ERROR
 
     def message(self) -> str:
-        return f"The mesh file {str(self.path)!r} does not exist."
+        return f"The mesh file {self.filename!r} does not exist."
 
 
 @dataclass

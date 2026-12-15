@@ -23,6 +23,7 @@ from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
     DirectedGraphWithHiddenNodes,
 )
 
+from krrood.patterns.classproperty import classproperty
 from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 
 from experiments.causal_structure_learning.networks import (
@@ -31,6 +32,7 @@ from experiments.causal_structure_learning.networks import (
 )
 from experiments.causal_structure_learning.exceptions import (
     NoGraphWithEnoughHiddenCauses,
+    RegimesNeedRandomDiscreteGraphs,
 )
 from experiments.causal_structure_learning.structural_causal_models import (
     AdditiveMechanism,
@@ -40,6 +42,7 @@ from experiments.causal_structure_learning.structural_causal_models import (
     NoiseDistribution,
     NoisyOrMechanism,
     ParentFunction,
+    RegimeMechanism,
     StructuralCausalModel,
 )
 
@@ -135,12 +138,27 @@ class DatasetSpecification:
     categorical; ``None`` for a random graph.
     """
 
+    regime_count: int = 1
+    """
+    How many regimes the rows are drawn from; past one, the mechanisms of one or two
+    nodes differ between regimes, and the regime is a column named :attr:`context_name`.
+    """
+
+    @classproperty
+    def context_name(cls) -> str:
+        """
+        :return: The name of the column holding a row's regime.
+        """
+        return "regime"
+
     @property
     def key(self) -> str:
         """
         :return: A name of the dataset unique within a benchmark, usable as a file name.
         """
         seed = "-".join(str(word) for word in self.seed_sequence.entropy)
+        if self.regime_count > 1:
+            seed = f"{seed}.regimes{self.regime_count}"
         if self.network is not None:
             return (
                 f"{self.network.value}.hidden{self.hidden_count}"
@@ -166,6 +184,8 @@ class DatasetSpecification:
         ]
         if self.network is not None:
             entropy.append(list(BayesianNetworkName).index(self.network))
+        if self.regime_count > 1:
+            entropy.append(self.regime_count)
         return ComparableSeedSequence(entropy=tuple(entropy))
 
     def rows_seed_sequence(self) -> ComparableSeedSequence:
@@ -360,12 +380,18 @@ class DatasetGenerator:
         """
         :return: The model the specification's dataset is drawn from.
         :raises NoGraphWithEnoughHiddenCauses: If a network has too few nodes to hide.
+        :raises RegimesNeedRandomDiscreteGraphs: If several regimes are asked for from a
+            network or with a continuous mechanism.
         """
+        if specification.regime_count > 1 and (
+            specification.network is not None or not specification.mechanism.is_discrete
+        ):
+            raise RegimesNeedRandomDiscreteGraphs(specification=specification)
         generator = specification.model_seed_sequence().random_number_generator()
         if specification.network is not None:
             return self.network_model(specification=specification, generator=generator)
         graph = self.graph(specification=specification, generator=generator)
-        return StructuralCausalModel(
+        model = StructuralCausalModel(
             graph=graph,
             mechanisms={
                 name: self.mechanism(
@@ -377,6 +403,62 @@ class DatasetGenerator:
                 )
                 for name in graph.names
             },
+        )
+        if specification.regime_count == 1:
+            return model
+        return self.add_regimes(
+            model=model, specification=specification, generator=generator
+        )
+
+    def add_regimes(
+        self,
+        *,
+        model: StructuralCausalModel,
+        specification: DatasetSpecification,
+        generator: np.random.Generator,
+    ) -> StructuralCausalModel:
+        """
+        :return: The model with a uniformly drawn regime node, observed, whose regimes
+            give one or two of the observed nodes, drawn at random, a mechanism of their
+            own each.
+        """
+        changed = [
+            str(name)
+            for name in generator.choice(
+                model.graph.observed_names,
+                size=int(generator.integers(1, 3)),
+                replace=False,
+            )
+        ]
+        regime = specification.context_name
+        mechanisms = dict(model.mechanisms)
+        for name in changed:
+            parents = model.mechanisms[name].parents
+            mechanisms[name] = RegimeMechanism(
+                parents=[*parents, regime],
+                mechanisms=[
+                    model.mechanisms[name],
+                    *(
+                        self.mechanism(
+                            kind=specification.mechanism,
+                            parents=parents,
+                            generator=generator,
+                        )
+                        for _ in range(specification.regime_count - 1)
+                    ),
+                ],
+            )
+        mechanisms[regime] = CategoricalMechanism(
+            parents=[],
+            table=np.full(specification.regime_count, 1 / specification.regime_count),
+        )
+        return StructuralCausalModel(
+            graph=DirectedGraphWithHiddenNodes(
+                directed=[*model.graph.directed, *((regime, name) for name in changed)],
+                hidden=model.graph.hidden,
+                isolated=model.graph.isolated,
+            ),
+            mechanisms=mechanisms,
         )
 
     def network_model(
@@ -454,6 +536,23 @@ class Dataset:
         if self.specification.mechanism.is_discrete:
             return observed.astype(np.int64)
         return (observed - observed.mean()) / observed.std()
+
+    def hiding_context(self) -> Dataset:
+        """
+        :return: The dataset with its regime column hidden, as rows pooled over the
+            regimes look to a learner that takes no context.
+        """
+        graph = self.model.graph
+        return Dataset(
+            specification=self.specification,
+            model=StructuralCausalModel(
+                graph=replace(
+                    graph, hidden=[*graph.hidden, self.specification.context_name]
+                ),
+                mechanisms=self.model.mechanisms,
+            ),
+            all_rows=self.all_rows,
+        )
 
     def tiers(self, *, tier_count: int = 3) -> DomainCausalKnowledge:
         """

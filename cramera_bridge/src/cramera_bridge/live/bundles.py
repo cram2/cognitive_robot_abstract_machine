@@ -6,6 +6,7 @@ and the ``__recording__`` bundle of a recorded run.
 from __future__ import annotations
 
 import hashlib
+import logging
 import shutil
 import threading
 from dataclasses import dataclass, field, replace
@@ -35,6 +36,7 @@ from cramera_protocol.bundle.scene import (
     SceneDescription,
 )
 from cramera_protocol.bundle.trajectory import Trajectory
+from cramera_protocol.exceptions import ProtocolError
 from cramera_protocol.live_messages import LivePlan
 from cramera_protocol.query_steps import QuerySteps
 from cramera_protocol.version import CURRENT_VERSION
@@ -44,6 +46,8 @@ from semantic_digital_twin.world_description.world_entity import Body
 
 if TYPE_CHECKING:
     from cramera_bridge.live.plan import PerformedPlan
+
+logger = logging.getLogger(__name__)
 
 SIGNATURE_LENGTH = 16
 """
@@ -184,11 +188,21 @@ class BundleDirectory:
     def signature(self) -> Optional[str]:
         """
         :return: The signature of the model the written version shows, or None
-            without one.
+            without one: also when its ``scene.json`` cannot be read, such as one
+            written by another version of cramera, so that it is written again rather
+            than stopping every write.
         """
-        existing = DocumentFile(self.path / BundleFile.SCENE).read_if_present(
-            SceneDescription
-        )
+        try:
+            existing = DocumentFile(self.path / BundleFile.SCENE).read_if_present(
+                SceneDescription
+            )
+        except (ProtocolError, ValueError) as problem:
+            logger.warning(
+                "%s cannot be read and is written again: %s",
+                self.path / BundleFile.SCENE,
+                problem,
+            )
+            return None
         return None if existing is None else existing.bundle_signature
 
     def publish(self, staging: Path) -> None:
