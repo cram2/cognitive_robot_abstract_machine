@@ -30,13 +30,14 @@ from typing_extensions import (
     Iterator,
     Iterable,
     Any,
+    Collection,
     get_args,
     get_origin,
 )
 
 import rustworkx as rx
 
-from krrood.class_diagrams.collection_kind import AnyElementSequence, CollectionKind
+from krrood.class_diagrams.collection_kind import CollectionKind
 from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.entity_query_language.core.base_expressions import (
     Bindings,
@@ -63,7 +64,7 @@ from krrood.entity_query_language.exceptions import (
     CalledMatchAfterResolution,
     CalledMatchMultipleTimes,
     MatchTypeCannotBeDetermined,
-    EllipsisOutsideOfCollection,
+    MisplacedEllipsis,
     PositionalArgumentsInMatchPattern,
     SequencePatternForUnorderedCollection,
     RequiredFieldsFormACycle,
@@ -355,7 +356,7 @@ class Match(
         :param args: The positional arguments of a symbolic call.
         :param kwargs: The pattern's keyword arguments, or a symbolic call's.
         :return: This match when the pattern was set, otherwise the symbolic call.
-        :raises EllipsisOutsideOfCollection: If the pattern states ``...`` for a
+        :raises MisplacedEllipsis: If the pattern states ``...`` for a
             required field or one holding a collection, or as a positional argument.
         :raises PositionalArgumentsInMatchPattern: If the pattern is given any other
             positional argument.
@@ -373,7 +374,7 @@ class Match(
                 )
             return HasSymbolicOperations.__call__(self, *args, **kwargs)
         if args == (...,):
-            raise EllipsisOutsideOfCollection(match=self, field_name=None)
+            raise MisplacedEllipsis(match=self, field_name=None)
         if args:
             raise PositionalArgumentsInMatchPattern(match=self, arguments=args)
         self._state_pattern_(
@@ -388,7 +389,7 @@ class Match(
             if unstated_field.is_optional and not unstated_field.holds_collection
         }
         for name in self._fields_asked_for_ - optional_fields:
-            raise EllipsisOutsideOfCollection(match=self, field_name=name)
+            raise MisplacedEllipsis(match=self, field_name=name)
         return self
 
     def _state_pattern_(self, *, kwargs: dict[str, Any]) -> Self:
@@ -1426,9 +1427,10 @@ class ElementwisePattern(StatedValue, ABC):
     ``...`` stands for elements the pattern does not state.
     """
 
-    elements: AnyElementSequence
+    elements: Collection[Any]
     """
-    The collection the pattern states.
+    The collection the pattern states, of
+    :attr:`~krrood.class_diagrams.collection_kind.CollectionKind.ELEMENT_SEQUENCE`.
     """
 
     @staticmethod

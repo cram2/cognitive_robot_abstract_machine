@@ -9,7 +9,7 @@ import pytest
 
 from krrood.entity_query_language.backends import EntityQueryLanguageGenerativeBackend
 from krrood.entity_query_language.exceptions import (
-    EllipsisOutsideOfCollection,
+    MisplacedEllipsis,
     SequencePatternForUnorderedCollection,
 )
 from krrood.entity_query_language.factories import a
@@ -108,7 +108,7 @@ def test_a_list_pattern_for_a_field_declared_as_any_set_raises():
 
 
 def test_ellipsis_for_a_field_names_every_kind_of_collection():
-    with pytest.raises(EllipsisOutsideOfCollection):
+    with pytest.raises(MisplacedEllipsis):
         a(LightRack)(lights=...)
 
 

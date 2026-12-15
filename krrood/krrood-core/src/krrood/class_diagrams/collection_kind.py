@@ -79,11 +79,6 @@ AnyCollection: TypeAlias = Union[CollectionKind.all_classes()]  # noqa: UP007
 A collection of any :class:`CollectionKind`.
 """
 
-AnyElementSequence: TypeAlias = Union[CollectionKind.ELEMENT_SEQUENCE.value]  # noqa: UP007
-"""
-A collection of :attr:`CollectionKind.ELEMENT_SEQUENCE`.
-"""
-
 
 # %% declared value kinds
 

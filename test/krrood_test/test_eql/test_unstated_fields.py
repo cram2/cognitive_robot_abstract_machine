@@ -13,7 +13,7 @@ from krrood.entity_query_language.backends import (
     EntityQueryLanguageGenerativeBackend,
 )
 from krrood.entity_query_language.exceptions import (
-    EllipsisOutsideOfCollection,
+    MisplacedEllipsis,
     RequiredFieldsFormACycle,
     UnstatedFieldCannotBeGenerated,
 )
@@ -38,7 +38,7 @@ from ..dataset.unstated_fields import (
 
 
 def test_ellipsis_for_a_field_is_rejected():
-    with pytest.raises(EllipsisOutsideOfCollection):
+    with pytest.raises(MisplacedEllipsis):
         a(Lamp)(colour=...)
 
 
@@ -60,7 +60,7 @@ def test_a_generative_backend_draws_an_optional_field_stated_as_ellipsis():
 
 
 def test_a_positional_ellipsis_is_rejected():
-    with pytest.raises(EllipsisOutsideOfCollection):
+    with pytest.raises(MisplacedEllipsis):
         a(Lamp)(...)
 
 

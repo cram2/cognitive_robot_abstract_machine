@@ -983,7 +983,7 @@ class StatedElementsBetweenEllipsesInPattern(DataclassException):
 
 
 @dataclass(kw_only=True)
-class EllipsisOutsideOfCollection(DataclassException, TypeError):
+class MisplacedEllipsis(DataclassException, TypeError):
     """
     Raised when a pattern states ``...`` for a required field or one holding a
     collection, or as its only positional argument, where ``...`` stands only for

@@ -29,26 +29,26 @@ def marked_for_generation(pattern: Match) -> Match:
 
 
 def test_query_writing_with_match_and_copy():
-    var = marked_for_generation(
+    pose_pattern = marked_for_generation(
         a(KRROODPose)(position=a(KRROODPosition)(x=0.1), orientation=None)
     )
 
-    obj = var.construct_instance()
-    assert obj.position.x == 0.1
-    assert obj.position.y == ...
-    assert obj.position.z == ...
-    assert obj.orientation is None
+    pose = pose_pattern.construct_instance()
+    assert pose.position.x == 0.1
+    assert pose.position.y == ...
+    assert pose.position.z == ...
+    assert pose.orientation is None
 
 
 def test_probable_variable_with_concrete_kwarg():
-    prob_q = marked_for_generation(
+    query = marked_for_generation(
         a(KRROODPose)(
             position=a(KRROODPosition)(),
             orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),
         )
     )
-    prob_q.where(prob_q.position.x > 0.5)
-    instance = prob_q.construct_instance()
+    query.where(query.position.x > 0.5)
+    instance = query.construct_instance()
 
     correct_instance = KRROODPose(
         position=KRROODPosition(x=..., y=..., z=...),
@@ -56,20 +56,20 @@ def test_probable_variable_with_concrete_kwarg():
     )
 
     assert instance == correct_instance
-    assert len(list(prob_q._matches_with_variables_)) == 4
+    assert len(list(query._matches_with_variables_)) == 4
 
 
 def test_new_underspecified_with_factory():
 
-    prob_q = marked_for_generation(
+    query = marked_for_generation(
         a(KRROODPose)(
             position=a(KRROODPosition.from_abc, target_type=KRROODPosition)(),
             orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),
         )
     )
-    prob_q.where(prob_q.position.x > 0.5)
-    prob_q._get_expression_().build()
-    r = prob_q.construct_instance()
+    query.where(query.position.x > 0.5)
+    query._get_expression_().build()
+    r = query.construct_instance()
     assert r == KRROODPose(
         position=KRROODPosition(x=..., y=..., z=...),
         orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),

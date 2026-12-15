@@ -39,13 +39,13 @@ def test_enum_domain():
     """
     Test that a KRROOD variable with an Enum domain is correctly handled.
     """
-    prob_q = an(EnumAction)(
+    query = an(EnumAction)(
         obj=Body(name="body"),
         enum=variable(
             TestEnum, [TestEnum.OPTION_A, TestEnum.OPTION_B, TestEnum.OPTION_C]
         ),
     )
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    parameters = UnderspecifiedParameters(statement=query)
     variables = parameters.variables
 
     assert len(variables) == 2
@@ -53,21 +53,21 @@ def test_enum_domain():
 
 
 def test_an_unstated_field_that_cannot_be_drawn_raises():
-    prob_q = an(EnumAction)(
+    query = an(EnumAction)(
         enum=variable(
             TestEnum, [TestEnum.OPTION_A, TestEnum.OPTION_B, TestEnum.OPTION_C]
         )
     )
     with pytest.raises(UnstatedFieldCannotBeGenerated):
-        parameters = UnderspecifiedParameters(statement=prob_q)
+        parameters = UnderspecifiedParameters(statement=query)
 
 
 def test_assignments_for_conditioning():
     """
     Test that assignments_for_conditioning returns only literal facts.
     """
-    prob_q = a(KRROODPosition)(x=1.0, z=variable(float, domain=[2.0, 3.0]))
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    query = a(KRROODPosition)(x=1.0, z=variable(float, domain=[2.0, 3.0]))
+    parameters = UnderspecifiedParameters(statement=query)
     assignments = parameters.conditioning_assignments_from_literal_values
 
     variables = parameters.variables
@@ -80,20 +80,20 @@ def test_assignments_for_conditioning():
 
 
 def test_union_types_easy():
-    prob_q = a(KRROODPosition)()
-    prob_q.where(
-        prob_q.x < 5.0,
+    query = a(KRROODPosition)()
+    query.where(
+        query.x < 5.0,
     )
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    parameters = UnderspecifiedParameters(statement=query)
     variables = parameters.variables
     assert variables["KRROODPosition.x"].domain == reals()
 
 
 def test_union_types():
-    prob_q = a(KRROODPosition)(z=variable(int, domain=[10, 20]))
-    prob_q.where(prob_q.x < 5.0)
+    query = a(KRROODPosition)(z=variable(int, domain=[10, 20]))
+    query.where(query.x < 5.0)
 
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    parameters = UnderspecifiedParameters(statement=query)
     variables = parameters.variables
     assert variables["KRROODPosition.x"].domain == reals()
 
@@ -106,10 +106,10 @@ def test_domain_object_with_exchangeable_parts_but_no_aggregation_mixin_is_skipp
     """
     container = Container(name="container")
     cabinet = Cabinet(container=container)
-    prob_q = an(ActionWithMissingAggregationsMixin)(
+    query = an(ActionWithMissingAggregationsMixin)(
         domain_object=variable(Cabinet, [cabinet])
     )
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    parameters = UnderspecifiedParameters(statement=query)
     assert not any("drawers" in name for name in parameters.variables)
 
 
@@ -135,8 +135,8 @@ def test_iterable_of_primitives_produces_indexed_variables():
     class FloatMeasurements:
         readings: list[Any]
 
-    prob_q = a(FloatMeasurements)(readings=[1.0, 2.0, 3.0])
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    query = a(FloatMeasurements)(readings=[1.0, 2.0, 3.0])
+    parameters = UnderspecifiedParameters(statement=query)
 
     assert "FloatMeasurements.readings[0]" in parameters.variables
     assert "FloatMeasurements.readings[1]" in parameters.variables
@@ -156,8 +156,8 @@ def test_list_of_enum_field_produces_indexed_variables():
     assigning a list to the former raised ``TypeError`` instead of forwarding to
     ``_extract_variables_from_iterable_literal``.
     """
-    prob_q = a(ListOfEnum)(list_of_enum=[TestEnum.OPTION_A, TestEnum.OPTION_B])
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    query = a(ListOfEnum)(list_of_enum=[TestEnum.OPTION_A, TestEnum.OPTION_B])
+    parameters = UnderspecifiedParameters(statement=query)
 
     assert "ListOfEnum.list_of_enum[0]" in parameters.variables
     assert "ListOfEnum.list_of_enum[1]" in parameters.variables
