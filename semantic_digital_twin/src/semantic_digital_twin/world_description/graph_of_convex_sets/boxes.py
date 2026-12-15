@@ -190,36 +190,38 @@ class GraphOfBoundingBoxes(
             for bounds in bounds_list
         ]
 
-        prop = index.Property()
-        prop.dimension = dimensionality
-        rtree_idx = index.Index(properties=prop)
-        for i, box_expansion in enumerate(expanded):
-            rtree_idx.insert(i, box_expansion)
+        index_properties = index.Property()
+        index_properties.dimension = dimensionality
+        spatial_index = index.Index(properties=index_properties)
+        for box_position, box_expansion in enumerate(expanded):
+            spatial_index.insert(box_position, box_expansion)
 
-        # Query & link, skip self-loops and symmetric pairs
-        for i, bounds_i in enumerate(bounds_list):
-            for j in rtree_idx.intersection(expanded[i]):
-                if j <= i:  # symmetry → skip
+        # link every pair of overlapping boxes once, skipping self-loops
+        for first_position, first_bounds in enumerate(bounds_list):
+            for second_position in spatial_index.intersection(expanded[first_position]):
+                if second_position <= first_position:
                     continue
-                bounds_j = bounds_list[j]
-                lower = np.maximum(bounds_i.lower, bounds_j.lower)
-                upper = np.minimum(bounds_i.upper, bounds_j.upper)
+                second_bounds = bounds_list[second_position]
+                lower = np.maximum(first_bounds.lower, second_bounds.lower)
+                upper = np.minimum(first_bounds.upper, second_bounds.upper)
                 if np.any(lower > upper + rounding_error):
                     continue  # apart by a real gap
                 # boxes apart by a rounding error share the face between them
                 lower, upper = np.minimum(lower, upper), np.maximum(lower, upper)
-                box = type(node_list[i]).from_array_bounds(
+                box = type(node_list[first_position]).from_array_bounds(
                     lower=lower,
                     upper=upper,
                     origin=HomogeneousTransformationMatrix3Dimensional(
                         reference_frame=self.search_space.reference_frame
                     ),
                 )
-                distance = float(np.linalg.norm(centers[i] - centers[j]))
+                distance = float(
+                    np.linalg.norm(centers[first_position] - centers[second_position])
+                )
 
                 self.graph.add_edge(
-                    node_indices[i],
-                    node_indices[j],
+                    node_indices[first_position],
+                    node_indices[second_position],
                     BoundingBoxAdjacency(intersection=box, distance=distance),
                 )
 

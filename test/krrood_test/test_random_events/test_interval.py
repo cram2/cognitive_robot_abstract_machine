@@ -320,3 +320,30 @@ def test_a_simple_interval_cannot_be_intersected_with_a_set_element():
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# %% singletons
+
+
+def test_a_closed_interval_of_one_value_is_a_singleton():
+    assert SimpleInterval.from_data(
+        lower=1.0, upper=1.0, left=Bound.CLOSED, right=Bound.CLOSED
+    ).is_singleton()
+
+
+@pytest.mark.parametrize(
+    "simple_interval",
+    [
+        SimpleInterval.from_data(
+            lower=1.0, upper=2.0, left=Bound.CLOSED, right=Bound.CLOSED
+        ),
+        SimpleInterval.from_data(
+            lower=1.0, upper=1.0, left=Bound.OPEN, right=Bound.CLOSED
+        ),
+        SimpleInterval.from_data(
+            lower=1.0, upper=1.0, left=Bound.CLOSED, right=Bound.OPEN
+        ),
+    ],
+)
+def test_an_interval_of_more_or_no_values_is_not_a_singleton(simple_interval):
+    assert not simple_interval.is_singleton()

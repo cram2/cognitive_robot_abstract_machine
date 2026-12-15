@@ -202,12 +202,18 @@ class Symbolic(Variable):
 
         parsed_value = []
 
-        for v in value:
-            if isinstance(v, SetElement) and self.holds_positions_in_domain(value=v):
-                parsed_value.append(v)
+        for given_element in value:
+            if isinstance(given_element, SetElement) and self.holds_positions_in_domain(
+                value=given_element
+            ):
+                parsed_value.append(given_element)
             else:
                 match = self.domain.set_element_of(
-                    element=v.element if isinstance(v, SetElement) else v
+                    element=(
+                        given_element.element
+                        if isinstance(given_element, SetElement)
+                        else given_element
+                    )
                 )
                 if match is None:
                     raise ValueError(

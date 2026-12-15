@@ -21,16 +21,12 @@ class Bound(enum.IntEnum):
 
     CLOSED = 0
     """
-    Represents a closed bound, i.
-
-    e. the element is included from the interval.
+    The bound value belongs to the interval.
     """
 
     OPEN = 1
     """
-    Represents an open bound, i.
-
-    e. the element is excluded in the interval.
+    The bound value does not belong to the interval.
     """
 
     def to_border_type(self) -> rl.BorderType:
@@ -159,8 +155,7 @@ class SimpleInterval(sigma_algebra.AbstractSimpleSet):
 
     def is_singleton(self) -> bool:
         """
-        # TODO: fix this when random_events_lib is fixed :return: True if the interval
-        is a singleton (contains only one value), False otherwise.
+        :return: Whether the interval holds exactly one value.
         """
         return (
             self.lower == self.upper
