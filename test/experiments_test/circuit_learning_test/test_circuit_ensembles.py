@@ -6,6 +6,10 @@ the circuits another method learned under one sum unit.
 from __future__ import annotations
 
 # %% imports
+import time
+from dataclasses import dataclass, field
+from datetime import timedelta
+
 import numpy as np
 import pytest
 from scipy.special import logsumexp
@@ -18,6 +22,7 @@ from experiments.circuit_learning.methods import (
     EnsembleKind,
     EnsembleOfLearnedCircuits,
     JointProbabilityTreeBaseline,
+    LearnedCircuit,
     LearningMethod,
     RegularizedHiddenChowLiuTree,
     TrainingContext,
@@ -236,3 +241,84 @@ def test_boosting_does_not_lower_the_training_likelihood(dataset, tree_method, c
         return float(np.mean(np.asarray(circuit.log_likelihood(events=rows))))
 
     assert mean_training_log_likelihood(3) >= mean_training_log_likelihood(1) - 1e-9
+
+
+# %% training time
+
+
+@dataclass(kw_only=True, frozen=True)
+class GivenTrainingTime:
+    """
+    The training time one learning was given, and when it began.
+    """
+
+    began: float
+    """
+    When the learning began, in seconds of :func:`time.monotonic`.
+    """
+
+    maximum_duration: timedelta | None
+    """
+    The longest the learning may train.
+    """
+
+
+@dataclass(kw_only=True)
+class TrainingTimeRecordingMethod(JointProbabilityTreeBaseline):
+    """
+    A joint probability tree that records the training time every learning is given.
+    """
+
+    given_training_times: list[GivenTrainingTime] = field(default_factory=list)
+    """
+    The training time of every call of :meth:`learn`, in order.
+    """
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        self.given_training_times.append(
+            GivenTrainingTime(
+                began=time.monotonic(),
+                maximum_duration=context.convergence.maximum_duration,
+            )
+        )
+        return super().learn(dataset=dataset, setting=setting, context=context)
+
+
+@pytest.mark.parametrize("ensemble_type", [BaggedEnsemble, BoostedEnsemble])
+def test_components_share_the_training_time_of_the_ensemble(dataset, ensemble_type):
+    """
+    Each component gets the training time left, shared equally by the components still
+    to learn, so the ensemble trains no longer than its context allows one method to.
+    """
+    method = TrainingTimeRecordingMethod(minimum_samples_per_leaf=0.2)
+    training_time = timedelta(hours=1)
+    ensemble = ensemble_type(method=method, number_of_components=4)
+    began = time.monotonic()
+
+    ensemble.learn(
+        dataset=dataset,
+        setting=ComputationSetting.host(),
+        context=TrainingContext(
+            convergence=Convergence(maximum_duration=training_time),
+            memory_budget_bytes=2**30,
+        ),
+    )
+
+    given = method.given_training_times
+    clock_tolerance = timedelta(seconds=1)
+    assert len(given) == ensemble.number_of_components
+    for index, component in enumerate(given):
+        spent = timedelta(seconds=component.began - began)
+        components_left = ensemble.number_of_components - index
+        assert (
+            spent + component.maximum_duration * components_left
+            <= training_time + clock_tolerance
+        )
+    last_spent = timedelta(seconds=given[-1].began - began)
+    assert given[-1].maximum_duration >= training_time - last_spent - clock_tolerance

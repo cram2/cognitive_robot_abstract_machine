@@ -8,6 +8,8 @@ from __future__ import annotations
 
 # %% imports
 import dataclasses
+import time
+from datetime import timedelta
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -1452,8 +1454,11 @@ class EnsembleOfLearnedCircuits(BenchmarkMethod, ABC):
         :return: The seed sequences of every component, in the order they are learned.
         """
         return [
-            ComponentSeedSequences(method=method, row_selection=row_selection)
-            for method, row_selection in zip(
+            ComponentSeedSequences(
+                method_seed_sequence=method_seed_sequence,
+                row_selection_seed_sequence=row_selection_seed_sequence,
+            )
+            for method_seed_sequence, row_selection_seed_sequence in zip(
                 self.structure_seed_sequence.children(number=self.number_of_components),
                 self.row_order_seed_sequence.children(number=self.number_of_components),
             )
@@ -1466,7 +1471,7 @@ class EnsembleOfLearnedCircuits(BenchmarkMethod, ABC):
         training_rows: npt.NDArray[np.int64],
         seed_sequence: ComparableSeedSequence,
         setting: ComputationSetting,
-        context: TrainingContext,
+        training_times: ComponentTrainingTimes,
     ) -> LayeredProbabilisticCircuit:
         """
         :param dataset: The dataset.
@@ -1474,13 +1479,14 @@ class EnsembleOfLearnedCircuits(BenchmarkMethod, ABC):
             from, repeated as often as it sees them.
         :param seed_sequence: The seed sequence of the component's method.
         :param setting: The setting the component is learned in.
-        :param context: The limits of the component's training.
+        :param training_times: The training time of the ensemble, which the component
+            takes its share of.
         :return: The component, with numpy parameters.
         """
         learned = dataclasses.replace(self.method, seed_sequence=seed_sequence).learn(
             dataset=dataset.select_training_rows(positions=training_rows),
             setting=setting,
-            context=context,
+            context=training_times.next_context(),
         )
         return learned.circuit.to_namespace(namespace=np)
 
@@ -1514,15 +1520,64 @@ class ComponentSeedSequences:
     The seed sequences one component of an ensemble draws from.
     """
 
-    method: ComparableSeedSequence
+    method_seed_sequence: ComparableSeedSequence
     """
     The seed sequence of the method that learns the component.
     """
 
-    row_selection: ComparableSeedSequence
+    row_selection_seed_sequence: ComparableSeedSequence
     """
     The seed sequence of the training rows the component learns from.
     """
+
+
+@dataclass(kw_only=True)
+class ComponentTrainingTimes:
+    """
+    The training time of an ensemble, shared by its components in the order they are
+    learned, so that together they train no longer than one method would.
+    """
+
+    context: TrainingContext
+    """
+    The limits of the ensemble's training.
+    """
+
+    number_of_components: int
+    """
+    The number of components that share the training time.
+    """
+
+    started: float = field(default_factory=time.monotonic)
+    """
+    When the ensemble started training, in seconds of :func:`time.monotonic`.
+    """
+
+    learned_components: int = 0
+    """
+    The number of components that were given their share.
+    """
+
+    def next_context(self) -> TrainingContext:
+        """
+        :return: The limits of the next component: the training time left, shared
+            equally by the components still to learn, or none if the ensemble has none.
+        """
+        maximum_duration = self.context.convergence.maximum_duration
+        components_left = self.number_of_components - self.learned_components
+        self.learned_components += 1
+        if maximum_duration is None:
+            return self.context
+        time_left = maximum_duration - timedelta(
+            seconds=time.monotonic() - self.started
+        )
+        return dataclasses.replace(
+            self.context,
+            convergence=dataclasses.replace(
+                self.context.convergence,
+                maximum_duration=max(time_left, timedelta()) / components_left,
+            ),
+        )
 
 
 @dataclass(kw_only=True)
@@ -1545,15 +1600,18 @@ class BaggedEnsemble(EnsembleOfLearnedCircuits):
         context: TrainingContext,
     ) -> LearnedCircuit:
         number_of_rows = len(dataset.train)
+        training_times = ComponentTrainingTimes(
+            context=context, number_of_components=self.number_of_components
+        )
         components = [
             self.learn_component(
                 dataset=dataset,
-                training_rows=seed_sequences.row_selection.random_number_generator().integers(
+                training_rows=seed_sequences.row_selection_seed_sequence.random_number_generator().integers(
                     number_of_rows, size=number_of_rows
                 ),
-                seed_sequence=seed_sequences.method,
+                seed_sequence=seed_sequences.method_seed_sequence,
                 setting=setting,
-                context=context,
+                training_times=training_times,
             )
             for seed_sequences in self.component_seed_sequences()
         ]
@@ -1596,14 +1654,17 @@ class BoostedEnsemble(EnsembleOfLearnedCircuits):
         context: TrainingContext,
     ) -> LearnedCircuit:
         rows = dataset.encoded(frame=dataset.train)
+        training_times = ComponentTrainingTimes(
+            context=context, number_of_components=self.number_of_components
+        )
         [first, *rest] = self.component_seed_sequences()
         components = [
             self.learn_component(
                 dataset=dataset,
                 training_rows=np.arange(len(rows)),
-                seed_sequence=first.method,
+                seed_sequence=first.method_seed_sequence,
                 setting=setting,
-                context=context,
+                training_times=training_times,
             )
         ]
         log_weights = np.zeros(1)
@@ -1613,14 +1674,14 @@ class BoostedEnsemble(EnsembleOfLearnedCircuits):
         for seed_sequences in rest:
             component = self.learn_component(
                 dataset=dataset,
-                training_rows=seed_sequences.row_selection.random_number_generator().choice(
+                training_rows=seed_sequences.row_selection_seed_sequence.random_number_generator().choice(
                     len(rows),
                     size=len(rows),
                     p=self.row_weights(log_likelihoods=ensemble_log_likelihoods),
                 ),
-                seed_sequence=seed_sequences.method,
+                seed_sequence=seed_sequences.method_seed_sequence,
                 setting=setting,
-                context=context,
+                training_times=training_times,
             )
             component_log_likelihoods = ChunkedLogLikelihoodEvaluation(
                 circuit=component
