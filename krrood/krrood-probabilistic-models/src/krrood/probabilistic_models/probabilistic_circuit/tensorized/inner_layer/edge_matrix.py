@@ -226,6 +226,55 @@ class EdgePositions:
 # %% edge matrices
 
 
+@dataclass(kw_only=True)
+class ReadChildNodes(ABC):
+    """
+    The nodes of one child layer that the edges of a matrix read.
+    """
+
+    @abstractmethod
+    def values_of_read_nodes(
+        self, *, values: BackendArray, structure_array_copies: StructureArrayCopies
+    ) -> BackendArray:
+        """
+        :param values: The values of the child layer, its nodes in the last axis.
+        :param structure_array_copies: The copies of the arrays of the matrix on the
+            devices of the values.
+        :return: The values of the read nodes, in increasing order, in the last axis.
+        """
+
+
+@dataclass(kw_only=True)
+class EveryChildNode(ReadChildNodes):
+    """
+    Every node of the child layer is read.
+    """
+
+    def values_of_read_nodes(
+        self, *, values: BackendArray, structure_array_copies: StructureArrayCopies
+    ) -> BackendArray:
+        return values
+
+
+@dataclass(kw_only=True)
+class SelectedChildNodes(ReadChildNodes):
+    """
+    Only some nodes of the child layer are read.
+    """
+
+    nodes: npt.NDArray[np.int64]
+    """
+    The read nodes, in increasing order.
+    """
+
+    def values_of_read_nodes(
+        self, *, values: BackendArray, structure_array_copies: StructureArrayCopies
+    ) -> BackendArray:
+        return structure_array_copies.values_at_positions(
+            values=values, positions=self.nodes
+        )
+
+
 @dataclass(kw_only=True, eq=False)
 class ChildColumnSelection:
     """
@@ -233,10 +282,9 @@ class ChildColumnSelection:
     the same edges over only those nodes.
     """
 
-    child_nodes: list[npt.NDArray[np.int64] | None]
+    read_child_nodes: list[ReadChildNodes]
     """
-    The nodes of every child layer that some edge reads, in increasing order; ``None``
-    for a child layer whose every node is read.
+    The nodes of every child layer that some edge reads.
     """
 
     edges: EdgeMatrix
@@ -254,14 +302,11 @@ class ChildColumnSelection:
         """
         return array_namespace(*child_values).concat(
             [
-                (
-                    values
-                    if nodes is None
-                    else self.edges.structure_array_copies.values_at_positions(
-                        values=values, positions=nodes
-                    )
+                read_nodes.values_of_read_nodes(
+                    values=values,
+                    structure_array_copies=self.edges.structure_array_copies,
                 )
-                for values, nodes in zip(child_values, self.child_nodes)
+                for values, read_nodes in zip(child_values, self.read_child_nodes)
             ],
             axis=-1,
         )
@@ -472,15 +517,19 @@ class EdgeMatrix(ABC):
         child_layer_of_columns = (
             np.searchsorted(offsets, read_columns, side="right") - 1
         )
-        child_nodes = []
+        read_child_nodes: list[ReadChildNodes] = []
         for child_layer_index, size in enumerate(child_layer_sizes):
             nodes = (
                 read_columns[child_layer_of_columns == child_layer_index]
                 - offsets[child_layer_index]
             )
-            child_nodes.append(None if len(nodes) == size else nodes)
+            read_child_nodes.append(
+                EveryChildNode()
+                if len(nodes) == size
+                else SelectedChildNodes(nodes=nodes)
+            )
         selection = ChildColumnSelection(
-            child_nodes=child_nodes,
+            read_child_nodes=read_child_nodes,
             edges=type(self).from_edge_positions(
                 rows=self.rows,
                 columns=np.searchsorted(read_columns, self.columns),

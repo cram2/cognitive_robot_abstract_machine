@@ -8,6 +8,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+    EveryChildNode,
+    SelectedChildNodes,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.inner_layer_edge import (
     InnerLayerEdges,
 )
@@ -77,9 +81,10 @@ def test_selection_reads_only_the_child_nodes_of_edges(
         child_layer_sizes=(wide_layer.number_of_nodes, narrow_layer.number_of_nodes)
     )
 
-    [wide_nodes, narrow_nodes] = selection.child_nodes
-    assert wide_nodes.tolist() == [5, 900]
-    assert narrow_nodes is None
+    [wide_nodes, narrow_nodes] = selection.read_child_nodes
+    assert isinstance(wide_nodes, SelectedChildNodes)
+    assert wide_nodes.nodes.tolist() == [5, 900]
+    assert isinstance(narrow_nodes, EveryChildNode)
     assert selection.edges.shape.number_of_columns == 4
 
 
