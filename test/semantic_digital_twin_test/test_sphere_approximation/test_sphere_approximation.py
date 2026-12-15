@@ -16,8 +16,10 @@ from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
 from semantic_digital_twin.spatial_computations.exceptions import (
+    InteriorSamplingFailed,
     InvalidRadiusLimits,
     InvalidSphereCount,
+    InvalidSurfacePointCount,
     ShapeEnclosesNoVolume,
 )
 from semantic_digital_twin.spatial_computations.sphere_approximation import (
@@ -340,15 +342,14 @@ def test_no_sphere_is_larger_than_the_maximum_radius(flat_box: Box) -> None:
 
 def test_no_sphere_is_smaller_than_the_minimum_radius(flat_box: Box) -> None:
     """
-    Spheres that would shrink further without a limit stay at or above it.
+    Spheres that would shrink further without a limit stay at or above it; the limit
+    lies halfway between the smallest and the largest radius of the unlimited fit.
     """
-    minimum_radius = 0.04
-    unlimited, limited = (
-        SphereApproximation(
-            shape=flat_box, sphere_count=4, minimum_radius=radius
-        ).compute_sphere_set()
-        for radius in (0.0, minimum_radius)
-    )
+    unlimited = SphereApproximation(shape=flat_box, sphere_count=4).compute_sphere_set()
+    minimum_radius = (unlimited.radii.min() + unlimited.radii.max()) / 2
+    limited = SphereApproximation(
+        shape=flat_box, sphere_count=4, minimum_radius=minimum_radius
+    ).compute_sphere_set()
 
     assert unlimited.radii.min() < minimum_radius
     assert limited.radii.min() >= minimum_radius
@@ -398,6 +399,52 @@ def test_spheres_at_a_small_maximum_radius_have_not_collapsed(flat_box: Box) -> 
     assert not approximation.misplaced_sphere_mask(sphere_set=sphere_set).any()
 
 
+# %% Interior samples
+class MeshThatContainsNoPoint(trimesh.Trimesh):
+    """
+    A closed mesh whose point-containment test misreports every point as outside.
+    """
+
+    def contains(self, points: np.ndarray) -> np.ndarray:
+        return np.zeros(len(points), dtype=bool)
+
+
+def test_interior_of_a_diagonal_rod_is_sampled_in_few_rounds() -> None:
+    """
+    A thin rod along the diagonal of its axis-aligned bounds fills a tiny share of them,
+    but most of its oriented bounding box, so two rounds find its interior.
+    """
+    rod = trimesh.creation.cylinder(radius=0.005, height=1.0)
+    rod.apply_transform(
+        trimesh.geometry.align_vectors([0.0, 0.0, 1.0], [1.0, 1.0, 1.0])
+    )
+    samples = MeshSamples.from_mesh(
+        mesh=rod,
+        interior_point_count=500,
+        surface_point_count=10,
+        random_generator=np.random.default_rng(0),
+        maximum_interior_sampling_rounds=2,
+    )
+    assert len(samples.interior_points) == 500
+    assert rod.contains(samples.interior_points).all()
+
+
+def test_interior_sampling_that_finds_no_point_stops() -> None:
+    """
+    When the mesh reports no candidate as inside, sampling gives up instead of drawing
+    forever.
+    """
+    box = trimesh.creation.box()
+    mesh = MeshThatContainsNoPoint(vertices=box.vertices, faces=box.faces)
+    with pytest.raises(InteriorSamplingFailed):
+        MeshSamples.from_mesh(
+            mesh=mesh,
+            interior_point_count=10,
+            surface_point_count=10,
+            random_generator=np.random.default_rng(0),
+        )
+
+
 # %% Invalid inputs
 @pytest.mark.parametrize(
     "minimum_radius, maximum_radius",
@@ -441,3 +488,12 @@ def test_sphere_count_outside_the_interior_samples_is_rejected(
         SphereApproximation(
             shape=flat_box, sphere_count=sphere_count, interior_point_count=10
         )
+
+
+def test_fit_without_surface_points_is_rejected(flat_box: Box) -> None:
+    """
+    The surface terms of the loss average over the surface samples, so there has to be
+    at least one.
+    """
+    with pytest.raises(InvalidSurfacePointCount):
+        SphereApproximation(shape=flat_box, sphere_count=1, surface_point_count=0)

@@ -128,3 +128,54 @@ class InvalidRadiusLimits(DataclassException):
             "Use a smallest radius that is finite, not negative and at most the "
             "largest one, which has to be above zero and may be infinite."
         )
+
+
+@dataclass(kw_only=True)
+class InvalidSurfacePointCount(DataclassException):
+    """
+    No point would be drawn on the surface of the mesh, over which the surface terms of
+    the loss average.
+    """
+
+    surface_point_count: int
+    """
+    The number of points asked to be drawn on the surface.
+    """
+
+    def error_message(self) -> str:
+        return f"Cannot measure the spheres against {self.surface_point_count} surface points."
+
+    def suggest_correction(self) -> str:
+        return "Draw at least one point on the surface of the mesh."
+
+
+@dataclass(kw_only=True)
+class InteriorSamplingFailed(DataclassException):
+    """
+    Too few of the points drawn in the bounding box of a mesh lay inside it, which
+    happens when the mesh misreports which points it contains.
+    """
+
+    interior_point_count: int
+    """
+    The number of points asked to be drawn inside the mesh.
+    """
+
+    found_point_count: int
+    """
+    The number of drawn points the mesh reported as inside it.
+    """
+
+    round_count: int
+    """
+    The number of rounds of drawing before giving up.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"Found {self.found_point_count} of {self.interior_point_count} interior "
+            f"points in {self.round_count} rounds of drawing."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Repair the mesh so that it has no self-intersections, or approximate its convex hull instead."
