@@ -63,9 +63,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.pr
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
-    SymbolicEncoding,
-)
 
 
 # %% parameters of a tree circuit
@@ -408,9 +405,7 @@ class CountedParameters(InitialParameters):
 
     def symbolic_probabilities(self, *, variable_index: int) -> npt.NDArray[np.float64]:
         variable = self.variables[variable_index]
-        states = SymbolicEncoding(variable=variable).indices_of_hashes(
-            values=self.data[:, variable_index]
-        )
+        states = self.data[:, variable_index].astype(np.int64)
         counts = np.full(
             (self.hidden_states, len(variable.domain.simple_sets)), self.pseudocount
         )

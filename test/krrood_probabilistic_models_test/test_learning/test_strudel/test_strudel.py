@@ -610,8 +610,8 @@ def test_learned_circuit_over_mixed_variables_is_a_deterministic_density(
     midpoints = (intervals.bounds[1:] + intervals.bounds[:-1]) / 2
     widths = np.diff(intervals.bounds)
     total = 0.0
-    for value in ["0", "1"]:
-        rows = np.stack([midpoints, np.full(len(midpoints), hash(value))], axis=1)
+    for value in [0, 1]:
+        rows = np.stack([midpoints, np.full(len(midpoints), value)], axis=1)
         total += float((np.exp(run.circuit.log_likelihood(events=rows)) * widths).sum())
     assert run.circuit.is_decomposable()
     assert run.circuit.is_deterministic()

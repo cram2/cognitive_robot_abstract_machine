@@ -175,7 +175,7 @@ def mixture() -> MixtureOverFourVariables:
 @pytest.fixture
 def samples(mixture: MixtureOverFourVariables) -> np.ndarray:
     """
-    :return: Samples of the mixture, symbolic values as hashes of domain elements.
+    :return: Samples of the mixture, symbolic values as positions in the domain.
     """
     np.random.seed(0)
     return mixture.separate.sample(amount=200)
@@ -349,7 +349,7 @@ def test_conditioning_on_some_variables_of_mixed_leaf_layers(mixture, samples):
     assert mixed.log_likelihood == pytest.approx(separate.log_likelihood)
     conditioned_samples = samples.copy()
     conditioned_samples[:, 0] = 0.3
-    conditioned_samples[:, 2] = hash("b")
+    conditioned_samples[:, 2] = letter.domain.element_indices["b"]
     np.testing.assert_allclose(
         mixed.distribution.log_likelihood(events=conditioned_samples),
         separate.distribution.log_likelihood(events=conditioned_samples),

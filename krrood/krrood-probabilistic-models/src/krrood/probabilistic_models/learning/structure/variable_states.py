@@ -36,9 +36,6 @@ from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedStructureVariableError,
     ValueOutsideDomainError,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
-    SymbolicEncoding,
-)
 from krrood.probabilistic_models.utils import MissingDict
 
 
@@ -106,13 +103,18 @@ class SymbolicStates(VariableStates[Symbolic]):
     def states_of_values(
         self, *, values: npt.NDArray[np.float64]
     ) -> npt.NDArray[np.int64]:
-        return SymbolicEncoding(variable=self.variable).indices_of_hashes(values=values)
+        positions = np.asarray(values, dtype=float)
+        held = (
+            (positions >= 0)
+            & (positions < self.number_of_states)
+            & (positions == np.floor(positions))
+        )
+        return np.where(held, positions, -1).astype(np.int64)
 
     def leaf_distribution(self, *, state: int) -> SymbolicDistribution:
-        element = SymbolicEncoding(variable=self.variable).elements[state]
         return SymbolicDistribution(
             variable=self.variable,
-            probabilities=MissingDict(float, {hash(element): 1.0}),
+            probabilities=MissingDict(float, {state: 1.0}),
         )
 
     def leaf_layer(

@@ -24,7 +24,7 @@ def mixed_rows() -> np.ndarray:
     bit = generator.integers(0, 2, 1000)
     flipped = np.where(generator.random(1000) < 0.1, 1 - bit, bit)
     continuous = generator.random(1000) + flipped
-    return np.stack([continuous, [hash(str(value)) for value in bit]], axis=1)
+    return np.stack([continuous, bit], axis=1)
 
 
 @pytest.fixture

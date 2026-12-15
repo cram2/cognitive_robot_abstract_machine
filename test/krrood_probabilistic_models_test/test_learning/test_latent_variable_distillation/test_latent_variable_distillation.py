@@ -174,7 +174,7 @@ def test_symbolic_values_become_state_indices_and_continuous_ones_are_standardiz
     states = np.array([0, 1, 1, 0])
     variables = SortedSet([*bits.variables, Continuous(name="y")])
     data = np.column_stack(
-        [bits.hashes_of_bits(bits=states), bits.hashes_of_bits(bits=states), continuous]
+        [bits.rows_of_bits(bits=states), bits.rows_of_bits(bits=states), continuous]
     )
     distillation = LatentVariableDistillation(
         structure=HiddenChowLiuTree(variables=variables, hidden_states=2)

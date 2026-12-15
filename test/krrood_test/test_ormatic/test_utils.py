@@ -95,6 +95,14 @@ def test_krrood_custom_types_report_their_python_type():
     assert NumpyType().python_type is np.ndarray
 
 
+def test_a_column_storing_classes_holds_type():
+    from sqlalchemy import Column
+
+    from krrood.ormatic.custom_types import TypeType
+
+    assert get_python_type_from_sqlalchemy_column(Column(TypeType)) is type
+
+
 def test_column_type_reporting_object_as_python_type_is_unsupported():
     from sqlalchemy import Column
 

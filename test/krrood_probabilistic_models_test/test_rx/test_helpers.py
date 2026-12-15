@@ -32,11 +32,6 @@ def test_fully_factorized_circuit_is_a_product_of_one_leaf_per_variable(
     assert len(list(fully_factorized_circuit.edges())) == 2
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="The mode of the truncated circuit lies on the boundary of the event, "
-    "outside it by numeric imprecision",
-)
 def test_mode_of_a_truncated_fully_factorized_circuit_lies_in_the_event(
     fully_factorized_circuit, x, y
 ):

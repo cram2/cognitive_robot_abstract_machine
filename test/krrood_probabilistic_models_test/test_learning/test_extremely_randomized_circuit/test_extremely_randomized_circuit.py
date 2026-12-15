@@ -382,7 +382,7 @@ def test_univariate_distribution_is_the_smoothed_counts(learner, bits):
         variables=SortedSet(bits.variables[:1]), root=layer
     )
     counts = np.bincount(compilation.states[rows, 0], minlength=2) + learner.smoothing
-    events = DependentBits.hashes_of_bits(bits=np.array([[0], [1]]))
+    events = DependentBits.rows_of_bits(bits=np.array([[0], [1]]))
     assert np.exp(circuit.log_likelihood(events=events)).tolist() == pytest.approx(
         (counts / counts.sum()).tolist()
     )
@@ -409,7 +409,7 @@ def test_rest_of_a_deterministic_split_is_zero_on_every_constraint(learner, bits
     assignments = list(itertools.product([0, 1], repeat=2))
     probabilities = np.exp(
         circuit.log_likelihood(
-            events=DependentBits.hashes_of_bits(bits=np.array(assignments))
+            events=DependentBits.rows_of_bits(bits=np.array(assignments))
         )
     )
     probability_of_assignments = dict(zip(assignments, probabilities.tolist()))
@@ -460,8 +460,8 @@ def test_learned_circuit_over_mixed_variables_is_a_density(mixed_rows, mixed_var
     midpoints = (intervals.bounds[1:] + intervals.bounds[:-1]) / 2
     widths = np.diff(intervals.bounds)
     total = 0.0
-    for value in ["0", "1"]:
-        rows = np.stack([midpoints, np.full(len(midpoints), hash(value))], axis=1)
+    for value in [0, 1]:
+        rows = np.stack([midpoints, np.full(len(midpoints), value)], axis=1)
         total += float((np.exp(circuit.log_likelihood(events=rows)) * widths).sum())
     assert total == pytest.approx(1.0)
 

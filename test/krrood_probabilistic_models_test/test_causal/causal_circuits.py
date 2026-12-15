@@ -53,8 +53,8 @@ def point_mass(
     :return: A leaf whose variable always takes the value.
     """
     return leaf(
-        SymbolicDistribution(
-            variable=variable, probabilities=MissingDict(float, {hash(value): 1.0})
+        SymbolicDistribution.from_probabilities_of_elements(
+            variable=variable, probabilities={value: 1.0}
         ),
         circuit,
     )

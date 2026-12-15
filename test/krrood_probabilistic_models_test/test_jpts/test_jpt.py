@@ -154,7 +154,7 @@ def test_leaf_node_has_a_distribution_per_variable(tree, mixed_data):
     assert isinstance(leaf_node.subcircuits[1], SumUnit)
     assert isinstance(leaf_node.subcircuits[0].distribution, SymbolicDistribution)
     likelihood = leaf_node.probabilistic_circuit.likelihood(
-        events=mixed_data.to_numpy()
+        events=tree.preprocess_data(data=mixed_data)
     )
     assert np.all(likelihood > 0)
 
@@ -222,7 +222,7 @@ def test_fit_has_at_most_one_leaf_per_minimal_number_of_samples(tree, mixed_data
         len(mixed_data) / tree.minimum_samples_leaf
     )
     assert all(weight > -np.inf for weight, _ in circuit.root.log_weighted_subcircuits)
-    assert np.all(circuit.likelihood(events=mixed_data.to_numpy()) > 0)
+    assert np.all(circuit.likelihood(events=tree.preprocess_data(data=mixed_data)) > 0)
 
 
 def seeded_mixed_data(*, seed: int) -> pd.DataFrame:
@@ -277,7 +277,7 @@ def test_every_training_row_is_likely_under_the_fitted_tree(seed, columns):
     )
     circuit = tree.fit(data=data)
 
-    assert np.all(circuit.likelihood(events=data.to_numpy()) > 0)
+    assert np.all(circuit.likelihood(events=tree.preprocess_data(data=data)) > 0)
 
 
 @pytest.mark.parametrize("column", ["real", "integer", "symbol"])

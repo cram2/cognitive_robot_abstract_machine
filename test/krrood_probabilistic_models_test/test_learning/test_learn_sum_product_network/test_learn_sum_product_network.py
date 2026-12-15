@@ -265,7 +265,7 @@ def test_leaf_gives_unseen_states_the_smoothed_probability():
     """
     bits = DependentBits(number_of_variables=2, number_of_rows=40)
     variable = bits.variables[0]
-    rows = bits.hashes_of_bits(bits=np.zeros((40, 1), dtype=int))
+    rows = bits.rows_of_bits(bits=np.zeros((40, 1), dtype=int))
     learner = LearnSumProductNetwork(
         variables=SortedSet([variable]),
         discrete_leaf_fitting=DiscreteLeafFitting(pseudocount=0.1),
@@ -273,7 +273,7 @@ def test_leaf_gives_unseen_states_the_smoothed_probability():
 
     circuit = learner.build_circuit(data=rows)
 
-    unseen = bits.hashes_of_bits(bits=np.ones((1, 1), dtype=int))
+    unseen = bits.rows_of_bits(bits=np.ones((1, 1), dtype=int))
     expected = learner.discrete_leaf_fitting.pseudocount / (
         len(rows) + 2 * learner.discrete_leaf_fitting.pseudocount
     )
@@ -293,14 +293,14 @@ def test_one_cluster_without_independence_factorizes_fully(bits):
 
     circuit = learner.build_circuit(data=rows)
 
-    frequency_of_ones = (rows == bits.hashes_of_bits(bits=np.ones(1, dtype=int))).mean(
+    frequency_of_ones = (rows == bits.rows_of_bits(bits=np.ones(1, dtype=int))).mean(
         axis=0
     )
     probability_of_ones = (
         frequency_of_ones * len(rows) + learner.discrete_leaf_fitting.pseudocount
     ) / (len(rows) + 2 * learner.discrete_leaf_fitting.pseudocount)
     assignments = bits.every_assignment()
-    ones = assignments == bits.hashes_of_bits(bits=np.ones(1, dtype=int))
+    ones = assignments == bits.rows_of_bits(bits=np.ones(1, dtype=int))
     expected = np.where(
         ones, np.log(probability_of_ones), np.log1p(-probability_of_ones)
     ).sum(axis=1)
