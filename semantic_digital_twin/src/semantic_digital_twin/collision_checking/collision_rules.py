@@ -10,10 +10,9 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from itertools import combinations
 from itertools import product
-from typing_extensions import TYPE_CHECKING, Self, Callable, ClassVar, Any
+from typing_extensions import TYPE_CHECKING, Self, Callable, Any
 
 import numpy as np
-from lxml import etree
 
 from krrood.adapters.json_serializer import SubclassJSONSerializer, to_json, from_json
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
@@ -382,6 +381,62 @@ class AllowCollisionBetweenEndEffectorsAndHeldBodies(AllowCollisionRule):
 
 
 @dataclass(kw_only=True)
+class AllowCollisionWithFloor(AllowCollisionRule, SubclassJSONSerializer):
+    """
+    Allows collisions between the given bodies and every
+    :class:`~semantic_digital_twin.semantic_annotations.semantic_annotations.Floor`.
+
+    It is meant for bodies that cannot move away from the floor, such as a driving base.
+    """
+
+    bodies_free_to_touch_floors: set[Body]
+    """
+    The bodies that are not checked against floors.
+    """
+
+    def _update(self, *, world: World) -> None:
+        # semantic_annotations imports the world, which imports the collision rules
+        from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+            Floor,
+        )
+
+        self.allowed_collision_pairs = {
+            CollisionCheck.create_for_bodies_with_collision(
+                body_a=body, body_b=floor.root
+            )
+            for floor in world.get_semantic_annotations_by_type(
+                semantic_annotation_type=Floor
+            )
+            if floor.root.has_collision()
+            for body in self.bodies_free_to_touch_floors
+        }
+
+    def to_json(self, **kwargs: Any) -> dict[str, Any]:
+        """
+        Refer to the bodies by their ids instead of serializing them.
+        """
+        return {
+            **super().to_json(**kwargs),
+            "body_ids": to_json(
+                {body.id for body in self.bodies_free_to_touch_floors}, **kwargs
+            ),
+        }
+
+    @classmethod
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
+        """
+        Look the bodies up by their ids in the world the rule is loaded into.
+        """
+        tracker = WorldEntityWithIDKwargsTracker.from_kwargs(from_json_kwargs=kwargs)
+        return cls(
+            bodies_free_to_touch_floors={
+                tracker.get(key=body_id)
+                for body_id in from_json(data["body_ids"], **kwargs)
+            }
+        )
+
+
+@dataclass(kw_only=True)
 class AllowNonRobotCollisions(AllowCollisionRule):
     """
     Allows collision checks between all bodies that do not belong to any robot.
@@ -643,22 +698,28 @@ class AllowNeverInCollision(AllowCollisionRule):
         distance_ranges: dict[CollisionCheck, list[float]],
     ) -> None:
         """
-        Record the distance of every contact in ``closest_points`` in ``distance_ranges``.
+        Record the distance of the closest contact of every pair in ``closest_points`` in
+        ``distance_ranges``.
 
         A pair closer than :attr:`distance_threshold_min` leaves ``collision_matrix`` and
         ``distance_ranges``, so it is never allowed.
         """
-        contact_keys = set()
+        closest_distances: dict[CollisionCheck, float] = {}
         for contact in closest_points.contacts:
             collision_check = CollisionCheck(
                 body_a=contact.body_a, body_b=contact.body_b
             )
-            contact_keys.add(collision_check)
-            distance_ranges[collision_check].append(contact.distance)
-            if contact.distance < self.distance_threshold_min:
-                collision_matrix.collision_checks.discard(collision_check)
-                self.robot._world.collision_manager.collision_detector.reset_cache()
-                del distance_ranges[collision_check]
+            closest_distances[collision_check] = min(
+                contact.distance,
+                closest_distances.get(collision_check, contact.distance),
+            )
+        for collision_check, distance in closest_distances.items():
+            if distance >= self.distance_threshold_min:
+                distance_ranges[collision_check].append(distance)
+                continue
+            collision_matrix.collision_checks.discard(collision_check)
+            self.robot._world.collision_manager.collision_detector.reset_cache()
+            distance_ranges.pop(collision_check, None)
 
     def _allow_close_but_never_pairs(
         self, *, distances_cache: dict[CollisionCheck, list[float]]
@@ -806,16 +867,11 @@ class AllowCollisionForAdjacentPairs(AllowCollisionRule):
 @dataclass(kw_only=True)
 class SelfCollisionMatrixRule(AllowCollisionRule, SubclassJSONSerializer):
     """
-    Used to load and manage collision matrices, often represented as SRDF files.
-    Allows specifying which body pairs or bodies are exempt from collision checking.
-    Has functionality to safe this matrix to an SRDF file.
-    `compute_self_collision_matrix` can be used to compute a self-collision matrix for a given robot.
-    .. note: use from_collision_srdf to load a collision matrix from an SRDF file, unless you want to compute and safe it.
+    The self-collision matrix of a robot: the pairs of bodies, and the bodies, exempt
+    from collision checking. :meth:`compute_self_collision_matrix` computes it, and
+    :class:`~semantic_digital_twin.adapters.srdf.CollisionSRDF`
+    loads it from and saves it to an SRDF file.
     """
-
-    SRDF_DISABLE_ALL_COLLISIONS: ClassVar[str] = "disable_all_collisions"
-    SRDF_DISABLE_SELF_COLLISION: ClassVar[str] = "disable_self_collision"
-    SRDF_MOVEIT_DISABLE_COLLISIONS: ClassVar[str] = "disable_collisions"
 
     allowed_collision_pairs: set[CollisionCheck] = field(default_factory=set)
     """
@@ -839,61 +895,6 @@ class SelfCollisionMatrixRule(AllowCollisionRule, SubclassJSONSerializer):
         Internal update method.
         """
         ...
-
-    @classmethod
-    def from_collision_srdf(cls, *, file_path: str, world: World) -> Self:
-        """
-        Creates a CollisionConfig instance from an SRDF file.
-
-        Parse an SRDF file to configure disabled collision pairs or bodies for a given world.
-        Process SRDF elements like `disable_collisions`, `disable_self_collision`,
-        or `disable_all_collisions` to update collision configuration
-        by referencing bodies in the provided `world`.
-
-        :param file_path: The path to the SRDF file used for collision configuration.
-        """
-        self = cls()
-
-        srdf = etree.parse(file_path)
-        srdf_root = srdf.getroot()
-
-        children_with_tag = [child for child in srdf_root if hasattr(child, "tag")]
-
-        child_disable_collisions = [
-            c for c in children_with_tag if c.tag == self.SRDF_DISABLE_ALL_COLLISIONS
-        ]
-
-        for c in child_disable_collisions:
-            body = world.get_body_by_name(name=c.attrib["link"])
-            self.allowed_collision_bodies.add(body)
-
-        child_disable_moveit_and_self_collision = [
-            c
-            for c in children_with_tag
-            if c.tag
-            in {self.SRDF_MOVEIT_DISABLE_COLLISIONS, self.SRDF_DISABLE_SELF_COLLISION}
-        ]
-
-        disabled_collision_pairs = [
-            (body_a, body_b)
-            for child in child_disable_moveit_and_self_collision
-            if (
-                body_a := world.get_body_by_name(name=child.attrib["link1"])
-            ).has_collision()
-            and (
-                body_b := world.get_body_by_name(name=child.attrib["link2"])
-            ).has_collision()
-        ]
-
-        for body_a, body_b in disabled_collision_pairs:
-            if body_a == body_b:
-                continue
-            self.allowed_collision_pairs.add(
-                CollisionCheck.create_for_bodies_with_collision(
-                    body_a=body_a, body_b=body_b
-                )
-            )
-        return self
 
     def to_json(self, **kwargs) -> dict[str, Any]:
         return {
@@ -1019,45 +1020,3 @@ class SelfCollisionMatrixRule(AllowCollisionRule, SubclassJSONSerializer):
             if collision_check.body_a not in self.allowed_collision_bodies
             and collision_check.body_b not in self.allowed_collision_bodies
         }
-
-    def save_self_collision_matrix(
-        self,
-        *,
-        robot_name: str,
-        file_name: str,
-    ):
-        """
-        Saves the current self-collision matrix to an SRDF file.
-
-        :param robot_name: The name of the robot.
-        :param file_name: The path to the file where the matrix should be saved.
-        """
-        # Create the root element
-        root = etree.Element("robot")
-        root.set("name", robot_name)
-
-        # %% disabled links
-        for body in sorted(self.allowed_collision_bodies, key=lambda b: b.name.name):
-            child = etree.SubElement(root, self.SRDF_DISABLE_ALL_COLLISIONS)
-            child.set("link", body.name.name)
-
-        # %% self collision matrix
-        for collision_check in sorted(
-            self.allowed_collision_pairs,
-            key=lambda c: f"{c.body_a.name.name}{c.body_b.name.name}",
-        ):
-            body_a, body_b = collision_check.body_a, collision_check.body_b
-            child = etree.SubElement(root, self.SRDF_DISABLE_SELF_COLLISION)
-            child.set("link1", body_a.name.name)
-            child.set("link2", body_b.name.name)
-            child.set("reason", "Unknown")
-
-        # Create the XML tree
-        tree = etree.ElementTree(root)
-
-        tree.write(
-            file_name,
-            pretty_print=True,
-            xml_declaration=True,
-            encoding=tree.docinfo.encoding,
-        )

@@ -171,6 +171,48 @@ def test_the_exact_search_assumes_only_linear_gaussian_columns():
     } == {Mechanism.LINEAR_GAUSSIAN}
 
 
+def test_changing_distribution_runs_and_holds_only_with_regimes():
+    pooled, regimes = (
+        DatasetSpecification(
+            mechanism=Mechanism.NOISY_OR,
+            node_count=6,
+            hidden_count=0,
+            sample_count=1000,
+            seed_sequence=ComparableSeedSequence(entropy=(0,)),
+            regime_count=regime_count,
+        )
+        for regime_count in (1, 3)
+    )
+    learner = BenchmarkLearner.CHANGING_DISTRIBUTION_G_SQUARED
+
+    assert (
+        learner.supports(specification=pooled),
+        learner.assumptions_hold(specification=regimes),
+        BenchmarkLearner.PETER_CLARK_G_SQUARED.assumptions_hold(specification=regimes),
+    ) == (False, True, False)
+
+
+def test_direct_lingams_assumptions_hold_only_for_linear_non_gaussian_columns():
+    specifications = [
+        DatasetSpecification(
+            mechanism=mechanism,
+            node_count=6,
+            hidden_count=0,
+            sample_count=1000,
+            seed_sequence=ComparableSeedSequence(entropy=(0,)),
+        )
+        for mechanism in Mechanism
+    ]
+
+    assert {
+        specification.mechanism
+        for specification in specifications
+        if BenchmarkLearner.DIRECT_LINEAR_NON_GAUSSIAN.assumptions_hold(
+            specification=specification
+        )
+    } == {Mechanism.LINEAR_NON_GAUSSIAN}
+
+
 # %% paired tests
 
 

@@ -68,7 +68,7 @@ def test_axis_angle_of_the_identity_rotation_has_angle_zero():
 
 
 def test_axis_angle_keeps_the_reference_frame_of_the_rotation():
-    reference_frame = NamedFrame("reference")
+    reference_frame = NamedFrame(name="reference")
 
     axis_angle = RotationMatrix(reference_frame=reference_frame).axis_angle
 

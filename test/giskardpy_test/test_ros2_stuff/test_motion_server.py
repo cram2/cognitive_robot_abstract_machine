@@ -1788,7 +1788,7 @@ class TestWaitingForTheWorldOfTheClient:
         assert error.awaited_sequence_number == 4
 
     def test_a_change_that_cannot_be_applied_aborts_the_goal_at_once(
-        self, motion_server: MotionServerFixture
+        self, *, motion_server: MotionServerFixture
     ):
         """
         A goal whose required change cannot be applied is aborted without waiting for
