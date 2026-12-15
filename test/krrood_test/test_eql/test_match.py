@@ -391,7 +391,7 @@ class EveryFieldGeneration(UnstatedFieldGeneration):
         return True
 
 
-def test_is_assigned_to_ellipsis_only_for_the_drawn_attribute():
+def test_is_assigned_to_ellipsis_only_for_the_generated_attribute():
     match = a(KRROODPosition)(y=2, z=3)
     match.resolve()
     EveryFieldGeneration().state_fields_to_generate(expression=match)

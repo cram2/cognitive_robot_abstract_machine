@@ -10,7 +10,6 @@ from uuid import UUID, uuid4
 import pytest
 from typing_extensions import Callable, Dict, Iterator, List
 
-from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
 from krrood.entity_query_language.backends import EntityQueryLanguageGenerativeBackend
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import a, variable, variable_from
@@ -466,9 +465,7 @@ def test_underspecified_language(apartment_world_pr2_copy_with_context):
         ],
     )
     plans = list(
-        EntityQueryLanguageGenerativeBackend(
-            unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
-        ).evaluate(expression=plan_generator)
+        EntityQueryLanguageGenerativeBackend().evaluate(expression=plan_generator)
     )
     assert len(plans) == len(list(target_locations._domain_)) * len(robot.all_arms)
 

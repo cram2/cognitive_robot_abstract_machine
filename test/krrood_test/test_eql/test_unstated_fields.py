@@ -51,7 +51,7 @@ def test_a_selective_backend_reads_ellipsis_for_an_optional_field_as_any_value()
     assert list(query.evaluate(backend=EntityQueryLanguageBackend())) == lamps
 
 
-def test_a_generative_backend_draws_an_optional_field_stated_as_ellipsis():
+def test_a_generative_backend_generates_an_optional_field_stated_as_ellipsis():
     backend = EntityQueryLanguageGenerativeBackend(
         unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
     )
@@ -80,7 +80,7 @@ def test_a_selective_backend_reads_an_unstated_field_as_any_value():
 # %% generative backends
 
 
-def test_a_generative_backend_draws_every_unstated_field_it_can_generate():
+def test_a_generative_backend_generates_every_unstated_field_it_can_generate():
     lamps = list(
         a(Lamp)(brightness=2.0).evaluate(backend=EntityQueryLanguageGenerativeBackend())
     )
@@ -88,13 +88,21 @@ def test_a_generative_backend_draws_every_unstated_field_it_can_generate():
     assert {lamp.label for lamp in lamps} == {Lamp(colour=Colour.RED).label}
 
 
-def test_drawing_every_field_draws_a_field_with_a_default():
+def test_filling_every_value_generates_a_field_with_a_default():
+    backend = EntityQueryLanguageGenerativeBackend(
+        unstated_field_treatment=UnstatedFieldTreatment.FILL_EVERY_VALUE
+    )
+    lamps = list(a(DefaultColouredLamp)().evaluate(backend=backend))
+    assert {lamp.colour for lamp in lamps} == set(Colour)
+
+
+def test_an_enumerating_backend_keeps_defaults_unless_told_otherwise():
     lamps = list(
         a(DefaultColouredLamp)().evaluate(
             backend=EntityQueryLanguageGenerativeBackend()
         )
     )
-    assert {lamp.colour for lamp in lamps} == set(Colour)
+    assert [lamp.colour for lamp in lamps] == [DefaultColouredLamp().colour]
 
 
 def test_keeping_defaults_keeps_the_default_of_an_unstated_field():
@@ -105,12 +113,12 @@ def test_keeping_defaults_keeps_the_default_of_an_unstated_field():
     assert [lamp.colour for lamp in lamps] == [DefaultColouredLamp().colour]
 
 
-def test_an_unstated_field_that_cannot_be_drawn_and_has_no_default_raises():
+def test_an_unstated_field_that_cannot_be_generated_and_has_no_default_raises():
     with pytest.raises(UnstatedFieldCannotBeGenerated):
         list(a(Bulb)().evaluate(backend=EntityQueryLanguageGenerativeBackend()))
 
 
-def test_the_unstated_fields_of_a_nested_pattern_are_drawn():
+def test_the_unstated_fields_of_a_nested_pattern_are_generated():
     shelves = list(
         a(LampShelf)(lamp=a(Lamp)(brightness=2.0)).evaluate(
             backend=EntityQueryLanguageGenerativeBackend()
@@ -121,19 +129,22 @@ def test_the_unstated_fields_of_a_nested_pattern_are_drawn():
     }
 
 
-def test_the_unstated_fields_of_a_factory_that_is_no_dataclass_are_drawn():
-    torches = list(a(Torch)().evaluate(backend=EntityQueryLanguageGenerativeBackend()))
+def test_the_unstated_fields_of_a_factory_that_is_no_dataclass_are_generated():
+    backend = EntityQueryLanguageGenerativeBackend(
+        unstated_field_treatment=UnstatedFieldTreatment.FILL_EVERY_VALUE
+    )
+    torches = list(a(Torch)().evaluate(backend=backend))
     assert {torch.colour for torch in torches} == set(Colour)
 
 
-def test_the_unstated_fields_of_a_resolved_pattern_are_drawn():
+def test_the_unstated_fields_of_a_resolved_pattern_are_generated():
     lamp = a(Lamp)(brightness=2.0)
     lamp.resolve()
     lamps = list(lamp.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
     assert {lamp.colour for lamp in lamps} == set(Colour)
 
 
-def test_a_field_stated_as_a_variable_is_not_drawn():
+def test_a_field_stated_as_a_variable_is_not_generated():
     lamps = list(
         a(Lamp)(colour=variable(Colour, [Colour.GREEN])).evaluate(
             backend=EntityQueryLanguageGenerativeBackend()
@@ -142,7 +153,7 @@ def test_a_field_stated_as_a_variable_is_not_drawn():
     assert [lamp.colour for lamp in lamps] == [Colour.GREEN]
 
 
-def test_an_unstated_field_holding_a_dataclass_is_drawn_as_a_nested_pattern():
+def test_an_unstated_field_holding_a_dataclass_is_generated_as_a_nested_pattern():
     shelves = list(
         a(LampShelf)().evaluate(backend=EntityQueryLanguageGenerativeBackend())
     )
@@ -180,7 +191,7 @@ def test_an_optional_part_without_a_default_left_unset_is_none():
     assert [lamp.shade for lamp in lamps] == [None]
 
 
-def test_filling_every_part_draws_an_optional_part_as_a_nested_pattern():
+def test_filling_every_part_generates_an_optional_part_as_a_nested_pattern():
     lamps = list(
         a(ShadedLamp)().evaluate(
             backend=EntityQueryLanguageGenerativeBackend(
@@ -193,7 +204,7 @@ def test_filling_every_part_draws_an_optional_part_as_a_nested_pattern():
     }
 
 
-def test_filling_every_part_draws_a_part_with_a_default():
+def test_filling_every_part_generates_a_part_with_a_default():
     shelves = list(
         a(LitShelf)().evaluate(
             backend=EntityQueryLanguageGenerativeBackend(

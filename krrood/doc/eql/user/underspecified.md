@@ -81,8 +81,11 @@ of an optional field (see [Match](match.md)).
 
 A generative backend's `unstated_field_treatment` decides which unstated fields it fills:
 
-- `UnstatedFieldTreatment.KEEP_DEFAULTS` fills only fields without a default.
-- `UnstatedFieldTreatment.FILL_EVERY_VALUE` (the default) fills fields with a default too.
+- `UnstatedFieldTreatment.KEEP_DEFAULTS` fills only fields without a default; the default of
+  the `EntityQueryLanguageGenerativeBackend`, since every enum field it fills multiplies the
+  instances it enumerates.
+- `UnstatedFieldTreatment.FILL_EVERY_VALUE` fills fields with a default too; the default of the
+  `ProbabilisticBackend`.
 - `UnstatedFieldTreatment.FILL_EVERY_FIELD_AND_PART` also fills an optional field holding a
   dataclass, one with a default or typed `Part | None`, as a nested pattern, except where a
   pattern enclosing it already builds that dataclass, so generation always ends.

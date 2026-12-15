@@ -33,7 +33,10 @@ from krrood.entity_query_language.query.match import Match, AttributeMatch
 from krrood.entity_query_language.query.unstated_field_generation import (
     UnstatedFieldGeneration,
 )
-from krrood.entity_query_language.query.unstated_fields import UnstatedField
+from krrood.entity_query_language.query.unstated_fields import (
+    UnstatedField,
+    UnstatedFieldTreatment,
+)
 from krrood.patterns.classproperty import classproperty
 
 logger = logging.getLogger(__name__)
@@ -192,6 +195,14 @@ class EntityQueryLanguageGenerativeBackend(GenerativeBackend):
     (discrete) domains, constructs an instance per combination via the type's
     constructor, and keeps those that satisfy the match: the values its pattern states
     and its ``where`` conditions.
+    """
+
+    unstated_field_treatment: UnstatedFieldTreatment = (
+        UnstatedFieldTreatment.KEEP_DEFAULTS
+    )
+    """
+    Unlike :attr:`UnstatedFieldGeneration.unstated_field_treatment`, keeps defaults by
+    default, since every enum field it fills multiplies the instances it enumerates.
     """
 
     @classproperty
