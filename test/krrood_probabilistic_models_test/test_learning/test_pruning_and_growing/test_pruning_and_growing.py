@@ -140,7 +140,7 @@ def test_expected_edge_counts_of_the_root_add_up_to_the_number_of_rows(
 
     counts = ExpectedEdgeCounts.from_rows(
         learning=JaxExpectationMaximization(layer=placed.root),
-        data=jnp.asarray(placed.encoded(events=rows)),
+        data=jnp.asarray(rows),
         mini_batches=MiniBatches(batch_size=128),
     )
 
@@ -172,14 +172,14 @@ def test_expected_edge_counts_are_the_same_with_torch_as_with_jax(
 
     jax_counts = ExpectedEdgeCounts.from_rows(
         learning=JaxExpectationMaximization(layer=on_jax.root),
-        data=jnp.asarray(on_jax.encoded(events=rows)),
+        data=jnp.asarray(rows),
         mini_batches=MiniBatches(batch_size=128),
     )
     torch_counts = ExpectedEdgeCounts.from_rows(
         learning=torch_expectation_maximization.TorchExpectationMaximization(
             layer=on_torch.root
         ),
-        data=torch.asarray(on_torch.encoded(events=rows), dtype=torch.float64),
+        data=torch.asarray(rows, dtype=torch.float64),
         mini_batches=MiniBatches(batch_size=128),
     )
 
@@ -200,7 +200,7 @@ def test_expected_edge_counts_into_a_sum_unit_add_up_to_the_count_out_of_its_edg
 
     counts = ExpectedEdgeCounts.from_rows(
         learning=JaxExpectationMaximization(layer=placed.root),
-        data=jnp.asarray(placed.encoded(events=bits.rows())),
+        data=jnp.asarray(bits.rows()),
         mini_batches=MiniBatches(),
     )
 

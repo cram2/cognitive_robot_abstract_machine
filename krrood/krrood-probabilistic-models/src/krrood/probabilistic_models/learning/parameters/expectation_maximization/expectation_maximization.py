@@ -443,10 +443,10 @@ class ExpectationMaximization:
         :param values: The value of its variable in every row.
         :param weights: Non-negative weight of every row, with a positive total.
         """
-        value_hashes = np.array([hash(value) for value in values])
+        keys = np.array([int(value) for value in values])
         probabilities = distribution.probabilities
         for key in list(probabilities.keys()):
-            probabilities[key] = float(np.sum(weights[value_hashes == key]))
+            probabilities[key] = float(np.sum(weights[keys == key]))
         distribution.normalize()
 
 

@@ -81,7 +81,10 @@ def type_by_state(dirac_hidden_state_template) -> list:
         next(
             candidate
             for candidate in SceneObjectType
-            if subcircuit.distribution.probabilities[hash(candidate)] == 1.0
+            if subcircuit.distribution.probabilities[
+                subcircuit.distribution.variable.domain.element_indices[candidate]
+            ]
+            == 1.0
         )
         for subcircuit in root.subcircuits
     ]
@@ -106,9 +109,7 @@ def transition_probabilities() -> np.ndarray:
 def starting_distribution(state_domain, starting_probabilities) -> SymbolicDistribution:
     return SymbolicDistribution(
         variable=Symbolic(name="state", domain=state_domain),
-        probabilities=MissingDict(
-            float, {hash(state): p for state, p in enumerate(starting_probabilities)}
-        ),
+        probabilities=MissingDict(float, enumerate(starting_probabilities)),
     )
 
 

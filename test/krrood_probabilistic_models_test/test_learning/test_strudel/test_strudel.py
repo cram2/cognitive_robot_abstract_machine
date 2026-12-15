@@ -554,7 +554,7 @@ def mixed_rows() -> np.ndarray:
     bit = generator.integers(0, 2, 1000)
     flipped = np.where(generator.random(1000) < 0.1, 1 - bit, bit)
     continuous = generator.random(1000) + flipped
-    return np.stack([continuous, [hash(str(value)) for value in bit]], axis=1)
+    return np.stack([continuous, bit], axis=1)
 
 
 @pytest.fixture
@@ -636,8 +636,8 @@ def test_learned_circuit_over_mixed_variables_is_a_deterministic_density(
     midpoints = (intervals.bounds[1:] + intervals.bounds[:-1]) / 2
     widths = np.diff(intervals.bounds)
     total = 0.0
-    for value in ["0", "1"]:
-        rows = np.stack([midpoints, np.full(len(midpoints), hash(value))], axis=1)
+    for value in [0, 1]:
+        rows = np.stack([midpoints, np.full(len(midpoints), value)], axis=1)
         total += float((np.exp(run.circuit.log_likelihood(events=rows)) * widths).sum())
     assert run.circuit.is_decomposable()
     assert run.circuit.is_deterministic()

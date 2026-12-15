@@ -362,14 +362,8 @@ class FeatureExtractor:
     def preprocess_dataframe(self, *, df: pd.DataFrame) -> pd.DataFrame:
         """
         Check the dataframe's columns are of types a JointProbabilityTree can be fitted
-        on.
-
-        Enum and boolean columns are left as they are: ``infer_variables_from_dataframe``
-        types either as a ``Symbolic`` variable over the values present, which is what
-        JPT needs to split on it by category rather than by a numeric threshold. An enum
-        member itself is also what a query later conditions on, so its leaf keeps the
-        member's own hash; storing the hash as a number instead would round it through
-        a float and never match the member again.
+        on. Enum and boolean columns are left as they are, so that JPT splits on them by
+        category.
 
         :param df: The dataframe to preprocess.
         :return: The dataframe in a JPT compatible format.
