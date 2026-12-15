@@ -21,6 +21,7 @@ from semantic_digital_twin.robots.stretch import Stretch, StretchJoint
 from semantic_digital_twin.robots.tiago import Tiago, TiagoJoint, TiagoMujocoFingerJoint
 from semantic_digital_twin.robots.tracy import Tracy, TracyJoint
 from semantic_digital_twin.robots.unitree_g1 import UnitreeG1, UnitreeG1Joint
+from semantic_digital_twin.robots.walker_s2 import WalkerS2, WalkerS2Joint
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import ActiveConnection
 
@@ -43,13 +44,15 @@ ROBOTS_WITH_JOINT_ENUM: list[tuple[type[AbstractRobot], type[JointName]]] = [
         if FrankaMobileFR3Duo.is_description_installed()
         else []
     ),
+    *([(WalkerS2, WalkerS2Joint)] if WalkerS2.is_description_installed() else []),
 ]
 """
 Every robot whose description can be resolved, together with the enum naming its joints.
 
 Garmi and :class:`TiagoMujoco` are absent because their descriptions are unavailable, so
 their joint names cannot be checked against a parsed world. The Franka Mobile FR3 Duo is
-listed where `franka_description` is installed.
+listed where `franka_description` is installed, the Walker S2 where its description from
+`WalkerS2-Model` is.
 """
 
 ROBOT_IDENTIFIERS = [robot.__name__ for robot, _ in ROBOTS_WITH_JOINT_ENUM]
