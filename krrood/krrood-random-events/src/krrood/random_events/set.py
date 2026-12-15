@@ -126,6 +126,10 @@ class SetElement(AbstractSimpleSet):
         ) and self.cpp_object == other.cpp_object
 
     def __hash__(self) -> int:
+        """
+        Like :meth:`AbstractSimpleSet.__hash__`, but hashes the element instead of its
+        position.
+        """
         return hash(self.element)
 
     def __repr__(self):
