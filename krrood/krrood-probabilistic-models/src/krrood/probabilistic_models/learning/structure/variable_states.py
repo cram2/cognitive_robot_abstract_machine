@@ -23,8 +23,8 @@ from krrood.probabilistic_models.distributions.distributions import (
     UnivariateDistribution,
 )
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
-    Layer,
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.base import (
+    UnivariateInputLayer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.discrete_layer import (
     SymbolicLayer,
@@ -42,13 +42,15 @@ from krrood.probabilistic_models.utils import MissingDict
 # %% states of the variables
 
 VariableType = TypeVar("VariableType", bound=Variable)
+LeafLayerType = TypeVar("LeafLayerType", bound=UnivariateInputLayer)
 
 
 @dataclass(kw_only=True)
-class VariableStates(Generic[VariableType], SubClassSafeGeneric, ABC):
+class VariableStates(Generic[VariableType, LeafLayerType], SubClassSafeGeneric, ABC):
     """
     The finitely many states a variable is split on, each the support of a leaf of its
-    own, which together cover every value the variable takes.
+    own, which together cover every value the variable takes, and the layer type the
+    leaves are built in.
     """
 
     variable: VariableType
@@ -79,19 +81,25 @@ class VariableStates(Generic[VariableType], SubClassSafeGeneric, ABC):
         :return: The distribution of the variable given the state, zero outside it.
         """
 
-    @abstractmethod
     def leaf_layer(
         self, *, variable_index: int, states: npt.NDArray[np.int64]
-    ) -> Layer:
+    ) -> LeafLayerType:
         """
         :param variable_index: The index of the variable among the circuit's variables.
         :param states: States of the variable.
         :return: The layer whose node ``i`` is the leaf distribution of state ``i``.
         """
+        leaf_layer_type = self.get_type_of_generic_parameter(parameter=LeafLayerType)
+        return leaf_layer_type.from_distributions(
+            variable_index=variable_index,
+            distributions=[
+                self.leaf_distribution(state=state) for state in states.tolist()
+            ],
+        )
 
 
 @dataclass(kw_only=True)
-class SymbolicStates(VariableStates[Symbolic]):
+class SymbolicStates(VariableStates[Symbolic, SymbolicLayer]):
     """
     The elements of the domain of a symbolic variable, each a state of its own.
     """
@@ -117,19 +125,9 @@ class SymbolicStates(VariableStates[Symbolic]):
             probabilities=MissingDict(float, {state: 1.0}),
         )
 
-    def leaf_layer(
-        self, *, variable_index: int, states: npt.NDArray[np.int64]
-    ) -> SymbolicLayer:
-        return SymbolicLayer.from_distributions(
-            variable_index=variable_index,
-            distributions=[
-                self.leaf_distribution(state=state) for state in states.tolist()
-            ],
-        )
-
 
 @dataclass(kw_only=True)
-class IntervalStates(VariableStates[Continuous]):
+class IntervalStates(VariableStates[Continuous, UniformLayer]):
     """
     Consecutive intervals of a continuous variable, each a state with a uniform
     distribution over it.
@@ -189,16 +187,6 @@ class IntervalStates(VariableStates[Continuous]):
         )
         return UniformDistribution(
             variable=self.variable, interval=interval.simple_sets[0]
-        )
-
-    def leaf_layer(
-        self, *, variable_index: int, states: npt.NDArray[np.int64]
-    ) -> UniformLayer:
-        return UniformLayer.from_distributions(
-            variable_index=variable_index,
-            distributions=[
-                self.leaf_distribution(state=state) for state in states.tolist()
-            ],
         )
 
 
