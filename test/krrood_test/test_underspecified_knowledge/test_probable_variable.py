@@ -29,7 +29,9 @@ def marked_for_generation(pattern: Match) -> Match:
 
 
 def test_query_writing_with_match_and_copy():
-    var = marked_for_generation(a(KRROODPose)(position=a(KRROODPosition)(x=0.1), orientation=None))
+    var = marked_for_generation(
+        a(KRROODPose)(position=a(KRROODPosition)(x=0.1), orientation=None)
+    )
 
     obj = var.construct_instance()
     assert obj.position.x == 0.1

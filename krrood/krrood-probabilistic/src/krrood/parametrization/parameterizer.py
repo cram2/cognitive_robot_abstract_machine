@@ -248,7 +248,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
     The match to extract information from.
     """
 
-    field_generation: UnstatedFieldGeneration = field(default_factory=RandomVariableGeneration)
+    field_generation: UnstatedFieldGeneration = field(
+        default_factory=RandomVariableGeneration
+    )
     """
     What generates the fields the statement does not state.
     """
@@ -355,8 +357,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
 
     def __post_init__(self) -> None:
         """
-        Leaves the fields the statement does not state to :attr:`field_generation`, builds
-        the statement and translates its conditions into the truncation of the model.
+        Leaves the fields the statement does not state to :attr:`field_generation`,
+        builds the statement and translates its conditions into the truncation of the
+        model.
         """
         self.field_generation.state_fields_to_generate(expression=self.statement)
         self.statement._get_expression_().build()

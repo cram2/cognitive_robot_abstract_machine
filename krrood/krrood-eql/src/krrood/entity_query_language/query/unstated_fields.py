@@ -85,8 +85,8 @@ class UnstatedField:
 
     dataclass_type: type | None
     """
-    The dataclass whose instance the field holds, which is generated as a nested pattern of
-    it; ``None`` if the field holds no instance of a dataclass.
+    The dataclass whose instance the field holds, which is generated as a nested pattern
+    of it; ``None`` if the field holds no instance of a dataclass.
     """
 
     admits_none: bool

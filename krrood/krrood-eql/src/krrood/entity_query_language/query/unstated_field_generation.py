@@ -30,8 +30,8 @@ class UnstatedFieldGeneration(ABC):
         UnstatedFieldTreatment.FILL_EVERY_VALUE
     )
     """
-    Which unstated fields are generated, in a pattern whose fields were not generated before; a
-    pattern's fields are generated once.
+    Which unstated fields are generated, in a pattern whose fields were not generated
+    before; a pattern's fields are generated once.
     """
 
     @abstractmethod

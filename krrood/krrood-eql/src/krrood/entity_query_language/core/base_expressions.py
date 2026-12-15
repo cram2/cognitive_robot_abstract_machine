@@ -107,7 +107,9 @@ class HasExpression(ABC):
         :return: The ``SymbolicExpression`` this object represents or wraps.
         """
 
-    def _state_fields_to_generate_(self, *, generation: UnstatedFieldGeneration) -> None:
+    def _state_fields_to_generate_(
+        self, *, generation: UnstatedFieldGeneration
+    ) -> None:
         """
         State, in every pattern this is or offers as an alternative, the fields it does
         not state and that the generation generates; something that is no pattern

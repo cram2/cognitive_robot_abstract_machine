@@ -603,7 +603,9 @@ class RelationalGrounding:
     relations of the circuit and of every nested template.
     """
 
-    field_generation: UnstatedFieldGeneration = field(default_factory=RandomVariableGeneration)
+    field_generation: UnstatedFieldGeneration = field(
+        default_factory=RandomVariableGeneration
+    )
     """
     What generates the fields a query does not state.
     """

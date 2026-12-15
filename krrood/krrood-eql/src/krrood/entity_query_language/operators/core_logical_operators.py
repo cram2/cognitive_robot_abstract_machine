@@ -137,10 +137,12 @@ class OR(LogicalBinaryOperator):
     It is like an 'ElseIf`.
     """
 
-    def _state_fields_to_generate_(self, *, generation: UnstatedFieldGeneration) -> None:
+    def _state_fields_to_generate_(
+        self, *, generation: UnstatedFieldGeneration
+    ) -> None:
         """
-        Unlike :meth:`HasExpression._state_fields_to_generate_`, every alternative states
-        its fields.
+        Unlike :meth:`HasExpression._state_fields_to_generate_`, every alternative
+        states its fields.
         """
         self.left._state_fields_to_generate_(generation=generation)
         self.right._state_fields_to_generate_(generation=generation)

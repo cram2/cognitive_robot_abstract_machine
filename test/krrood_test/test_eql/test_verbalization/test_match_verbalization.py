@@ -148,8 +148,8 @@ def test_over_cap_singles_pronominalise_and_coordinate_with_and():
 
 def test_every_drawn_field_predicts_in_header():
     """
-    Every field a generative backend generates is predicted → *"and predict its … values"*
-    in the header.
+    Every field a generative backend generates is predicted → *"and predict its …
+    values"* in the header.
     """
     text = verbalize_expression(a(Position)(), backend=ProbabilisticBackend())
     assert text == "Generate a Position and predict its x, y, and z values"

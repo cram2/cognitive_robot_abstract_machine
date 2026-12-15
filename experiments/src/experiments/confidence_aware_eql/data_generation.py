@@ -34,7 +34,8 @@ class InertialMassGeneration(RandomVariableGeneration):
 
     def can_generate(self, *, unstated_field: UnstatedField) -> bool:
         """
-        Unlike :meth:`RandomVariableGeneration.can_generate`, only the mass of an inertial.
+        Unlike :meth:`RandomVariableGeneration.can_generate`, only the mass of an
+        inertial.
         """
         return unstated_field.owner_type is Inertial and unstated_field.name == "mass"
 
