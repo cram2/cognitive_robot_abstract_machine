@@ -86,14 +86,13 @@ class AnnotatorVisualizationSnapshot:
 class PipelineSnapshot:
     """
     One publication of the visualizations produced by a pipeline's annotators.
-    Its run number lets the viewer address input to the run that produced it.
     """
 
     pipeline_view_name: str
     """Name reserved for this pipeline's view for the lifetime of the session."""
 
     run_number: int
-    """The run to which these outputs and any resulting input belong."""
+    """The run that produced these outputs."""
 
     visualizations: tuple[AnnotatorVisualizationSnapshot, ...]
     """Viewer data in the order the annotators provided it."""
@@ -135,10 +134,7 @@ class MouseInput:
 
 @dataclass(frozen=True, kw_only=True)
 class AnnotatorInput:
-    """An input addressed to the annotator and run that the user saw."""
-
-    run_number: int
-    """Run that supplied the displayed snapshot."""
+    """An input addressed to the annotator that the user saw."""
 
     pipeline_view_name: str
     """Pipeline view name from the displayed snapshot."""
@@ -214,14 +210,17 @@ class PipelineOutput:
         self.redraw_requested = False
 
     def deliver_input(self, *, addressed: AnnotatorInput) -> None:
-        """Dispatch input to an annotator only while its displayed run is current."""
-        if not self.accepts_input or addressed.run_number != self.run_number:
+        """
+        Dispatch input to the addressed annotator while this pipeline accepts input,
+        also when the run the user saw has already been followed by another.
+        """
+        if not self.accepts_input:
             return
         annotator = next(
             (
                 annotator
-                for annotator in self.buffers
-                if self.annotator_view_names[annotator] == addressed.annotator_view_name
+                for annotator, annotator_view_name in self.annotator_view_names.items()
+                if annotator_view_name == addressed.annotator_view_name
             ),
             None,
         )
@@ -255,9 +254,6 @@ class PerceptionVisualizationContext(ContextExtension):
 
     _inputs: deque[AnnotatorInput] = field(default_factory=deque, init=False)
     """Input queued for delivery before the next tick."""
-
-    _triggers: set[str] = field(default_factory=set, init=False)
-    """Pipelines the viewer asked to run again."""
 
     @property
     def snapshots(self) -> tuple[PipelineSnapshot, ...]:
@@ -373,7 +369,6 @@ class PerceptionVisualizationContext(ContextExtension):
         """Remember the exact displayed target of an annotator event."""
         self._inputs.append(
             AnnotatorInput(
-                run_number=snapshot.run_number,
                 pipeline_view_name=snapshot.pipeline_view_name,
                 annotator_view_name=annotator_view_name,
                 event=event,
@@ -391,12 +386,3 @@ class PerceptionVisualizationContext(ContextExtension):
                 pipelines[addressed.pipeline_view_name].deliver_input(
                     addressed=addressed
                 )
-
-    def request_trigger(self, *, pipeline_view_name: str) -> None:
-        """Queue a request for the selected pipeline to run again."""
-        self._triggers.add(pipeline_view_name)
-
-    def take_triggers(self) -> set[str]:
-        """Consume trigger requests at the beginning of a tick."""
-        triggers, self._triggers = self._triggers, set()
-        return triggers

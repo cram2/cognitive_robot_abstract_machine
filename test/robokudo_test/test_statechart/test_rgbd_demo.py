@@ -23,12 +23,12 @@ from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
 )
 from robokudo.io.file_reader_interface import RGBDFileReaderInterface
-from robokudo.statechart.runner import compile_perception_engine
 from robokudo.statechart.visualization import PerceptionVisualizationContext
 from robokudo.types.annotation import Plane
 from robokudo.types.scene import ObjectHypothesis
 
 from .._perception_world import wait_until, world_with_a_head_camera
+from ._annotator_mimics import compile_perception_executor
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -98,10 +98,10 @@ def test_native_rgbd_demo_matches_legacy_demo_on_one_recorded_frame(
         camera_configuration=configuration
     )
     visualization = PerceptionVisualizationContext()
-    executor = compile_perception_engine(
+    executor = compile_perception_executor(
         world=world, engine=engine, visualization=visualization, once=True, tick_rate=30
     )
-    executor.execute()
+    executor.tick_until_end()
     assert engine.pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
     acquisition_view, crop_view, plane_view, clustering_view = visualization.snapshots[
         0
@@ -178,10 +178,10 @@ def test_world_update_does_not_run_when_clustering_fails(
         )
     )
     visualization = PerceptionVisualizationContext()
-    executor = compile_perception_engine(
+    executor = compile_perception_executor(
         world=world, engine=engine, visualization=visualization, once=True, tick_rate=30
     )
-    executor.execute()
+    executor.tick_until_end()
     assert engine.pipeline.life_cycle_state == LifeCycleValue.FAILED
     assert clustering.life_cycle_state == LifeCycleValue.FAILED
     assert world_update.life_cycle_state == LifeCycleValue.NOT_STARTED

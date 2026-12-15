@@ -21,9 +21,12 @@ from std_srvs.srv import Trigger
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.descriptors.analysis_engines.statechart_rgbd_demo import AnalysisEngine
-from robokudo.statechart import process as statechart_process
+from robokudo.statechart.analysis_engine import (
+    StatechartAnalysisEngine,
+    StatechartEngine,
+)
+from robokudo.statechart.executor import PerceptionExecutor
 from robokudo.statechart.process import StatechartRoboKudo
-from robokudo.statechart.runner import StatechartAnalysisEngine, StatechartEngine
 
 from ..dataset.camera_mimics import CameraDeliveringFramesOfTheTest, CameraName
 from ._annotator_mimics import (
@@ -107,9 +110,7 @@ def test_rgbd_process_releases_camera_subscriptions_when_compilation_fails(
         world_discovery_timeout=0,
     )
     monkeypatch.setattr(
-        statechart_process,
-        "compile_perception_engine",
-        Mock(side_effect=AnnotationError()),
+        PerceptionExecutor, "compile", Mock(side_effect=AnnotationError())
     )
 
     with pytest.raises(AnnotationError):

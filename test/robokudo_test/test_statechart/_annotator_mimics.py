@@ -1,7 +1,7 @@
 """
 Annotator nodes with fixed, simple behaviour, a node replacing its pipeline's CAS, a
 pipeline on the camera of the test, a switch the test sets, and compiling and ticking
-statecharts, for the tests of RoboKudo's statechart nodes.
+statecharts and perception executors, for the tests of RoboKudo's statechart nodes.
 """
 
 from __future__ import annotations
@@ -12,11 +12,15 @@ import time
 from dataclasses import dataclass, field
 from datetime import timedelta
 
+from cramph.context import StatechartContext
 from cramph.data_types import ObservationStateValue
-from cramph.executor import StatechartExecutor
+from cramph.executor import NoPacing, RealTimePacer, StatechartExecutor
 from cramph.node import EndedByOwner, StatechartNode, SucceedsOnObservingTrue
 from cramph.statechart import Statechart
 from robokudo.cas import CAS
+from robokudo.statechart.analysis_engine import StatechartEngine
+from robokudo.statechart.executor import PerceptionExecutor
+from robokudo.statechart.executor_extensions import VisualizationExecutorExtension
 from robokudo.statechart.nodes import (
     AnnotatorNode,
     AnnotatorVisualizationBuffer,
@@ -24,7 +28,9 @@ from robokudo.statechart.nodes import (
     PerceptionStatechartNode,
     ThreadedAnnotatorNode,
 )
+from robokudo.statechart.visualization import PerceptionVisualizationContext
 from robokudo.types.core import Query
+from semantic_digital_twin.world import World
 from typing_extensions import Callable
 
 from ..dataset.camera_mimics import CameraName
@@ -271,3 +277,40 @@ def run_until_ended(
         statechart_executor=statechart_executor,
         condition=lambda: node.life_cycle_state.is_terminal,
     )
+
+
+def compile_perception_executor(
+    *,
+    engine: StatechartEngine,
+    visualization: PerceptionVisualizationContext,
+    world: World | None = None,
+    once: bool = False,
+    stop_requested: Callable[[], bool] = lambda: False,
+    tick_rate: float | None = None,
+) -> PerceptionExecutor:
+    """
+    Compile the statechart of `engine` in an executor that reads the engine's cameras
+    and publishes to `visualization`.
+
+    :param world: The world of the statechart, an empty one if not given.
+    :param once: Whether the statechart ends after the first run of the pipeline.
+    :param stop_requested: Whether the executor should stop before its next tick.
+    :param tick_rate: The ticks per second of wall clock time the executor holds,
+        ticking as fast as it can if not given.
+    """
+    context = StatechartContext(
+        world=World() if world is None else world,
+        tick_duration=None if tick_rate is None else 1 / tick_rate,
+    )
+    context.add_extension(extension=visualization)
+    executor = PerceptionExecutor(
+        context=context,
+        cameras=engine.cameras,
+        stop_requested=stop_requested,
+        extensions=[VisualizationExecutorExtension(visualization=visualization)],
+        pacer=NoPacing() if tick_rate is None else RealTimePacer(),
+    )
+    executor.compile(
+        statechart=engine.create_statechart(context=executor.context, once=once)
+    )
+    return executor

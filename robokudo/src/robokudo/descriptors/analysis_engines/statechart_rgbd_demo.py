@@ -22,7 +22,10 @@ from robokudo.descriptors.camera_configs.config_kinect_robot_wo_transform import
 )
 from robokudo.io.camera_interface import KinectCameraInterface
 from robokudo.statechart.nodes import CameraReaderNode, PerceptionPipeline
-from robokudo.statechart.runner import StatechartAnalysisEngine, StatechartEngine
+from robokudo.statechart.analysis_engine import (
+    StatechartAnalysisEngine,
+    StatechartEngine,
+)
 
 if TYPE_CHECKING:
     from semantic_digital_twin.world import World

@@ -30,10 +30,7 @@ from robokudo.statechart.nodes import (
     PerceptionPipeline,
     ThreadedAnnotatorNode,
 )
-from robokudo.statechart.runner import (
-    StatechartEngine,
-    compile_perception_engine,
-)
+from robokudo.statechart.analysis_engine import StatechartEngine
 from robokudo.statechart.visual_nodes import RequestRedraw
 from robokudo.statechart.visualization import (
     AnnotatorVisualizationSnapshot,
@@ -50,7 +47,11 @@ from semantic_digital_twin.world import World
 
 from ...cramph_test.dataset.thread_mimics import ThreadsHeldByTheTest
 from ..dataset.camera_mimics import CameraName
-from ._annotator_mimics import AnnotatorRecordingItsCAS, SwitchSetByTheTest
+from ._annotator_mimics import (
+    AnnotatorRecordingItsCAS,
+    SwitchSetByTheTest,
+    compile_perception_executor,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -155,13 +156,10 @@ def compile_chart(
     """Compile the configured test chart and register its executor cleanup."""
     with ExitStack() as cleanup:
 
-        def compile_executor(*, continuous: bool = True) -> StatechartExecutor:
-            """Compile using the selected repeat policy."""
-            executor = compile_perception_engine(
-                world=World(),
-                engine=engine,
-                visualization=visualization,
-                continuous=continuous,
+        def compile_executor(*, once: bool = False) -> StatechartExecutor:
+            """Compile a chart running its pipeline once or after every run."""
+            executor = compile_perception_executor(
+                engine=engine, visualization=visualization, once=once
             )
             cleanup.callback(executor.finish_run)
             return executor
@@ -224,8 +222,8 @@ def test_executor_ends_a_single_pass_at_the_pipeline_outcome(
     engine.pipeline.nodes.append(
         AnnotatorRecordingItsCAS(annotation_succeeds=annotation_succeeds)
     )
-    executor = compile_perception_engine(
-        world=World(), engine=engine, visualization=visualization, once=True
+    executor = compile_perception_executor(
+        engine=engine, visualization=visualization, once=True
     )
 
     executor.tick_until_end(timeout=20)
@@ -246,49 +244,35 @@ def test_executor_ends_on_shutdown_while_waiting_for_a_frame(
     camera = engine.cameras[engine.pipeline.camera_name]
     monkeypatch.setattr(camera, "has_new_data", lambda: False)
     stop_requested = Mock(return_value=False)
-    executor = compile_perception_engine(
-        world=World(),
+    executor = compile_perception_executor(
         engine=engine,
         visualization=visualization,
         once=once,
-        tick_rate=100,
         stop_requested=stop_requested,
     )
     assert engine.pipeline.life_cycle_state == LifeCycleValue.RUNNING
 
     stop_requested.return_value = True
-    executor.tick_until_end(timeout=20)
+    executor.execute()
 
-    assert executor.statechart.is_ended()
-    assert engine.pipeline.life_cycle_state == LifeCycleValue.INTERRUPTED
+    assert engine.pipeline.life_cycle_state == LifeCycleValue.RUNNING
     assert visualization.snapshots == ()
 
 
-@pytest.mark.parametrize("continuous", [False, True])
-def test_shutdown_takes_precedence_over_a_queued_restart(
-    *,
-    continuous: bool,
-    engine: StatechartEngine,
-    visualization: PerceptionVisualizationContext,
+def test_shutdown_takes_precedence_over_the_next_pass(
+    *, engine: StatechartEngine, visualization: PerceptionVisualizationContext
 ) -> None:
     """A shutdown between passes preserves the previous outcome and snapshot."""
     stop_requested = Mock(return_value=False)
-    executor = compile_perception_engine(
-        world=World(),
-        engine=engine,
-        visualization=visualization,
-        tick_rate=100,
-        continuous=continuous,
-        stop_requested=stop_requested,
+    executor = compile_perception_executor(
+        engine=engine, visualization=visualization, stop_requested=stop_requested
     )
     tick_to_publication(executor=executor, visualization=visualization)
     (publication,) = visualization.snapshots
-    visualization.request_trigger(pipeline_view_name=publication.pipeline_view_name)
     stop_requested.return_value = True
 
-    executor.tick_until_end(timeout=20)
+    executor.execute()
 
-    assert executor.statechart.is_ended()
     assert engine.pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
     assert visualization.snapshots == (publication,)
 
@@ -323,34 +307,11 @@ def test_continuous_mode_remains_available_under_both_invocations(
     """
     The CLI automatically starts a second pass without input.
     """
-    executor = compile_chart(continuous=parse_options(arguments=arguments).continuous)
+    executor = compile_chart(once=parse_options(arguments=arguments).once)
     tick_to_publication(executor=executor, visualization=visualization, run_number=2)
 
     (snapshot,) = visualization.snapshots
     assert snapshot.run_number == 2
-
-
-def test_manual_mode_waits_for_a_trigger_after_the_first_pass(
-    compile_chart: Callable[..., StatechartExecutor],
-    engine: StatechartEngine,
-    visualization: PerceptionVisualizationContext,
-) -> None:
-    """
-    Manual mode leaves the first result visible until the user reruns the entry.
-    """
-    executor = compile_chart(
-        continuous=parse_options(arguments=[MainOption.MANUAL]).continuous
-    )
-    tick_to_publication(executor=executor, visualization=visualization)
-    (first,) = visualization.snapshots
-
-    for _ in range(10):
-        executor.tick()
-
-    assert visualization.snapshots == (first,)
-    assert engine.pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
-    visualization.request_trigger(pipeline_view_name=first.pipeline_view_name)
-    tick_to_publication(executor=executor, visualization=visualization, run_number=2)
 
 
 def test_a_successful_pipeline_publishes_detached_outputs(
@@ -428,32 +389,34 @@ def test_explicit_redraw_publishes_a_nested_pipeline_before_the_entry_finishes(
     assert nested.life_cycle_state == LifeCycleValue.RUNNING
 
 
-def test_a_key_for_a_displayed_run_is_discarded_after_restart(
+def test_a_key_for_the_displayed_run_reaches_the_annotator_while_the_next_run_runs(
     compile_chart: Callable[..., StatechartExecutor],
     engine: StatechartEngine,
     visualization: PerceptionVisualizationContext,
 ) -> None:
     """
-    Events arriving from a previous snapshot do not reach the current annotator.
+    A key pressed on the displayed snapshot reaches its annotator although the pipeline
+    already started its next run.
     """
     executor = compile_chart()
     tick_to_publication(executor=executor, visualization=visualization)
-    (first,) = visualization.snapshots
+    (displayed,) = visualization.snapshots
+    output = visualization.pipelines[engine.pipeline]
+    for _ in range(20):
+        executor.tick()
+        if output.run_number > displayed.run_number:
+            break
     stage = engine.pipeline.nodes[1]
-    previous_mode = stage.alternate_color
 
-    visualization.request_trigger(pipeline_view_name=first.pipeline_view_name)
-    tick_to_publication(
-        executor=executor, visualization=visualization, run_number=first.run_number + 1
-    )
     visualization.queue_input(
-        snapshot=first,
-        annotator_view_name=first.visualizations[0].annotator_view_name,
+        snapshot=displayed,
+        annotator_view_name=displayed.visualizations[0].annotator_view_name,
         event=KeyInput(key=ord("2")),
     )
     executor.tick()
 
-    assert stage.alternate_color == previous_mode
+    assert output.run_number == displayed.run_number + 1
+    assert stage.alternate_color
 
 
 # %% Worker handoff
@@ -616,7 +579,7 @@ def test_a_first_pass_failure_redraws_an_already_blank_view(
     """The first failure replaces the waiting image even without earlier output."""
     pipeline = engine.pipeline
     pipeline.nodes.append(AnnotatorRecordingItsCAS(annotation_succeeds=False))
-    executor = compile_chart(continuous=False)
+    executor = compile_chart()
     desktop_viewers.pump()
     assert [call.args[1] for call in display_calls.text.call_args_list] == [
         "Waiting for perception output"
@@ -651,7 +614,7 @@ def test_a_failed_pass_clears_the_view_until_the_next_pass_succeeds(
     gate = SwitchSetByTheTest(observation=ObservationStateValue.TRUE)
     preview = RequestRedraw()
     pipeline.nodes.extend((result, preview, gate))
-    executor = compile_chart(continuous=False)
+    executor = compile_chart()
     tick_to_pipeline_outcome(
         executor=executor, pipeline=pipeline, outcome=LifeCycleValue.SUCCEEDED
     )
@@ -662,9 +625,6 @@ def test_a_failed_pass_clears_the_view_until_the_next_pass_succeeds(
     (first_geometry,) = display_calls.geometry.call_args.kwargs["geometries"]
 
     result.annotation_succeeds = False
-    visualization.request_trigger(
-        pipeline_view_name=first_publication.pipeline_view_name
-    )
     tick_to_pipeline_outcome(
         executor=executor, pipeline=pipeline, outcome=LifeCycleValue.FAILED
     )
@@ -679,9 +639,6 @@ def test_a_failed_pass_clears_the_view_until_the_next_pass_succeeds(
     display_calls.text.reset_mock()
     result.annotation_succeeds = True
     gate.observation = ObservationStateValue.FALSE
-    visualization.request_trigger(
-        pipeline_view_name=first_publication.pipeline_view_name
-    )
     for _ in range(20):
         executor.tick()
         if preview.life_cycle_state == LifeCycleValue.SUCCEEDED:
@@ -717,7 +674,6 @@ def test_selection_follows_the_annotator_across_publications(
     view = PipelineView(snapshot=snapshot)
     view.select_relative_annotator(offset=1)
     assert view.selected_visualization is snapshot.visualizations[1]
-    visualization.request_trigger(pipeline_view_name=snapshot.pipeline_view_name)
     tick_to_publication(
         executor=executor,
         visualization=visualization,

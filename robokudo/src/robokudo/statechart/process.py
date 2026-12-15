@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 from dataclasses import dataclass, field
-from sys import maxsize
 from threading import Event, Thread
 
 import rclpy
-from cramph.executor import TickingExecutorExtension
+from cramph.context import StatechartContext
+from cramph.executor import RealTimePacer
 from cramph.visualization import RvizVisualization
 from rclpy.executors import SingleThreadedExecutor
 from semantic_digital_twin.adapters.ros.node_registry import ROSNodeRegistry
@@ -29,52 +29,21 @@ from robokudo.statechart.exceptions import (
     StatechartProcessAlreadyStarted,
     StatechartProcessRunUnavailable,
 )
-from robokudo.statechart.runner import compile_perception_engine
+from robokudo.statechart.executor import PerceptionExecutor
+from robokudo.statechart.executor_extensions import (
+    ViewerExecutorExtension,
+    VisualizationExecutorExtension,
+)
 from robokudo.statechart.visualization import PerceptionVisualizationContext
 from robokudo.vis.statechart_viewers import RosImageOutputs, StatechartViewers
 
 if TYPE_CHECKING:
     from cramph.data_types import LifeCycleValue
-    from cramph.executor import StatechartExecutor
     from cramph.statechart import Statechart
     from rclpy.node import Node
 
     from robokudo.statechart.nodes import PerceptionPipeline
-    from robokudo.statechart.runner import StatechartAnalysisEngine
-
-# %% Viewer integration
-
-
-@dataclass(kw_only=True)
-class ViewerExecutorExtension(TickingExecutorExtension):
-    """
-    Pump the desktop on the executor thread after perception publishes its output.
-    """
-
-    viewers: StatechartViewers | None
-    """
-    Desktop and ROS image viewers, when enabled.
-    """
-
-    world_visualization: RvizVisualization | None
-    """
-    RViz view for a world local to this process.
-    """
-
-    def after_tick(self, *, executor: StatechartExecutor) -> None:
-        """
-        Update the local views at :meth:`TickingExecutorExtension.after_tick`.
-        """
-        world = executor.context.world
-        if (
-            self.world_visualization is not None
-            and world.root is not None
-            and not self.world_visualization.is_rendering
-        ):
-            self.world_visualization.start(world=world)
-        if self.viewers is not None:
-            self.viewers.pump()
-
+    from robokudo.statechart.analysis_engine import StatechartAnalysisEngine
 
 # %% Process lifecycle
 
@@ -122,14 +91,10 @@ class StatechartRoboKudo:
     Whether to open an Open3D view alongside the image view.
     """
 
-    continuous: bool = True
-    """
-    Whether to start another pass automatically.
-    """
-
     once: bool = False
     """
-    Whether the process should finish when its first pass reaches an outcome.
+    Whether the process should finish when its first pass reaches an outcome, instead of
+    starting another pass after each one.
     """
 
     world: World = field(init=False)
@@ -147,7 +112,7 @@ class StatechartRoboKudo:
     Executor cleanup owed until the run loop takes ownership of it.
     """
 
-    _statechart_executor: StatechartExecutor | None = field(
+    _statechart_executor: PerceptionExecutor | None = field(
         default=None, init=False, repr=False
     )
     """
@@ -221,19 +186,25 @@ class StatechartRoboKudo:
             engine = self.analysis_engine.build(world=world)
             for camera in engine.cameras.values():
                 cleanup.callback(camera.close)
-            executor = compile_perception_engine(
-                world=world,
-                engine=engine,
-                visualization=visualization,
-                tick_rate=self.tick_rate,
-                continuous=self.continuous,
-                once=self.once,
+            context = StatechartContext(world=world, tick_duration=1 / self.tick_rate)
+            context.add_extension(extension=visualization)
+            executor = PerceptionExecutor(
+                context=context,
+                cameras=engine.cameras,
                 stop_requested=self._should_stop,
-                extensions=(viewer_extension,),
+                extensions=[
+                    VisualizationExecutorExtension(visualization=visualization),
+                    viewer_extension,
+                ],
+                pacer=RealTimePacer(),
+            )
+            executor.compile(
+                statechart=engine.create_statechart(
+                    context=executor.context, once=self.once
+                )
             )
             execution_cleanup = cleanup.enter_context(ExitStack())
             execution_cleanup.callback(executor.finish_run)
-            viewer_extension.after_tick(executor=executor)
 
             self.world = world
             self._viewers = viewers
@@ -274,14 +245,11 @@ class StatechartRoboKudo:
         if executor is None or execution_cleanup is None:
             raise StatechartProcessRunUnavailable()
         self._execution_cleanup = None
-        with execution_cleanup:
-            if not executor.statechart.is_ended() and not self._should_stop():
-                # The executor's run loop finishes its chart even if a tick raises.
-                execution_cleanup.pop_all()
-                executor.tick_until_end(timeout=maxsize)
-            if self._should_stop():
-                return None
-            return self._entry_pipeline.life_cycle_state
+        execution_cleanup.pop_all()
+        executor.execute()
+        if self._should_stop():
+            return None
+        return self._entry_pipeline.life_cycle_state
 
     def request_stop(self) -> None:
         """
