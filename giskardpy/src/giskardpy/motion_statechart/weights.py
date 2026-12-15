@@ -1,3 +1,7 @@
+"""
+The weights and velocity scales constraints are given.
+"""
+
 from __future__ import annotations
 
 from krrood.patterns.float_enumeration import FloatEnum
@@ -60,4 +64,9 @@ class VelocityScale(FloatEnum):
     JOINT = 1.0
     """
     Unit: rad/s or m/s. A joint whose velocity limit is lower uses its velocity limit.
+    """
+
+    FILL_LEVEL = 0.05
+    """
+    Unit: 1/s, the normalized fill level of a container.
     """

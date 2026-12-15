@@ -103,7 +103,7 @@ class LinearStateRateSetup:
     Terminal state goal within the reachable cap.
     """
 
-    far_prediction_duration: float
+    prediction_duration: float
     """
     A prediction window in seconds longer than the control window.
     """
@@ -124,24 +124,22 @@ class LinearStateRateSetup:
         *,
         name: str = "fill_goal",
         goal_value: float | None = None,
-        prediction_duration: float | None = None,
         cruise_velocity: float = 1.0,
-        state_rate: sm.Scalar | None = None,
     ) -> TerminalStatePredictionConstraint:
         """
-        :return: A terminal constraint on the state; on :attr:`goal_value` over
-            :attr:`state_rate` unless given otherwise.
+        :return: A terminal constraint on the state over :attr:`state_rate` and
+            :attr:`prediction_duration`; on :attr:`goal_value` unless given otherwise.
         """
         return TerminalStatePredictionConstraint(
             name=name,
-            expression=self.state_rate if state_rate is None else state_rate,
+            expression=self.state_rate,
             quadratic_weight=1.0,
             cruise_velocity=cruise_velocity,
             velocity_scale=cruise_velocity,
             enforcement_strategy=TerminalStatePredictionStrategy,
             state_variable=self.state_degree_of_freedom.variables.position,
             goal_value=self.goal_value if goal_value is None else goal_value,
-            prediction_duration=prediction_duration,
+            prediction_duration=self.prediction_duration,
         )
 
     def strategy(
@@ -156,16 +154,21 @@ class LinearStateRateSetup:
             qp_controller_config=self.config,
         )
 
-    def held_joint_recursion(self, *, steps: int) -> float:
+    def rollout(self, *, steps: int, joint_velocities: list[float]) -> float:
         """
-        :return: The state after the given Euler steps of its rate with the joint held.
+        :param steps: Number of Euler steps.
+        :param joint_velocities: The joint velocity of each of the first steps; the
+            joint rests afterwards.
+        :return: The state after the given Euler steps of its rate.
         """
-        state = self.state_position
-        for _ in range(steps):
-            state += self.config.control_time_step.total_seconds() * (
-                self.joint_sensitivity * self.joint_position
-                + self.state_sensitivity * state
+        time_step = self.config.control_time_step.total_seconds()
+        state, joint = self.state_position, self.joint_position
+        for step in range(steps):
+            state += time_step * (
+                self.joint_sensitivity * joint + self.state_sensitivity * state
             )
+            if step < len(joint_velocities):
+                joint += time_step * joint_velocities[step]
         return state
 
     def reach(self, *, velocity: float, steps: int) -> float:
@@ -200,7 +203,7 @@ def linear_state_rate_setup() -> LinearStateRateSetup:
         joint_sensitivity=0.1,
         state_sensitivity=-0.5,
         goal_value=0.6,
-        far_prediction_duration=0.75,
+        prediction_duration=0.75,
     )
 
 
@@ -212,38 +215,33 @@ class TestTerminalStatePredictionRow:
     The QP row the strategy builds from a linear state rate.
     """
 
-    def test_matrix_scales_jacobian_per_block_with_normalized_weights(
+    def test_row_predicts_the_terminal_state_of_a_rollout(
         self, *, linear_state_rate_setup: LinearStateRateSetup
     ) -> None:
         """
-        The row holds ``dt·df/dq`` scaled by each velocity block's normalized lookahead
-        weight, followed by zero-padded jerk columns.
+        For a linear rate, the free response plus the row times the joint velocities is
+        the state a rollout with those velocities reaches at the end of the window.
         """
         setup = linear_state_rate_setup
         config = setup.config
         constraint = setup.constraint()
+        joint_velocities = [
+            0.3 * (block + 1) for block in range(config.control_horizon)
+        ]
 
         matrix = np.array(
             setup.strategy(constraints=[constraint]).create_matrix().evaluate()
         ).flatten()
+        free_response = constraint.predicted_value(config=config).evaluate()[0]
 
-        expected_weights = [
-            weight.evaluate()[0]
-            for weight in LinearizedScalarStateModel.window_normalized_weights(
-                weights=constraint.state_model(config=config).lookahead_weights(),
-                prediction_steps=config.control_horizon,
-            )
-        ]
-        time_step = config.control_time_step.total_seconds()
-        assert matrix.shape == (config.control_horizon + config.prediction_horizon,)
-        assert matrix[: config.control_horizon] == pytest.approx(
-            [
-                time_step * setup.joint_sensitivity * weight
-                for weight in expected_weights
-            ]
-        )
+        steps = constraint.prediction_steps(config=config)
         assert matrix[config.control_horizon :] == pytest.approx(
             [0.0] * config.prediction_horizon
+        )
+        assert free_response + matrix[: config.control_horizon] @ np.array(
+            joint_velocities
+        ) == pytest.approx(
+            setup.rollout(steps=steps, joint_velocities=joint_velocities)
         )
 
     def test_equality_bound_is_goal_minus_free_response(
@@ -262,7 +260,10 @@ class TestTerminalStatePredictionRow:
 
         assert bound == pytest.approx(
             setup.goal_value
-            - setup.held_joint_recursion(steps=setup.config.control_horizon)
+            - setup.rollout(
+                steps=setup.constraint().prediction_steps(config=setup.config),
+                joint_velocities=[],
+            )
         )
 
 
@@ -275,26 +276,6 @@ class TestPredictionWindow:
     control horizon the velocities span.
     """
 
-    def test_velocity_blocks_sum_to_the_prediction_window(
-        self, *, linear_state_rate_setup: LinearStateRateSetup
-    ) -> None:
-        """
-        The row's gain follows the prediction window, not the controller's horizon.
-        """
-        setup = linear_state_rate_setup
-        config = setup.config
-        constraint = setup.constraint(prediction_duration=setup.far_prediction_duration)
-
-        matrix = np.array(
-            setup.strategy(constraints=[constraint]).create_matrix().evaluate()
-        ).flatten()
-
-        assert matrix[: config.control_horizon].sum() == pytest.approx(
-            config.control_time_step.total_seconds()
-            * setup.joint_sensitivity
-            * constraint.prediction_steps(config=config)
-        )
-
     def test_equality_bound_is_capped_to_the_prediction_window(
         self, *, linear_state_rate_setup: LinearStateRateSetup
     ) -> None:
@@ -302,11 +283,7 @@ class TestPredictionWindow:
         The cap is what the state can change within the prediction window.
         """
         setup = linear_state_rate_setup
-        constraint = setup.constraint(
-            name="far_goal",
-            goal_value=5.0,
-            prediction_duration=setup.far_prediction_duration,
-        )
+        constraint = setup.constraint(name="far_goal", goal_value=5.0)
 
         bound = (
             setup.strategy(constraints=[constraint])
@@ -328,8 +305,23 @@ class TestPredictionWindow:
 @dataclass(kw_only=True)
 class FlowingPourSetup:
     """
-    A pouring equation at an operating point at which liquid flows, and the
-    discretization its linearized model uses.
+    A pouring container whose tilt and fill are degrees of freedom of a world, at an
+    operating point at which liquid flows.
+    """
+
+    world: World
+    """
+    The world holding the tilt and the fill.
+    """
+
+    tilt_connection: ScrewAxisConnection
+    """
+    The joint tilting the container.
+    """
+
+    fill_connection: ScrewAxisConnection
+    """
+    The passive degree of freedom holding the fill level.
     """
 
     equation: PouringEquation
@@ -342,24 +334,9 @@ class FlowingPourSetup:
     Horizontal distance from the container's tilt axis to its lip, in metres.
     """
 
-    tilt: float
+    config: QPControllerConfig
     """
-    Tilt at the operating point, well above the onset so both partials are non-zero.
-    """
-
-    fill: float
-    """
-    Fill level at the operating point.
-    """
-
-    time_step: float
-    """
-    Time step of the linearized model.
-    """
-
-    control_horizon: int
-    """
-    Control horizon of the linearized model.
+    The controller the linearized model steps with.
     """
 
     prediction_steps: int
@@ -367,64 +344,55 @@ class FlowingPourSetup:
     State steps of the far-looking model, more than its control horizon.
     """
 
-    def rate(self, *, tilt: float, fill: float) -> float:
+    @property
+    def fill_velocity(self) -> sm.Scalar:
         """
-        :return: The nonlinear fill velocity at the given point.
+        The container's fill velocity over the tilt and fill of the world.
         """
         return self.equation.fill_velocity(
-            tilt=sm.Scalar(tilt), fill=sm.Scalar(fill), lip_offset=self.lip_offset
-        ).evaluate()[0]
-
-    @property
-    def fill_sensitivity(self) -> float:
-        """
-        ``df/dfill`` at the operating point.
-        """
-        fill = sm.FloatVariable("fill")
-        velocity = self.equation.fill_velocity(
-            tilt=sm.Scalar(self.tilt), fill=fill, lip_offset=self.lip_offset
-        )
-        return (
-            velocity.jacobian(variables=[fill])[0, 0]
-            .substitute(old_variables=[fill], new_variables=[sm.Scalar(self.fill)])
-            .evaluate()[0]
+            tilt=self.tilt_connection.dof.variables.position,
+            fill=self.fill_connection.dof.variables.position,
+            lip_offset=self.lip_offset,
         )
 
-    def model(
-        self, *, state_velocity: float, prediction_steps: int
-    ) -> LinearizedScalarStateModel:
+    def model(self) -> LinearizedScalarStateModel:
         """
-        :return: The linearized model at the operating point with the given rate.
+        :return: The fill velocity linearized at the world's current state.
         """
         return LinearizedScalarStateModel(
-            state_value=sm.Scalar(self.fill),
-            state_velocity=sm.Scalar(state_velocity),
-            state_sensitivity=sm.Scalar(self.fill_sensitivity),
-            time_step=self.time_step,
-            control_horizon=self.control_horizon,
-            prediction_steps=prediction_steps,
+            state_value=self.fill_connection.dof.variables.position,
+            state_velocity=self.fill_velocity,
+            config=self.config,
+            prediction_steps=self.prediction_steps,
         )
 
-    def nonlinear_rollout(self, *, tilt_velocity: float, steps: int) -> float:
+    def held_tilt_rollout(self, *, steps: int) -> float:
         """
-        :return: The fill after a forward-Euler rollout of the nonlinear equation.
+        :return: The fill after a forward-Euler rollout of the nonlinear fill velocity
+            with the tilt held; the world's state is left as it was.
         """
-        fill = self.fill
-        tilt = self.tilt
+        start = self.fill_connection.position
+        time_step = self.config.control_time_step.total_seconds()
+        fill_velocity = self.fill_velocity
         for _ in range(steps):
-            fill += self.time_step * self.rate(tilt=tilt, fill=fill)
-            tilt += tilt_velocity * self.time_step
+            fill = (
+                self.fill_connection.position + time_step * fill_velocity.evaluate()[0]
+            )
+            JointState.from_mapping(mapping={self.fill_connection: fill}).apply_to(
+                world=self.world
+            )
+        JointState.from_mapping(mapping={self.fill_connection: start}).apply_to(
+            world=self.world
+        )
         return fill
 
-    def expected_lookahead_weights(
-        self, *, decay: float, prediction_steps: int
-    ) -> list[float]:
+    def expected_lookahead_weights(self, *, decay: float) -> list[float]:
         """
         :return: ``sum_{k=0}^{N-2-i} decay^k`` for every velocity block ``i``.
         """
         return [
-            sum(decay**power for power in range(prediction_steps - 1 - block))
-            for block in range(self.control_horizon)
+            sum(decay**power for power in range(self.prediction_steps - 1 - block))
+            for block in range(self.config.control_horizon)
         ]
 
 
@@ -433,13 +401,21 @@ def flowing_pour_setup() -> FlowingPourSetup:
     """
     A container pouring at a tilt well above its onset.
     """
+    world = World()
+    with world.modify_world():
+        world.add_body(body=Body(name=PrefixedName(name="map")))
+    tilt_connection = _prismatic_connection(world=world, name="tilt_body")
+    fill_connection = _prismatic_connection(world=world, name="fill_body")
+    JointState.from_mapping(
+        mapping={tilt_connection: 1.3, fill_connection: 0.8}
+    ).apply_to(world=world)
     return FlowingPourSetup(
+        world=world,
+        tilt_connection=tilt_connection,
+        fill_connection=fill_connection,
         equation=PouringEquation(container_height=0.2, outflow_rate_constant=1.0),
         lip_offset=0.04,
-        tilt=1.3,
-        fill=0.8,
-        time_step=0.05,
-        control_horizon=5,
+        config=QPControllerConfig.create_with_simulation_defaults(),
         prediction_steps=12,
     )
 
@@ -458,20 +434,14 @@ class TestPredictionBeyondTheControlWindow:
         over the control window.
         """
         setup = flowing_pour_setup
-        model = setup.model(
-            state_velocity=setup.rate(tilt=setup.tilt, fill=setup.fill),
-            prediction_steps=setup.prediction_steps,
-        )
 
-        predicted = model.free_response().evaluate()[0]
+        predicted = setup.model().free_response().evaluate()[0]
 
         assert predicted == pytest.approx(
-            setup.nonlinear_rollout(tilt_velocity=0.0, steps=setup.prediction_steps),
-            abs=1e-2,
+            setup.held_tilt_rollout(steps=setup.prediction_steps), abs=1e-2
         )
         assert predicted != pytest.approx(
-            setup.nonlinear_rollout(tilt_velocity=0.0, steps=setup.control_horizon),
-            abs=1e-3,
+            setup.held_tilt_rollout(steps=setup.config.control_horizon), abs=1e-3
         )
 
     def test_lookahead_weights_count_the_state_steps_after_each_block(
@@ -482,16 +452,12 @@ class TestPredictionBeyondTheControlWindow:
         is no longer weightless.
         """
         setup = flowing_pour_setup
-        model = setup.model(state_velocity=0.0, prediction_steps=setup.prediction_steps)
+        model = setup.model()
         decay = model.decay.evaluate()[0]
 
         weights = [weight.evaluate()[0] for weight in model.lookahead_weights()]
 
-        assert weights == pytest.approx(
-            setup.expected_lookahead_weights(
-                decay=decay, prediction_steps=setup.prediction_steps
-            )
-        )
+        assert weights == pytest.approx(setup.expected_lookahead_weights(decay=decay))
         assert weights[-1] > 0.0
 
 
@@ -560,6 +526,7 @@ class FedReceiverSetup:
             enforcement_strategy=TerminalStatePredictionStrategy,
             state_variable=self.joint_and_receiver.state_degree_of_freedom.variables.position,
             goal_value=goal_value,
+            prediction_duration=self.joint_and_receiver.prediction_duration,
             coupled_states=coupled_states,
         )
 
@@ -625,5 +592,5 @@ class TestCoupledSourceInThePrediction:
         predicted = constraint.predicted_value(config=config).evaluate()[0]
 
         assert predicted == pytest.approx(
-            setup.held_joint_recursion(steps=config.control_horizon)
+            setup.held_joint_recursion(steps=constraint.prediction_steps(config=config))
         )

@@ -19,6 +19,7 @@ from krrood.symbolic_math.symbolic_math import FloatVariable, Matrix, Scalar, Ve
 from giskardpy.qp.constraint import GiskardEqualityConstraint, LargeNumber
 from giskardpy.qp.dof_limits import DirectLimits
 from giskardpy.qp.enforcement_strategy import IntegralStrategy, normalize_slack_weight
+from giskardpy.qp.exceptions import PredictionWindowWithinControlHorizonError
 
 if TYPE_CHECKING:
     from giskardpy.qp.qp_controller_config import QPControllerConfig
@@ -33,41 +34,52 @@ class LinearizedScalarStateModel:
 
     .. math::
 
-        x_{k+1} = \lambda x_k + c + \Delta t \, a \, \delta u_k, \qquad
+        x_{k+1} = \lambda x_k + c + \Delta t \, a \, \delta q_k, \qquad
         \lambda = 1 + \Delta t \, \frac{\partial f}{\partial x}, \quad
         c = \Delta t \Bigl(f_0 - \frac{\partial f}{\partial x} x_0\Bigr), \quad
         a = \frac{\partial f}{\partial q}
 
-    The joints move during the control horizon only and rest for the remaining steps.
+    :math:`x_k` is the state after :math:`k` steps and :math:`x_0` its current value,
+    :math:`f_0` the current rate, :math:`\lambda` the share of the state carried into the
+    next step, :math:`c` the change per step the current rate causes with the joints
+    held, :math:`a` how strongly the joints change the rate and :math:`\delta q_k` how
+    far the joints have moved by step :math:`k`. The joints move during the control
+    horizon only and rest for the remaining steps.
     """
 
-    state_value: Scalar
+    state_value: FloatVariable
     r"""
-    Current state value :math:`x_0` (passive DOF position).
+    Current state value :math:`x_0`, the position of a passive degree of freedom.
     """
 
     state_velocity: Scalar
-    r"""Current ODE rate :math:`f_0 = f(x_0, q_0)`."""
-
-    state_sensitivity: Scalar
     r"""
-    Partial derivative :math:`\partial f / \partial x` at the operating point.
+    The state's rate :math:`f(x, q)`, evaluated at the current state as :math:`f_0`.
     """
 
-    time_step: float
+    config: QPControllerConfig
     """
-    MPC discretization step dt in seconds.
-    """
-
-    control_horizon: int
-    """
-    Number of velocity decision steps M over which commands are applied.
+    The controller whose time step and control horizon the model steps with.
     """
 
     prediction_steps: int
     """
     Number of state steps N the terminal state is predicted over.
     """
+
+    @property
+    def time_step(self) -> float:
+        """
+        Length of one step in seconds.
+        """
+        return self.config.control_time_step.total_seconds()
+
+    @property
+    def state_sensitivity(self) -> Scalar:
+        r"""
+        Partial derivative :math:`\partial f / \partial x` at the current state.
+        """
+        return self.state_velocity.jacobian(variables=[self.state_value])[0, 0]
 
     @property
     def decay(self) -> Scalar:
@@ -103,50 +115,7 @@ class LinearizedScalarStateModel:
         """
         return [
             self._decay_series(highest_power=self.prediction_steps - 2 - block)
-            for block in range(self.control_horizon)
-        ]
-
-    def normalized_lookahead_weights(self) -> list[Scalar]:
-        """
-        :return: The :meth:`lookahead_weights`, rescaled to the prediction window by
-            :meth:`window_normalized_weights`.
-        """
-        return self.window_normalized_weights(
-            weights=self.lookahead_weights(), prediction_steps=self.prediction_steps
-        )
-
-    @staticmethod
-    def window_normalized_weights(
-        *,
-        weights: list[Scalar],
-        prediction_steps: int,
-        minimum_weight_sum: float = 1e-9,
-    ) -> list[Scalar]:
-        """
-        Rescale lookahead weights so their sum has the magnitude ``prediction_steps``,
-        keeping each weight's sign. The sum sets the row's gain; summing to the
-        prediction window keeps that gain the same whatever the control horizon.
-
-        :param weights: Lookahead weights from :meth:`lookahead_weights`.
-        :param prediction_steps: Number of predicted state steps the sum's magnitude is
-            scaled to.
-        :param minimum_weight_sum: Smallest magnitude of the weight sum that is still
-            rescaled; weights summing to less are kept as they are.
-        :return: The rescaled weights.
-        """
-        total = sm.Scalar(0.0)
-        for weight in weights:
-            total = total + weight
-        window = sm.Scalar(float(prediction_steps))
-        magnitude = abs(total)
-        return [
-            sm.if_less(
-                magnitude,
-                sm.Scalar(minimum_weight_sum),
-                weight,
-                weight * window / magnitude,
-            )
-            for weight in weights
+            for block in range(self.config.control_horizon)
         ]
 
     def _decay_series(self, *, highest_power: int) -> Scalar:
@@ -261,10 +230,9 @@ class TerminalStatePredictionConstraint(GiskardEqualityConstraint):
     Target state value at the end of the prediction window.
     """
 
-    prediction_duration: float | None = None
+    prediction_duration: float
     """
-    Length of the prediction window in seconds; ``None`` predicts to the end of the
-    control horizon.
+    Length of the prediction window in seconds; it must reach past the control horizon.
     """
 
     coupled_states: list[CoupledState] = field(default_factory=list)
@@ -282,15 +250,19 @@ class TerminalStatePredictionConstraint(GiskardEqualityConstraint):
     def prediction_steps(self, *, config: QPControllerConfig) -> int:
         """
         :param config: The controller the constraint runs in.
-        :return: Number of state steps the prediction window spans, at least one; the
-            control horizon when the constraint names no window.
+        :return: Number of state steps the prediction window spans.
+        :raises PredictionWindowWithinControlHorizonError: if the window does not reach
+            past the control horizon, so the last velocity blocks would not affect the
+            prediction.
         """
-        if self.prediction_duration is None:
-            return config.control_horizon
-        return max(
-            1,
-            round(self.prediction_duration / config.control_time_step.total_seconds()),
+        steps = round(
+            self.prediction_duration / config.control_time_step.total_seconds()
         )
+        if steps <= config.control_horizon:
+            raise PredictionWindowWithinControlHorizonError(
+                prediction_steps=steps, control_horizon=config.control_horizon
+            )
+        return steps
 
     def state_model(self, *, config: QPControllerConfig) -> LinearizedScalarStateModel:
         """
@@ -300,11 +272,7 @@ class TerminalStatePredictionConstraint(GiskardEqualityConstraint):
         return LinearizedScalarStateModel(
             state_value=self.state_variable,
             state_velocity=self.expression,
-            state_sensitivity=self.expression.jacobian(variables=[self.state_variable])[
-                0, 0
-            ],
-            time_step=config.control_time_step.total_seconds(),
-            control_horizon=config.control_horizon,
+            config=config,
             prediction_steps=self.prediction_steps(config=config),
         )
 
@@ -367,18 +335,16 @@ class TerminalStatePredictionRow:
         r"""
         :param position_variables: The joint position variables of the velocity columns.
         :param jerk_columns: Number of jerk columns, padded with zeros.
-        :return: The row: :math:`\Delta t \, \partial f / \partial q` per velocity
-            block, scaled by the block's
-            :meth:`LinearizedScalarStateModel.normalized_lookahead_weights` lookahead
-            weight.
+        :return: The row: the change of the terminal state per velocity of each block,
+            :math:`\Delta t^2 \, \partial f / \partial q \, G_{N-2-i}`. One
+            :math:`\Delta t` turns the velocity into a joint displacement, the other
+            the rate it changes into a change of the state.
         """
-        jacobian = (
-            sm.Vector([self.constraint.expression]).jacobian(
-                variables=position_variables
-            )
-            * self.config.control_time_step.total_seconds()
-        )
-        weights = self.state_model.normalized_lookahead_weights()
+        time_step = self.config.control_time_step.total_seconds()
+        jacobian = sm.Vector([self.constraint.expression]).jacobian(
+            variables=position_variables
+        ) * (time_step * time_step)
+        weights = self.state_model.lookahead_weights()
         return sm.Matrix.hstack(
             list_of_matrices=[jacobian * weight for weight in weights]
             + [sm.Matrix.zeros(rows=jacobian.shape[0], columns=jerk_columns)]

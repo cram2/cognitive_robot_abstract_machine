@@ -41,7 +41,7 @@ from giskardpy.motion_statechart.mixins import (
     HasCruiseVelocityParameter,
     HasWeightParameter,
 )
-from giskardpy.motion_statechart.weights import DefaultWeights
+from giskardpy.motion_statechart.weights import DefaultWeights, VelocityScale
 from giskardpy.qp.terminal_state_prediction_strategy import CoupledState
 
 # %% pour stream
@@ -215,6 +215,7 @@ class TerminalFillConstraintTask(
             goal_value=self.goal_value,
             quadratic_weight=self.weight,
             cruise_velocity=self.cruise_velocity,
+            velocity_scale=VelocityScale.FILL_LEVEL,
             prediction_duration=self.prediction_duration,
             coupled_states=self._coupled_states(),
         )
