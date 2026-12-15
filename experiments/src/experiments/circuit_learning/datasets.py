@@ -14,6 +14,7 @@ import tarfile
 import urllib.request
 from abc import ABC, abstractmethod
 from collections import Counter
+import dataclasses
 from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
 from pathlib import Path
@@ -25,7 +26,7 @@ from krrood.random_events.set import Set
 from krrood.random_events.variable import Continuous, Symbolic, Variable
 from sklearn.datasets import fetch_openml
 from sortedcontainers import SortedSet
-from typing_extensions import Any
+from typing_extensions import Any, Self
 
 # %% names
 
@@ -111,6 +112,19 @@ class BenchmarkDataset:
         :return: Whether every variable is symbolic.
         """
         return all(isinstance(variable, Symbolic) for variable in self.variables)
+
+    def select_training_rows(self, *, positions: np.ndarray) -> Self:
+        """
+        :param positions: Positions of training rows, a row repeated as often as its
+            position is.
+        :return: The dataset with only these training rows, over the same
+            :attr:`variables`.
+        """
+        selected = dataclasses.replace(
+            self, train=self.train.iloc[positions].reset_index(drop=True)
+        )
+        selected.variables = self.variables
+        return selected
 
     def encoded(self, *, frame: pd.DataFrame) -> np.ndarray:
         """

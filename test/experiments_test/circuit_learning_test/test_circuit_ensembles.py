@@ -1,0 +1,216 @@
+"""
+Tests of the bagged and boosted ensembles of the circuit learning benchmark, which mix
+the circuits another method learned under one sum unit.
+"""
+
+from __future__ import annotations
+
+# %% imports
+import numpy as np
+import pytest
+from scipy.special import logsumexp
+
+from experiments.circuit_learning.datasets import BenchmarkDataset
+from experiments.circuit_learning.methods import (
+    BaggedEnsemble,
+    BenchmarkMethods,
+    BoostedEnsemble,
+    EnsembleKind,
+    EnsembleOfLearnedCircuits,
+    JointProbabilityTreeBaseline,
+    LearningMethod,
+    TrainingContext,
+)
+from experiments.circuit_learning.settings import ComputationSetting
+from krrood.probabilistic_models.learning.parameters.training_schedule import (
+    Convergence,
+)
+
+
+@pytest.fixture
+def context() -> TrainingContext:
+    """
+    :return: Limits that every method of these tests trains within.
+    """
+    return TrainingContext(
+        convergence=Convergence(maximum_epochs=1), memory_budget_bytes=2**30
+    )
+
+
+@pytest.fixture
+def tree_method() -> JointProbabilityTreeBaseline:
+    """
+    :return: Joint probability trees with few leaves, fast to learn.
+    """
+    return JointProbabilityTreeBaseline(minimum_samples_per_leaf=0.2)
+
+
+# %% registration
+
+
+@pytest.mark.parametrize("ensemble_type", [BaggedEnsemble, BoostedEnsemble])
+def test_every_registered_ensemble_is_found_by_its_name(ensemble_type):
+    """
+    Every ensemble the benchmark lists is named after its kind and the method it wraps,
+    and is found by that name.
+    """
+    methods = BenchmarkMethods()
+    ensembles = [
+        method for method in methods.methods if isinstance(method, ensemble_type)
+    ]
+
+    for ensemble in ensembles:
+        assert methods.find(name=ensemble.name) is ensemble
+        assert ensemble.name == LearningMethod(
+            f"{ensemble.method.name}, {ensemble.kind}"
+        )
+    assert {ensemble.method.name for ensemble in ensembles} == {
+        LearningMethod.JOINT_PROBABILITY_TREE,
+        LearningMethod.HIDDEN_CHOW_LIU_TREE,
+        LearningMethod.LEARN_SUM_PRODUCT_NETWORK,
+        LearningMethod.STRUDEL,
+    }
+
+
+def test_an_ensemble_learns_in_the_settings_of_its_method(tree_method):
+    """
+    An ensemble learns in the settings, and from the datasets, its method does.
+    """
+    ensemble = BaggedEnsemble(method=tree_method)
+
+    assert ensemble.settings() == tree_method.settings()
+    assert ensemble.kind is EnsembleKind.BAGGING
+
+
+# %% training rows
+
+
+def test_selected_training_rows_keep_the_variables(dataset):
+    """
+    Selecting training rows repeats them as often as their positions and keeps the
+    variables of every split.
+    """
+    positions = np.array([0, 0, 3])
+
+    selected = dataset.select_training_rows(positions=positions)
+
+    assert selected.variables is dataset.variables
+    assert selected.train.equals(dataset.train.iloc[positions].reset_index(drop=True))
+    assert selected.validation is dataset.validation
+
+
+# %% bagging
+
+
+def learned_log_likelihoods(
+    *,
+    ensemble: EnsembleOfLearnedCircuits,
+    dataset: BenchmarkDataset,
+    context: TrainingContext,
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    :return: The log-likelihood of every test row under the learned ensemble, and under
+        every component of its root.
+    """
+    setting = ComputationSetting.host()
+    circuit = ensemble.learn(dataset=dataset, setting=setting, context=context).circuit
+    rows = setting.asarray(rows=dataset.encoded(frame=dataset.test))
+    return np.asarray(circuit.log_likelihood(events=rows)), np.stack(
+        [
+            np.asarray(component.log_likelihood(events=rows))
+            for component in circuit.root_mixture_components()
+        ]
+    )
+
+
+def test_bagging_weights_its_components_equally(dataset, tree_method, context):
+    """
+    A bagged ensemble is the uniform mixture of as many components as it learns.
+    """
+    ensemble = BaggedEnsemble(method=tree_method, number_of_components=3)
+
+    log_likelihoods, component_log_likelihoods = learned_log_likelihoods(
+        ensemble=ensemble, dataset=dataset, context=context
+    )
+
+    assert len(component_log_likelihoods) == ensemble.number_of_components
+    assert log_likelihoods == pytest.approx(
+        logsumexp(component_log_likelihoods, axis=0) - np.log(3)
+    )
+
+
+def test_bagging_is_reproducible_from_its_seed(dataset, tree_method, context):
+    """
+    The same seed sequence learns the same ensemble.
+    """
+    first, _ = learned_log_likelihoods(
+        ensemble=BaggedEnsemble(method=tree_method, number_of_components=2),
+        dataset=dataset,
+        context=context,
+    )
+    second, _ = learned_log_likelihoods(
+        ensemble=BaggedEnsemble(method=tree_method, number_of_components=2),
+        dataset=dataset,
+        context=context,
+    )
+
+    assert first == pytest.approx(second)
+
+
+# %% boosting
+
+
+def test_inverse_likelihoods_weigh_the_rows():
+    """
+    A row half as likely is drawn twice as often, and an impossible row as often as the
+    least likely possible one.
+    """
+    weights = BoostedEnsemble.row_weights(
+        log_likelihoods=np.log(np.array([0.5, 0.25, 0.0]))
+    )
+
+    assert weights == pytest.approx([0.2, 0.4, 0.4])
+
+
+@pytest.mark.parametrize(
+    ("component_likelihoods", "expected_weight"),
+    [([0.8, 0.2], 0.5), ([0.1, 0.4], 0.0), ([0.4, 0.9], 1.0)],
+)
+def test_component_weight_maximizes_the_training_likelihood(
+    tree_method, component_likelihoods, expected_weight
+):
+    """
+    A component as good as the ensemble on mirrored rows gets half the weight, one worse
+    everywhere none, and one better everywhere all of it.
+    """
+    weight = BoostedEnsemble(method=tree_method).component_weight(
+        ensemble_log_likelihoods=np.log([0.2, 0.8]),
+        component_log_likelihoods=np.log(component_likelihoods),
+    )
+
+    assert weight == pytest.approx(expected_weight)
+
+
+def test_boosting_does_not_lower_the_training_likelihood(dataset, tree_method, context):
+    """
+    Every boosting round mixes its component in with the weight that maximizes the
+    training log-likelihood, so more rounds fit the training rows at least as well.
+    """
+    setting = ComputationSetting.host()
+    rows = setting.asarray(rows=dataset.encoded(frame=dataset.train))
+
+    def mean_training_log_likelihood(number_of_components: int) -> float:
+        """
+        :param number_of_components: The number of boosting rounds.
+        :return: The mean training log-likelihood of the boosted ensemble.
+        """
+        circuit = (
+            BoostedEnsemble(
+                method=tree_method, number_of_components=number_of_components
+            )
+            .learn(dataset=dataset, setting=setting, context=context)
+            .circuit
+        )
+        return float(np.mean(np.asarray(circuit.log_likelihood(events=rows))))
+
+    assert mean_training_log_likelihood(3) >= mean_training_log_likelihood(1) - 1e-9
