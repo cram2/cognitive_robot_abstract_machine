@@ -15,6 +15,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.sparse import csr_array
 from sortedcontainers import SortedSet
+from typing_extensions import Self
 
 from krrood.probabilistic_models.learning.structure.exceptions import NoRowsToFitError
 from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
@@ -102,7 +103,7 @@ class ConstraintPartition(Partition):
 
 
 @dataclass(eq=False, kw_only=True)
-class RandomConditioningRegionGraph(BipartiteRegionGraph):
+class RandomConditioningRegionGraph(BipartiteRegionGraph, DependsOnSeedSequence):
     """
     A random region graph whose regions are split horizontally by logical constraints,
     every partition then vertically into a region over the constrained variables and a
@@ -116,8 +117,39 @@ class RandomConditioningRegionGraph(BipartiteRegionGraph):
 
     ordering: list[int]
     """
-    The order of the columns, in which the constrained columns of a region are drawn
-    when the circuit is structured decomposable.
+    The order of the columns that the columns of every region follow.
+    """
+
+    states: npt.NDArray[np.int64]
+    """
+    The state of every column in every training row the graph partitions.
+    """
+
+    conjunction_length: int = 2
+    """
+    The number of columns a logical constraint assigns a state to (the paper's *l*).
+    """
+
+    number_of_constraints: int = 2
+    """
+    The most constraints a region is split by, one partition each and one for the rest
+    (the paper's *k*).
+    """
+
+    minimum_rows: int = 64
+    """
+    The fewest rows a constraint's partition and the rest each keep (the paper's δ).
+    """
+
+    maximum_leaf_regions: int = 200
+    """
+    The number of leaf regions past which the graph grows no further.
+    """
+
+    constrains_leading_columns: bool = False
+    """
+    Whether every region is split on its first columns in :attr:`ordering` instead of
+    random ones, so that the graph respects one vtree.
     """
 
     def columns(self, *, region: VariableRegion) -> tuple[int, ...]:
@@ -199,6 +231,126 @@ class RandomConditioningRegionGraph(BipartiteRegionGraph):
             for column in self.columns(region=region)
         ]
         return max(constrained_positions, default=-1) + 1
+
+    def create_random_region_graph(self) -> Self:
+        """
+        Grow the graph, in place, from a root over every row and column by splitting a
+        random leaf region over remaining columns, until more than
+        :attr:`maximum_leaf_regions` regions are leaves or none can be split.
+
+        :return: This region graph.
+        """
+        generator = self.seed_sequence.random_number_generator()
+        root = self.region_over(
+            columns=tuple(self.ordering), rows=np.arange(len(self.states))
+        )
+        self.add_node(node=root)
+        splittable = [root]
+        number_of_leaf_regions = 1
+        while splittable and number_of_leaf_regions <= self.maximum_leaf_regions:
+            region = splittable.pop(int(generator.integers(len(splittable))))
+            columns = self.columns(region=region)
+            if len(columns) < self.conjunction_length:
+                continue
+            remaining = self.split(
+                region=region,
+                constrained_columns=self.constrained_columns(
+                    columns=columns, generator=generator
+                ),
+                generator=generator,
+            )
+            if remaining is None:
+                continue
+            number_of_partitions = len(self.partitions(region=region))
+            number_of_leaf_regions += number_of_partitions + len(remaining) - 1
+            splittable.extend(remaining)
+        return self
+
+    def constrained_columns(
+        self, *, columns: tuple[int, ...], generator: np.random.Generator
+    ) -> tuple[int, ...]:
+        """
+        :param columns: The columns of a region, at least :attr:`conjunction_length`.
+        :param generator: The source of the random choice.
+        :return: The first columns if :attr:`constrains_leading_columns`, else random
+            ones, in the order of the columns.
+        """
+        if self.constrains_leading_columns:
+            return columns[: self.conjunction_length]
+        chosen = set(
+            generator.choice(
+                columns, size=self.conjunction_length, replace=False
+            ).tolist()
+        )
+        return tuple(column for column in columns if column in chosen)
+
+    def split(
+        self,
+        *,
+        region: SliceRegion,
+        constrained_columns: tuple[int, ...],
+        generator: np.random.Generator,
+    ) -> list[SliceRegion] | None:
+        """
+        Split the region into up to :attr:`number_of_constraints` partitions of the rows
+        that satisfy a constraint over the constrained columns and the partition of the
+        rest, each with at least :attr:`minimum_rows` rows (Algorithm 2 of
+        :cite:`dimauro2021random`), the constraints tried in random order.
+
+        :param region: A leaf region.
+        :param constrained_columns: The columns the constraints assign.
+        :param generator: The source of the order the constraints are tried in.
+        :return: The new regions over the columns left unconstrained, ``None`` if no
+            constraint qualifies and the region stays a leaf.
+        """
+        assignments, assignment_of_rows, counts = np.unique(
+            self.states[np.ix_(region.rows, constrained_columns)],
+            axis=0,
+            return_inverse=True,
+            return_counts=True,
+        )
+        assignment_of_rows = assignment_of_rows.reshape(-1)
+        rows_left = len(region.rows)
+        accepted = []
+        for assignment in generator.permutation(len(assignments)).tolist():
+            if len(accepted) == self.number_of_constraints:
+                break
+            count = int(counts[assignment])
+            if count >= self.minimum_rows and rows_left - count >= self.minimum_rows:
+                accepted.append(assignment)
+                rows_left -= count
+        if not accepted:
+            return None
+        remaining_columns = tuple(
+            column
+            for column in self.columns(region=region)
+            if column not in constrained_columns
+        )
+        rows_of_partitions = [
+            (tuple(assignments[assignment].tolist()), assignment_of_rows == assignment)
+            for assignment in accepted
+        ] + [(None, ~np.isin(assignment_of_rows, accepted))]
+        remaining = []
+        for constraint, in_partition in rows_of_partitions:
+            partition = ConstraintPartition(
+                rows=region.rows[in_partition], constraint=constraint
+            )
+            self.add_edge(parent=region, child=partition)
+            self.add_edge(
+                parent=partition,
+                child=ConstrainedRegion(
+                    variables=SortedSet(
+                        self.variables[column] for column in constrained_columns
+                    )
+                ),
+            )
+            if remaining_columns:
+                remaining_region = self.region_over(
+                    columns=remaining_columns, rows=partition.rows
+                )
+                self.add_edge(parent=partition, child=remaining_region)
+                remaining.append(remaining_region)
+        return remaining
 
 
 # %% vtree
@@ -737,13 +889,17 @@ class LearnExtremelyRandomizedCircuit(StateDiscretization, DependsOnSeedSequence
             else list(range(states.shape[1]))
         )
         return [
-            self.random_region_graph(
-                region_graph=RandomConditioningRegionGraph(
-                    variables=variables, ordering=ordering
-                ),
+            RandomConditioningRegionGraph(
+                variables=variables,
+                ordering=ordering,
                 states=states,
-                generator=seed_sequence.random_number_generator(),
-            )
+                conjunction_length=self.conjunction_length,
+                number_of_constraints=self.number_of_constraints,
+                minimum_rows=self.minimum_rows,
+                maximum_leaf_regions=self.maximum_leaf_regions,
+                constrains_leading_columns=self.structured_decomposable,
+                seed_sequence=seed_sequence,
+            ).create_random_region_graph()
             for seed_sequence in self.seed_sequence.children(
                 number=self.number_of_components
             )
@@ -770,137 +926,3 @@ class LearnExtremelyRandomizedCircuit(StateDiscretization, DependsOnSeedSequence
             ordering.extend([first, *partners])
             remaining = [column for column in remaining if column not in partners]
         return ordering
-
-    def random_region_graph(
-        self,
-        *,
-        region_graph: RandomConditioningRegionGraph,
-        states: npt.NDArray[np.int64],
-        generator: np.random.Generator,
-    ) -> RandomConditioningRegionGraph:
-        """
-        Grow the region graph from a root over every row and column by splitting a
-        random leaf region over remaining columns, until more than
-        :attr:`maximum_leaf_regions` regions are leaves or none can be split.
-
-        :param region_graph: An empty region graph.
-        :param states: The state of every column in every training row.
-        :param generator: The source of the random choices.
-        :return: The region graph.
-        """
-        root = region_graph.region_over(
-            columns=tuple(region_graph.ordering), rows=np.arange(len(states))
-        )
-        region_graph.add_node(node=root)
-        splittable = [root]
-        number_of_leaf_regions = 1
-        while splittable and number_of_leaf_regions <= self.maximum_leaf_regions:
-            region = splittable.pop(int(generator.integers(len(splittable))))
-            columns = region_graph.columns(region=region)
-            if len(columns) < self.conjunction_length:
-                continue
-            remaining = self.split(
-                region_graph=region_graph,
-                region=region,
-                constrained_columns=self.constrained_columns(
-                    columns=columns, generator=generator
-                ),
-                states=states,
-                generator=generator,
-            )
-            if remaining is None:
-                continue
-            number_of_partitions = len(region_graph.partitions(region=region))
-            number_of_leaf_regions += number_of_partitions + len(remaining) - 1
-            splittable.extend(remaining)
-        return region_graph
-
-    def constrained_columns(
-        self, *, columns: tuple[int, ...], generator: np.random.Generator
-    ) -> tuple[int, ...]:
-        """
-        :param columns: The columns of a region, at least :attr:`conjunction_length`.
-        :param generator: The source of the random choice.
-        :return: The first columns when structured decomposable, else random ones, in
-            the order of the columns.
-        """
-        if self.structured_decomposable:
-            return columns[: self.conjunction_length]
-        chosen = set(
-            generator.choice(
-                columns, size=self.conjunction_length, replace=False
-            ).tolist()
-        )
-        return tuple(column for column in columns if column in chosen)
-
-    def split(
-        self,
-        *,
-        region_graph: RandomConditioningRegionGraph,
-        region: SliceRegion,
-        constrained_columns: tuple[int, ...],
-        states: npt.NDArray[np.int64],
-        generator: np.random.Generator,
-    ) -> list[SliceRegion] | None:
-        """
-        Split the region into up to :attr:`number_of_constraints` partitions of the rows
-        that satisfy a constraint over the constrained columns and the partition of the
-        rest, each with at least :attr:`minimum_rows` rows (Algorithm 2 of
-        :cite:`dimauro2021random`), the constraints tried in random order.
-
-        :param region_graph: The region graph of the region.
-        :param region: A leaf region.
-        :param constrained_columns: The columns the constraints assign.
-        :param states: The state of every column in every training row.
-        :param generator: The source of the order the constraints are tried in.
-        :return: The new regions over the columns left unconstrained, ``None`` if no
-            constraint qualifies and the region stays a leaf.
-        """
-        assignments, assignment_of_rows, counts = np.unique(
-            states[np.ix_(region.rows, constrained_columns)],
-            axis=0,
-            return_inverse=True,
-            return_counts=True,
-        )
-        assignment_of_rows = assignment_of_rows.reshape(-1)
-        rows_left = len(region.rows)
-        accepted = []
-        for assignment in generator.permutation(len(assignments)).tolist():
-            if len(accepted) == self.number_of_constraints:
-                break
-            count = int(counts[assignment])
-            if count >= self.minimum_rows and rows_left - count >= self.minimum_rows:
-                accepted.append(assignment)
-                rows_left -= count
-        if not accepted:
-            return None
-        remaining_columns = tuple(
-            column
-            for column in region_graph.columns(region=region)
-            if column not in constrained_columns
-        )
-        rows_of_partitions = [
-            (tuple(assignments[assignment].tolist()), assignment_of_rows == assignment)
-            for assignment in accepted
-        ] + [(None, ~np.isin(assignment_of_rows, accepted))]
-        remaining = []
-        for constraint, in_partition in rows_of_partitions:
-            partition = ConstraintPartition(
-                rows=region.rows[in_partition], constraint=constraint
-            )
-            region_graph.add_edge(parent=region, child=partition)
-            region_graph.add_edge(
-                parent=partition,
-                child=ConstrainedRegion(
-                    variables=SortedSet(
-                        region_graph.variables[column] for column in constrained_columns
-                    )
-                ),
-            )
-            if remaining_columns:
-                remaining_region = region_graph.region_over(
-                    columns=remaining_columns, rows=partition.rows
-                )
-                region_graph.add_edge(parent=partition, child=remaining_region)
-                remaining.append(remaining_region)
-        return remaining
