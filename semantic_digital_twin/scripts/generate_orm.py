@@ -36,9 +36,6 @@ from semantic_digital_twin.semantic_annotations.position_descriptions import (
 from semantic_digital_twin.spatial_computations.forward_kinematics import (
     ForwardKinematicsManager,
 )
-from semantic_digital_twin.collision_checking.disabled_collision_reasons import (
-    DisabledCollisionReasons,
-)
 from semantic_digital_twin.testing import StateChangeCounter
 from semantic_digital_twin.spatial_computations.raytracer import RayTracer
 from semantic_digital_twin.world import (
@@ -58,7 +55,6 @@ ignore_classes = {
     StateChangeCounter,
     ForwardKinematicsManager,
     RayTracer,
-    DisabledCollisionReasons,
     MeshFileStorage,
     semantic_digital_twin.adapters.procthor.procthor_resolver.ProcthorResolver,
     SemanticDirection,

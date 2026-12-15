@@ -16,6 +16,9 @@ from krrood_spatial_math.spatial_types import (
 from lxml import etree
 from typing_extensions import TYPE_CHECKING, Iterable
 
+from semantic_digital_twin.adapters.exceptions import (
+    DisabledPairsWithoutMatchingReasons,
+)
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionCheck
 from semantic_digital_twin.collision_checking.collision_rules import (
     SelfCollisionMatrixRule,
@@ -137,42 +140,73 @@ class CollisionSRDF:
             body without collision geometry are left out.
         """
         root = etree.parse(self.srdf_file).getroot()
-        rule = SelfCollisionMatrixRule(
+        return SelfCollisionMatrixRule(
             allowed_collision_bodies={
                 world.get_body_by_name(name=element.attrib[SRDFAttribute.LINK])
                 for element in root.iterfind(SRDFElement.DISABLE_ALL_COLLISIONS)
-            }
+            },
+            allowed_collision_pairs=set(self.load_disabled_pair_reasons(world=world)),
         )
-        for element in self.find_disabled_pairs(root=root):
+
+    def load_disabled_pair_reasons(
+        self, *, world: World
+    ) -> dict[CollisionCheck, DisableCollisionReason]:
+        """
+        Read why the file disables each pair of links.
+
+        :param world: The world whose bodies are matched to the links by name.
+        :return: The reason of each pair the file disables. A missing reason, or one that
+            is not known, is :attr:`DisableCollisionReason.Unknown`. Pairs with a body
+            without collision geometry are left out.
+        """
+        reasons = {}
+        for element in (
+            etree.parse(self.srdf_file)
+            .getroot()
+            .iterchildren(
+                SRDFElement.DISABLE_SELF_COLLISION, SRDFElement.DISABLE_COLLISIONS
+            )
+        ):
             body_a = world.get_body_by_name(
                 name=element.attrib[SRDFAttribute.FIRST_LINK]
             )
-            if not body_a.has_collision():
-                continue
             body_b = world.get_body_by_name(
                 name=element.attrib[SRDFAttribute.SECOND_LINK]
             )
-            if body_a == body_b or not body_b.has_collision():
+            if body_a == body_b or not (body_a.has_collision() and body_b.has_collision()):
                 continue
-            rule.allowed_collision_pairs.add(
-                CollisionCheck.create_for_bodies_with_collision(
-                    body_a=body_a, body_b=body_b
-                )
+            collision_check = CollisionCheck.create_for_bodies_with_collision(
+                body_a=body_a, body_b=body_b
             )
-        return rule
+            reasons[collision_check] = DisableCollisionReason(
+                element.get(SRDFAttribute.REASON)
+            )
+        return reasons
 
     def save_self_collision_matrix(
-        self, *, rule: SelfCollisionMatrixRule, robot_name: str
+        self,
+        *,
+        rule: SelfCollisionMatrixRule,
+        reasons: dict[CollisionCheck, DisableCollisionReason],
+        robot_name: str,
     ) -> None:
         """
         Replace the self-collision matrix saved in the file, and keep everything else.
-        A pair keeps the reason the file saved for it; a pair the file did not disable
-        gets :attr:`DisableCollisionReason.Unknown`. The file is created if it does not
-        exist, and may be empty.
+        The file is created if it does not exist, and may be empty.
 
         :param rule: The rule holding the matrix.
+        :param reasons: The reason of each pair the rule allows.
         :param robot_name: The name the file gives the robot.
+        :raises DisabledPairsWithoutMatchingReasons: If the reasons are not for exactly
+            the pairs the rule allows; the file is then left as it was.
         """
+        if reasons.keys() != rule.allowed_collision_pairs:
+            raise DisabledPairsWithoutMatchingReasons(
+                pairs_without_reason=list(rule.allowed_collision_pairs - reasons.keys()),
+                reasons_of_enabled_pairs=list(
+                    reasons.keys() - rule.allowed_collision_pairs
+                ),
+            )
         tree = (
             self._parse_for_saving()
             if self.srdf_file.exists() and self.srdf_file.stat().st_size > 0
@@ -180,7 +214,6 @@ class CollisionSRDF:
         )
         root = tree.getroot()
         root.set(SRDFAttribute.NAME, robot_name)
-        saved_reasons = self.read_reasons_of_link_pairs(root=root)
         self._remove_elements(
             root=root,
             elements=[
@@ -190,20 +223,19 @@ class CollisionSRDF:
             ],
         )
         root[:0] = self._elements_from_self_collision_matrix(
-            rule=rule, reasons_of_link_pairs=saved_reasons
+            disabled_links=rule.allowed_collision_bodies, reasons=reasons
         )
         self._write(tree=tree)
 
     @staticmethod
     def _elements_from_self_collision_matrix(
         *,
-        rule: SelfCollisionMatrixRule,
-        reasons_of_link_pairs: dict[frozenset[str], DisableCollisionReason],
+        disabled_links: Iterable[Body],
+        reasons: dict[CollisionCheck, DisableCollisionReason],
     ) -> list[etree._Element]:
         """
-        :param rule: The rule holding the matrix.
-        :param reasons_of_link_pairs: The reason of each pair of link names that has
-            one; the other pairs get :attr:`DisableCollisionReason.Unknown`.
+        :param disabled_links: The links that are not checked against anything.
+        :param reasons: The reason of each disabled pair of links.
         :return: The elements describing the matrix, the links first and then the pairs,
             both sorted by name, as are the links of each pair.
         """
@@ -211,69 +243,24 @@ class CollisionSRDF:
             etree.Element(
                 SRDFElement.DISABLE_ALL_COLLISIONS, {SRDFAttribute.LINK: link_name}
             )
-            for link_name in sorted(
-                body.name.name for body in rule.allowed_collision_bodies
-            )
+            for link_name in sorted(body.name.name for body in disabled_links)
         ]
+        link_names_and_reasons = sorted(
+            (sorted(body.name.name for body in collision_check.bodies()), reason)
+            for collision_check, reason in reasons.items()
+        )
         pairs = [
             etree.Element(
                 SRDFElement.DISABLE_SELF_COLLISION,
                 {
                     SRDFAttribute.FIRST_LINK: first_link,
                     SRDFAttribute.SECOND_LINK: second_link,
-                    SRDFAttribute.REASON: reasons_of_link_pairs.get(
-                        frozenset({first_link, second_link}),
-                        DisableCollisionReason.Unknown,
-                    ),
+                    SRDFAttribute.REASON: reason,
                 },
             )
-            for first_link, second_link in sorted(
-                sorted(body.name.name for body in check.bodies())
-                for check in rule.allowed_collision_pairs
-            )
+            for (first_link, second_link), reason in link_names_and_reasons
         ]
         return links + pairs
-
-    @classmethod
-    def read_reasons_of_link_pairs(
-        cls, *, root: etree._Element
-    ) -> dict[frozenset[str], DisableCollisionReason]:
-        """
-        :param root: The root element of an SRDF file.
-        :return: The reason for each pair of link names the file disables. A link
-            paired with itself is a single name.
-        """
-        return {
-            cls.read_link_pair(element=element): DisableCollisionReason(
-                element.get(SRDFAttribute.REASON)
-            )
-            for element in cls.find_disabled_pairs(root=root)
-        }
-
-    @staticmethod
-    def find_disabled_pairs(*, root: etree._Element) -> list[etree._Element]:
-        """
-        :param root: The root element of an SRDF file.
-        :return: The elements that disable a pair of links.
-        """
-        return list(
-            root.iterchildren(
-                SRDFElement.DISABLE_SELF_COLLISION, SRDFElement.DISABLE_COLLISIONS
-            )
-        )
-
-    @staticmethod
-    def read_link_pair(*, element: etree._Element) -> frozenset[str]:
-        """
-        :param element: An element that disables a pair of links.
-        :return: The names of these links.
-        """
-        return frozenset(
-            {
-                element.attrib[SRDFAttribute.FIRST_LINK],
-                element.attrib[SRDFAttribute.SECOND_LINK],
-            }
-        )
 
     # %% collision spheres
 

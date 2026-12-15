@@ -13,6 +13,9 @@ import pytest
 from lxml import etree
 
 from semantic_digital_twin.adapters.urdf import URDFParser
+from semantic_digital_twin.adapters.exceptions import (
+    DisabledPairsWithoutMatchingReasons,
+)
 from semantic_digital_twin.adapters.srdf import CollisionSRDF, SRDFAttribute
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionCheck
 from semantic_digital_twin.collision_checking.collision_rules import (
@@ -20,9 +23,6 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AllowCollisionForAdjacentPairs,
     AllowDefaultInCollision,
     SelfCollisionMatrixRule,
-)
-from semantic_digital_twin.collision_checking.disabled_collision_reasons import (
-    DisabledCollisionReasons,
 )
 from semantic_digital_twin.collision_checking.srdf_disabled_pairs import (
     DisableCollisionReason,
@@ -56,6 +56,18 @@ def link_names(*, collision_check: CollisionCheck) -> frozenset[str]:
     :return: The names of the links of a pair.
     """
     return frozenset(body.name.name for body in collision_check.bodies())
+
+
+def collision_check_between(
+    *, world: World, first_link: str, second_link: str
+) -> CollisionCheck:
+    """
+    :return: The check between the two links of the world with these names.
+    """
+    return CollisionCheck.create_and_validate(
+        body_a=world.get_body_by_name(name=first_link),
+        body_b=world.get_body_by_name(name=second_link),
+    )
 
 
 # %% default state
@@ -180,7 +192,12 @@ def test_saved_pairs_are_sorted_by_name_whatever_the_ids_of_the_bodies(
     srdf_file = tmp_path / "saved.srdf"
 
     CollisionSRDF(srdf_file=srdf_file).save_self_collision_matrix(
-        rule=rule, robot_name="robot"
+        rule=rule,
+        reasons={
+            collision_check: DisableCollisionReason.Unknown
+            for collision_check in rule.allowed_collision_pairs
+        },
+        robot_name="robot",
     )
 
     assert [
@@ -192,41 +209,102 @@ def test_saved_pairs_are_sorted_by_name_whatever_the_ids_of_the_bodies(
     ] == [("arm", "arm_tip"), ("arm", "base"), ("arm_tip", "base")]
 
 
-def test_saving_keeps_the_reasons_of_pairs_that_stay_disabled(tmp_path: Path):
+
+def test_saved_reasons_are_loaded_again(robot: MinimalRobot, tmp_path: Path):
     """
-    A pair that the file did not disable before gets an unknown reason.
+    Each disabled pair is saved with its own reason.
     """
-    arm, base, torso = (
-        Body(
-            name=PrefixedName(name=name),
-            collision=ShapeCollection(shapes=[Box(scale=Scale(x=1, y=1, z=1))]),
-        )
-        for name in ("arm", "base", "torso")
-    )
-    rule = SelfCollisionMatrixRule(
-        allowed_collision_pairs={
-            CollisionCheck.create_and_validate(body_a=arm, body_b=base),
-            CollisionCheck.create_and_validate(body_a=arm, body_b=torso),
-        }
-    )
+    world = robot._world
+    reasons = {
+        collision_check_between(
+            world=world, first_link="base", second_link="neck"
+        ): DisableCollisionReason.Adjacent,
+        collision_check_between(
+            world=world, first_link="carriage", second_link="post"
+        ): DisableCollisionReason.Default,
+        collision_check_between(
+            world=world, first_link="top", second_link="stopper"
+        ): DisableCollisionReason.Never,
+    }
     collision_srdf = CollisionSRDF(srdf_file=tmp_path / "saved.srdf")
-    collision_srdf.save_self_collision_matrix(rule=rule, robot_name="robot")
-    DisabledCollisionReasons(
-        reasons_of_link_pairs={
-            frozenset({"arm", "base"}): DisableCollisionReason.Adjacent,
-            frozenset({"arm", "torso"}): DisableCollisionReason.Never,
-        }
-    ).save_to_srdf(path=collision_srdf.srdf_file)
-    rule.allowed_collision_pairs.add(
-        CollisionCheck.create_and_validate(body_a=base, body_b=torso)
+
+    collision_srdf.save_self_collision_matrix(
+        rule=SelfCollisionMatrixRule(allowed_collision_pairs=set(reasons)),
+        reasons=reasons,
+        robot_name="robot",
     )
 
-    collision_srdf.save_self_collision_matrix(rule=rule, robot_name="robot")
+    assert collision_srdf.load_disabled_pair_reasons(world=world) == reasons
 
-    assert DisabledCollisionReasons.from_srdf(
-        path=collision_srdf.srdf_file
-    ).reasons_of_link_pairs == {
-        frozenset({"arm", "base"}): DisableCollisionReason.Adjacent,
-        frozenset({"arm", "torso"}): DisableCollisionReason.Never,
-        frozenset({"base", "torso"}): DisableCollisionReason.Unknown,
+
+@pytest.mark.parametrize(
+    ("reason_pairs", "allowed_pairs"),
+    [
+        ((("base", "neck"),), (("base", "neck"), ("top", "post"))),
+        ((("base", "neck"), ("top", "post")), (("base", "neck"),)),
+    ],
+    ids=["a disabled pair has no reason", "a reason is given for an enabled pair"],
+)
+def test_the_reasons_have_to_be_for_exactly_the_disabled_pairs(
+    robot: MinimalRobot,
+    tmp_path: Path,
+    reason_pairs: tuple[tuple[str, str], ...],
+    allowed_pairs: tuple[tuple[str, str], ...],
+):
+    """
+    Nothing is saved when a reason is missing or left over, so no pair is saved with a
+    made-up reason.
+    """
+    world = robot._world
+    srdf_file = tmp_path / "saved.srdf"
+
+    with pytest.raises(DisabledPairsWithoutMatchingReasons):
+        CollisionSRDF(srdf_file=srdf_file).save_self_collision_matrix(
+            rule=SelfCollisionMatrixRule(
+                allowed_collision_pairs={
+                    collision_check_between(
+                        world=world, first_link=first_link, second_link=second_link
+                    )
+                    for first_link, second_link in allowed_pairs
+                }
+            ),
+            reasons={
+                collision_check_between(
+                    world=world, first_link=first_link, second_link=second_link
+                ): DisableCollisionReason.Unknown
+                for first_link, second_link in reason_pairs
+            },
+            robot_name="robot",
+        )
+    assert not srdf_file.exists()
+
+
+# %% loading
+
+
+def test_reasons_are_loaded_whatever_the_format_of_a_pair(robot: MinimalRobot):
+    """
+    Both element names disable a pair, and a missing reason and one that is not known
+    are both loaded as unknown.
+    """
+    world = robot._world
+    srdf_file = Path(__file__).parent / "resources" / "disabled_pairs.srdf"
+
+    reasons = CollisionSRDF(srdf_file=srdf_file).load_disabled_pair_reasons(
+        world=world
+    )
+
+    assert reasons == {
+        collision_check_between(
+            world=world, first_link="base", second_link="neck"
+        ): DisableCollisionReason.Adjacent,
+        collision_check_between(
+            world=world, first_link="base", second_link="top"
+        ): DisableCollisionReason.Never,
+        collision_check_between(
+            world=world, first_link="neck", second_link="top"
+        ): DisableCollisionReason.Unknown,
+        collision_check_between(
+            world=world, first_link="carriage", second_link="neck"
+        ): DisableCollisionReason.Unknown,
     }
