@@ -27,7 +27,7 @@ from krrood.entity_query_language.verbalization.rendering.source_link_resolver i
 from krrood.entity_query_language.verbalization.verbalizer import EQLVerbalizer
 from typing_extensions import Any, Optional
 
-from cramera_protocol.questions import Verbalization
+from cramera_bridge.questions.contract import Verbalization
 
 DOCUMENTATION_SITE = "https://cram2.github.io/cognitive_robot_abstract_machine"
 """

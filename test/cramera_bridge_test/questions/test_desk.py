@@ -8,7 +8,7 @@ import threading
 
 import pytest
 
-from cramera_protocol.questions import (
+from cramera_bridge.questions.contract import (
     QueryRequest,
     QueryScope,
     QuestionRequest,

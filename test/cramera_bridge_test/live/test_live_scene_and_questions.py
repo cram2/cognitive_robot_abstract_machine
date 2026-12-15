@@ -29,11 +29,13 @@ from cramera_protocol.live import LiveRoute
 from cramera_protocol.questions import (
     AnswerColumn,
     QueryAnswer,
+    QuestionsParameter,
+    Vocabulary,
+)
+from cramera_bridge.questions.contract import (
     QueryRequest,
     QueryScope,
     QuestionRequest,
-    QuestionsParameter,
-    Vocabulary,
 )
 from cramera_bridge.questions.presets import RobotQuestion
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Table

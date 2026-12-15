@@ -12,7 +12,7 @@ from krrood.class_diagrams.attribute_introspector import DataclassOnlyIntrospect
 from krrood.entity_query_language.scope import eql_factory_namespace
 from typing_extensions import Any, Dict, List, Optional
 
-from cramera_protocol.questions import VocabularyEntry, VocabularyKind
+from cramera_bridge.questions.contract import VocabularyEntry, VocabularyKind
 from cramera_bridge.questions.exceptions import UnknownVocabularyName
 from cramera_bridge.questions.knowledge import QueryDomain
 from cramera_bridge.questions.workspace_classes import WorkspaceClassIndex

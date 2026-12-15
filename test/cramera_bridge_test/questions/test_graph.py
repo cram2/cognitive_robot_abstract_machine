@@ -9,7 +9,7 @@ from dataclasses import replace
 import pytest
 
 from cramera_protocol.bundle.scene import PartRole, RobotPart
-from cramera_protocol.questions import GraphEdgeKind, GraphLayout, GraphViewName
+from cramera_bridge.questions.contract import GraphEdgeKind, GraphLayout, GraphViewName
 from cramera_bridge.questions.exceptions import DuplicateGraphNode, UnknownGraphView
 from cramera_bridge.questions.graph.builder import GraphBuilder
 from cramera_protocol.bundle.scene import PlanNodeKind
@@ -71,7 +71,7 @@ def test_the_plan_tree_keeps_native_statuses_and_groups_by_kind(knowledge):
 
 def test_the_statechart_view_carries_the_recorded_statecharts(knowledge):
     view = GraphViews().build(GraphViewName.STATECHART, knowledge)
-    assert view.recorded == knowledge.bundle.statecharts
+    assert view.recorded == knowledge.bundle.statecharts.to_json()
 
 
 def test_the_kinematic_tree_colours_links_by_part_and_dashes_fixed_joints(knowledge):
