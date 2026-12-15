@@ -115,27 +115,32 @@ class ControlLoopBenchmarkResult(ExperimentResult):
             scenario_name=profiles[0].scenario_name,
             plotter_mode=plotter_mode,
             control_cycles=MeanAndStandardDeviation.from_measurements(
-                [profile.control_cycles for profile in profiles]
+                measurements=[profile.control_cycles for profile in profiles]
             ),
             cycle_mean=MeanAndStandardDeviation.from_measurements(
-                [cycle.inclusive_mean for cycle in cycles], unit=Unit.SECONDS
-            ).to(Unit.MILLISECONDS),
-            cycle_p95=MeanAndStandardDeviation.from_measurements(
-                [cycle.inclusive_percentile(95) for cycle in cycles],
+                measurements=[cycle.inclusive_mean for cycle in cycles],
                 unit=Unit.SECONDS,
-            ).to(Unit.MILLISECONDS),
+            ).to(unit=Unit.MILLISECONDS),
+            cycle_p95=MeanAndStandardDeviation.from_measurements(
+                measurements=[
+                    cycle.inclusive_percentile(percentile=95) for cycle in cycles
+                ],
+                unit=Unit.SECONDS,
+            ).to(unit=Unit.MILLISECONDS),
             cycle_maximum=MeanAndStandardDeviation.from_measurements(
-                [cycle.inclusive_maximum for cycle in cycles], unit=Unit.SECONDS
-            ).to(Unit.MILLISECONDS),
+                measurements=[cycle.inclusive_maximum for cycle in cycles],
+                unit=Unit.SECONDS,
+            ).to(unit=Unit.MILLISECONDS),
             budget_utilization=MeanAndStandardDeviation.from_measurements(
-                [profile.budget_utilization for profile in profiles]
+                measurements=[profile.budget_utilization for profile in profiles]
             ),
             cycles_per_second=MeanAndStandardDeviation.from_measurements(
-                [profile.cycles_per_second for profile in profiles]
+                measurements=[profile.cycles_per_second for profile in profiles]
             ),
             compile_duration=MeanAndStandardDeviation.from_measurements(
-                [profile.compile_duration for profile in profiles], unit=Unit.SECONDS
-            ).to(Unit.MILLISECONDS),
+                measurements=[profile.compile_duration for profile in profiles],
+                unit=Unit.SECONDS,
+            ).to(unit=Unit.MILLISECONDS),
         )
 
 
@@ -163,7 +168,7 @@ class NoProfilesMeasuredError(DataclassException):
 # %% where one measurement spent its time
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PhaseBreakdownResult(ExperimentResult):
     """
     What one phase of the control cycle cost, as one row of the call tree.
@@ -205,15 +210,17 @@ class PhaseBreakdownResult(ExperimentResult):
     """
 
     @classmethod
-    def table_for(cls, profile: CallTreeProfile) -> ExperimentsTable:
+    def table_for(cls, *, profile: CallTreeProfile) -> ExperimentsTable:
         """
         Break one measurement down into its phases, slowest branch first at every level.
         """
-        return ExperimentsTable(cls._rows_for(profile, (CONTROL_CYCLE_PHASE,)))
+        return ExperimentsTable(
+            experiments=cls._rows_for(profile=profile, path=(CONTROL_CYCLE_PHASE,))
+        )
 
     @classmethod
     def _rows_for(
-        cls, profile: CallTreeProfile, path: PhasePath
+        cls, *, profile: CallTreeProfile, path: PhasePath
     ) -> list[PhaseBreakdownResult]:
         """
         The row of the phase at the given path, followed by everything it called.
@@ -228,7 +235,7 @@ class PhaseBreakdownResult(ExperimentResult):
                     samples.exclusive_total / profile.control_cycles * 1000, 3
                 ),
                 inclusive_p95_milliseconds=round(
-                    samples.inclusive_percentile(95) * 1000, 3
+                    samples.inclusive_percentile(percentile=95) * 1000, 3
                 ),
                 inclusive_maximum_milliseconds=round(
                     samples.inclusive_maximum * 1000, 3
@@ -239,10 +246,10 @@ class PhaseBreakdownResult(ExperimentResult):
             )
         ]
         children = sorted(
-            profile.children_of(path), key=lambda child: -child.inclusive_total
+            profile.children_of(path=path), key=lambda child: -child.inclusive_total
         )
         for child in children:
-            rows.extend(cls._rows_for(profile, child.path))
+            rows.extend(cls._rows_for(profile=profile, path=child.path))
         return rows
 
 
@@ -338,13 +345,15 @@ class BenchmarkMultiRun:
         """
         Render every configuration as one row, so the spread between them is visible.
         """
-        return TypstRenderer(ExperimentsTable(self.results)).render_figure(
-            "Control cycle time per scenario, as mean and standard deviation over "
+        return TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=self.results)
+        ).render_figure(
+            caption="Control cycle time per scenario, as mean and standard deviation over "
             f"{self.repeats} repetitions."
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MeasurementProcessFailedError(DataclassException):
     """
     Raised when the subprocess measuring a scenario did not finish successfully.
@@ -394,8 +403,10 @@ def measure_one_scenario(arguments: argparse.Namespace) -> None:
             statistics.dump_stats(arguments.profile_to)
             statistics.sort_stats("tottime").print_stats(40)
     print(
-        TypstRenderer(PhaseBreakdownResult.table_for(profile)).render_figure(
-            f"Where one control cycle of {profile.scenario_name} spent its time."
+        TypstRenderer(
+            experiments_table=PhaseBreakdownResult.table_for(profile=profile)
+        ).render_figure(
+            caption=f"Where one control cycle of {profile.scenario_name} spent its time."
         )
     )
     if arguments.write_result_to is not None:

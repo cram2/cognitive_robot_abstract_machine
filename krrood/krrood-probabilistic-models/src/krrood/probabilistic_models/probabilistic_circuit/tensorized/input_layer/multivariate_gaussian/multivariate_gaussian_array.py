@@ -32,7 +32,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.mu
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MultivariateGaussianArray:
     """
     Gaussians over the same variables, one per node of a layer.
@@ -51,6 +51,7 @@ class MultivariateGaussianArray:
     @classmethod
     def from_distributions(
         cls,
+        *,
         distributions: Sequence[MultivariateGaussianDistribution],
         variables: Sequence[Variable],
     ) -> Self:
@@ -61,10 +62,13 @@ class MultivariateGaussianArray:
         """
         means, covariances = [], []
         for distribution in distributions:
-            order = [distribution.index_of(variable) for variable in variables]
+            order = [distribution.index_of(variable=variable) for variable in variables]
             means.append(distribution.mean[order])
-            covariances.append(distribution.covariance.marginal(order))
-        return cls(np.array(means), CovarianceArray.from_covariances(covariances))
+            covariances.append(distribution.covariance.marginal(indices=order))
+        return cls(
+            mean=np.array(means),
+            covariance=CovarianceArray.from_covariances(covariances=covariances),
+        )
 
     @property
     def number_of_gaussians(self) -> int:
@@ -80,7 +84,7 @@ class MultivariateGaussianArray:
         """
         return self.mean.shape[1]
 
-    def log_density(self, values: SampleScopeValues) -> SampleNodeValues:
+    def log_density(self, *, values: SampleScopeValues) -> SampleNodeValues:
         """
         :param values: Points over the variables of the Gaussians.
         :return: The log-density of every Gaussian at every point, shape (#points,
@@ -106,16 +110,18 @@ class MultivariateGaussianArray:
         )
 
     def probability_of_hyperrectangles(
-        self, hyperrectangles: HyperrectangleArray
+        self, *, hyperrectangles: HyperrectangleArray
     ) -> NodeValues:
         """
         :param hyperrectangles: One hyperrectangle per Gaussian.
         :return: The probability of every hyperrectangle under its Gaussian.
         """
-        return np.exp(self.log_probability_of_hyperrectangles(hyperrectangles))
+        return np.exp(
+            self.log_probability_of_hyperrectangles(hyperrectangles=hyperrectangles)
+        )
 
     def log_probability_of_hyperrectangles(
-        self, hyperrectangles: HyperrectangleArray
+        self, *, hyperrectangles: HyperrectangleArray
     ) -> NodeValues:
         """
         The probability of an axis-aligned hyperrectangle under a correlated Gaussian
@@ -144,8 +150,8 @@ class MultivariateGaussianArray:
                 mean = self.mean[nodes, position]
                 deviation = np.sqrt(self.covariance.variances[nodes, position])
                 result[nodes] = self.log_standard_normal_probability_between(
-                    (hyperrectangles.lower[nodes, position] - mean) / deviation,
-                    (hyperrectangles.upper[nodes, position] - mean) / deviation,
+                    lower=(hyperrectangles.lower[nodes, position] - mean) / deviation,
+                    upper=(hyperrectangles.upper[nodes, position] - mean) / deviation,
                 )
             else:
                 for node in np.flatnonzero(nodes):
@@ -162,7 +168,7 @@ class MultivariateGaussianArray:
 
     @staticmethod
     def log_standard_normal_probability_between(
-        lower: NodeValues, upper: NodeValues
+        *, lower: NodeValues, upper: NodeValues
     ) -> NodeValues:
         """
         :param lower: The lower end of one interval per Gaussian, in standard deviations
@@ -188,15 +194,18 @@ class MultivariateGaussianArray:
             )
         return log_upper + log_one_minus
 
-    def marginal(self, positions: NodeIndices) -> Self:
+    def marginal(self, *, positions: NodeIndices) -> Self:
         """
         :param positions: Positions of variables of the Gaussians.
         :return: The Gaussians over only those variables.
         """
-        return type(self)(self.mean[:, positions], self.covariance.marginal(positions))
+        return type(self)(
+            mean=self.mean[:, positions],
+            covariance=self.covariance.marginal(indices=positions),
+        )
 
     def conditional(
-        self, fixed: NodeIndices, free: NodeIndices, values: ScopeValues
+        self, *, fixed: NodeIndices, free: NodeIndices, values: ScopeValues
     ) -> Self:
         """
         :param fixed: The positions of the variables held at a value.
@@ -204,20 +213,20 @@ class MultivariateGaussianArray:
         :param values: What the fixed variables are held at.
         :return: The Gaussians over the free variables, conditioned on the fixed ones.
         """
-        free_with_fixed = self.covariance.between(free, fixed)
+        free_with_fixed = self.covariance.between(rows=free, columns=fixed)
         gain = np.swapaxes(
             np.linalg.solve(
-                self.covariance.between(fixed, fixed),
+                self.covariance.between(rows=fixed, columns=fixed),
                 np.swapaxes(free_with_fixed, 1, 2),
             ),
             1,
             2,
         )
         return type(self)(
-            self.mean[:, free]
+            mean=self.mean[:, free]
             + np.einsum("nij,nj->ni", gain, values - self.mean[:, fixed]),
-            CovarianceArray.from_matrices(
-                self.covariance.between(free, free)
+            covariance=CovarianceArray.from_matrices(
+                matrices=self.covariance.between(rows=free, columns=free)
                 - gain @ np.swapaxes(free_with_fixed, 1, 2)
             ),
         )

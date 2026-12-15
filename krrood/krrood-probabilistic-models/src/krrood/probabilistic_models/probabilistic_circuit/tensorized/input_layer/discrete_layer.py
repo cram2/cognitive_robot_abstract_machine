@@ -60,13 +60,10 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache im
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
     LayerWithLogProbabilities,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
-    SymbolicEncoding,
-)
 from krrood.probabilistic_models.utils import MissingDict
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class DiscreteLayer(UnivariateInputLayer, ABC):
     """
     Abstract base class for the input layers of discrete univariate distributions.
@@ -148,8 +145,11 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         super().validate_own()
         if self.table.number_of_states != self.number_of_states:
             raise ShapeMismatchError(
-                (self.table.number_of_nodes, self.table.number_of_states),
-                (self.number_of_nodes, self.number_of_states),
+                received_shape=(
+                    self.table.number_of_nodes,
+                    self.table.number_of_states,
+                ),
+                expected_shape=(self.number_of_nodes, self.number_of_states),
             )
 
     @abstractmethod
@@ -169,8 +169,8 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
 
         :param values: The values of the variables as the layers read them: the value
             itself for an integer variable and the position of the domain element for a
-            symbolic variable, see :class:`SymbolicEncoding`. One value for every node,
-            shape (#events,), or the value of every node, shape (#events, #nodes).
+            symbolic variable. One value for every node, shape (#events,), or the value
+            of every node, shape (#events, #nodes).
         :return: The index of every value, in the shape of ``values``, or ``-1`` for
             values that are not a state.
         """
@@ -195,15 +195,21 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
     def log_likelihood_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
-        return self.table.log_probabilities_of_states(
-            indices=self.state_indices_of(values=self.column_of(events=events))
+        column = self.column_of(events=events)
+        log_likelihoods = self.table.log_probabilities_of_states(
+            indices=self.state_indices_of(values=column)
+        )
+        unknown = self.namespace.isnan(self.float_column(values=column))
+        cache.record_known_rows(layer=self, known=~unknown)
+        return self.namespace.where(
+            unknown, self.namespace.zeros_like(log_likelihoods), log_likelihoods
         )
 
     @memoized
     def cumulative_distribution_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
-        raise UndefinedCumulativeDistributionError(self.__class__)
+        raise UndefinedCumulativeDistributionError(layer_type=self.__class__)
 
     @memoized
     def probability_of_simple_event_of_nodes(
@@ -225,7 +231,7 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
             )
         variable = variables[self.variable]
         return self.table.probability_of_states(
-            self.selected_states(assignment=event[variable], variable=variable)
+            selected=self.selected_states(assignment=event[variable], variable=variable)
         )
 
     def type_of_truncated_layer(
@@ -242,7 +248,7 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
     ) -> LayerWithLogProbabilities:
         # a single state left is handled like any other set of states
         return self.renormalized_to(
-            self.selected_states(assignment=assignment, variable=variable)
+            selected=self.selected_states(assignment=assignment, variable=variable)
         )
 
     def log_conditional_of_value(self, *, value: Any) -> LayerWithLogProbabilities:
@@ -251,9 +257,9 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         [index] = self.state_indices_of(values=np.array([value], dtype=float))
         if index >= 0:
             selected[index] = True
-        return self.renormalized_to(selected)
+        return self.renormalized_to(selected=selected)
 
-    def renormalized_to(self, selected: StateMask) -> LayerWithLogProbabilities:
+    def renormalized_to(self, *, selected: StateMask) -> LayerWithLogProbabilities:
         """
         :param selected: The states to keep.
         :return: The layer with the probability of every other state set to zero and
@@ -262,21 +268,25 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
             the prune pass.
         """
         with np.errstate(divide="ignore"):
-            node_log_probabilities = np.log(self.table.probability_of_states(selected))
+            node_log_probabilities = np.log(
+                self.table.probability_of_states(selected=selected)
+            )
         return LayerWithLogProbabilities(
-            self.copy_with_table(table=self.table.restricted_to(selected).normalized()),
-            node_log_probabilities,
+            layer=self.copy_with_table(
+                table=self.table.restricted_to(selected=selected).normalized()
+            ),
+            log_probabilities=node_log_probabilities,
         )
 
     def normalize_own(self):
         self.table = self.table.normalized()
 
-    def probabilities_of_node(self, node: int) -> MissingDict:
+    def probabilities_of_node(self, *, node: int) -> MissingDict:
         """
         :param node: The index of a node.
         :return: The probability of every state with a non-zero probability.
         """
-        indices, probabilities = self.table.probabilities_of_node(node)
+        indices, probabilities = self.table.probabilities_of_node(node=node)
         return MissingDict(
             float,
             {
@@ -295,7 +305,7 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
             self, node_variables=self.node_variables.copy(), table=table
         )
 
-    def stored_as(self, table_type: type[ProbabilityTable]) -> Self:
+    def stored_as(self, *, table_type: type[ProbabilityTable]) -> Self:
         """
         :param table_type: The type of table to store the probabilities in.
         :return: This layer with its probabilities stored in a table of that type.
@@ -313,14 +323,19 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         """
         :param table_type: The type of table to store the probabilities in.
         """
+        states, table = cls.parameters_of(
+            distributions=distributions, table_type=table_type
+        )
         return cls(
-            np.full(len(distributions), variable_index, dtype=np.int64),
-            *cls.parameters_of(distributions, table_type),
+            node_variables=np.full(len(distributions), variable_index, dtype=np.int64),
+            states=states,
+            table=table,
         )
 
     @classmethod
     def parameters_of(
         cls,
+        *,
         distributions: list[DiscreteDistribution],
         table_type: type[ProbabilityTable],
     ) -> tuple[States, ProbabilityTable]:
@@ -331,7 +346,7 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
             probability of every state under every distribution.
         """
         probabilities_by_state = [
-            cls.probabilities_by_state_of(distribution)
+            cls.probabilities_by_state_of(distribution=distribution)
             for distribution in distributions
         ]
         states = np.array(
@@ -370,17 +385,17 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
             dtype=float,
         )
         return states, table_type.from_entries(
-            rows,
-            columns,
-            values,
-            MatrixShape2D(
+            rows=rows,
+            columns=columns,
+            probabilities=values,
+            shape=MatrixShape2D(
                 number_of_rows=len(distributions), number_of_columns=len(states)
             ),
         )
 
     @classmethod
     def probabilities_by_state_of(
-        cls, distribution: DiscreteDistribution
+        cls, *, distribution: DiscreteDistribution
     ) -> dict[int, float]:
         """
         :param distribution: A distribution over the variable of this layer.
@@ -410,7 +425,7 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
             node_variables=np.concatenate([layer.node_variables for layer in layers]),
             states=states,
             table=table_type.concatenate(
-                [
+                tables=[
                     table_type.from_table(table=layer.table_over(states=states))
                     for layer in layers
                 ]
@@ -427,10 +442,10 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
             return self.table
         rows, columns, probabilities = self.table.entries()
         return type(self.table).from_entries(
-            rows,
-            np.searchsorted(states, self.states[columns]),
-            probabilities,
-            MatrixShape2D(
+            rows=rows,
+            columns=np.searchsorted(states, self.states[columns]),
+            probabilities=probabilities,
+            shape=MatrixShape2D(
                 number_of_rows=self.number_of_nodes, number_of_columns=len(states)
             ),
         )
@@ -446,7 +461,7 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         return (
             np.array_equal(self.states, other.states)
             and type(self.table) is type(other.table)
-            and self.table.has_equal_probabilities(other.table)
+            and self.table.has_equal_probabilities(other=other.table)
         )
 
     def sample_of_nodes(
@@ -456,43 +471,25 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         Like :meth:`UnivariateInputLayer.sample_of_nodes`, drawing the states from the
         :attr:`table`; a node without probability gives ``nan``.
         """
-        indices = self.table.sample_state_indices(nodes)
+        indices = self.table.sample_state_indices(nodes=nodes)
         return np.where(
             indices >= 0, self.states[np.maximum(indices, 0)].astype(float), np.nan
         )
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class SymbolicLayer(DiscreteLayer):
     """
     A layer of categorical distributions over one symbolic variable.
 
-    The states are the positions of the domain elements, see :class:`SymbolicEncoding`.
+    The states are the positions of the domain elements.
     """
-
-    @classmethod
-    def probabilities_by_state_of(
-        cls, distribution: SymbolicDistribution
-    ) -> dict[int, float]:
-        encoding = SymbolicEncoding(distribution.variable)
-        return {
-            encoding.index_of_hash(hash_value): probability
-            for hash_value, probability in distribution.probabilities.items()
-        }
 
     def node_distribution(
         self, *, index: int, variable: Variable
     ) -> SymbolicDistribution:
-        domain_elements = variable.domain.simple_sets
         return SymbolicDistribution(
-            variable=variable,
-            probabilities=MissingDict(
-                float,
-                {
-                    hash(domain_elements[state]): probability
-                    for state, probability in self.probabilities_of_node(index).items()
-                },
-            ),
+            variable=variable, probabilities=self.probabilities_of_node(node=index)
         )
 
     def selected_states(self, *, assignment: Set, variable: Variable) -> StateMask:
@@ -500,17 +497,14 @@ class SymbolicLayer(DiscreteLayer):
         Like :meth:`DiscreteLayer.selected_states`; a state past the domain of the
         variable, which a layer over several variables pads, is never selected.
         """
-        assigned = np.array(
-            [hash(simple_set) for simple_set in assignment.simple_sets], dtype=float
-        )
-        domain = SymbolicEncoding(variable).hashes
-        in_domain = self.states < len(domain)
-        selected = np.zeros(self.number_of_states, dtype=bool)
-        selected[in_domain] = np.isin(domain[self.states[in_domain]], assigned)
-        return selected
+        assigned = [
+            simple_set.element_index
+            for simple_set in variable.make_value(value=assignment).simple_sets
+        ]
+        return np.isin(self.states, assigned)
 
 
-@dataclass(eq=False, repr=False)
+@dataclass(eq=False, repr=False, kw_only=True)
 class IntegerLayer(DiscreteLayer):
     """
     A layer of distributions over one integer variable.
@@ -520,7 +514,7 @@ class IntegerLayer(DiscreteLayer):
         self, *, index: int, variable: Variable
     ) -> IntegerDistribution:
         return IntegerDistribution(
-            variable=variable, probabilities=self.probabilities_of_node(index)
+            variable=variable, probabilities=self.probabilities_of_node(node=index)
         )
 
     def selected_states(self, *, assignment: Interval, variable: Variable) -> StateMask:
@@ -548,7 +542,7 @@ class IntegerLayer(DiscreteLayer):
             self.float_column(values=self.column_of(events=events)) >= self.float_states
         )
         return self.table.dot(
-            self.namespace.astype(reached, self.floating_point_type).T
+            values=self.namespace.astype(reached, self.floating_point_type).T
         ).T
 
     def moment_of_nodes_own(
@@ -559,4 +553,4 @@ class IntegerLayer(DiscreteLayer):
         layer.ba se.UnivariateInputLayer.moment_of_nodes_own`, as the expectation of the
         centered states under the table of every node.
         """
-        return self.table.dot((self.float_states - center) ** order)
+        return self.table.dot(values=(self.float_states - center) ** order)

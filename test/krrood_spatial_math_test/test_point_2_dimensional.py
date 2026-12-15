@@ -41,7 +41,7 @@ class TestPoint2DimensionalConstruction:
             point.z
 
     def test_reference_frame(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         point = Point2Dimensional(x=1, y=2, reference_frame=frame)
         assert point.reference_frame is frame
 
@@ -55,7 +55,7 @@ class TestPoint2DimensionalConstruction:
 
 class TestPoint2DimensionalToPoint3:
     def test_unprojects_at_the_given_height_in_its_own_frame(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         point = Point2Dimensional(x=1.0, y=2.0, reference_frame=frame)
 
         unprojected = point.to_point_3_dimensional(height=5.0)
@@ -79,7 +79,7 @@ class TestPoint2DimensionalToPoint3:
 
 class TestPoint2DimensionalFromPoint3:
     def test_defaults_to_the_plane_of_the_point_frame(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         point = Point3Dimensional(1.0, 2.0, 3.0, reference_frame=frame)
 
         projected = Point2Dimensional.from_point_3_dimensional(point=point)
@@ -93,7 +93,7 @@ class TestPoint2DimensionalFromPoint3:
 
 class TestPoint2DimensionalFromPose:
     def test_projects_the_pose_position(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         pose = Pose3Dimensional.from_xyz_rpy(
             x=1.5, y=-2.5, z=3.0, roll=0.1, pitch=0.2, yaw=0.3, reference_frame=frame
         )

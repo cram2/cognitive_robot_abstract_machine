@@ -20,7 +20,7 @@ from pandas.core.dtypes.common import (
 from krrood.random_events.set import Set
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AnnotatedVariable:
     """
     AnnotatedVariable is a wrapper around the variables that are used in the JPTs.

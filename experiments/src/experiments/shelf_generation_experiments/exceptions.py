@@ -1,3 +1,7 @@
+"""
+Exceptions of the shelf generation experiments.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -6,7 +10,7 @@ from pathlib import Path
 from krrood.exceptions import DataclassException
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PathError(DataclassException):
     """
     Raised when a given path is either None or invalid.

@@ -22,7 +22,7 @@ from .dataset.frames import NamedFrame
 
 class TestProject:
     def test_drops_height_in_the_plane_frame(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         point = Point3Dimensional(1.5, -2.5, 3.0, reference_frame=frame)
 
         projected = EmbeddedPlaneProjection(plane_frame=frame).project(point=point)
@@ -32,7 +32,7 @@ class TestProject:
         np.testing.assert_allclose(projected.to_np(), [1.5, -2.5])
 
     def test_pose_position_projects_like_a_point(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         pose = Pose3Dimensional.from_xyz_rpy(
             x=1.5, y=-2.5, z=3.0, roll=0.1, pitch=0.2, yaw=0.3, reference_frame=frame
         )
@@ -49,7 +49,7 @@ class TestProject:
 
 class TestUnproject:
     def test_default_height_is_the_plane(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         point = Point2Dimensional(1.0, 2.0, reference_frame=frame)
 
         unprojected = EmbeddedPlaneProjection(plane_frame=frame).unproject(point=point)
@@ -78,7 +78,7 @@ class TestInverseLaws:
     """
 
     def test_project_after_unproject_restores_a_point_on_the_plane(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         point = Point2Dimensional(1.0, 2.0, reference_frame=frame)
         projection = EmbeddedPlaneProjection(plane_frame=frame)
 
@@ -89,15 +89,15 @@ class TestInverseLaws:
         np.testing.assert_allclose(round_trip.to_np(), point.to_np())
 
     def test_project_after_unproject_rejects_a_point_on_another_plane(self):
-        frame = NamedFrame("world")
-        other_frame = NamedFrame("other")
+        frame = NamedFrame(name="world")
+        other_frame = NamedFrame(name="other")
         point = Point2Dimensional(1.0, 2.0, reference_frame=other_frame)
 
         with pytest.raises(ReferenceFrameMismatchError):
             EmbeddedPlaneProjection(plane_frame=frame).unproject(point=point)
 
     def test_unproject_after_project_restores_a_point_at_the_unprojection_height(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         projection = EmbeddedPlaneProjection(plane_frame=frame)
         point = Point3Dimensional(1.0, 2.0, 4.0, reference_frame=frame)
 
@@ -108,7 +108,7 @@ class TestInverseLaws:
         np.testing.assert_allclose(round_trip.to_np(), point.to_np())
 
     def test_unproject_after_project_moves_a_point_off_the_unprojection_height(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         projection = EmbeddedPlaneProjection(plane_frame=frame)
         point = Point3Dimensional(1.0, 2.0, 3.0, reference_frame=frame)
         height = 4.0
@@ -138,19 +138,21 @@ class TestPlaneWithoutReferenceFrame:
         np.testing.assert_allclose(projected.to_np(), point.to_np()[:2])
 
     def test_rejects_projecting_a_point_with_reference_frame(self):
-        point = Point3Dimensional(1.0, 2.0, 3.0, reference_frame=NamedFrame("world"))
+        point = Point3Dimensional(
+            1.0, 2.0, 3.0, reference_frame=NamedFrame(name="world")
+        )
 
         with pytest.raises(ReferenceFrameMismatchError):
             EmbeddedPlaneProjection(plane_frame=None).project(point=point)
 
     def test_rejects_unprojecting_a_point_with_reference_frame(self):
-        point = Point2Dimensional(1.0, 2.0, reference_frame=NamedFrame("world"))
+        point = Point2Dimensional(1.0, 2.0, reference_frame=NamedFrame(name="world"))
 
         with pytest.raises(ReferenceFrameMismatchError):
             EmbeddedPlaneProjection(plane_frame=None).unproject(point=point)
 
     def test_plane_with_reference_frame_rejects_projecting_a_point_without_one(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
 
         with pytest.raises(ReferenceFrameMismatchError):
             EmbeddedPlaneProjection(plane_frame=frame).project(
@@ -158,7 +160,7 @@ class TestPlaneWithoutReferenceFrame:
             )
 
     def test_plane_with_reference_frame_rejects_unprojecting_a_point_without_one(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
 
         with pytest.raises(ReferenceFrameMismatchError):
             EmbeddedPlaneProjection(plane_frame=frame).unproject(
@@ -171,7 +173,7 @@ class TestPlaneWithoutReferenceFrame:
 
 class TestProjectionLine:
     def test_is_the_vertical_line_through_the_unprojected_point(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         point = Point2Dimensional(1.0, 2.0, reference_frame=frame)
         projection = EmbeddedPlaneProjection(plane_frame=frame)
 
@@ -187,7 +189,7 @@ class TestProjectionLine:
         assert line.direction.reference_frame is frame
 
     def test_every_point_of_the_line_projects_onto_the_point(self):
-        frame = NamedFrame("world")
+        frame = NamedFrame(name="world")
         point = Point2Dimensional(1.0, 2.0, reference_frame=frame)
         projection = EmbeddedPlaneProjection(plane_frame=frame)
         line = projection.projection_line(point=point)

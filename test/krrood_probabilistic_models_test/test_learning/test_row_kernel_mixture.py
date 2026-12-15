@@ -41,7 +41,7 @@ def test_samples_lie_near_the_rows_fitted_on(two_rows):
     variables = infer_variables_from_dataframe(two_rows)
     circuit = method.fit(two_rows, variables)
     np.random.seed(0)
-    samples = circuit.sample(50)
+    samples = circuit.sample(amount=50)
     columns = [variable.name for variable in circuit.variables]
     widths = np.array(
         [
@@ -127,7 +127,7 @@ def test_a_symbol_kernel_keeps_most_probability_on_the_rows_symbol():
 
     assert isinstance(kernel, SymbolicDistribution)
     assert {
-        symbol: kernel.probabilities[hash(symbol)] for symbol in symbols
+        symbol: kernel.probabilities[symbol.element_index] for symbol in symbols
     } == pytest.approx(
         {
             symbol: (

@@ -54,7 +54,7 @@ def _default_mesh_decomposer() -> VHACDMeshDecomposer:
 # %% obstacle containment
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ObstacleContainmentChecker:
     """
     Checks whether world-frame points fall inside a single obstacle shape.
@@ -106,16 +106,16 @@ class ObstacleContainmentChecker:
         )
         world_mesh = shape.mesh_in_frame(target_frame=target_frame)
         if world_mesh.is_watertight:
-            return cls([world_mesh], world_bounding_box)
+            return cls(world_meshes=[world_mesh], world_bounding_box=world_bounding_box)
 
         decomposer = mesh_decomposer or _default_mesh_decomposer()
         world_meshes = [
             piece.mesh_in_frame(target_frame=target_frame)
             for piece in decomposer.apply_to_shape(shape=shape)
         ]
-        return cls(world_meshes, world_bounding_box)
+        return cls(world_meshes=world_meshes, world_bounding_box=world_bounding_box)
 
-    def contains(self, points: np.ndarray) -> np.ndarray:
+    def contains(self, *, points: np.ndarray) -> np.ndarray:
         """
         :param points: An ``(N, 3)`` array of points expressed in the target frame.
         :return: A boolean ``(N,)`` array, ``True`` where the obstacle contains the
@@ -134,7 +134,7 @@ class ObstacleContainmentChecker:
 # %% Monte Carlo sampling
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MonteCarloFreeSpaceSampler:
     """
     Estimates free-space volume by uniformly sampling points inside a search-space
@@ -242,7 +242,7 @@ class MonteCarloFreeSpaceSampler:
         points = self.sample_points
         occupied = np.zeros(len(points), dtype=bool)
         for containment_checker in self.obstacle_containment_checkers:
-            occupied |= containment_checker.contains(points)
+            occupied |= containment_checker.contains(points=points)
         return occupied
 
     def free_volume_bound(self) -> VolumeBound:
@@ -251,9 +251,9 @@ class MonteCarloFreeSpaceSampler:
             fraction of sample points that fell outside every obstacle.
         """
         free_count = int(np.count_nonzero(~self.occupied_mask))
-        return self._volume_bound_for_count(free_count)
+        return self._volume_bound_for_count(success_count=free_count)
 
-    def region_coverage_bound(self, regions: Sequence[HPolyhedron]) -> VolumeBound:
+    def region_coverage_bound(self, *, regions: Sequence[HPolyhedron]) -> VolumeBound:
         """
         :param regions: Convex regions to test sample points against.
         :return: A confidence-interval bound on the volume covered by the union of
@@ -264,11 +264,17 @@ class MonteCarloFreeSpaceSampler:
             for point in self.sample_points
             if any(region.PointInSet(point) for region in regions)
         )
-        return self._volume_bound_for_count(covered_count)
+        return self._volume_bound_for_count(success_count=covered_count)
 
-    def _volume_bound_for_count(self, success_count: int) -> VolumeBound:
+    def _volume_bound_for_count(self, *, success_count: int) -> VolumeBound:
+        """
+        :param success_count: How many of the sample points were covered.
+        :return: The covered volume within the Wilson score interval of that count.
+        """
         lower_fraction, upper_fraction = self.wilson_score_interval(
-            success_count, self.sample_count, self.confidence_level
+            success_count=success_count,
+            total=self.sample_count,
+            confidence_level=self.confidence_level,
         )
         return VolumeBound(
             lower=lower_fraction * self.search_space_volume,
@@ -277,7 +283,7 @@ class MonteCarloFreeSpaceSampler:
 
     @staticmethod
     def wilson_score_interval(
-        success_count: int, total: int, confidence_level: float
+        *, success_count: int, total: int, confidence_level: float
     ) -> tuple[float, float]:
         """
         Wilson score confidence interval for the true proportion of successes among

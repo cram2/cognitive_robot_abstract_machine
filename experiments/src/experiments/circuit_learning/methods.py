@@ -53,10 +53,15 @@ from krrood.probabilistic_models.learning.parameters.gradient_descent.gradient_d
     AverageNegativeLogLikelihood,
 )
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.tensorized_expectation_maximization import (
+    StatisticsMomentum,
+    StepSizeScaling,
     TensorizedExpectationMaximization,
 )
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.jax_expectation_maximization import (
     JaxExpectationMaximization,
+)
+from krrood.probabilistic_models.learning.parameters.gradient_descent.probabilistic_dropout import (
+    ProbabilisticDropout,
 )
 from krrood.probabilistic_models.learning.parameters.gradient_descent.jax_gradient_descent import (
     JaxGradientDescent,
@@ -82,6 +87,7 @@ from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
     MutualInformationEstimator,
 )
+from krrood.probabilistic_models.learning.structure.strudel.strudel import Strudel
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
@@ -131,12 +137,17 @@ class LearningMethod(StrEnum):
     RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_ONLINE_EXPECTATION_MAXIMIZATION = (
         "RAT-SPN, online expectation maximization"
     )
+    RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_ANEMONE = "RAT-SPN, Anemone"
     JOINT_PROBABILITY_TREE = "joint probability tree"
     HIDDEN_CHOW_LIU_TREE = "hidden Chow-Liu tree"
     LATENT_VARIABLE_DISTILLATION = "latent variable distillation"
     LEARN_SUM_PRODUCT_NETWORK = "LearnSPN"
     PRUNING_AND_GROWING = "pruning and growing"
     REGULARIZED_HIDDEN_CHOW_LIU_TREE = "regularized hidden Chow-Liu tree"
+    RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_PROBABILISTIC_DROPOUT = (
+        "RAT-SPN, gradient descent with probabilistic dropout"
+    )
+    STRUDEL = "Strudel"
 
 
 # %% learners
@@ -229,7 +240,7 @@ class TrainingContext:
         placed = jax_setting.placed(circuit=circuit)
         step_memory = learner_builder.learner(
             root=placed.root, setting=jax_setting
-        ).step_memory(jax_setting.asarray(rows=placed.encoded(rows)))
+        ).step_memory(jax_setting.asarray(rows=rows))
         batch_size = MiniBatches.fitting_in_memory(
             memory=self.device_memory(setting=setting), step_memory=step_memory
         ).batch_size
@@ -259,7 +270,7 @@ class TrainingContext:
             seed_sequence=seed_sequence,
         )
         return learner.minimize_until_converged(
-            setting.asarray(rows=circuit.encoded(rows)),
+            setting.asarray(rows=rows),
             convergence=self.convergence,
             mini_batches=mini_batches,
         )
@@ -289,6 +300,16 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
     step_size: float = 1.0
     """
     The share of the way to the maximizing parameters that an update moves.
+    """
+
+    step_size_scaling: StepSizeScaling = StepSizeScaling.UNIFORM
+    """
+    How the step size is scaled for every node.
+    """
+
+    statistics_momentum: StatisticsMomentum | None = None
+    """
+    The running average of the statistics that updates maximize, none if ``None``.
     """
 
     regularization: MaximizationRegularization = field(
@@ -324,6 +345,8 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
                 layer=root,
                 batches_per_update=self.batches_per_update,
                 step_size=self.step_size,
+                step_size_scaling=self.step_size_scaling,
+                statistics_momentum=self.statistics_momentum,
                 regularization=self.regularization,
                 data_softening=self.data_softening,
                 entropy_regularization=self.entropy_regularization,
@@ -333,6 +356,8 @@ class ExpectationMaximizationPhase(ParameterLearnerBuilder):
             layer=root,
             batches_per_update=self.batches_per_update,
             step_size=self.step_size,
+            step_size_scaling=self.step_size_scaling,
+            statistics_momentum=self.statistics_momentum,
             regularization=self.regularization,
             data_softening=self.data_softening,
             entropy_regularization=self.entropy_regularization,
@@ -523,6 +548,13 @@ class RandomTensorizedSumProductNetworkByGradientDescent(
     def name(self) -> LearningMethod:
         return LearningMethod.RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_GRADIENT_DESCENT
 
+    @property
+    def dropout(self) -> ProbabilisticDropout | None:
+        """
+        :return: The dropout of every step, none if ``None``.
+        """
+        return None
+
     def settings(self) -> list[ComputationSetting]:
         return ComputationSetting.grid(
             array_libraries=(ArrayLibrary.JAX, ArrayLibrary.TORCH)
@@ -538,6 +570,7 @@ class RandomTensorizedSumProductNetworkByGradientDescent(
                 learning_rate=self.learning_rate,
                 learning_rate_plateau=self.learning_rate_plateau,
                 records_cuda_graphs=True,
+                dropout=self.dropout,
             )
         return JaxGradientDescent(
             layer=root,
@@ -546,6 +579,61 @@ class RandomTensorizedSumProductNetworkByGradientDescent(
                 learning_rate=self.learning_rate
             ),
             learning_rate_plateau=self.learning_rate_plateau,
+            dropout=self.dropout,
+        )
+
+
+@dataclass(kw_only=True)
+class RandomTensorizedSumProductNetworkByProbabilisticDropout(
+    RandomTensorizedSumProductNetworkByGradientDescent
+):
+    """
+    A RAT-SPN trained as :class:`RandomTensorizedSumProductNetworkByGradientDescent`
+    trains one, under the probabilistic dropout at inputs and sums of
+    :cite:`peharz2020random`.
+    """
+
+    input_keep_probability: float = 0.75
+    """
+    The probability that an input variable of a row is observed in a step.
+    """
+
+    sum_keep_probability: float = 0.75
+    """
+    The probability that a child node of a sum layer stays in the mixtures of a row in a
+    step.
+    """
+
+    @property
+    def dropout_seed_sequence(self) -> ComparableSeedSequence:
+        """
+        :return: The child of :attr:`seed_sequence` that the dropout is drawn from,
+            independent of :attr:`structure_seed_sequence` and
+            :attr:`row_order_seed_sequence`.
+        """
+        [_, _, dropout_seed_sequence] = self.seed_sequence.children(number=3)
+        return dropout_seed_sequence
+
+    @property
+    def name(self) -> LearningMethod:
+        """
+        :return: The name of gradient descent under dropout, see
+            :meth:`RandomTensorizedSumProductNetworkByGradientDescent.name`.
+        """
+        return (
+            LearningMethod.RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_PROBABILISTIC_DROPOUT
+        )
+
+    @property
+    def dropout(self) -> ProbabilisticDropout:
+        """
+        Dropout with :attr:`input_keep_probability` and :attr:`sum_keep_probability`,
+        see :attr:`RandomTensorizedSumProductNetworkByGradientDescent.dropout`.
+        """
+        return ProbabilisticDropout(
+            input_keep_probability=self.input_keep_probability,
+            sum_keep_probability=self.sum_keep_probability,
+            seed_sequence=self.dropout_seed_sequence,
         )
 
 
@@ -577,6 +665,17 @@ class RandomTensorizedSumProductNetworkByExpectationMaximization(
     The share of the way to the maximizing parameters that a tensorized update moves.
     """
 
+    step_size_scaling: StepSizeScaling = StepSizeScaling.UNIFORM
+    """
+    How the step size of a tensorized update is scaled for every node.
+    """
+
+    statistics_momentum: StatisticsMomentum | None = None
+    """
+    The running average of the statistics that tensorized updates maximize, none if
+    ``None``.
+    """
+
     @property
     def name(self) -> LearningMethod:
         return LearningMethod.RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_EXPECTATION_MAXIMIZATION
@@ -592,6 +691,8 @@ class RandomTensorizedSumProductNetworkByExpectationMaximization(
         return ExpectationMaximizationPhase(
             batches_per_update=self.batches_per_update,
             step_size=self.step_size,
+            step_size_scaling=self.step_size_scaling,
+            statistics_momentum=self.statistics_momentum,
             regularization=self.expectation_maximization.regularization,
         ).learner(root=root, setting=setting)
 
@@ -610,23 +711,24 @@ class RandomTensorizedSumProductNetworkByExpectationMaximization(
             return super().learn(dataset=dataset, setting=setting, context=context)
         representations = CircuitRepresentations()
         circuit = representations.convert(
-            self.random_circuit(dataset=dataset), ProbabilisticCircuit
+            circuit=self.random_circuit(dataset=dataset),
+            representation=ProbabilisticCircuit,
         )
-        rows = dataset.train[
-            [variable.name for variable in circuit.variables]
-        ].to_numpy()
+        rows = dataset.encoded(frame=dataset.train)
         history = context.convergence.history_until_converged(
             training=ExpectationMaximizationTraining(
                 arguments=(rows,),
                 mini_batches=MiniBatches(),
                 circuit=circuit,
-                learnable_units=LearnableUnits.from_units(circuit.nodes()),
+                learnable_units=LearnableUnits.from_units(units=circuit.nodes()),
                 expectation_maximization=self.expectation_maximization,
             )
         )
         return LearnedCircuit(
             circuit=setting.placed(
-                circuit=representations.convert(circuit, LayeredProbabilisticCircuit)
+                circuit=representations.convert(
+                    circuit=circuit, representation=LayeredProbabilisticCircuit
+                )
             ),
             history=history,
         )
@@ -670,6 +772,47 @@ class RandomTensorizedSumProductNetworkByOnlineExpectationMaximization(
 
 
 @dataclass(kw_only=True)
+class RandomTensorizedSumProductNetworkByAnemone(
+    RandomTensorizedSumProductNetworkByOnlineExpectationMaximization
+):
+    """
+    A RAT-SPN trained by Anemone :cite:`liu2025rethinking`: an update after every batch
+    of 512 rows, every node's step scaled by its flow relative to its top-down
+    probability, of statistics averaged with the momentum of the paper's experiments.
+    """
+
+    batch_size: int = 512
+    """
+    The smaller of the two batch sizes the paper's experiments search.
+    """
+
+    step_size: float = 0.4
+    """
+    A step size of the paper's experiments, which the online updates scale per node.
+    """
+
+    step_size_scaling: StepSizeScaling = StepSizeScaling.BY_RELATIVE_FLOW
+    """
+    Every node's step scaled by its flow relative to its top-down probability.
+    """
+
+    statistics_momentum: StatisticsMomentum | None = field(
+        default_factory=StatisticsMomentum
+    )
+    """
+    The momentum of the paper's experiments.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        """
+        Anemone, see
+        :attr:`RandomTensorizedSumProductNetworkByExpectationMaximization.name`.
+        """
+        return LearningMethod.RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_ANEMONE
+
+
+@dataclass(kw_only=True)
 class JointProbabilityTreeBaseline(BenchmarkMethod):
     """
     A joint probability tree :cite:`nyga2023joint`.
@@ -699,11 +842,11 @@ class JointProbabilityTreeBaseline(BenchmarkMethod):
         )
         tree = JointProbabilityTree(
             minimum_samples_per_leaf=self.minimum_samples_per_leaf
-        ).fit(dataset.train, variables)
+        ).fit(data=dataset.train, variables=variables)
         return LearnedCircuit(
             circuit=setting.placed(
                 circuit=CircuitRepresentations().convert(
-                    tree, LayeredProbabilisticCircuit
+                    circuit=tree, representation=LayeredProbabilisticCircuit
                 )
             ),
             history=None,
@@ -1090,10 +1233,10 @@ class BenchmarkRelearning(CircuitRelearning):
         full_batch = ExpectationMaximizationPhase()
         return ExpectedEdgeCounts.from_rows(
             learning=full_batch.learner(root=circuit.root, setting=self.setting),
-            data=self.setting.asarray(rows=circuit.encoded(self.rows)),
+            data=self.setting.asarray(rows=self.rows),
             mini_batches=MiniBatches(
                 batch_size=self.context.rows_per_step(
-                    circuit=circuit.to_namespace(np),
+                    circuit=circuit.to_namespace(namespace=np),
                     setting=self.setting,
                     rows=self.rows,
                     learner_builder=full_batch,
@@ -1179,6 +1322,45 @@ class PruningAndGrowingFromHiddenChowLiuTree(
         )
 
 
+# %% Strudel
+
+
+@dataclass(kw_only=True)
+class StrudelByValidation(BenchmarkMethod):
+    """
+    One deterministic circuit learned by Strudel :cite:`dang2020strudel`, the circuit
+    after the split with the best validation log-likelihood.
+    """
+
+    search: Strudel = field(default_factory=Strudel)
+    """
+    The search, whose time limit the training context sets.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.STRUDEL
+
+    def settings(self) -> list[ComputationSetting]:
+        return [ComputationSetting.host()]
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        run = dataclasses.replace(
+            self.search, maximum_duration=context.convergence.maximum_duration
+        ).learn(
+            variables=dataset.variables,
+            data=dataset.encoded(frame=dataset.train),
+            validation_data=dataset.encoded(frame=dataset.validation),
+        )
+        return LearnedCircuit(circuit=setting.placed(circuit=run.circuit), history=None)
+
+
 # %% all methods
 
 
@@ -1193,12 +1375,15 @@ class BenchmarkMethods:
             RandomTensorizedSumProductNetworkByGradientDescent(),
             RandomTensorizedSumProductNetworkByExpectationMaximization(),
             RandomTensorizedSumProductNetworkByOnlineExpectationMaximization(),
+            RandomTensorizedSumProductNetworkByAnemone(),
             JointProbabilityTreeBaseline(),
             HiddenChowLiuTreeByExpectationMaximization(),
             LatentVariableDistillationByExpectationMaximization(),
             LearnSumProductNetworkByValidation(),
             PruningAndGrowingFromHiddenChowLiuTree(),
             RegularizedHiddenChowLiuTree(),
+            RandomTensorizedSumProductNetworkByProbabilisticDropout(),
+            StrudelByValidation(),
         ]
     )
     """

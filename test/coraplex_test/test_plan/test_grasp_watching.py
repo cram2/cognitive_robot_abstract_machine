@@ -58,7 +58,13 @@ from semantic_digital_twin.datastructures.robots.gripper_configuration import (
 )
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.robots.hsrb import HSRB
-from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
+from semantic_digital_twin.semantic_annotations.qualities.quality import (
+    MaterialElasticity,
+)
+from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+    Milk,
+    MilkCarton,
+)
 from semantic_digital_twin.specifications.connections import (
     Connection6DoFSpecification,
 )
@@ -366,7 +372,7 @@ def test_the_mass_density_of_the_grasped_object_acts_on_holding_it_through_its_m
     ]
 
     assert (
-        [successor.endpoint.name for successor in graph.successors(mass_density)],
+        [successor.endpoint.name for successor in graph.successors(node=mass_density)],
         mass_density
         in graph.causes_of(
             effect=DeclaredVariable(
@@ -413,7 +419,7 @@ def test_the_squeeze_of_closing_the_fingers_acts_on_whether_its_grasp_holds(
     graph = DeclaredCausalGraph.from_statechart(statechart=statechart)
 
     assert graph.successors(
-        DeclaredVariable(action=closing, endpoint=squeeze.first)
+        node=DeclaredVariable(action=closing, endpoint=squeeze.first)
     ) == [DeclaredVariable(action=grasp, endpoint=squeeze.second)]
 
 
@@ -462,6 +468,26 @@ def test_a_cause_that_is_a_pose_reads_as_its_position_in_its_frame(
         DeclaredCause.describe_value(value=pose)
         == f"(1.0, 2.0, 3.0) cm from the origin of {milk.root.name}"
     )
+
+
+def test_a_grasp_of_milk_in_its_carton_is_decided_by_the_elasticity_of_the_carton(
+    grasp_of_a_carton,
+) -> None:
+    grasp, extensions = grasp_of_a_carton
+    milk = grasp.grasp_candidate.graspable
+    world = milk.root._world
+    with world.modify_world():
+        carton = MilkCarton(root=milk.root)
+        world.add_semantic_annotation(semantic_annotation=carton)
+    milk.carton = carton
+    grasp.grasp_candidate = milk.grasp_candidates()[0]
+    executor_with_grasp(KinematicallySimulatedPlanExecutor, grasp, extensions)
+    causes = {
+        cause.endpoint.variable_name: cause
+        for cause in declared_causes_of_holding(grasp)
+    }
+
+    assert causes["material_elasticity"].value == MaterialElasticity.paperboard
 
 
 def test_a_cause_without_a_value_says_whether_it_is_unset_or_unknown(

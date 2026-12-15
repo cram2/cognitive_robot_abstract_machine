@@ -10,6 +10,9 @@ from krrood.probabilistic_models.exceptions import ProbabilisticModelException
 from typing_extensions import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
+        KnownEdge,
+    )
     from krrood.probabilistic_models.causal_structure.graph import GraphEdge, GraphNode
     from krrood.probabilistic_models.causal_structure.learning import KnowledgeKind
     from krrood.probabilistic_models.causal_structure.identification import (
@@ -20,7 +23,7 @@ if TYPE_CHECKING:
 # %% reading a graph
 
 
-@dataclass
+@dataclass(kw_only=True)
 class UnknownGraphNode(ProbabilisticModelException):
     """
     Raised when a graph is asked for a node it does not have.
@@ -45,7 +48,7 @@ class UnknownGraphNode(ProbabilisticModelException):
         return "Name a node by the name of its variable."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class NotAPartAttribute(ProbabilisticModelException):
     """
     Raised when a node that does not stand for an attribute of a collection's parts is
@@ -111,7 +114,7 @@ class NotAnEndOfTheEdge(ProbabilisticModelException):
 # %% the graphs an equivalence class stands for
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InconsistentGraph(ProbabilisticModelException):
     """
     Raised when no way of orienting a graph's undirected edges gives a directed acyclic
@@ -133,7 +136,7 @@ class InconsistentGraph(ProbabilisticModelException):
         return "Check the directed edges the background knowledge requires."
 
 
-@dataclass
+@dataclass(kw_only=True)
 class EquivalenceClassTooLarge(ProbabilisticModelException):
     """
     Raised when a graph stands for more directed acyclic graphs than are listed.
@@ -160,7 +163,7 @@ class EquivalenceClassTooLarge(ProbabilisticModelException):
 # %% learning a graph
 
 
-@dataclass
+@dataclass(kw_only=True)
 class TooFewVariablesToScore(ProbabilisticModelException):
     """
     Raised when a graph is to be learned by its score over fewer variables than the
@@ -185,6 +188,28 @@ class TooFewVariablesToScore(ProbabilisticModelException):
 
     def suggest_correction(self) -> str:
         return "Learn the graph of this table with the Peter-Clark algorithm instead."
+
+
+@dataclass(kw_only=True)
+class NonNumericColumns(ProbabilisticModelException):
+    """
+    Raised when a learner whose test or score needs numbers is given columns that hold
+    none.
+    """
+
+    column_names: list[str]
+    """
+    The names of the columns that hold no numbers.
+    """
+
+    def error_message(self) -> str:
+        return (
+            "The test or score needs numeric columns, but "
+            f"{', '.join(self.column_names)} hold none."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Encode those columns as numbers, or choose a test or score on levels."
 
 
 class EdgeConstraintViolationKind(StrEnum):
@@ -285,10 +310,111 @@ class UnsupportedKnowledgeUnderLatentConfounding(ProbabilisticModelException):
         return self.kind.correction_under_latent_confounding
 
 
+@dataclass(kw_only=True)
+class TooManyVariablesToSearchExactly(ProbabilisticModelException):
+    """
+    Raised when an exact search is asked for over more variables than it is allowed,
+    since its time and memory grow exponentially with them.
+    """
+
+    variable_count: int
+    """
+    How many variables were given.
+    """
+
+    maximum_variable_count: int
+    """
+    The most variables the search is allowed.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"An exact search over {self.variable_count} variables is not attempted; "
+            f"at most {self.maximum_variable_count} are allowed."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Learn from fewer variables, raise the learner's maximum variable count, or "
+            "use a greedy search."
+        )
+
+
+@dataclass(kw_only=True)
+class RequiredEdgesFormACycle(ProbabilisticModelException):
+    """
+    Raised when the edges a learner is required to keep form a directed cycle, which no
+    acyclic graph contains.
+    """
+
+    required_edges: list[KnownEdge]
+    """
+    The edges the learner was required to keep.
+    """
+
+    def error_message(self) -> str:
+        listed = ", ".join(
+            f"{edge.parent} → {edge.child}" for edge in self.required_edges
+        )
+        return f"The required edges {listed} contain a directed cycle."
+
+    def suggest_correction(self) -> str:
+        return "Remove the required edge that closes the cycle."
+
+
+@dataclass(kw_only=True)
+class UnsupportedRequiredOrForbiddenEdges(ProbabilisticModelException):
+    """
+    Raised when required or forbidden edges are given to a learner that takes only
+    tiers, which it reads as which directed paths may exist.
+    """
+
+    kind: KnowledgeKind
+    """
+    The kind of edges given.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The learner takes only tiers, as which directed paths may exist, and "
+            f"cannot use {self.kind}, which name direct edges."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Give tiers instead, or learn with the Peter-Clark algorithm."
+
+
+@dataclass(kw_only=True)
+class FewValuedColumns(ProbabilisticModelException):
+    """
+    Raised when a learner of continuous columns is given columns of a few values, which
+    its model of the columns does not describe.
+    """
+
+    column_names: list[str]
+    """
+    The names of the columns of few values.
+    """
+
+    maximum_value_count: int
+    """
+    The most distinct values a column may hold and still be refused.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{', '.join(self.column_names)} hold at most {self.maximum_value_count} "
+            "distinct values, too few for a continuous column."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Learn from these columns with a learner of discrete columns."
+
+
 # %% adjustment sets
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InvalidAdjustmentSet(ProbabilisticModelException):
     """
     Raised when a declared adjustment set does not identify the effect of the cause on

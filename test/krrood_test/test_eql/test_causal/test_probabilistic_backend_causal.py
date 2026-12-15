@@ -76,7 +76,7 @@ def _build_two_region_causal_circuit() -> tuple:
     ]:
         component = ProductUnit(probabilistic_circuit=circuit)
         component.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 UniformDistribution(
                     variable=arm, interval=closed(*arm_range).simple_sets[0]
                 ),
@@ -84,21 +84,22 @@ def _build_two_region_causal_circuit() -> tuple:
             )
         )
         component.add_subcircuit(
-            leaf(
-                SymbolicDistribution(
-                    variable=outcome,
-                    probabilities=MissingDict(float, {hash(outcome_value): 1.0}),
+            subcircuit=leaf(
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=outcome, probabilities={outcome_value: 1.0}
                 ),
                 circuit,
             )
         )
-        root.add_subcircuit(component, math.log(0.5))
+        root.add_subcircuit(subcircuit=component, log_weight=math.log(0.5))
 
     causal_circuit = CausalCircuit.from_probabilistic_circuit(
-        circuit,
-        MarginalDeterminismTreeNode.from_variable_order([arm]),
-        [arm],
-        [outcome],
+        circuit=circuit,
+        marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+            causal_variables=[arm]
+        ),
+        causal_variables=[arm],
+        effect_variables=[outcome],
     )
     return causal_circuit, arm, outcome
 
@@ -151,7 +152,7 @@ def _build_two_cause_candidates_circuit() -> TwoCauseCandidatesCircuit:
     ]:
         component = ProductUnit(probabilistic_circuit=circuit)
         component.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 UniformDistribution(
                     variable=decisive, interval=closed(*decisive_range).simple_sets[0]
                 ),
@@ -159,7 +160,7 @@ def _build_two_cause_candidates_circuit() -> TwoCauseCandidatesCircuit:
             )
         )
         component.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 UniformDistribution(
                     variable=uninformative, interval=closed(0, 2).simple_sets[0]
                 ),
@@ -167,21 +168,22 @@ def _build_two_cause_candidates_circuit() -> TwoCauseCandidatesCircuit:
             )
         )
         component.add_subcircuit(
-            leaf(
-                SymbolicDistribution(
-                    variable=outcome,
-                    probabilities=MissingDict(float, {hash(outcome_value): 1.0}),
+            subcircuit=leaf(
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=outcome, probabilities={outcome_value: 1.0}
                 ),
                 circuit,
             )
         )
-        root.add_subcircuit(component, math.log(0.5))
+        root.add_subcircuit(subcircuit=component, log_weight=math.log(0.5))
 
     causal_circuit = CausalCircuit.from_probabilistic_circuit(
-        circuit,
-        MarginalDeterminismTreeNode.from_variable_order([decisive, uninformative]),
-        [decisive, uninformative],
-        [outcome],
+        circuit=circuit,
+        marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+            causal_variables=[decisive, uninformative]
+        ),
+        causal_variables=[decisive, uninformative],
+        effect_variables=[outcome],
     )
     return TwoCauseCandidatesCircuit(
         causal_circuit=causal_circuit,
@@ -280,15 +282,17 @@ def test_pipeline_reproduces_directly_computed_backdoor_adjustment_and_best_regi
 
     # the reference computation: exactly what the plan's design describes as the
     # interventional branch, called directly against the causal circuit
-    interventional = causal_circuit.backdoor_adjustment(cause_variable, effect_variable)
+    interventional = causal_circuit.backdoor_adjustment(
+        cause_variable=cause_variable, effect_variable=effect_variable
+    )
     effect_truncated = interventional.truncated(
-        parameters.truncation_assignments_from_where_conditions
+        event=parameters.truncation_assignments_from_where_conditions
     ).distribution
     expected_best_region = causal_circuit._best_disjoint_region(
-        cause_variable, effect_truncated
+        variable=cause_variable, interventional_circuit=effect_truncated
     )
     expected_narrowed = effect_truncated.truncated(
-        expected_best_region.fill_missing_variables_pure(
+        event=expected_best_region.fill_missing_variables_pure(
             variables=effect_truncated.variables
         )
     ).distribution
@@ -306,12 +310,12 @@ def test_pipeline_reproduces_directly_computed_backdoor_adjustment_and_best_regi
 
     assert scored.cause_variable == cause_variable
     assert scored.narrowed_circuit.probability(
-        expected_best_region.fill_missing_variables_pure(
+        event=expected_best_region.fill_missing_variables_pure(
             variables=scored.narrowed_circuit.variables
         )
     ) == pytest.approx(1.0)
     assert expected_narrowed.probability(
-        expected_best_region.fill_missing_variables_pure(
+        event=expected_best_region.fill_missing_variables_pure(
             variables=expected_narrowed.variables
         )
     ) == pytest.approx(1.0)
@@ -419,7 +423,7 @@ def _build_pick_attempt_ranking_circuit() -> TwoCauseCandidatesCircuit:
     ]:
         component = ProductUnit(probabilistic_circuit=circuit)
         component.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 UniformDistribution(
                     variable=decisive, interval=closed(*decisive_range).simple_sets[0]
                 ),
@@ -427,7 +431,7 @@ def _build_pick_attempt_ranking_circuit() -> TwoCauseCandidatesCircuit:
             )
         )
         component.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 UniformDistribution(
                     variable=uninformative, interval=closed(0, 2).simple_sets[0]
                 ),
@@ -435,21 +439,22 @@ def _build_pick_attempt_ranking_circuit() -> TwoCauseCandidatesCircuit:
             )
         )
         component.add_subcircuit(
-            leaf(
-                SymbolicDistribution(
-                    variable=outcome,
-                    probabilities=MissingDict(float, {hash(outcome_value): 1.0}),
+            subcircuit=leaf(
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=outcome, probabilities={outcome_value: 1.0}
                 ),
                 circuit,
             )
         )
-        root.add_subcircuit(component, math.log(0.5))
+        root.add_subcircuit(subcircuit=component, log_weight=math.log(0.5))
 
     causal_circuit = CausalCircuit.from_probabilistic_circuit(
-        circuit,
-        MarginalDeterminismTreeNode.from_variable_order([decisive, uninformative]),
-        [decisive, uninformative],
-        [outcome],
+        circuit=circuit,
+        marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+            causal_variables=[decisive, uninformative]
+        ),
+        causal_variables=[decisive, uninformative],
+        effect_variables=[outcome],
     )
     return TwoCauseCandidatesCircuit(
         causal_circuit=causal_circuit,
@@ -613,52 +618,50 @@ def _build_confounded_trial_circuit() -> CausalCircuit:
     ]:
         component = ProductUnit(probabilistic_circuit=circuit)
         component.add_subcircuit(
-            leaf(
-                SymbolicDistribution(
-                    variable=season,
-                    probabilities=MissingDict(float, {hash(season_value): 1.0}),
+            subcircuit=leaf(
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=season, probabilities={season_value: 1.0}
                 ),
                 circuit,
             )
         )
         treatment_distribution = SumUnit(probabilistic_circuit=circuit)
         treatment_distribution.add_subcircuit(
-            leaf(
-                SymbolicDistribution(
-                    variable=treatment,
-                    probabilities=MissingDict(float, {hash(Treatment.HIGH): 1.0}),
+            subcircuit=leaf(
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=treatment, probabilities={Treatment.HIGH: 1.0}
                 ),
                 circuit,
             ),
-            math.log(treatment_high_probability),
+            log_weight=math.log(treatment_high_probability),
         )
         treatment_distribution.add_subcircuit(
-            leaf(
-                SymbolicDistribution(
-                    variable=treatment,
-                    probabilities=MissingDict(float, {hash(Treatment.LOW): 1.0}),
+            subcircuit=leaf(
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=treatment, probabilities={Treatment.LOW: 1.0}
                 ),
                 circuit,
             ),
-            math.log(1 - treatment_high_probability),
+            log_weight=math.log(1 - treatment_high_probability),
         )
-        component.add_subcircuit(treatment_distribution)
+        component.add_subcircuit(subcircuit=treatment_distribution)
         component.add_subcircuit(
-            leaf(
-                SymbolicDistribution(
-                    variable=outcome,
-                    probabilities=MissingDict(float, {hash(outcome_value): 1.0}),
+            subcircuit=leaf(
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=outcome, probabilities={outcome_value: 1.0}
                 ),
                 circuit,
             )
         )
-        root.add_subcircuit(component, math.log(stratum_weight))
+        root.add_subcircuit(subcircuit=component, log_weight=math.log(stratum_weight))
 
     return CausalCircuit.from_probabilistic_circuit(
-        circuit,
-        MarginalDeterminismTreeNode.from_variable_order([treatment, season]),
-        [treatment, season],
-        [outcome],
+        circuit=circuit,
+        marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+            causal_variables=[treatment, season]
+        ),
+        causal_variables=[treatment, season],
+        effect_variables=[outcome],
     )
 
 

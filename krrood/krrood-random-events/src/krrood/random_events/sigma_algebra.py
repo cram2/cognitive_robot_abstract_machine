@@ -100,8 +100,9 @@ class AbstractSimpleSet(CPPWrapper, SubclassJSONSerializer, ABC):
         :param other: The other SimpleSet
         :return: The difference as a disjoint set of simple sets.
         """
-        return self._from_cpp(
-            cpp_object=self.cpp_object.difference_with(other.cpp_object)
+        return tuple(
+            self._from_cpp(cpp_object=cpp_simple_set)
+            for cpp_simple_set in self.cpp_object.difference_with(other.cpp_object)
         )
 
     def to_string(self):

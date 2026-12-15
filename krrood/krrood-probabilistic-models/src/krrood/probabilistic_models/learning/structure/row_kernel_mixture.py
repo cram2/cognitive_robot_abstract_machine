@@ -84,7 +84,7 @@ class RowKernelMixture(LearningMethod):
             kernel = ProductUnit(probabilistic_circuit=circuit)
             for annotated_variable in annotated:
                 kernel.add_subcircuit(
-                    leaf(
+                    subcircuit=leaf(
                         self.kernel(
                             annotated_variable=annotated_variable,
                             value=row[annotated_variable.variable.name],
@@ -93,7 +93,7 @@ class RowKernelMixture(LearningMethod):
                         circuit,
                     )
                 )
-            mixture.add_subcircuit(kernel, -math.log(len(data)))
+            mixture.add_subcircuit(subcircuit=kernel, log_weight=-math.log(len(data)))
         return circuit
 
     @staticmethod
@@ -127,7 +127,7 @@ class RowKernelMixture(LearningMethod):
             probabilities=MissingDict(
                 float,
                 {
-                    hash(symbol): (
+                    symbol.element_index: (
                         1 - spread
                         if symbol.element == value
                         else spread / (len(symbols) - 1)

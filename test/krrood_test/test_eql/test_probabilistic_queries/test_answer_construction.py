@@ -25,10 +25,7 @@ from krrood.entity_query_language.query.match import (
     AbstractMatchExpression,
     AttributeMatch,
 )
-from krrood.parametrization.exceptions import (
-    AmbiguousVariableName,
-    DomainElementsIndistinguishableInSamples,
-)
+from krrood.parametrization.exceptions import AmbiguousVariableName
 from krrood.parametrization.model_registries import DictRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 
@@ -44,7 +41,7 @@ class Color(enum.Enum):
 
 class LargeNumber(enum.IntEnum):
     """
-    Members whose hashes become the same float.
+    Members whose hashes a float cannot tell apart.
     """
 
     FIRST = 2**53
@@ -76,7 +73,7 @@ def backend_of_dice() -> ProbabilisticBackend:
     circuit = ProbabilisticCircuit()
     root = ProductUnit(probabilistic_circuit=circuit)
     root.add_subcircuit(
-        leaf(
+        subcircuit=leaf(
             IntegerDistribution(
                 variable=face, probabilities=MissingDict(float, {1: 0.5, 6: 0.5})
             ),
@@ -84,11 +81,15 @@ def backend_of_dice() -> ProbabilisticBackend:
         )
     )
     root.add_subcircuit(
-        leaf(
+        subcircuit=leaf(
             SymbolicDistribution(
                 variable=color,
                 probabilities=MissingDict(
-                    float, {hash(Color.RED): 0.5, hash(Color.BLUE): 0.5}
+                    float,
+                    {
+                        color.domain.element_indices[Color.RED]: 0.5,
+                        color.domain.element_indices[Color.BLUE]: 0.5,
+                    },
                 ),
             ),
             circuit,
@@ -158,21 +159,22 @@ def test_a_variable_named_like_several_attributes_is_refused(monkeypatch):
     assert len(error.value.attribute_matches) == 2
 
 
-def test_domain_elements_that_samples_cannot_tell_apart_are_refused():
+def test_domain_elements_whose_hashes_a_float_rounds_alike_are_answered_apart():
     query = a(Counter)(number=...)
+    query.limit(n=10)
     number = UnderspecifiedParameters(statement=query).variables["Counter.number"]
     circuit = ProbabilisticCircuit()
     leaf(
         SymbolicDistribution(
             variable=number,
-            probabilities=MissingDict(float, {hash(LargeNumber.FIRST): 1.0}),
+            probabilities=MissingDict(
+                float, {number.domain.element_indices[LargeNumber.SECOND]: 1.0}
+            ),
         ),
         circuit,
     )
     backend = ProbabilisticBackend(
         model_registry=DictRegistry(models={Counter: circuit})
     )
-    with pytest.raises(DomainElementsIndistinguishableInSamples) as error:
-        list(query.evaluate(backend=backend))
-    assert error.value.variable == number
-    assert set(error.value.elements) == set(LargeNumber)
+    counters = list(query.evaluate(backend=backend))
+    assert {counter.number for counter in counters} == {LargeNumber.SECOND}

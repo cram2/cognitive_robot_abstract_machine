@@ -33,8 +33,8 @@ def make_dirac(variable, value) -> UnivariateDistribution:
             variable=variable, location=value, density_cap=1.0
         )
     elif isinstance(variable, Symbolic):
-        return SymbolicDistribution(
-            variable=variable, probabilities=MissingDict(float, {hash(value): 1.0})
+        return SymbolicDistribution.from_probabilities_of_elements(
+            variable=variable, probabilities={value: 1.0}
         )
     elif isinstance(variable, Integer):
         return IntegerDistribution(

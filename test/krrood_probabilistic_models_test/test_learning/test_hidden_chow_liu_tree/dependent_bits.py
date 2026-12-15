@@ -69,7 +69,7 @@ class DependentBits:
 
     def rows(self) -> np.ndarray:
         """
-        :return: The rows, as the hashes of their values.
+        :return: The rows, as the positions of their values in the domains.
         """
         generator = np.random.default_rng(self.seed)
         component = generator.integers(
@@ -83,21 +83,23 @@ class DependentBits:
             generator.random((self.number_of_rows, self.number_of_variables // 2)) < 0.9
         )
         bits[:, 1::2] = np.where(copies, bits[:, ::2], 1 - bits[:, ::2])
-        return self.hashes_of_bits(bits=bits)
+        return self.rows_of_bits(bits=bits)
 
     def every_assignment(self) -> np.ndarray:
         """
-        :return: Every assignment of the variables, as the hashes of their values.
+        :return: Every assignment of the variables, as the positions of their values in
+            the domains.
         """
         bits = np.array(
             np.meshgrid(*[[0, 1]] * self.number_of_variables, indexing="ij")
         ).reshape(self.number_of_variables, -1)
-        return self.hashes_of_bits(bits=bits.T)
+        return self.rows_of_bits(bits=bits.T)
 
     @staticmethod
-    def hashes_of_bits(*, bits: np.ndarray) -> np.ndarray:
+    def rows_of_bits(*, bits: np.ndarray) -> np.ndarray:
         """
         :param bits: Rows of zeros and ones.
-        :return: The rows with every bit replaced by the hash of its symbol.
+        :return: The rows as a circuit reads them: the position of the symbol of every
+            bit, which is the bit, since the domain lists ``"0"`` before ``"1"``.
         """
-        return np.array([hash("0"), hash("1")], dtype=float)[bits]
+        return np.asarray(bits, dtype=float)

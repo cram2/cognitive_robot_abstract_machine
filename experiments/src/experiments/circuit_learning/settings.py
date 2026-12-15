@@ -160,10 +160,12 @@ class ComputationSetting(ArrayStorage):
         :return: A folded copy of the circuit with its edges and parameters stored as
             this setting says.
         """
-        host = circuit.to_namespace(np).folded()
-        host.store_edges_as(self.edge_matrix_type)
+        host = circuit.to_namespace(namespace=np).folded()
+        host.store_edges_as(edge_matrix_type=self.edge_matrix_type)
         return host.to_namespace(
-            self.namespace, device=self.device_object, floating_point_type=self.dtype
+            namespace=self.namespace,
+            device=self.device_object,
+            floating_point_type=self.dtype,
         )
 
     def asarray(self, *, rows: np.ndarray) -> Any:
