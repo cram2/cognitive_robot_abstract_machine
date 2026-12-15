@@ -476,19 +476,26 @@ class FrankaMobileFR3DuoGripper(EndEffector, ServoedRobotPart, ABC):
         """
         return 0.04
 
+    @classproperty
+    def squeeze(cls) -> float:
+        """
+        The whole finger travel, so the fingers are sent shut: the real hand grasps by
+        closing until it touches what it holds and then pressing with a set force.
+        """
+        return cls.finger_travel
+
     @property
     def drive_of_each_joint(self) -> dict[str, JointDrive]:
         """
-        The first finger joint, and with it the second, which mimics it.
+        The first finger joint, and with it the second.
 
-        Gains, armature and damping: the Franka Hand of MuJoCo Menagerie
-        (``franka_emika_panda/panda.xml``, Apache-2.0, ``bf75643``); force limit: the
-        finger joints' effort limit in Franka's description.
+        Force limit: twice the hand's continuous grasping force of 70 N, as the servo pushes both fingers. Armature
+        and joint damping: MuJoCo Menagerie's Franka Hand (``panda.xml``, ``bf75643``).
         """
         first_finger, _ = FrankaMobileFR3DuoJoint.finger_joints(side=self.side)
         return {
             first_finger: JointDrive(
-                gains=ServoGains(stiffness=100.0, damping=10.0, torque_limit=100.0),
+                gains=ServoGains(stiffness=40000.0, damping=120.0, torque_limit=140.0),
                 armature=0.1,
                 joint_damping=1.0,
             )

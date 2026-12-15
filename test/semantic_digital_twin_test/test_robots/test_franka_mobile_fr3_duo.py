@@ -9,6 +9,7 @@ from __future__ import annotations
 from copy import deepcopy
 from datetime import timedelta
 
+import mujoco
 import numpy as np
 import pytest
 
@@ -57,6 +58,8 @@ from semantic_digital_twin.specifications.kinematic_structure_entities import (
     BodySpecification,
 )
 from semantic_digital_twin.world_description.geometry import Scale
+from semantic_digital_twin.world_description.contact import ContactParameters
+from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.specifications.robots import RobotSpecification
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
@@ -580,20 +583,29 @@ def test_each_hand_picks_a_cube_off_a_table_avoiding_collisions(
 def test_every_arm_hand_and_spine_joint_is_servoed_within_franka_s_effort_limits(
     robot: FrankaMobileFR3Duo, description_efforts: dict[str, float]
 ):
+    """
+    A hand's servo drives both its fingers, the second mimicking the first, so it may
+    exert what the two finger joints may together.
+    """
     world = robot._world
-    servoed = [
-        *(
-            joint
+    limits = {
+        **{
+            joint: description_efforts[joint.value]
             for side in FrankaMobileFR3DuoSide
             for joint in FrankaMobileFR3DuoJoint.arm_joints(side=side)
-        ),
-        *(
-            FrankaMobileFR3DuoJoint.finger_joints(side=side)[0]
+        },
+        **{
+            FrankaMobileFR3DuoJoint.finger_joints(side=side)[0]: sum(
+                description_efforts[finger.value]
+                for finger in FrankaMobileFR3DuoJoint.finger_joints(side=side)
+            )
             for side in FrankaMobileFR3DuoSide
-        ),
-        FrankaMobileFR3DuoJoint.SPINE,
-    ]
-    for joint in servoed:
+        },
+        FrankaMobileFR3DuoJoint.SPINE: description_efforts[
+            FrankaMobileFR3DuoJoint.SPINE.value
+        ],
+    }
+    for joint, limit in limits.items():
         connection = world.get_connection_by_name(name=joint)
         [servo] = [
             actuator
@@ -601,7 +613,7 @@ def test_every_arm_hand_and_spine_joint_is_servoed_within_franka_s_effort_limits
             if connection.raw_dof in actuator.dofs
         ]
         assert isinstance(servo, PositionServo)
-        assert servo.gains.torque_limit <= description_efforts[joint.value], joint
+        assert servo.gains.torque_limit <= limit, joint
 
 
 def test_the_physics_carries_every_body_standing_on_the_base(
@@ -705,3 +717,78 @@ def test_the_physics_moves_the_base_with_the_drive(robot: FrankaMobileFR3Duo):
     assert list(simulated[:2]) == pytest.approx(
         world_T_base[:2, 3].tolist(), abs=HOLDING_TOLERANCE
     )
+
+
+def test_each_hand_closes_shut_on_what_it_grasps_with_the_real_hand_s_grasping_force(
+    robot: FrankaMobileFR3Duo,
+):
+    """
+    The Franka Hand closes until it touches what it grasps and then presses each finger
+    against it with its continuous grasping force of 70 N.
+
+    Its servo drives both fingers, so it is sent shut and builds up twice that force
+    before a finger stops 4 mm short of where it is sent.
+    """
+    for arm in robot.all_arms:
+        gripper = arm.end_effector
+        [drive] = gripper.drive_of_each_joint.values()
+        assert gripper.squeeze >= gripper.finger_travel
+        assert drive.gains.torque_limit == 2 * 70.0
+        assert drive.gains.stiffness * 0.004 >= drive.gains.torque_limit
+
+
+@pytest.mark.skipif(
+    not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
+)
+def test_a_hand_holds_a_one_kilogram_cube_lifted_off_a_table_in_physics(
+    robot: FrankaMobileFR3Duo, cube_on_a_table: Statue
+):
+    """
+    The hand grips the cube hard enough that it stays lifted, rather than sliding out
+    between the fingers once the arm has raised it.
+
+    MuJoCo's default friction cone lets a held object slide out under its own weight, so
+    the simulation resolves friction exactly, as a demo carrying objects does.
+    """
+    world = robot._world
+    cube = cube_on_a_table.root
+    cube.inertial = Inertial.from_uniform_density(
+        density=1.0 / CUBE_EDGE**3, shapes=cube.collision
+    )
+    ContactParameters.create_for_grasped_object().apply_to(bodies=[cube])
+    [arm] = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=FrankaMobileFR3DuoLeftArm
+    )
+    from_above = GraspCandidate(
+        graspable=cube_on_a_table,
+        grasp_pose=Pose3Dimensional.from_xyz_rpy(
+            z=CUBE_EDGE / 2, pitch=np.pi / 2, reference_frame=cube
+        ),
+    )
+    simulation = MujocoSim(
+        world=world,
+        headless=True,
+        cone=mujoco.mjtCone.mjCONE_ELLIPTIC,
+        impratio=10.0,
+        noslip_iterations=10,
+    )
+    simulator = simulation.simulator
+    simulation.start_stepped_simulation()
+    try:
+        simulation.step_simulation(duration=timedelta(seconds=1))
+        resting_height = float(
+            simulator.get_body_position(body_name=cube.name.name).result[2]
+        )
+        perform_in_physics(
+            PickUpAction(grasp_candidate=from_above, arm=arm),
+            robot_extensions(robot),
+            simulation,
+        )
+        simulation.step_simulation(duration=timedelta(seconds=3))
+        held_height = float(
+            simulator.get_body_position(body_name=cube.name.name).result[2]
+        )
+    finally:
+        simulation.stop_simulation()
+
+    assert held_height - resting_height > 0.05

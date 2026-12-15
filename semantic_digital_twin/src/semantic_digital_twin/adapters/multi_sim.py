@@ -2074,6 +2074,13 @@ class MujocoSingleJoint(MujocoConnectionJoints[ConnectionType]):
             data = numpy.array(equality.data)
             data[: len(coefficients)] = coefficients
             equality.data = data
+            # A mimic is a rigid linkage, such as a geared second finger: tied as stiffly
+            # as MuJoCo Menagerie's Franka Hand ties its fingers, since under MuJoCo's
+            # soft default the follower gives way to what it presses on.
+            equality.solref = [0.005, 1.0]
+            solimp = numpy.array(equality.solimp)
+            solimp[:3] = [0.95, 0.99, 0.001]
+            equality.solimp = solimp
         mujoco_joint = self.connection.get_simulator_property_of_type(
             property_type=MujocoJoint
         )
