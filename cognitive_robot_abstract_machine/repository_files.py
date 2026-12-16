@@ -21,14 +21,14 @@ class RepositoryFile(PathEnumeration):
     The code owners of each part of the repository.
     """
 
-    LABELER_CONFIGURATION = Path(".github") / "labeler.yml"
+    FRAMEWORK_LABELS = Path(".github") / "framework_labels.toml"
     """
-    The labels set automatically on a pull request from the files it changes.
+    The framework labels a pull request can carry, and the files of each framework.
     """
 
-    API_BREAK_CHECK_WORKFLOW = Path(".github") / "workflows" / "pr_api_break_check.yml"
+    LABEL_WORKFLOW = Path(".github") / "workflows" / "pr_label.yml"
     """
-    The workflow that finds the public signatures a pull request breaks.
+    The workflow that sets the framework labels of a pull request.
     """
 
     CONTINUOUS_INTEGRATION_JOBS = Path(".github") / "continuous_integration_jobs.toml"
