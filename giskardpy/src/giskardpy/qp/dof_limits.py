@@ -61,6 +61,12 @@ class VelocityBoundProfiles:
     Flag marking that the first step is already at rest against a position limit.
     """
 
+    first_step_out_of_reach: sm.Scalar
+    """
+    Flag marking that the degree of freedom is past a position limit and cannot meet the
+    first step's bound under the jerk limit.
+    """
+
     @classmethod
     def unconstrained(
         cls, *, velocity_limit: float, prediction_horizon: int
@@ -80,6 +86,7 @@ class VelocityBoundProfiles:
             upper_bound=upper_bound,
             goal_profile=sm.Vector.zeros(size=prediction_horizon),
             skip_first=sm.Scalar.const_false(),
+            first_step_out_of_reach=sm.Scalar.const_false(),
         )
 
     def is_violated_by(
@@ -87,7 +94,8 @@ class VelocityBoundProfiles:
     ) -> sm.Scalar:
         """
         Returns whether a velocity profile leaves these bounds or fails to come to rest
-        by the end of the horizon.
+        by the end of the horizon, or whether the first step is out of reach past a
+        position limit, however small the shortfall.
 
         :param velocity_profile: Velocity at each step of the prediction horizon.
         :param epsilon: Tolerance below which a violation is ignored.
@@ -98,7 +106,11 @@ class VelocityBoundProfiles:
             sm.logic_any(velocity_profile < self.lower_bound - epsilon),
             sm.logic_any(velocity_profile > self.upper_bound + epsilon),
         )
-        return sm.logic_or(leaves_bounds, sm.abs(velocity_profile[-1]) >= epsilon)
+        return sm.logic_or(
+            leaves_bounds,
+            sm.abs(velocity_profile[-1]) >= epsilon,
+            self.first_step_out_of_reach,
+        )
 
 
 class BoundDirection(enum.Enum):
@@ -293,11 +305,23 @@ class DegreeOfFreedomLimitProfiler:
         skip_first = sm.logic_or(
             velocity_lower_bound[0] >= 0, velocity_upper_bound[0] <= 0
         )
+        one_step_change = jerk_limit * time_step.total_seconds() ** 2
+        first_step_out_of_reach = sm.logic_or(
+            sm.logic_and(
+                degree_of_freedom_symbols.position < lower_limits.position,
+                coasting_velocity + one_step_change < velocity_lower_bound[0],
+            ),
+            sm.logic_and(
+                degree_of_freedom_symbols.position > upper_limits.position,
+                coasting_velocity - one_step_change > velocity_upper_bound[0],
+            ),
+        )
         return VelocityBoundProfiles(
             lower_bound=velocity_lower_bound,
             upper_bound=velocity_upper_bound,
             goal_profile=goal_profile,
             skip_first=skip_first,
+            first_step_out_of_reach=first_step_out_of_reach,
         )
 
     def _directional_velocity_bound(

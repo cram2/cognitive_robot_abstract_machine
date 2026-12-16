@@ -494,6 +494,59 @@ def test_joint_past_its_upper_limit_has_room_on_its_first_step_back(
     )
 
 
+def _moving_out_of_upper_limit_slightly_faster_than_one_jerk_step(
+    profiler: DegreeOfFreedomLimitProfiler, world: World
+) -> tuple[float, DegreeOfFreedomLimits]:
+    """
+    Evaluates the horizon bounds of the single degree of freedom of ``world`` past its
+    upper position limit, moving further out by less than the relaxation tolerance
+    faster than one step at the jerk limit can reverse.
+
+    :return: The velocity the degree of freedom moves with, and its horizon bounds.
+    """
+    limits = profiler.resolve_limits(degree_of_freedom=_single_dof(world))
+    position_range = limits.upper.position - limits.lower.position
+    one_jerk_step = limits.upper.jerk * profiler.time_step.total_seconds() ** 2
+    velocity = one_jerk_step + 5e-6
+    return velocity, _horizon_bounds_at(
+        profiler,
+        world,
+        distance_to_lower_limit=position_range + 0.1,
+        velocity=velocity,
+    )
+
+
+def test_joint_moving_out_of_its_upper_limit_reaches_its_first_step_bound(
+    prismatic_bot,
+):
+    """
+    A degree of freedom past its upper position limit that one step at the jerk limit
+    cannot reverse gets a relaxed jerk limit that reaches the first step's bound, even
+    when the shortfall is below the relaxation tolerance.
+    """
+    velocity, past_the_limit = (
+        _moving_out_of_upper_limit_slightly_faster_than_one_jerk_step(
+            _profiler(), prismatic_bot
+        )
+    )
+
+    lowest_reachable_velocity = velocity + past_the_limit.lower.jerk[0]
+
+    assert lowest_reachable_velocity <= past_the_limit.upper.velocity[0]
+
+
+def test_joint_moving_out_of_its_upper_limit_may_not_move_further_out(prismatic_bot):
+    """
+    A degree of freedom past its upper position limit that is still moving outward is
+    not allowed to move further out on its first step.
+    """
+    _, past_the_limit = _moving_out_of_upper_limit_slightly_faster_than_one_jerk_step(
+        _profiler(), prismatic_bot
+    )
+
+    assert past_the_limit.upper.velocity[0] == 0.0
+
+
 # %% objective weights
 
 
