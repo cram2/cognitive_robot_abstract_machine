@@ -19,8 +19,10 @@ from semantic_digital_twin.world import World
 from robokudo.statechart.analysis_engine import StatechartEngine
 from robokudo.statechart.executor import PerceptionExecutor
 from robokudo.statechart.nodes import CameraReaderNode
-from robokudo.statechart.perception_context import PerceptionContext
-from robokudo.statechart.visualization import PerceptionVisualizationContext
+from robokudo.statechart.perception_context import (
+    PerceptionContext,
+    PerceptionVisualizationContext,
+)
 
 from ..dataset.camera_mimics import CameraDeliveringFramesOfTheTest, CameraName
 from ._annotator_mimics import (

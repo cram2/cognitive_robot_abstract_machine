@@ -26,8 +26,10 @@ from robokudo.statechart.exceptions import (
     CameraReadAtTheSameTime,
     NotInPerceptionPipeline,
 )
-from robokudo.statechart.perception_context import PerceptionContext
-from robokudo.statechart.visualization import PerceptionVisualizationContext
+from robokudo.statechart.perception_context import (
+    PerceptionContext,
+    PerceptionVisualizationContext,
+)
 
 if TYPE_CHECKING:
     from robokudo.statechart.visualization import MouseInput

@@ -16,7 +16,7 @@ from cramph.executor import StatechartExecutor
 from cramph.node import StatechartNode
 from cramph.statechart import Statechart
 from robokudo.statechart.nodes import PerceptionPipeline
-from robokudo.statechart.visualization import PerceptionVisualizationContext
+from robokudo.statechart.perception_context import PerceptionVisualizationContext
 
 from ...cramph_test.dataset.thread_mimics import ThreadsHeldByTheTest
 from ._annotator_mimics import (

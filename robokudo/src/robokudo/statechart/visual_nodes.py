@@ -14,7 +14,7 @@ from krrood.patterns.classproperty import classproperty
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.statechart.nodes import PerceptionStatechartNode
-from robokudo.statechart.visualization import PerceptionVisualizationContext
+from robokudo.statechart.perception_context import PerceptionVisualizationContext
 
 if TYPE_CHECKING:
     from cramph.context import ContextExtension

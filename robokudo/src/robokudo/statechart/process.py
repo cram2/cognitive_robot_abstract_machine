@@ -35,7 +35,7 @@ from robokudo.statechart.executor_extensions import (
     ViewerExecutorExtension,
     VisualizationExecutorExtension,
 )
-from robokudo.statechart.visualization import PerceptionVisualizationContext
+from robokudo.statechart.perception_context import PerceptionVisualizationContext
 from robokudo.vis.statechart_viewers import RosImageOutputs, StatechartViewers
 
 if TYPE_CHECKING:

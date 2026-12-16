@@ -25,7 +25,6 @@ from typing_extensions import TYPE_CHECKING, Any, Callable
 from robokudo.statechart.visualization import (
     KeyInput,
     MouseInput,
-    PerceptionVisualizationContext,
     PipelineSnapshot,
     AnnotatorVisualizationSnapshot,
 )
@@ -36,6 +35,8 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
     from rclpy.node import Node
     from rclpy.publisher import Publisher
+
+    from robokudo.statechart.perception_context import PerceptionVisualizationContext
 
 # %% Selection and focus
 

@@ -32,11 +32,11 @@ from robokudo.statechart.nodes import (
 )
 from robokudo.statechart.analysis_engine import StatechartEngine
 from robokudo.statechart.visual_nodes import RequestRedraw
+from robokudo.statechart.perception_context import PerceptionVisualizationContext
 from robokudo.statechart.visualization import (
     AnnotatorVisualizationSnapshot,
     KeyInput,
     MouseInput,
-    PerceptionVisualizationContext,
 )
 from robokudo.vis import statechart_viewers
 from robokudo.vis.statechart_viewers import (

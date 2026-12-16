@@ -12,7 +12,6 @@ from cramph.executor import TickingExecutorExtension
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.statechart.nodes import AnnotatorNode, PerceptionPipeline
-from robokudo.statechart.visualization import PerceptionVisualizationContext
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -20,6 +19,7 @@ if TYPE_CHECKING:
     from cramph.executor import Executor, StatechartExecutor
     from cramph.visualization import RvizVisualization
 
+    from robokudo.statechart.perception_context import PerceptionVisualizationContext
     from robokudo.vis.statechart_viewers import StatechartViewers
 
 # %% Annotator visualization

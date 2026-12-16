@@ -36,7 +36,7 @@ from robokudo.statechart.nodes import (
     PerceptionStatechartNode,
     ThreadedAnnotatorNode,
 )
-from robokudo.statechart.visualization import PerceptionVisualizationContext
+from robokudo.statechart.perception_context import PerceptionVisualizationContext
 from robokudo.types.core import Query
 from semantic_digital_twin.world import World
 from typing_extensions import Callable

@@ -23,7 +23,7 @@ from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
 )
 from robokudo.io.file_reader_interface import RGBDFileReaderInterface
-from robokudo.statechart.visualization import PerceptionVisualizationContext
+from robokudo.statechart.perception_context import PerceptionVisualizationContext
 from robokudo.types.annotation import Plane
 from robokudo.types.scene import ObjectHypothesis
 
