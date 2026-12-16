@@ -91,6 +91,11 @@ from krrood.probabilistic_models.learning.structure.mutual_information import (
     MutualInformationEstimator,
 )
 from krrood.probabilistic_models.learning.structure.strudel.strudel import Strudel
+from krrood.probabilistic_models.learning.structure.cutset_network.cutset_network import (
+    CutsetNetworkLearning,
+    MixtureOfCutsetNetworks,
+    ReducedErrorPruning,
+)
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
@@ -181,6 +186,11 @@ class LearningMethod(StrEnum):
     )
     STRUDEL_BAGGING = f"{STRUDEL}, {EnsembleKind.BAGGING}"
     STRUDEL_BOOSTING = f"{STRUDEL}, {EnsembleKind.BOOSTING}"
+    CUTSET_NETWORK = "cutset network"
+    PRUNED_CUTSET_NETWORK = "pruned cutset network"
+    MIXTURE_OF_CUTSET_NETWORKS = "mixture of cutset networks"
+    CUTSET_NETWORK_BAGGING = f"{CUTSET_NETWORK}, {EnsembleKind.BAGGING}"
+    CUTSET_NETWORK_BOOSTING = f"{CUTSET_NETWORK}, {EnsembleKind.BOOSTING}"
 
 
 # %% learners
@@ -251,6 +261,30 @@ class TrainingContext:
             else HostMemory()
         )
         return BudgetedMemory(memory=memory, budget_bytes=self.memory_budget_bytes)
+
+    def log_likelihood_evaluation(
+        self,
+        *,
+        circuit: LayeredProbabilisticCircuit,
+        setting: ComputationSetting,
+        rows: npt.NDArray[np.float64],
+    ) -> ChunkedLogLikelihoodEvaluation:
+        """
+        :param circuit: The circuit, placed as the setting says.
+        :param setting: The setting it computes in.
+        :param rows: Encoded rows like those it will evaluate.
+        :return: The evaluation of its log-likelihood in chunks that fit in the memory
+            of the setting's device within :attr:`memory_budget_bytes`.
+        """
+        return ChunkedLogLikelihoodEvaluation.fitting_in_memory(
+            circuit=circuit, memory=self.device_memory(setting=setting), rows=rows
+        )
+
+    def is_out_of_time(self) -> bool:
+        """
+        :return: Whether no training time is left within the limits.
+        """
+        return self.convergence.is_out_of_time(elapsed=timedelta())
 
     def rows_per_step(
         self,
@@ -887,7 +921,66 @@ class JointProbabilityTreeBaseline(BenchmarkMethod):
 
 
 @dataclass(kw_only=True)
-class HiddenChowLiuTreeByExpectationMaximization(BenchmarkMethod):
+class TrainedByExpectationMaximizationPhases(BenchmarkMethod, ABC):
+    """
+    A method that trains the parameters of the circuit it starts from by phases of
+    tensorized expectation maximization.
+    """
+
+    phases: list[ExpectationMaximizationPhase] = field(
+        default_factory=lambda: [ExpectationMaximizationPhase()]
+    )
+    """
+    The phases of training, in order.
+    """
+
+    def learned_by_phases(
+        self,
+        *,
+        host: LayeredProbabilisticCircuit,
+        rows: npt.NDArray[np.float64],
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        """
+        :param host: The circuit to train, with numpy parameters.
+        :param rows: The encoded training rows.
+        :param setting: The setting that trains.
+        :param context: The limits of the training.
+        :return: The circuit placed as the setting says and trained by every phase in
+            order, each until the context's convergence stops it.
+        """
+        circuit = setting.placed(circuit=host)
+        histories = []
+        for phase in self.phases:
+            run = context.train_until_converged(
+                learner=phase.learner(root=circuit.root, setting=setting),
+                circuit=circuit,
+                setting=setting,
+                rows=rows,
+                most_rows_per_step=min(
+                    phase.batch_size or len(rows),
+                    context.rows_per_step(
+                        circuit=host,
+                        setting=setting,
+                        rows=rows,
+                        learner_builder=phase,
+                    ),
+                ),
+                seed_sequence=self.row_order_seed_sequence,
+            )
+            circuit.root = run.trained_root
+            histories.append(run.history)
+        return LearnedCircuit(
+            circuit=circuit,
+            history=ConvergenceHistory.from_consecutive(histories=histories),
+        )
+
+
+@dataclass(kw_only=True)
+class HiddenChowLiuTreeByExpectationMaximization(
+    TrainedByExpectationMaximizationPhases
+):
     """
     One hidden Chow-Liu tree circuit :cite:`liu2021tractable` trained by mini-batch and
     then full-batch expectation maximization, each phase until the training loss
@@ -937,48 +1030,6 @@ class HiddenChowLiuTreeByExpectationMaximization(BenchmarkMethod):
             rows=dataset.encoded(frame=dataset.train),
             setting=setting,
             context=context,
-        )
-
-    def learned_by_phases(
-        self,
-        *,
-        host: LayeredProbabilisticCircuit,
-        rows: npt.NDArray[np.float64],
-        setting: ComputationSetting,
-        context: TrainingContext,
-    ) -> LearnedCircuit:
-        """
-        :param host: The circuit to train, with numpy parameters.
-        :param rows: The encoded training rows.
-        :param setting: The setting that trains.
-        :param context: The limits of the training.
-        :return: The circuit placed as the setting says and trained by every phase in
-            order, each until the context's convergence stops it.
-        """
-        circuit = setting.placed(circuit=host)
-        histories = []
-        for phase in self.phases:
-            run = context.train_until_converged(
-                learner=phase.learner(root=circuit.root, setting=setting),
-                circuit=circuit,
-                setting=setting,
-                rows=rows,
-                most_rows_per_step=min(
-                    phase.batch_size or len(rows),
-                    context.rows_per_step(
-                        circuit=host,
-                        setting=setting,
-                        rows=rows,
-                        learner_builder=phase,
-                    ),
-                ),
-                seed_sequence=self.row_order_seed_sequence,
-            )
-            circuit.root = run.trained_root
-            histories.append(run.history)
-        return LearnedCircuit(
-            circuit=circuit,
-            history=ConvergenceHistory.from_consecutive(histories=histories),
         )
 
     def structure(self, *, dataset: BenchmarkDataset) -> HiddenChowLiuTree:
@@ -1203,8 +1254,8 @@ class LearnSumProductNetworkByValidation(BenchmarkMethod):
         best = max(
             circuits,
             key=lambda circuit: ValidationScore.from_log_likelihoods(
-                log_likelihoods=ChunkedLogLikelihoodEvaluation(
-                    circuit=circuit
+                log_likelihoods=context.log_likelihood_evaluation(
+                    circuit=circuit, setting=setting, rows=validation_rows
                 ).compute_log_likelihoods(rows=validation_rows)
             ),
         )
@@ -1282,7 +1333,9 @@ class BenchmarkRelearning(CircuitRelearning):
         self, *, circuit: LayeredProbabilisticCircuit
     ) -> float:
         return float(
-            ChunkedLogLikelihoodEvaluation(circuit=circuit)
+            self.context.log_likelihood_evaluation(
+                circuit=circuit, setting=self.setting, rows=self.validation_rows
+            )
             .compute_log_likelihoods(rows=self.validation_rows)
             .mean()
         )
@@ -1392,6 +1445,203 @@ class StrudelByValidation(BenchmarkMethod):
             validation_data=dataset.encoded(frame=dataset.validation),
         )
         return LearnedCircuit(circuit=setting.placed(circuit=run.circuit), history=None)
+
+
+# %% cutset networks
+
+
+@dataclass(kw_only=True)
+class CutsetNetworkByStoppedSplitting(BenchmarkMethod):
+    """
+    One cutset network :cite:`rahman2014cutset` whose OR tree stops splitting at the
+    thresholds of its learning.
+    """
+
+    learning: CutsetNetworkLearning = field(default_factory=CutsetNetworkLearning)
+    """
+    The learning of the network.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.CUTSET_NETWORK
+
+    def settings(self) -> list[ComputationSetting]:
+        return [ComputationSetting.host()]
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        network = self.learning.learn(
+            variables=dataset.variables, data=dataset.encoded(frame=dataset.train)
+        )
+        return LearnedCircuit(
+            circuit=setting.placed(circuit=network.to_circuit()), history=None
+        )
+
+
+@dataclass(kw_only=True)
+class CutsetNetworkByReducedErrorPruning(BenchmarkMethod):
+    """
+    One cutset network :cite:`rahman2014cutset` grown until at most five rows reach a
+    leaf, then pruned bottom up on the validation rows.
+    """
+
+    learning: CutsetNetworkLearning = field(
+        default_factory=lambda: CutsetNetworkLearning(
+            minimum_rows_to_split=6.0, minimum_mean_entropy=0.0
+        )
+    )
+    """
+    The learning of the fully grown network.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.PRUNED_CUTSET_NETWORK
+
+    def settings(self) -> list[ComputationSetting]:
+        return [ComputationSetting.host()]
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        rows = dataset.encoded(frame=dataset.train)
+        pruned = ReducedErrorPruning(leaf_fitting=self.learning.leaf_fitting).prune(
+            network=self.learning.learn(variables=dataset.variables, data=rows),
+            data=rows,
+            validation_data=dataset.encoded(frame=dataset.validation),
+        )
+        return LearnedCircuit(
+            circuit=setting.placed(circuit=pruned.to_circuit()), history=None
+        )
+
+
+@dataclass(kw_only=True)
+class MixtureOfCutsetNetworksByExpectationMaximization(
+    TrainedByExpectationMaximizationPhases
+):
+    """
+    A mixture of cutset networks :cite:`rahman2014cutset` whose structures are learned
+    once and whose parameters are then trained by expectation maximization, with the
+    number of components of the best :class:`ValidationScore` among those tried; once
+    the training time is spent, no further number of components is tried.
+    """
+
+    numbers_of_components: tuple[int, ...] = (5, 10, 20, 40)
+    """
+    The numbers of components tried, which share the training time.
+    """
+
+    learning: CutsetNetworkLearning = field(default_factory=CutsetNetworkLearning)
+    """
+    The learning of the structure of every component.
+    """
+
+    most_epochs: int = 100
+    """
+    The most epochs of expectation maximization per number of components.
+    """
+
+    phases: list[ExpectationMaximizationPhase] = field(
+        default_factory=lambda: [
+            ExpectationMaximizationPhase(
+                regularization=MaximizationRegularization(smoothing=1.0)
+            )
+        ]
+    )
+    """
+    The phases of training, in order: full-batch expectation maximization with every
+    weight smoothed by a count of one.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.MIXTURE_OF_CUTSET_NETWORKS
+
+    def settings(self) -> list[ComputationSetting]:
+        return ComputationSetting.grid(
+            array_libraries=(ArrayLibrary.JAX, ArrayLibrary.TORCH)
+        )
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        rows = dataset.encoded(frame=dataset.train)
+        validation_rows = dataset.encoded(frame=dataset.validation)
+        training_times = ComponentTrainingTimes(
+            context=dataclasses.replace(
+                context,
+                convergence=dataclasses.replace(
+                    context.convergence,
+                    maximum_epochs=min(
+                        context.convergence.maximum_epochs, self.most_epochs
+                    ),
+                ),
+            ),
+            number_of_components=len(self.numbers_of_components),
+        )
+        best: LearnedCircuit | None = None
+        best_score: ValidationScore | None = None
+        for number_of_components, seed_sequence in zip(
+            self.numbers_of_components,
+            self.structure_seed_sequence.children(
+                number=len(self.numbers_of_components)
+            ),
+        ):
+            mixture = self.initial_circuit(
+                dataset=dataset,
+                number_of_components=number_of_components,
+                seed_sequence=seed_sequence,
+            )
+            candidate_context = training_times.next_context()
+            if best is not None and candidate_context.is_out_of_time():
+                break
+            learned = self.learned_by_phases(
+                host=mixture, rows=rows, setting=setting, context=candidate_context
+            )
+            score = ValidationScore.from_log_likelihoods(
+                log_likelihoods=candidate_context.log_likelihood_evaluation(
+                    circuit=learned.circuit, setting=setting, rows=validation_rows
+                ).compute_log_likelihoods(rows=validation_rows)
+            )
+            if best_score is None or score > best_score:
+                best, best_score = learned, score
+        return best
+
+    def initial_circuit(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        number_of_components: int,
+        seed_sequence: ComparableSeedSequence,
+    ) -> LayeredProbabilisticCircuit:
+        """
+        :param dataset: The dataset, of which only the training rows are read.
+        :param number_of_components: The number of components.
+        :param seed_sequence: The seed sequence of the random responsibilities.
+        :return: The mixture the expectation maximization starts from, with numpy
+            parameters.
+        """
+        return MixtureOfCutsetNetworks(
+            number_of_components=number_of_components,
+            learning=self.learning,
+            seed_sequence=seed_sequence,
+        ).build_circuit(
+            variables=dataset.variables, data=dataset.encoded(frame=dataset.train)
+        )
 
 
 # %% ensembles
@@ -1668,8 +1918,8 @@ class BoostedEnsemble(EnsembleOfLearnedCircuits):
             )
         ]
         log_weights = np.zeros(1)
-        ensemble_log_likelihoods = ChunkedLogLikelihoodEvaluation(
-            circuit=components[0]
+        ensemble_log_likelihoods = context.log_likelihood_evaluation(
+            circuit=components[0], setting=setting, rows=rows
         ).compute_log_likelihoods(rows=rows)
         for seed_sequences in rest:
             component = self.learn_component(
@@ -1683,8 +1933,8 @@ class BoostedEnsemble(EnsembleOfLearnedCircuits):
                 setting=setting,
                 training_times=training_times,
             )
-            component_log_likelihoods = ChunkedLogLikelihoodEvaluation(
-                circuit=component
+            component_log_likelihoods = context.log_likelihood_evaluation(
+                circuit=component, setting=setting, rows=rows
             ).compute_log_likelihoods(rows=rows)
             weight = self.component_weight(
                 ensemble_log_likelihoods=ensemble_log_likelihoods,
@@ -1784,6 +2034,9 @@ class BenchmarkMethods:
             RegularizedHiddenChowLiuTree(),
             RandomTensorizedSumProductNetworkByProbabilisticDropout(),
             StrudelByValidation(),
+            CutsetNetworkByStoppedSplitting(),
+            CutsetNetworkByReducedErrorPruning(),
+            MixtureOfCutsetNetworksByExpectationMaximization(),
             *[
                 ensemble_type(method=method)
                 for method in (
@@ -1791,6 +2044,7 @@ class BenchmarkMethods:
                     HiddenChowLiuTreeByExpectationMaximization(),
                     LearnSumProductNetworkByValidation(),
                     StrudelByValidation(),
+                    CutsetNetworkByStoppedSplitting(),
                 )
                 for ensemble_type in (BaggedEnsemble, BoostedEnsemble)
             ],
