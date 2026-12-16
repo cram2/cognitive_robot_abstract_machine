@@ -294,7 +294,7 @@ def compile_perception_executor(
 
     :param world: The world of the statechart, an empty one if not given.
     :param once: Whether the statechart ends after the first run of the pipeline.
-    :param stop_requested: Whether the executor should stop before its next tick.
+    :param stop_requested: Whether the host has asked to end the chart.
     :param tick_rate: The ticks per second of wall clock time the executor holds,
         ticking as fast as it can if not given.
     """
@@ -306,11 +306,12 @@ def compile_perception_executor(
     executor = PerceptionExecutor(
         context=context,
         cameras=engine.cameras,
-        stop_requested=stop_requested,
         extensions=[VisualizationExecutorExtension(visualization=visualization)],
         pacer=NoPacing() if tick_rate is None else RealTimePacer(),
     )
     executor.compile(
-        statechart=engine.create_statechart(context=executor.context, once=once)
+        statechart=engine.create_statechart(
+            context=executor.context, once=once, stop_requested=stop_requested
+        )
     )
     return executor

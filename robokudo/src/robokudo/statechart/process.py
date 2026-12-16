@@ -191,7 +191,6 @@ class StatechartRoboKudo:
             executor = PerceptionExecutor(
                 context=context,
                 cameras=engine.cameras,
-                stop_requested=self._should_stop,
                 extensions=[
                     VisualizationExecutorExtension(visualization=visualization),
                     viewer_extension,
@@ -200,7 +199,9 @@ class StatechartRoboKudo:
             )
             executor.compile(
                 statechart=engine.create_statechart(
-                    context=executor.context, once=self.once
+                    context=executor.context,
+                    once=self.once,
+                    stop_requested=self._should_stop,
                 )
             )
             execution_cleanup = cleanup.enter_context(ExitStack())

@@ -10,15 +10,13 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from sys import maxsize
 
-from cramph.exceptions import DuplicateContextExtensionError, TickLimitReachedError
+from cramph.exceptions import DuplicateContextExtensionError
 from cramph.executor import StatechartExecutor
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.statechart.perception_context import PerceptionContext
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from cramph.context import ContextExtension
     from cramph.statechart import Statechart
 
@@ -31,18 +29,12 @@ if TYPE_CHECKING:
 class PerceptionExecutor(StatechartExecutor):
     """
     Ticks a perception statechart whose pipelines read :attr:`cameras` until the
-    statechart ends or :attr:`stop_requested` says to stop.
+    statechart ends.
     """
 
     cameras: dict[str, CameraInterface]
     """
     The interface of every camera the pipelines can read, under the camera's name.
-    """
-
-    stop_requested: Callable[[], bool]
-    """
-    Whether :meth:`tick_until_end` should return before the next tick; called from the
-    ticking thread, it may read state that other threads set.
     """
 
     def default_context_extensions(self) -> list[ContextExtension]:
@@ -75,21 +67,7 @@ class PerceptionExecutor(StatechartExecutor):
         Differs from :meth:`~cramph.executor.StatechartExecutor.execute` in ticking
         without a tick limit.
         """
-        self.tick_until_end(timeout=maxsize)
-
-    def tick_until_end(self, *, timeout: int = 1_000) -> None:
-        """
-        Differs from :meth:`~cramph.executor.StatechartExecutor.tick_until_end` in also
-        returning once :attr:`stop_requested` says so, checked like
-        :meth:`~cramph.statechart.Statechart.is_ended` before every tick.
-        """
-        try:
-            for _ in range(timeout):
-                if self.statechart.is_ended() or self.stop_requested():
-                    return
-                self.tick()
-                self.pacer.sleep()
-            if not (self.statechart.is_ended() or self.stop_requested()):
-                raise TickLimitReachedError(tick_limit=timeout)
-        finally:
+        if self.statechart.is_ended():
             self.finish_run()
+            return
+        self.tick_until_end(timeout=maxsize)

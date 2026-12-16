@@ -136,17 +136,21 @@ def test_a_stop_request_ends_a_statechart_that_never_ends(
     A continuous statechart waiting for a frame stops ticking once a stop is requested.
     """
     stop_after_ticks = 3
-    executor: PerceptionExecutor = compile_perception_executor(
+    executor = None
+    executor = compile_perception_executor(
         engine=create_engine_annotating_frames(
             camera=camera_of_the_test, annotator=AnnotatorRecordingItsCAS()
         ),
         visualization=PerceptionVisualizationContext(),
-        stop_requested=lambda: executor.tick_count == stop_after_ticks,
+        stop_requested=lambda: (
+            executor is not None and executor.tick_count >= stop_after_ticks
+        ),
     )
 
     executor.execute()
 
-    assert executor.tick_count == stop_after_ticks
+    assert executor.statechart.is_ended()
+    assert executor.tick_count == stop_after_ticks + 1
 
 
 def test_a_stop_request_ends_tick_until_end_before_its_tick_limit(
@@ -157,39 +161,48 @@ def test_a_stop_request_ends_tick_until_end_before_its_tick_limit(
     of reaching the limit.
     """
     stop_after_ticks = 3
-    executor: PerceptionExecutor = compile_perception_executor(
+    executor = None
+    executor = compile_perception_executor(
         engine=create_engine_annotating_frames(
             camera=camera_of_the_test, annotator=AnnotatorRecordingItsCAS()
         ),
         visualization=PerceptionVisualizationContext(),
-        stop_requested=lambda: executor.tick_count == stop_after_ticks,
+        stop_requested=lambda: (
+            executor is not None and executor.tick_count >= stop_after_ticks
+        ),
     )
 
     executor.tick_until_end(timeout=10 * stop_after_ticks)
 
-    assert executor.tick_count == stop_after_ticks
+    assert executor.statechart.is_ended()
+    assert executor.tick_count == stop_after_ticks + 1
 
 
-def test_a_stop_request_on_the_last_allowed_tick_ends_tick_until_end(
+def test_shutdown_can_finish_on_the_last_allowed_tick(
     camera_of_the_test: CameraDeliveringFramesOfTheTest,
 ) -> None:
     """
-    A stop requested by the last tick the limit allows ends the loop without reaching
-    the limit.
+    A shutdown transition on the last allowed tick counts as normal completion.
     """
     stop_after_ticks = 3
-    executor: PerceptionExecutor = compile_perception_executor(
+    executor = None
+    executor = compile_perception_executor(
         engine=create_engine_annotating_frames(
             camera=camera_of_the_test, annotator=AnnotatorRecordingItsCAS()
         ),
         visualization=PerceptionVisualizationContext(),
-        stop_requested=lambda: executor.tick_count == stop_after_ticks,
+        stop_requested=lambda: (
+            executor is not None and executor.tick_count >= stop_after_ticks
+        ),
     )
     ticks_before_the_loop = executor.tick_count
 
-    executor.tick_until_end(timeout=stop_after_ticks - ticks_before_the_loop)
+    shutdown_tick = stop_after_ticks + 1
 
-    assert executor.tick_count == stop_after_ticks
+    executor.tick_until_end(timeout=shutdown_tick - ticks_before_the_loop)
+
+    assert executor.statechart.is_ended()
+    assert executor.tick_count == shutdown_tick
 
 
 def test_an_executor_refuses_a_context_that_already_holds_cameras(
@@ -205,7 +218,6 @@ def test_an_executor_refuses_a_context_that_already_holds_cameras(
         PerceptionExecutor(
             context=context,
             cameras={CameraName.CAMERA_OF_THE_TEST: camera_of_the_test},
-            stop_requested=lambda: False,
         )
 
     assert raised.value.extension_type is PerceptionContext
@@ -246,7 +258,6 @@ def test_the_ticking_extensions_are_told_about_the_tick_of_compilation(
     executor = PerceptionExecutor(
         context=StatechartContext(world=World()),
         cameras=engine.cameras,
-        stop_requested=lambda: False,
         extensions=[extension],
     )
     executor.compile(

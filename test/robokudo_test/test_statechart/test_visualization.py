@@ -238,7 +238,7 @@ def test_executor_ends_a_single_pass_at_the_pipeline_outcome(
 def test_executor_ends_on_shutdown_while_waiting_for_a_frame(
     *, monkeypatch: pytest.MonkeyPatch, once: bool
 ) -> None:
-    """A shutdown request can end the generic loop while acquisition is waiting."""
+    """Shutdown interrupts the pipeline and ends the chart during acquisition."""
     visualization = PerceptionVisualizationContext()
     engine = create_visualization_test_engine()
     camera = engine.cameras[engine.pipeline.camera_name]
@@ -255,7 +255,8 @@ def test_executor_ends_on_shutdown_while_waiting_for_a_frame(
     stop_requested.return_value = True
     executor.execute()
 
-    assert engine.pipeline.life_cycle_state == LifeCycleValue.RUNNING
+    assert executor.statechart.is_ended()
+    assert engine.pipeline.life_cycle_state == LifeCycleValue.INTERRUPTED
     assert visualization.snapshots == ()
 
 
