@@ -139,12 +139,23 @@ def mock_robot(
 # %% discovering the controllers
 
 
+def create_giskard_without_markers_or_tf_wait() -> Giskard:
+    """
+    :return: The Giskard of the tutorial on the background node, without the
+        visualization markers and the wait for frames already on tf that no test needs.
+    """
+    giskard = create_giskard(background_node.get_node())
+    giskard.publishes_visualization_markers = False
+    giskard.existing_tf_waiting_time = 0
+    return giskard
+
+
 @pytest.fixture()
 def connected_giskard(mock_robot) -> Iterator[Giskard]:
     """
     A Giskard that discovered the controllers of the mock robot.
     """
-    giskard = create_giskard(background_node.get_node())
+    giskard = create_giskard_without_markers_or_tf_wait()
     giskard.setup()
     yield giskard
     giskard.close_world_model_ros_interface()
@@ -181,7 +192,7 @@ class ControllerManagerRobotTester(GiskardTester):
     """
 
     def setup_giskard(self) -> Giskard:
-        return create_giskard(background_node.get_node())
+        return create_giskard_without_markers_or_tf_wait()
 
 
 @pytest.fixture()
