@@ -226,8 +226,7 @@
 
 # Pull request labels
 <!-- from PullRequestLabelsRules in agent_rules.py -->
-- A pull request carries at most 3 labels, those of the frameworks it is most relevant to, so maintainers see at a glance which pull requests concern them. Never set or suggest any other label on a pull request
-- Never set framework labels by hand: `.github/workflows/pr_label.yml` sets them on every push, to the frameworks whose files the change touches the most lines in, as `.github/framework_labels.toml` maps them. When it picks the wrong frameworks, fix that mapping
+- Never set or suggest labels on a pull request: `.github/workflows/pr_label.yml` sets its framework labels on every push, from the frameworks whose files the change touches the most lines in, as `.github/framework_labels.toml` maps them. When it picks the wrong frameworks, fix that mapping
 
 # Semantic annotations
 <!-- from SemanticAnnotationsRules in agent_rules.py -->

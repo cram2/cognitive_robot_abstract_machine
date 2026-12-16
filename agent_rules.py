@@ -194,17 +194,12 @@ class PullRequestLabelsRules(Section):
     The rules on labelling pull requests by the frameworks they matter to.
     """
 
-    AT_MOST_THREE_FRAMEWORK_LABELS = (
-        "A pull request carries at most 3 labels, those of the frameworks it is most "
-        "relevant to, so maintainers see at a glance which pull requests concern them. "
-        "Never set or suggest any other label on a pull request"
-    )
-
-    LEAVE_FRAMEWORK_LABELS_TO_THE_WORKFLOW = (
-        f"Never set framework labels by hand: `{RepositoryFile.LABEL_WORKFLOW}` sets "
-        "them on every push, to the frameworks whose files the change touches the most "
-        f"lines in, as `{RepositoryFile.FRAMEWORK_LABELS}` maps them. When it picks the "
-        "wrong frameworks, fix that mapping"
+    LEAVE_LABELS_TO_THE_WORKFLOW = (
+        "Never set or suggest labels on a pull request: "
+        f"`{RepositoryFile.LABEL_WORKFLOW}` sets its framework labels on every push, "
+        "from the frameworks whose files the change touches the most lines in, as "
+        f"`{RepositoryFile.FRAMEWORK_LABELS}` maps them. When it picks the wrong "
+        "frameworks, fix that mapping"
     )
 
 
