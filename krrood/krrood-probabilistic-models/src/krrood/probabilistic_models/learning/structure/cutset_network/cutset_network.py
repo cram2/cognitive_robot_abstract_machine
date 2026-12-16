@@ -36,6 +36,16 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
     Unit,
     leaf,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    ConditionalStateValues,
+    HostSampleValues,
+    SampleRows,
+    SampleStateIndices,
+    StatePairValues,
+    StateValues,
+    VariableIndices,
+    VariableValues,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
@@ -51,17 +61,17 @@ class WeightedStates:
     The state of every variable in some rows, and the weight every row counts with.
     """
 
-    states: npt.NDArray[np.int64]
+    states: SampleStateIndices
     """
     The state of every variable in every row, one column per variable.
     """
 
-    number_of_states: npt.NDArray[np.int64]
+    number_of_states: VariableValues
     """
     The number of states of every variable.
     """
 
-    weights: npt.NDArray[np.float64]
+    weights: HostSampleValues
     """
     The weight of every row.
     """
@@ -76,9 +86,9 @@ class WeightedStates:
     def from_states(
         cls,
         *,
-        states: npt.NDArray[np.int64],
-        number_of_states: npt.NDArray[np.int64],
-        weights: npt.NDArray[np.float64] | None = None,
+        states: SampleStateIndices,
+        number_of_states: VariableValues,
+        weights: HostSampleValues | None = None,
     ) -> WeightedStates:
         """
         :param states: The state of every variable in every row.
@@ -103,7 +113,7 @@ class WeightedStates:
         """
         return float(self.weights.sum())
 
-    def selected_rows(self, *, rows: npt.NDArray[np.int64]) -> WeightedStates:
+    def selected_rows(self, *, rows: SampleRows) -> WeightedStates:
         """
         :param rows: The indices of some rows.
         :return: The states and weights of those rows.
@@ -115,7 +125,7 @@ class WeightedStates:
             most_chunk_bytes=self.most_chunk_bytes,
         )
 
-    def rows_by_state(self, *, column: int) -> list[npt.NDArray[np.int64]]:
+    def rows_by_state(self, *, column: int) -> list[SampleRows]:
         """
         :param column: The column of a variable.
         :return: The indices of the rows in every state of the variable, empty for a
@@ -127,7 +137,7 @@ class WeightedStates:
             for state in range(int(self.number_of_states[column]))
         ]
 
-    def state_weights(self, *, column: int) -> npt.NDArray[np.float64]:
+    def state_weights(self, *, column: int) -> StateValues:
         """
         :param column: The column of a variable.
         :return: The summed weight of the rows in every state of the variable.
@@ -138,7 +148,7 @@ class WeightedStates:
             minlength=int(self.number_of_states[column]),
         )
 
-    def entropies(self, *, columns: npt.NDArray[np.int64]) -> npt.NDArray[np.float64]:
+    def entropies(self, *, columns: VariableIndices) -> VariableValues:
         """
         :param columns: The columns of some variables.
         :return: The entropy in nats of the weighted frequencies of the states of every
@@ -155,7 +165,7 @@ class WeightedStates:
             ]
         )
 
-    def mean_entropy(self, *, columns: npt.NDArray[np.int64]) -> float:
+    def mean_entropy(self, *, columns: VariableIndices) -> float:
         """
         :param columns: The columns of some variables.
         :return: The entropy of the rows over the variables, approximated by the mean
@@ -163,9 +173,7 @@ class WeightedStates:
         """
         return float(self.entropies(columns=columns).mean())
 
-    def joint_weights(
-        self, *, columns: npt.NDArray[np.int64]
-    ) -> npt.NDArray[np.float64]:
+    def joint_weights(self, *, columns: VariableIndices) -> StatePairValues:
         """
         :param columns: The columns of some variables.
         :return: The summed weight of the rows in every pair of states of the variables,
@@ -188,9 +196,7 @@ class WeightedStates:
             result += weighted.T @ indicators
         return result
 
-    def information_gains(
-        self, *, columns: npt.NDArray[np.int64]
-    ) -> npt.NDArray[np.float64]:
+    def information_gains(self, *, columns: VariableIndices) -> VariableValues:
         """
         :param columns: The columns of the variables of the rows.
         :return: The information gain of conditioning on every one of the variables: the
@@ -217,7 +223,9 @@ class WeightedStates:
         return self.mean_entropy(columns=columns) - expected_entropies
 
 
-def entropy_terms(*, counts: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+def entropy_terms(
+    *, counts: StateValues | StatePairValues
+) -> StateValues | StatePairValues:
     """
     :param counts: Non-negative counts.
     :return: Every count times its logarithm, zero for a count of zero.
@@ -226,7 +234,7 @@ def entropy_terms(*, counts: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]
     return np.where(positive, counts * np.log(np.where(positive, counts, 1.0)), 0.0)
 
 
-def total_entropy_of_counts(*, counts: npt.NDArray[np.float64]) -> float:
+def total_entropy_of_counts(*, counts: StateValues) -> float:
     """
     :param counts: The non-negative counts of the states of a variable.
     :return: The entropy in nats of the frequencies of the states times the total count.
@@ -238,6 +246,23 @@ def total_entropy_of_counts(*, counts: npt.NDArray[np.float64]) -> float:
 
 
 # %% assembly of the circuit
+
+
+@dataclass(kw_only=True, frozen=True)
+class VariableState:
+    """
+    One state of one variable of a cutset network.
+    """
+
+    column: int
+    """
+    The column of the variable.
+    """
+
+    state: int
+    """
+    The index of the state among the states of the variable.
+    """
 
 
 @dataclass(kw_only=True)
@@ -257,24 +282,24 @@ class CircuitAssembly:
     The circuit.
     """
 
-    leaves: dict[tuple[int, int], Unit] = field(default_factory=dict)
+    leaves: dict[VariableState, Unit] = field(default_factory=dict)
     """
-    The leaf of every state of every variable, by column and state.
+    The leaf of every state of every variable.
     """
 
-    def state_leaf(self, *, column: int, state: int) -> Unit:
+    def state_leaf(self, *, variable_state: VariableState) -> Unit:
         """
-        :param column: The column of a variable.
-        :param state: A state of that variable.
+        :param variable_state: A state of a variable.
         :return: The leaf of the state, zero outside it.
         """
-        key = (column, state)
-        if key not in self.leaves:
-            self.leaves[key] = leaf(
-                self.variable_states[column].leaf_distribution(state=state),
+        if variable_state not in self.leaves:
+            self.leaves[variable_state] = leaf(
+                self.variable_states[variable_state.column].leaf_distribution(
+                    state=variable_state.state
+                ),
                 self.circuit,
             )
-        return self.leaves[key]
+        return self.leaves[variable_state]
 
     def product(self, *, children: list[Unit]) -> ProductUnit:
         """
@@ -287,7 +312,7 @@ class CircuitAssembly:
         return unit
 
     def weighted_sum(
-        self, *, log_weights: npt.NDArray[np.float64], children: list[Unit]
+        self, *, log_weights: StateValues, children: list[Unit]
     ) -> SumUnit:
         """
         :param log_weights: The logarithm of the weight of every child.
@@ -303,13 +328,15 @@ class CircuitAssembly:
 # %% nodes
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, eq=False)
 class CutsetNetworkNode(ABC):
     """
     A node of a cutset network, a distribution over the states of some variables.
+
+    Nodes are equal only to themselves.
     """
 
-    columns: npt.NDArray[np.int64]
+    columns: VariableIndices
     """
     The columns of the variables the node is a distribution over.
     """
@@ -323,7 +350,7 @@ class CutsetNetworkNode(ABC):
         """
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, eq=False)
 class ChowLiuLeaf(CutsetNetworkNode):
     """
     A Chow-Liu tree over the states of the variables of a leaf of the OR tree.
@@ -334,15 +361,13 @@ class ChowLiuLeaf(CutsetNetworkNode):
     The tree, over the positions of the variables in :attr:`columns`.
     """
 
-    log_probabilities: list[npt.NDArray[np.float64]]
+    log_probabilities: list[ConditionalStateValues]
     """
     The logarithm of the probability of every state of every variable of the tree given
     every state of its parent, shape (#states of the parent or 1 for the root, #states).
     """
 
-    def log_likelihoods(
-        self, *, states: npt.NDArray[np.int64]
-    ) -> npt.NDArray[np.float64]:
+    def log_likelihoods(self, *, states: SampleStateIndices) -> HostSampleValues:
         """
         :param states: The state of every variable of the network in some rows.
         :return: The log-probability of the states of the leaf's variables in every row.
@@ -373,7 +398,11 @@ class ChowLiuLeaf(CutsetNetworkNode):
             log_probabilities = self.log_probabilities[position]
             products = [
                 assembly.product(
-                    children=[assembly.state_leaf(column=column, state=state)]
+                    children=[
+                        assembly.state_leaf(
+                            variable_state=VariableState(column=column, state=state)
+                        )
+                    ]
                     + [sums[state] for sums in children_sums]
                 )
                 for state in range(log_probabilities.shape[1])
@@ -386,7 +415,7 @@ class ChowLiuLeaf(CutsetNetworkNode):
         return root_sum
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, eq=False)
 class OrNode(CutsetNetworkNode):
     """
     A node of the OR tree that conditions on the state of one of its variables.
@@ -397,7 +426,7 @@ class OrNode(CutsetNetworkNode):
     The column of the variable conditioned on.
     """
 
-    log_weights: npt.NDArray[np.float64]
+    log_weights: StateValues
     """
     The logarithm of the probability of every state of the variable.
     """
@@ -417,13 +446,40 @@ class OrNode(CutsetNetworkNode):
             children=[
                 assembly.product(
                     children=[
-                        assembly.state_leaf(column=self.column, state=state),
+                        assembly.state_leaf(
+                            variable_state=VariableState(
+                                column=self.column, state=state
+                            )
+                        ),
                         unit,
                     ]
                 )
                 for state, unit in enumerate(child_units)
             ],
         )
+
+
+@dataclass(kw_only=True, frozen=True)
+class ParentBranch:
+    """
+    The branch of an OR node that a node of a cutset network is the child in.
+    """
+
+    parent: OrNode
+    """
+    The OR node.
+    """
+
+    state: int
+    """
+    The state of the OR node's variable the branch is taken in.
+    """
+
+    def replace_child(self, *, replacement: CutsetNetworkNode) -> None:
+        """
+        :param replacement: The node that becomes the child in the branch.
+        """
+        self.parent.children[self.state] = replacement
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -437,14 +493,9 @@ class NodePlacement:
     The node.
     """
 
-    parent: OrNode | None
+    branch: ParentBranch | None
     """
-    The node's parent, ``None`` for the root.
-    """
-
-    branch: int
-    """
-    The state of the parent's variable the node is the child of, ``-1`` for the root.
+    The branch the node is the child in, ``None`` for the root.
     """
 
 
@@ -477,38 +528,40 @@ class CutsetNetwork:
         :return: Every node of the network with its parent, parents before children.
         """
         result = []
-        pending = [NodePlacement(node=self.root, parent=None, branch=-1)]
+        pending = [NodePlacement(node=self.root, branch=None)]
         while pending:
             placement = pending.pop()
             result.append(placement)
             if isinstance(placement.node, OrNode):
                 pending.extend(
-                    NodePlacement(node=child, parent=placement.node, branch=branch)
-                    for branch, child in enumerate(placement.node.children)
+                    NodePlacement(
+                        node=child,
+                        branch=ParentBranch(parent=placement.node, state=state),
+                    )
+                    for state, child in enumerate(placement.node.children)
                 )
         return result
 
     def rows_reaching_nodes(
-        self, *, placements: list[NodePlacement], states: npt.NDArray[np.int64]
-    ) -> dict[int, npt.NDArray[np.int64]]:
+        self, *, placements: list[NodePlacement], states: SampleStateIndices
+    ) -> dict[CutsetNetworkNode, SampleRows]:
         """
         :param placements: The nodes of the network, parents before children.
         :param states: The state of every variable in some rows.
-        :return: The indices of the rows that reach every node, by the identity of the
-            node.
+        :return: The indices of the rows that reach every node.
         """
-        result = {id(self.root): np.arange(len(states))}
+        result = {self.root: np.arange(len(states))}
         for placement in placements:
             node = placement.node
             if not isinstance(node, OrNode):
                 continue
-            rows = result[id(node)]
+            rows = result[node]
             values = states[rows, node.column]
             for state, child in enumerate(node.children):
-                result[id(child)] = rows[values == state]
+                result[child] = rows[values == state]
         return result
 
-    def states_of_rows(self, *, data: npt.NDArray[np.float64]) -> npt.NDArray[np.int64]:
+    def states_of_rows(self, *, data: npt.NDArray[np.float64]) -> SampleStateIndices:
         """
         :param data: Rows encoded as the circuits read them.
         :return: The state of every value.
@@ -520,7 +573,7 @@ class CutsetNetwork:
 
     def state_log_probabilities(
         self, *, data: npt.NDArray[np.float64]
-    ) -> npt.NDArray[np.float64]:
+    ) -> HostSampleValues:
         """
         :param data: Rows encoded as the circuits read them.
         :return: The log-probability of the states of every row; the density of a
@@ -532,7 +585,7 @@ class CutsetNetwork:
         result = np.zeros(len(states))
         for placement in placements:
             node = placement.node
-            rows = rows_of_nodes[id(node)]
+            rows = rows_of_nodes[node]
             if isinstance(node, OrNode):
                 result[rows] += node.log_weights[states[rows, node.column]]
                 continue
@@ -545,15 +598,15 @@ class CutsetNetwork:
             parameters.
         """
         assembly = CircuitAssembly(variable_states=self.variable_states)
-        units: dict[int, Unit] = {}
+        units: dict[CutsetNetworkNode, Unit] = {}
         for placement in reversed(self.placements()):
             node = placement.node
             child_units = (
-                [units.pop(id(child)) for child in node.children]
+                [units.pop(child) for child in node.children]
                 if isinstance(node, OrNode)
                 else []
             )
-            units[id(node)] = node.add_to(assembly=assembly, child_units=child_units)
+            units[node] = node.add_to(assembly=assembly, child_units=child_units)
         return CircuitRepresentations().convert(
             circuit=assembly.circuit, representation=LayeredProbabilisticCircuit
         )
@@ -580,9 +633,7 @@ class ChowLiuLeafFitting:
     The estimator of the mutual information of the states that the tree is spanned over.
     """
 
-    def fit(
-        self, *, states: WeightedStates, columns: npt.NDArray[np.int64]
-    ) -> ChowLiuLeaf:
+    def fit(self, *, states: WeightedStates, columns: VariableIndices) -> ChowLiuLeaf:
         """
         :param states: The weighted states of the rows.
         :param columns: The columns of the variables of the tree.
@@ -659,7 +710,7 @@ class CutsetNetworkLearning(StateDiscretization):
         *,
         variables: SortedSet,
         data: npt.NDArray[np.float64],
-        row_weights: npt.NDArray[np.float64] | None = None,
+        row_weights: HostSampleValues | None = None,
     ) -> CutsetNetwork:
         """
         :param variables: The symbolic and continuous variables, one per column.
@@ -697,7 +748,7 @@ class CutsetNetworkLearning(StateDiscretization):
         )
 
     def node(
-        self, *, states: WeightedStates, columns: npt.NDArray[np.int64]
+        self, *, states: WeightedStates, columns: VariableIndices
     ) -> CutsetNetworkNode:
         """
         :param states: The weighted states of the rows reaching the node.
@@ -716,9 +767,7 @@ class CutsetNetworkLearning(StateDiscretization):
             log_weights=np.log(counts) - np.log(counts.sum()),
         )
 
-    def is_leaf(
-        self, *, states: WeightedStates, columns: npt.NDArray[np.int64]
-    ) -> bool:
+    def is_leaf(self, *, states: WeightedStates, columns: VariableIndices) -> bool:
         """
         :param states: The weighted states of the rows reaching a node.
         :param columns: The columns of the variables of the node.
@@ -753,7 +802,7 @@ class ReducedErrorPruning:
         network: CutsetNetwork,
         data: npt.NDArray[np.float64],
         validation_data: npt.NDArray[np.float64],
-        row_weights: npt.NDArray[np.float64] | None = None,
+        row_weights: HostSampleValues | None = None,
     ) -> CutsetNetwork:
         """
         :param network: The network, which is left unchanged.
@@ -778,33 +827,33 @@ class ReducedErrorPruning:
         validation_rows = result.rows_reaching_nodes(
             placements=placements, states=validation_states
         )
-        log_likelihoods: dict[int, float] = {}
+        log_likelihoods: dict[CutsetNetworkNode, float] = {}
         for placement in reversed(placements):
             node = placement.node
-            rows = validation_rows[id(node)]
+            rows = validation_rows[node]
             if isinstance(node, ChowLiuLeaf):
-                log_likelihoods[id(node)] = float(
+                log_likelihoods[node] = float(
                     node.log_likelihoods(states=validation_states[rows]).sum()
                 )
                 continue
             kept = float(
                 node.log_weights[validation_states[rows, node.column]].sum()
-            ) + sum(log_likelihoods.pop(id(child)) for child in node.children)
+            ) + sum(log_likelihoods.pop(child) for child in node.children)
             replacement = self.leaf_fitting.fit(
-                states=states.selected_rows(rows=training_rows[id(node)]),
+                states=states.selected_rows(rows=training_rows[node]),
                 columns=node.columns,
             )
             replaced = float(
                 replacement.log_likelihoods(states=validation_states[rows]).sum()
             )
             if replaced <= kept:
-                log_likelihoods[id(node)] = kept
+                log_likelihoods[node] = kept
                 continue
-            log_likelihoods[id(replacement)] = replaced
-            if placement.parent is None:
+            log_likelihoods[replacement] = replaced
+            if placement.branch is None:
                 result.root = replacement
                 continue
-            placement.parent.children[placement.branch] = replacement
+            placement.branch.replace_child(replacement=replacement)
         return result
 
 

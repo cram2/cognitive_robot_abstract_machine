@@ -231,6 +231,17 @@ The values of the variables in the scope of a layer in a set of samples, shape
 (#samples, #variables of the layer).
 """
 
+HostSampleValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per sample as a numpy array, shape (#samples,).
+"""
+
+SampleStateIndices: TypeAlias = npt.NDArray[np.int64]
+"""
+An index into the states of every one of some discrete variables in a set of samples,
+shape (#samples, #variables).
+"""
+
 VariableValues: TypeAlias = npt.NDArray[np.number]
 """
 One number per variable of a circuit, shape (#variables of the circuit,).
@@ -288,6 +299,18 @@ StateValues: TypeAlias = npt.NDArray[np.float64]
 """
 One value per state of a discrete variable, shape (#states,), or k values per state,
 shape (#states, k).
+"""
+
+ConditionalStateValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per state of a discrete variable given every state of its parent, shape
+(#states of the parent, #states).
+"""
+
+StatePairValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per pair of states of some discrete variables, whose states are numbered one
+variable after the other, shape (#states of all variables, #states of all variables).
 """
 
 TableEntryValues: TypeAlias = npt.NDArray[np.float64]
