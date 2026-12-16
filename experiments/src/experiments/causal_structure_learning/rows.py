@@ -24,6 +24,7 @@ from enum import StrEnum
 
 from krrood.probabilistic_models.causal_structure.exceptions import (
     EquivalenceClassTooLarge,
+    InconsistentGraph,
     LearnedGraphViolatesEdgeConstraints,
 )
 
@@ -47,6 +48,12 @@ class RefusalReason(StrEnum):
     )
     """
     The graph the learner's search found breaks the required or forbidden edges.
+    """
+
+    INCONSISTENT_GRAPH = InconsistentGraph.__name__
+    """
+    A graph the learner relies on stands for no directed acyclic graph, as a graph
+    learned from finitely many rows may.
     """
 
     @classmethod

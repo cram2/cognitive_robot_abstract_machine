@@ -208,6 +208,27 @@ def test_changing_distribution_runs_and_holds_only_with_regimes():
     ) == (False, True, False)
 
 
+def test_the_sparse_mechanism_shift_takes_the_regime_and_runs_only_with_regimes():
+    pooled, regimes = (
+        DatasetSpecification(
+            mechanism=Mechanism.CATEGORICAL,
+            node_count=6,
+            hidden_count=0,
+            sample_count=1000,
+            seed_sequence=ComparableSeedSequence(entropy=(0,)),
+            regime_count=regime_count,
+        )
+        for regime_count in (1, 3)
+    )
+    learner = BenchmarkLearner.SPARSE_MECHANISM_SHIFT_G_SQUARED
+
+    assert (
+        learner.takes_context,
+        learner.supports(specification=pooled),
+        learner.assumptions_hold(specification=regimes),
+    ) == (True, False, True)
+
+
 def test_direct_lingams_assumptions_hold_only_for_linear_non_gaussian_columns():
     specifications = [
         DatasetSpecification(

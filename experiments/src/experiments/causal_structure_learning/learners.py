@@ -23,6 +23,7 @@ from krrood.probabilistic_models.causal_structure.learning import (
     GreedyRelaxationsOfTheSparsestPermutationStructureLearner,
     PeterClarkStructureLearner,
     RepetitiveCausalDiscoveryStructureLearner,
+    SparseMechanismShiftStructureLearner,
 )
 from krrood.probabilistic_models.causal_structure.graph import CausalGraph
 
@@ -177,6 +178,13 @@ class BenchmarkLearner(StrEnum):
     its context.
     """
 
+    SPARSE_MECHANISM_SHIFT_G_SQUARED = "Sparse mechanism shift (G²)"
+    """
+    The equivalence class of the pooled rows narrowed to its member graphs whose
+    mechanisms change least often between two regimes :cite:p:`perry2022causal`, with
+    the G² test.
+    """
+
     FAST_CAUSAL_INFERENCE_G_SQUARED = "FCI (G²)"
     """
     Fast causal inference :cite:p:`spirtes2000causation` with the G² test on
@@ -318,6 +326,10 @@ class BenchmarkLearner(StrEnum):
                 return ChangingDistributionStructureLearner(
                     context_name=DatasetSpecification.context_name
                 )
+            case BenchmarkLearner.SPARSE_MECHANISM_SHIFT_G_SQUARED:
+                return SparseMechanismShiftStructureLearner(
+                    context_name=DatasetSpecification.context_name
+                )
             case BenchmarkLearner.FAST_CAUSAL_INFERENCE_G_SQUARED:
                 return FastCausalInferenceStructureLearner()
             case BenchmarkLearner.TETRAD_FAST_CAUSAL_INFERENCE:
@@ -403,7 +415,10 @@ class BenchmarkLearner(StrEnum):
         :return: Whether the learner sees a dataset's regime as its context, where every
             other learner sees the rows pooled over the regimes.
         """
-        return self is BenchmarkLearner.CHANGING_DISTRIBUTION_G_SQUARED
+        return self in (
+            BenchmarkLearner.CHANGING_DISTRIBUTION_G_SQUARED,
+            BenchmarkLearner.SPARSE_MECHANISM_SHIFT_G_SQUARED,
+        )
 
     def supports(self, *, specification: DatasetSpecification) -> bool:
         """
