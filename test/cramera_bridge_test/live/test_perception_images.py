@@ -462,6 +462,20 @@ def test_a_ros_image_is_read_in_red_green_blue_order():
     assert grey.rgb()[0].tolist() == [[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]]
 
 
+def test_an_opencv_image_labelled_by_its_type_is_read_in_opencv_s_blue_first_order():
+    """
+    A RoboKudo whose visualizers convert with cv_bridge without naming an encoding
+    labels each image by its OpenCV type, such as ``8UC3``.
+    """
+    three = RawImage("8UC3", width=1, height=1, step=3, data=bytes([10, 20, 30]))
+    four = RawImage("8UC4", width=1, height=1, step=4, data=bytes([10, 20, 30, 255]))
+    one = RawImage("8UC1", width=2, height=1, step=2, data=bytes([0, 255]))
+    red_green_blue = pytest.approx([30 / 255, 20 / 255, 10 / 255])
+    assert three.rgb()[0, 0].tolist() == red_green_blue
+    assert four.rgb()[0, 0].tolist() == red_green_blue
+    assert one.rgb()[0].tolist() == [[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]]
+
+
 def test_a_padded_row_is_cut_to_the_image_s_width():
     padded = RawImage("rgba8", width=1, height=2, step=8, data=bytes(range(16)))
     assert padded.rgb().shape == (2, 1, 3)

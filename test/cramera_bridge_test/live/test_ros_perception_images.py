@@ -36,14 +36,20 @@ How often the test publishes and looks whether the image arrived.
 """
 
 
-def red_pixel() -> Image:
+def red_pixel(encoding: str) -> Image:
     """
+    :param encoding: How the image is labelled.
     :return: An image of one red pixel, encoded blue first.
     """
-    return Image(height=1, width=1, encoding="bgr8", step=3, data=bytes([0, 0, 255]))
+    return Image(height=1, width=1, encoding=encoding, step=3, data=bytes([0, 0, 255]))
 
 
-def test_an_image_published_while_a_step_ran_is_one_of_its_images():
+@pytest.mark.parametrize(
+    "encoding",
+    # 8UC3 is how cv_bridge labels an OpenCV image converted without an encoding.
+    ["bgr8", "8UC3"],
+)
+def test_an_image_published_while_a_step_ran_is_one_of_its_images(encoding):
     listener = RoboKudoImageListener().start()
     sender_context = Context()
     rclpy.init(context=sender_context)
@@ -55,7 +61,7 @@ def test_an_image_published_while_a_step_ran_is_one_of_its_images():
     waiting = threading.Event()
     seen = []
     while not seen and time.monotonic() < deadline:
-        publisher.publish(red_pixel())
+        publisher.publish(red_pixel(encoding))
         waiting.wait(POLL_SECONDS)
         seen = listener.images(None, None, [])
     listener.observe_started()
