@@ -11,7 +11,15 @@ import hashlib
 import os
 import tempfile
 from pathlib import Path
-from typing_extensions import Generic, Any, ClassVar, Iterator, TypeVar
+from typing_extensions import (
+    Generic,
+    Any,
+    ClassVar,
+    Iterator,
+    Self,
+    TypeVar,
+    TYPE_CHECKING,
+)
 
 import time
 from datetime import timedelta
@@ -47,6 +55,7 @@ from semantic_digital_twin.callbacks.callback import (
     ModelChangeCallback,
     StateChangeCallback,
 )
+from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.datastructures.unique_entity_names import UniqueEntityNames
 from semantic_digital_twin.exceptions import (
@@ -115,6 +124,12 @@ from semantic_digital_twin.world_description.world_modification import (
     MoveBranchModification,
 )
 from krrood.patterns.called_positionally import called_positionally
+
+if TYPE_CHECKING:
+    from semantic_digital_twin.datastructures.camera_model import (
+        FieldOfViewCameraModel,
+    )
+    from semantic_digital_twin.robots.robot_parts import Camera
 
 logger = logging.getLogger(__name__)
 
@@ -1148,6 +1163,42 @@ class MujocoCamera(MultiSimCamera):
     """
     Orientation of the camera frame.
     """
+
+    @classproperty
+    def quaternion_in_optical_frame(cls) -> list[float]:
+        """
+        The :attr:`quaternion` of a camera on an optical frame that looks along it.
+
+        MuJoCo cameras look along their negative z axis with positive y up, optical
+        frames along positive z with positive y down.
+
+        :return: The quaternion orientation with the scalar component first.
+        """
+        return Rotation.from_euler("x", numpy.pi).as_quat(scalar_first=True).tolist()
+
+    @classmethod
+    def mount(cls, *, camera: Camera[FieldOfViewCameraModel]) -> Self:
+        """
+        Attach a MuJoCo camera that renders what ``camera`` sees to its optical frame,
+        named after that frame. Only a simulation built afterwards contains it.
+
+        :param camera: The semantic camera whose images to render.
+        :return: The attached MuJoCo camera.
+        """
+        pinhole = PinholeCameraModel.from_field_of_view(
+            resolution=camera.resolution, field_of_view=camera.field_of_view
+        )
+        resolution = [float(camera.resolution.width), float(camera.resolution.height)]
+        mujoco_camera = cls(
+            name=camera.root.name.name,
+            body=camera.root,
+            quaternion=cls.quaternion_in_optical_frame,
+            resolution=resolution,
+            focal_pixel=[pinhole.focal_length_x, pinhole.focal_length_y],
+            sensor_size=resolution,
+        )
+        camera.root.add_simulator_property(simulator_property=mujoco_camera)
+        return mujoco_camera
 
     @staticmethod
     def _look_at_rotation(
@@ -3494,6 +3545,12 @@ class MujocoBuilder(MultiSimBuilder):
         }
 
     def _build_camera(self, *, camera: MultiSimCamera) -> None:
+        """
+        Builds a camera in the Mujoco spec, attached to its parent body, and makes the
+        offscreen framebuffer large enough for its resolution.
+
+        :param camera: The camera to build.
+        """
         camera_name = camera.name
         camera_props = MujocoCameraConverter.convert(entity=camera)
         camera_props.pop("body")
@@ -3504,6 +3561,12 @@ class MujocoBuilder(MultiSimBuilder):
                 entity_type=mujoco.mjtObj.mjOBJ_CAMERA,
                 action="add",
             )
+        width, height = camera_props["resolution"]
+        offscreen_framebuffer = self.spec.visual.global_
+        offscreen_framebuffer.offwidth = max(offscreen_framebuffer.offwidth, int(width))
+        offscreen_framebuffer.offheight = max(
+            offscreen_framebuffer.offheight, int(height)
+        )
 
     def _build_light(self, *, light: MultiSimLight) -> None:
         """
