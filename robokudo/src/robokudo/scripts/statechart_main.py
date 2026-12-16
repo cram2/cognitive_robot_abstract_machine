@@ -47,7 +47,6 @@ class MainOption(StrEnum):
     WORLD_FETCH_TIMEOUT = "_world_fetch_timeout"
     DEBUG = "_debugmode"
     CONTINUOUS = "_continuous"
-    MANUAL = "_manual"
     ONCE = "_once"
     GRAPH = "_graph"
 
@@ -72,12 +71,6 @@ def parse_options(*, arguments: list[str]) -> argparse.Namespace:
         action="store_true",
         default=True,
         help="Keep processing new frames automatically (default).",
-    )
-    run_policy.add_argument(
-        MainOption.MANUAL,
-        dest=MainOption.CONTINUOUS.lstrip("_"),
-        action="store_false",
-        help="Process one frame, then wait for Space to run again.",
     )
     run_policy.add_argument(
         MainOption.ONCE, action="store_true", help="Process one frame and exit."
@@ -138,7 +131,6 @@ def main() -> int:
             tick_rate=options.tickrate,
             include_gui=not options.headless,
             enable_open3d=not options.no3d,
-            continuous=options.continuous,
             once=options.once,
         )
 

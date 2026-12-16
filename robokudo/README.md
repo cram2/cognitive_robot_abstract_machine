@@ -35,7 +35,7 @@ Things to note:
   symlink-install installations are recommended if you want to develop extra RoboKudo ROS2 packages and want to change
   code (e.g. Analysis Engines, World Descriptors) without rebuilding.
 
-### Native statechart runner
+### Native perception statecharts
 
 With the ROS workspace sourced, launch the RGB-D demo with:
 
@@ -43,14 +43,28 @@ With the ROS workspace sourced, launch the RGB-D demo with:
 python -m robokudo.scripts.statechart_main
 ```
 
-The demo listens to the same Kinect topics as `demo.py` and processes frames
-continuously by default. In the OpenCV window, use Left and Right (or `p` and
-`n`) to choose between the annotators, and Escape to quit.
+The demo listens to the same Kinect topics as `demo.py`. A `PerceptionExecutor`
+runs its pipeline on every new frame until you stop it with Escape or Ctrl+C.
+
+| Option                            | Effect                                                                     |
+|-----------------------------------|----------------------------------------------------------------------------|
+| `_once`                           | Process one frame and exit, with exit code 0 if the pipeline succeeded     |
+| `_headless`                       | Open no windows and publish no annotator images                            |
+| `_no3d`                           | Open no Open3D window                                                      |
+| `_tickrate <Hz>`                  | Tick the statechart this many times per second (default 5)                 |
+| `_ae <module>`, `_ros_pkg <name>` | Select the analysis engine and the ROS package it is in                    |
+| `_graph`                          | Show the statechart's graph before it runs                                 |
+
+In the OpenCV window, use Left and Right (or `p`/`n`, `j`/`k`) to choose between the
+annotators. Other keys go to the annotator on screen: `1` and `2` switch the image
+preprocessor between its color and depth image.
+
+If no world server answers within `_world_discovery_timeout` seconds (default 2),
+RoboKudo creates its own world and shows it in RViz under the `robokudo/` frame prefix
+once the world has a root. Otherwise it joins the served world.
 
 Native engines expose an `AnalysisEngine` subclass of `StatechartAnalysisEngine`
-in their package's `descriptors/analysis_engines` directory. Use `_ae` and
-`_ros_pkg` to select the descriptor.
-the pipeline ends.
+in their package's `descriptors/analysis_engines` directory.
 
 ### Optional requirements
 

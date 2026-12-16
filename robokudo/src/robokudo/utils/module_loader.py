@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from types import ModuleType
 
     from robokudo.analysis_engine import AnalysisEngineInterface
-    from robokudo.statechart.runner import StatechartAnalysisEngine
+    from robokudo.statechart.analysis_engine import StatechartAnalysisEngine
     from robokudo.world_descriptor import BaseWorldDescriptor
 
 

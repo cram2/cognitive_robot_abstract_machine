@@ -466,10 +466,6 @@ class StatechartViewers:
         if key in (83, 65363, 2555904, ord("n"), ord("k")):
             view.select_relative_annotator(offset=1)
             return
-        if key == ord(" "):
-            self.visualization.request_trigger(
-                pipeline_view_name=view.pipeline_view_name
-            )
         self._queue_input(view=view, event=KeyInput(key=key))
 
     @called_positionally
