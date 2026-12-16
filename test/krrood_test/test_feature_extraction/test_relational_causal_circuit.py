@@ -457,7 +457,7 @@ def test_fit_stratifies_an_exchangeable_parts_template_by_the_given_variable(
         for room in many_chair_count_rooms
         for scene_object in room.objects
     }
-    template_circuit = model.exchangeable_distribution_templates[
+    template_circuit = model.collection_distribution_templates[
         "objects"
     ].template_distribution.class_probabilistic_circuit
     assert _root_partition_count(template_circuit) == len(object_types)
@@ -523,7 +523,7 @@ def test_minimum_samples_per_leaf_reaches_an_exchangeable_parts_template(
     )
     model.fit(instances=many_chair_count_rooms)
 
-    template_circuit = model.exchangeable_distribution_templates[
+    template_circuit = model.collection_distribution_templates[
         "objects"
     ].template_distribution.class_probabilistic_circuit
     assert _tree_leaf_count(template_circuit.root) == 1

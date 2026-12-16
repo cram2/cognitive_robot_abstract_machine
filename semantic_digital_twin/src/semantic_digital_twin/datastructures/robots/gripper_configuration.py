@@ -102,3 +102,10 @@ class GripperStateConfiguration(GripperConfiguration):
     The configuration a robot description already declares for a gripper, selected by
     its :class:`~semantic_digital_twin.datastructures.definitions.GripperState`.
     """
+
+    @property
+    def state_type(self) -> GripperState:
+        """
+        The state of the end effector whose joint state this configuration commands.
+        """
+        return self.joint_state.state_type

@@ -7,11 +7,13 @@ from __future__ import annotations
 import enum
 import itertools
 from collections import defaultdict, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 import pandas as pd
 import sqlalchemy
-from typing_extensions import Any
+from typing_extensions import Any, get_origin
+
+from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.entity_query_language.core.mapped_variable import MappedVariable
 from krrood.entity_query_language.core.variable import Variable
 from krrood.entity_query_language.factories import variable
@@ -21,10 +23,14 @@ from krrood.ormatic.data_access_objects.relationships import (
     SingleRelationship,
 )
 from krrood.ormatic.data_access_objects.schema import get_dao_schema
-from krrood.ormatic.data_access_objects.helper import get_data_access_object_class
+from krrood.ormatic.data_access_objects.helper import (
+    get_alternative_mapping,
+    get_data_access_object_class,
+)
 from krrood.ormatic.exceptions import NoDAOFoundForTypeError
 from krrood.ormatic.utils import get_python_type_from_sqlalchemy_column
 from krrood.parametrization.feature_extraction.aggregations import get_aggregation_class
+from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.feature_extraction.exceptions import (
     NoInstancesProvidedError,
     UnsupportedFeatureTypeError,
@@ -91,7 +97,13 @@ class FeatureExtractor:
         return set(itertools.chain.from_iterable(self.exchangeable_features.values()))
 
     @classmethod
-    def from_instances(cls, *, instances: list[Any]) -> FeatureExtractor:
+    def from_instances(
+        cls,
+        *,
+        instances: list[Any],
+        entity_features: tuple[type[EntityFeatures], ...] = (),
+        relation_field_names: frozenset[str] = frozenset(),
+    ) -> FeatureExtractor:
         """
         Create a new feature extractor from the given instances.
 
@@ -99,6 +111,10 @@ class FeatureExtractor:
         are silently skipped; the remaining scalar and unique-part features are still extracted.
 
         :param instances: The instances to create the feature extractor from.
+        :param entity_features: The entities to learn by their declared features alone,
+            the instances themselves included.
+        :param relation_field_names: The single fields of the instances that hold the
+            part of a relation, which the relation's template learns instead.
         :return: A new feature extractor.
         :raises NoInstancesProvidedError: If ``instances`` is empty.
         """
@@ -108,9 +124,25 @@ class FeatureExtractor:
         first_instance = instances[0]
         root = variable(type(first_instance), [])
         extracted = cls._extract_features(
-            example_instance=first_instance, symbolic_root=root
+            example_instance=first_instance,
+            symbolic_root=root,
+            entity_features=entity_features,
+            relation_field_names=relation_field_names,
         )
         return cls(extracted_features=extracted)
+
+    @staticmethod
+    def stored_field_names(*, instance: Any) -> frozenset[str] | None:
+        """
+        :param instance: A domain object.
+        :return: The fields of the alternative mapping its class is stored through,
+            which are what is learned of it, rather than the tables its bases share;
+            ``None`` for a class stored as it is.
+        """
+        mapping = get_alternative_mapping(type(instance))
+        if mapping is None:
+            return None
+        return frozenset(field_.name for field_ in fields(mapping))
 
     @staticmethod
     def _data_access_object_class_of(*, instance: Any) -> type[DataAccessObject]:
@@ -126,13 +158,20 @@ class FeatureExtractor:
 
     @staticmethod
     def _extract_features(
-        *, example_instance: Any, symbolic_root: Variable
+        *,
+        example_instance: Any,
+        symbolic_root: Variable,
+        entity_features: tuple[type[EntityFeatures], ...],
+        relation_field_names: frozenset[str],
     ) -> ExtractedFeatures:
         """
         Traverses the object graph breadth-first and collects all features.
 
         :param example_instance: A representative instance that defines the schema.
         :param symbolic_root: The root symbolic variable for the traversal.
+        :param entity_features: The entities to learn by their declared features alone.
+        :param relation_field_names: The single fields of the example instance that are
+            not followed.
         :return: The discovered scalar features and per-relation aggregation features.
         """
         result = []
@@ -147,6 +186,16 @@ class FeatureExtractor:
         while queue:
             current_instance, current_symbolic = queue.popleft()
 
+            # An entity stops the traversal, so it is learned at every reference to it.
+            declaration = EntityFeatures.find_declaration(
+                entity_class=type(current_instance), declarations=entity_features
+            )
+            if declaration is not None:
+                result.extend(
+                    declaration.symbolic_features(symbolic_entity=current_symbolic)
+                )
+                continue
+
             if id(current_instance) in seen:
                 continue
             seen[id(current_instance)] = current_instance
@@ -154,30 +203,56 @@ class FeatureExtractor:
             data_access_object_class = FeatureExtractor._data_access_object_class_of(
                 instance=current_instance
             )
-            schema = get_dao_schema(data_access_object_class)
-
-            result.extend(
-                FeatureExtractor._process_attributes(
-                    instance=current_instance,
-                    symbolic_root=current_symbolic,
-                    data_access_object_class=data_access_object_class,
-                    column_names=schema.data_column_names,
-                )
+            stored_field_names = FeatureExtractor.stored_field_names(
+                instance=current_instance
             )
-
-            exchangeable_features.update(
-                FeatureExtractor._process_many_to_many(
-                    current_instance=current_instance,
-                    relationships=schema.collection_relationships,
+            # The fields of secondary bases are stored in parts, not in the DAO itself.
+            for table_class in (
+                data_access_object_class,
+                *get_dao_schema(data_access_object_class).part_classes,
+            ):
+                schema = get_dao_schema(table_class)
+                result.extend(
+                    FeatureExtractor._process_attributes(
+                        instance=current_instance,
+                        symbolic_root=current_symbolic,
+                        data_access_object_class=table_class,
+                        column_names=tuple(
+                            name
+                            for name in schema.data_column_names
+                            if stored_field_names is None or name in stored_field_names
+                        ),
+                    )
                 )
-            )
-            queue.extend(
-                FeatureExtractor._process_many_to_one(
-                    instance=current_instance,
-                    symbolic_root=current_symbolic,
-                    relationships=schema.single_relationships,
+                exchangeable_features.update(
+                    FeatureExtractor._process_many_to_many(
+                        current_instance=current_instance,
+                        relationships=tuple(
+                            relationship
+                            for relationship in schema.collection_relationships
+                            if stored_field_names is None
+                            or relationship.key in stored_field_names
+                        ),
+                    )
                 )
-            )
+                queue.extend(
+                    FeatureExtractor._process_many_to_one(
+                        instance=current_instance,
+                        symbolic_root=current_symbolic,
+                        relationships=tuple(
+                            relationship
+                            for relationship in schema.single_relationships
+                            if (
+                                current_instance is not example_instance
+                                or relationship.key not in relation_field_names
+                            )
+                            and (
+                                stored_field_names is None
+                                or relationship.key in stored_field_names
+                            )
+                        ),
+                    )
+                )
 
         result.extend(itertools.chain.from_iterable(exchangeable_features.values()))
         return ExtractedFeatures(
@@ -213,12 +288,12 @@ class FeatureExtractor:
                 type_=get_python_type_from_sqlalchemy_column(column),
             )
 
-            if not isinstance(value, compatible_types):
+            if not isinstance(value, (*compatible_types, type)):
                 continue
 
             symbolic_attribute = getattr(symbolic_root, column.name)
             symbolic_attribute._type_ = FeatureExtractor._type_of_column_value(
-                column=column, value=value
+                column=column, value=value, owner=type(instance)
             )
             result.append(symbolic_attribute)
         return result
@@ -245,21 +320,26 @@ class FeatureExtractor:
         return value
 
     @staticmethod
-    def _type_of_column_value(*, column: sqlalchemy.Column, value: Any) -> type:
+    def _type_of_column_value(
+        *, column: sqlalchemy.Column, value: Any, owner: type
+    ) -> type:
         """
         The python type of what a column holds.
 
-        A column storing enum members of any enum says only :class:`enum.Enum`, which
-        has no members of its own to build a domain from, so the value standing in it
-        says which enum it is.
+        A column storing enum members says only :class:`enum.Enum`, so the value says
+        which enum it is; a column storing classes says only :class:`type`, so the
+        owner's field hint, such as ``type[Base]``, says which classes it may hold.
 
         :param column: The column the value was read from.
         :param value: The value read from it.
+        :param owner: The class whose field the column stores.
         :return: The type a variable over this column ranges over.
         """
         column_type = get_python_type_from_sqlalchemy_column(column)
         if column_type is enum.Enum:
             return type(value)
+        if column_type is type:
+            return get_type_hints_of_object(owner)[column.key]
         return column_type
 
     @staticmethod
@@ -332,6 +412,7 @@ class FeatureExtractor:
             if aggregation_cls is not None
             else None
         )
+        reached_values = {}
         for feature in self.features:
             if feature in aggregation_features:
                 result.append(
@@ -342,7 +423,9 @@ class FeatureExtractor:
             else:
                 result.append(
                     self._as_feature_value(
-                        value=feature.apply_mapping_on_external_root(instance=instance),
+                        value=feature.apply_mapping_on_external_root(
+                            instance=instance, reached_values=reached_values
+                        ),
                         type_=feature._type_,
                     )
                 )
@@ -359,20 +442,44 @@ class FeatureExtractor:
         features_names = [feature._name_ for feature in self.features]
         return pd.DataFrame(columns=features_names, data=result)
 
+    def hold_enumeration_members(
+        self, *, df: pd.DataFrame, column_names: list[str]
+    ) -> None:
+        """
+        Make every column of a feature of an enumeration hold its members, also of an
+        enumeration whose members are numbers, which the frame would store as numbers.
+
+        :param df: A dataframe of rows of the features.
+        :param column_names: The column of every feature, in the order of
+            :attr:`features`.
+        """
+        for feature, column in zip(self.features, column_names):
+            if isinstance(feature._type_, enum.EnumType):
+                df[column] = pd.Series(
+                    [feature._type_(value) for value in df[column]],
+                    index=df.index,
+                    dtype=object,
+                )
+
     def preprocess_dataframe(self, *, df: pd.DataFrame) -> pd.DataFrame:
         """
-        Check the dataframe's columns are of types a JointProbabilityTree can be fitted
-        on. Enum and boolean columns are left as they are, so that JPT splits on them by
-        category.
+        Check the dataframe's columns can be fitted on.
+
+        An enum column holds its members (:meth:`hold_enumeration_members`) and a
+        boolean column is left as it is, so either becomes a ``Symbolic`` variable over
+        the values a query conditions on.
 
         :param df: The dataframe to preprocess.
         :return: The dataframe in a JPT compatible format.
         :raises UnsupportedFeatureTypeError: If a column's type cannot be fitted on.
         """
+        self.hold_enumeration_members(df=df, column_names=list(df.columns))
         feature_map = dict(zip(df.columns, self.features))
         for column in df.columns:
             feature = feature_map[column]
-            if isinstance(feature._type_, enum.EnumType):
+            if isinstance(feature._type_, enum.EnumType) or (
+                get_origin(feature._type_) is type
+            ):
                 continue
             if feature._type_ not in compatible_types and feature._type_ is not None:
                 raise UnsupportedFeatureTypeError(

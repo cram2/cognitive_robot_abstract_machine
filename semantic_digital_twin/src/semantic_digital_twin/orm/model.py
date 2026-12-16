@@ -38,6 +38,11 @@ from krrood_spatial_math.spatial_types_2_dimensional import (
     Point2Dimensional,
     Pose2Dimensional,
 )
+from semantic_digital_twin.datastructures.definitions import GripperState
+from semantic_digital_twin.datastructures.robots.gripper_configuration import (
+    GripperStateConfiguration,
+)
+from semantic_digital_twin.robots.robot_parts import EndEffector
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection
 from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
@@ -474,6 +479,46 @@ class RotationMatrixMapping(AlternativeMapping[RotationMatrix]):
         :return: The axis-angle, which is stored before the orientation it gives.
         """
         return [AxisAngle]
+
+
+@dataclass(eq=False, kw_only=True)
+class GripperStateConfigurationMapping(AlternativeMapping[GripperStateConfiguration]):
+    """
+    A :class:`GripperStateConfiguration` as the end effector and the state it declares,
+    whose joint state the end effector gives back.
+    """
+
+    end_effector: EndEffector
+    """
+    The end effector the configuration configures.
+    """
+
+    state_type: GripperState
+    """
+    The state of the end effector whose joint state the configuration commands.
+    """
+
+    finger_velocity: float | None = None
+    """
+    Maximum finger joint velocity enforced during the motion; ``None`` leaves it free.
+    """
+
+    @classmethod
+    def from_domain_object(cls, *, obj: GripperStateConfiguration) -> Self:
+        return cls(
+            end_effector=obj.end_effector,
+            state_type=obj.state_type,
+            finger_velocity=obj.finger_velocity,
+        )
+
+    def to_domain_object(self) -> GripperStateConfiguration:
+        return GripperStateConfiguration(
+            end_effector=self.end_effector,
+            joint_state=self.end_effector.get_joint_state_by_type(
+                state_type=self.state_type
+            ),
+            finger_velocity=self.finger_velocity,
+        )
 
 
 @dataclass(eq=False, kw_only=True)

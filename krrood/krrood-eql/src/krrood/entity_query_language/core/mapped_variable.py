@@ -677,20 +677,26 @@ class MappedVariable(UnaryExpression, CanBehaveLikeAVariable[T], ABC):
         """
         raise ReadOnlyMapping(mapping=self)
 
-    def apply_mapping_on_external_root(self, *, instance: Any) -> T:
+    def apply_mapping_on_external_root(
+        self,
+        *,
+        instance: Any,
+        reached_values: dict[tuple[str, ...], Any] | None = None,
+    ) -> T:
         """
-        Follow this chain from a value outside query evaluation, applying each mapping
-        along the access path in turn.
+        Follow this chain from a value outside query evaluation.
 
         A pattern met along the way, such as a :class:`~krrood.entity_query_language.query.match.Match`,
-        stands for the instance it describes: an attribute of it is the value the pattern
-        states for that attribute.
+        stands for the instance it describes.
 
         .. warning::
             This is only for use cases where symbolic access is needed outside of EQL's
             query evaluation.
 
         :param instance: The value to follow the chain from.
+        :param reached_values: The values chains from the same instance reached, keyed
+            by the attributes leading to them, which this chain reuses and adds to;
+            ``None`` to share none.
         :return: The value the chain leads to.
         :raises MultipleValuesAlongAccessPath: If a step reaches more than one value,
             leaving the rest of the chain without one value to follow.
@@ -698,8 +704,25 @@ class MappedVariable(UnaryExpression, CanBehaveLikeAVariable[T], ABC):
             rest of the chain with nothing to follow.
         """
         current = instance
+        attributes_so_far = ()
         for domain_mapping in self._access_path_:
+            if attributes_so_far is not None and isinstance(domain_mapping, Attribute):
+                attributes_so_far = (
+                    *attributes_so_far,
+                    domain_mapping._attribute_name_,
+                )
+            else:
+                attributes_so_far = None
+            if (
+                reached_values is not None
+                and attributes_so_far is not None
+                and attributes_so_far in reached_values
+            ):
+                current = reached_values[attributes_so_far]
+                continue
             current = self._value_reached_by_(step=domain_mapping, instance=current)
+            if reached_values is not None and attributes_so_far is not None:
+                reached_values[attributes_so_far] = current
         return current
 
     def _value_reached_by_(self, *, step: MappedVariable, instance: Any) -> Any:

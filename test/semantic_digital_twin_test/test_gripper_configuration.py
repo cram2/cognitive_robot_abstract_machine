@@ -7,6 +7,7 @@ from semantic_digital_twin.datastructures.robots.gripper_configuration import (
     GripperStateConfiguration,
 )
 from semantic_digital_twin.exceptions import ConnectionsOutsideEndEffector
+from semantic_digital_twin.orm.model import GripperStateConfigurationMapping
 from semantic_digital_twin.robots.griplink_gripper import GriplinkFlexConfiguration
 from semantic_digital_twin.robots.daisy import DAiSy
 
@@ -68,6 +69,36 @@ def test_configuration_end_effector_and_joint_state_are_carried(daisy_world):
     )
     assert configuration.end_effector is end_effector
     assert configuration.joint_state is close_state
+
+
+def test_configuration_says_the_state_it_commands(daisy_world):
+    daisy = daisy_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=DAiSy
+    )[0]
+    configuration = GripperStateConfiguration.from_state_type(
+        end_effector=daisy.left_arm.end_effector, state_type=GripperState.CLOSE
+    )
+    assert configuration.state_type is GripperState.CLOSE
+
+
+def test_a_stored_configuration_commands_the_joint_state_of_its_end_effector(
+    daisy_world,
+):
+    daisy = daisy_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=DAiSy
+    )[0]
+    end_effector = daisy.left_arm.end_effector
+    configuration = GripperStateConfiguration(
+        end_effector=end_effector,
+        joint_state=end_effector.get_joint_state_by_type(state_type=GripperState.OPEN),
+        finger_velocity=0.2,
+    )
+    restored = GripperStateConfigurationMapping.from_domain_object(
+        obj=configuration
+    ).to_domain_object()
+    assert restored.end_effector is end_effector
+    assert restored.joint_state is configuration.joint_state
+    assert restored.finger_velocity == configuration.finger_velocity
 
 
 # %% GriplinkFlexConfiguration

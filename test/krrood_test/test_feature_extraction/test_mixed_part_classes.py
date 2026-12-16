@@ -19,8 +19,8 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     SeveralPartClassesError,
     UnknownPartClassError,
 )
-from krrood.parametrization.feature_extraction.exchangeable_relation import (
-    ExchangeableRelation,
+from krrood.parametrization.feature_extraction.collection_association import (
+    CollectionAssociation,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
@@ -60,8 +60,8 @@ def toolbox_circuit(toolboxes: list[Toolbox]) -> RelationalProbabilisticCircuit:
 
 
 @pytest.fixture
-def tools_relation(toolbox_circuit) -> ExchangeableRelation:
-    return toolbox_circuit.exchangeable_distribution_templates["tools"].relation
+def tools_relation(toolbox_circuit) -> CollectionAssociation:
+    return toolbox_circuit.collection_distribution_templates["tools"].relation
 
 
 @pytest.fixture
@@ -81,7 +81,7 @@ def two_hammers_and_a_screwdriver() -> Match:
 
 
 def test_every_concrete_part_class_gets_a_template_of_its_own(toolbox_circuit):
-    template = toolbox_circuit.exchangeable_distribution_templates["tools"]
+    template = toolbox_circuit.collection_distribution_templates["tools"]
     assert {
         part_class_template.class_
         for part_class_template in template.part_class_templates
@@ -89,7 +89,7 @@ def test_every_concrete_part_class_gets_a_template_of_its_own(toolbox_circuit):
 
 
 def test_a_template_models_the_attributes_of_its_own_part_class(toolbox_circuit):
-    template = toolbox_circuit.exchangeable_distribution_templates["tools"]
+    template = toolbox_circuit.collection_distribution_templates["tools"]
     latent_names = {variable.name for variable in template.latent_variables}
     attribute_names = {
         part_class: {
@@ -121,7 +121,7 @@ def test_the_class_circuit_models_the_count_of_every_part_class(
 def test_the_counts_are_the_latent_variables_of_a_relation_without_declared_statistics(
     toolbox_circuit, tools_relation
 ):
-    template = toolbox_circuit.exchangeable_distribution_templates["tools"]
+    template = toolbox_circuit.collection_distribution_templates["tools"]
     assert {variable.name for variable in template.latent_variables} == set(
         tools_relation.count_names
     )
@@ -143,7 +143,7 @@ def test_a_relation_of_one_part_class_without_declared_statistics_is_counted(
     toolbox = toolbox_packing.toolbox(
         hammer_count=2, screwdriver_count=0, generator=np.random.default_rng(0)
     )
-    (relation,) = ExchangeableRelation.relations_holding_parts(
+    (relation,) = CollectionAssociation.relations_holding_parts(
         owner_class=Toolbox, instances=[toolbox]
     )
     assert relation.counted_part_classes == (Hammer,)
@@ -155,20 +155,20 @@ def test_declared_statistics_of_a_relation_of_one_part_class_replace_its_count()
         orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),
         objects=[SceneObject(type=SceneObjectType.CHAIR)],
     )
-    (relation,) = ExchangeableRelation.relations_holding_parts(
+    (relation,) = CollectionAssociation.relations_holding_parts(
         owner_class=SceneRoom, instances=[room]
     )
     assert relation.counted_part_classes == ()
 
 
 def test_a_relation_that_is_none_in_every_instance_is_not_modelled(toolbox_circuit):
-    assert set(toolbox_circuit.exchangeable_distribution_templates) == {"tools"}
+    assert set(toolbox_circuit.collection_distribution_templates) == {"tools"}
 
 
 def test_the_template_of_a_relation_with_several_part_classes_is_ambiguous(
     toolbox_circuit,
 ):
-    template = toolbox_circuit.exchangeable_distribution_templates["tools"]
+    template = toolbox_circuit.collection_distribution_templates["tools"]
     with pytest.raises(SeveralPartClassesError):
         template.template_distribution
 
@@ -254,8 +254,8 @@ def test_a_stored_circuit_loads_back_with_the_template_of_every_part_class(
         .from_dao()
     )
 
-    template = loaded.exchangeable_distribution_templates["tools"]
-    original = toolbox_circuit.exchangeable_distribution_templates["tools"]
+    template = loaded.collection_distribution_templates["tools"]
+    original = toolbox_circuit.collection_distribution_templates["tools"]
     assert template.relation == original.relation
     assert [
         part_class_template.class_

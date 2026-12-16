@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
-from typing_extensions import Iterable, Iterator, TypeVar
+from inspect import isclass
+
+from typing_extensions import Any, Iterable, Iterator, TypeVar
 
 import krrood.random_events.variable
 from krrood.random_events.product_algebra import Event
@@ -38,8 +40,11 @@ from krrood.entity_query_language.exceptions import (
     NoCausesEffectConditionForCause,
     NoSolutionFound,
 )
+from krrood.entity_query_language.factories import variable
 from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.query.query import Entity
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
+from krrood.class_diagrams.factory_parameter import FactoryParameter
 
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
@@ -48,6 +53,8 @@ from krrood.parametrization.exceptions import (
     DoRequiresCausalCircuitModel,
     MultipleEffectVariablesNotSupported,
 )
+from krrood.parametrization.entity_candidates import EntityCandidates
+from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.model_registries import (
     ModelRegistry,
     FullyFactorizedRegistry,
@@ -118,6 +125,69 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
     What a causal query about a class in :attr:`causal_structures` does with the
     variables marked ``confounder`` when the learned structure finds them invalid.
     """
+
+    entity_candidates: EntityCandidates | None = None
+    """
+    The objects of the current world an unstated field holding an entity of the
+    registry's :attr:`~ModelRegistry.entity_features` is chosen among; without it, such
+    a field is generated as a pattern of its own.
+    """
+
+    def chooses_entity_of(self, *, unstated_field: FactoryParameter) -> bool:
+        """
+        :param unstated_field: A field a pattern does not state.
+        :return: Whether the field holds one entity that :meth:`chooses_among_candidates`.
+        """
+        return (
+            not unstated_field.holds_collection
+            and isclass(unstated_field.type_endpoint)
+            and self.chooses_among_candidates(entity_class=unstated_field.type_endpoint)
+        )
+
+    def chooses_among_candidates(self, *, entity_class: type) -> bool:
+        """
+        :param entity_class: A class.
+        :return: Whether its objects are entities of the registry's
+            :attr:`~ModelRegistry.entity_features` that are chosen among the candidates
+            of :attr:`entity_candidates`.
+        """
+        return (
+            self.entity_candidates is not None
+            and EntityFeatures.declares_objects_of(
+                entity_class=entity_class,
+                declarations=self.model_registry.entity_features,
+            )
+        )
+
+    def generates(
+        self, *, unstated_field: FactoryParameter, treatment: UnstatedFieldTreatment
+    ) -> bool:
+        """
+        Unlike :meth:`~krrood.entity_query_language.query.unstated_field_generation.Unst
+        atedFieldGeneration.generates`, an optional field is generated too when
+        :meth:`chooses_entity_of` the field, unless it keeps its default.
+        """
+        if self.chooses_entity_of(unstated_field=unstated_field) and not (
+            not unstated_field.is_required
+            and treatment is UnstatedFieldTreatment.KEEP_DEFAULTS
+        ):
+            return True
+        return super().generates(unstated_field=unstated_field, treatment=treatment)
+
+    def value_to_generate(self, *, unstated_field: FactoryParameter) -> Any:
+        """
+        Unlike :meth:`~krrood.entity_query_language.query.unstated_field_generation.UnstatedFieldGeneration.value_to_generate`,
+        a field holding an entity that is chosen ranges over the candidates of
+        :attr:`entity_candidates`.
+        """
+        if not self.chooses_entity_of(unstated_field=unstated_field):
+            return super().value_to_generate(unstated_field=unstated_field)
+        return variable(
+            unstated_field.type_endpoint,
+            self.entity_candidates.candidates_of(
+                entity_class=unstated_field.type_endpoint
+            ),
+        )
 
     def evaluate(self, *, expression: Evaluable) -> Iterable[T]:
         """
@@ -210,7 +280,9 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         :raises NoSolutionFound: If the match's conditions leave the model no solution.
         """
         parameters = UnderspecifiedParameters(
-            statement=expression, field_generation=self
+            statement=expression,
+            field_generation=self,
+            entity_features=self.model_registry.entity_features,
         )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
@@ -249,7 +321,9 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             domain of a variable of the model.
         """
         parameters = UnderspecifiedParameters(
-            statement=expression, field_generation=self
+            statement=expression,
+            field_generation=self,
+            entity_features=self.model_registry.entity_features,
         )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
@@ -538,7 +612,9 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             unidentified, with no candidate sets.
         """
         parameters = UnderspecifiedParameters(
-            statement=expression, field_generation=self
+            statement=expression,
+            field_generation=self,
+            entity_features=self.model_registry.entity_features,
         )
         structure = self.causal_structures.get(parameters.queried_class)
         if structure is None:
@@ -825,7 +901,9 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         :return: Every scoreable candidate, ranked highest-scoring first.
         """
         parameters = UnderspecifiedParameters(
-            statement=expression, field_generation=self
+            statement=expression,
+            field_generation=self,
+            entity_features=self.model_registry.entity_features,
         )
         if (
             not parameters.search_cause_variables
