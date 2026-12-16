@@ -297,6 +297,12 @@ class AnnotatorNode(
         Handle a mouse event addressed to this annotator before the next tick.
         """
 
+    def accepts_key_across_runs(self, *, key: int) -> bool:
+        """
+        Whether this key changes a setting independently of the displayed frame.
+        """
+        return False
+
     def _store_visualization(
         self, *, visualization_buffer: AnnotatorVisualizationBuffer
     ) -> None:

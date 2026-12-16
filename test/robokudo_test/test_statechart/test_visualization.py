@@ -35,6 +35,7 @@ from robokudo.statechart.visual_nodes import RequestRedraw
 from robokudo.statechart.visualization import (
     AnnotatorVisualizationSnapshot,
     KeyInput,
+    MouseInput,
     PerceptionVisualizationContext,
 )
 from robokudo.vis import statechart_viewers
@@ -121,6 +122,12 @@ class DisplaysCameraImage(AnnotatorNode):
         """
         if key == ord("2"):
             self.alternate_color = True
+
+    def accepts_key_across_runs(self, *, key: int) -> bool:
+        """
+        Extend :meth:`AnnotatorNode.accepts_key_across_runs` for the color order key.
+        """
+        return key == ord("2")
 
 
 def create_visualization_test_engine() -> StatechartEngine:
@@ -448,6 +455,51 @@ def test_a_key_for_the_displayed_run_reaches_the_annotator_while_the_next_run_ru
 
     assert output.run_number == displayed.run_number + 1
     assert stage.alternate_color
+
+
+@pytest.mark.parametrize(
+    ("event", "callback_name"),
+    [
+        (KeyInput(key=ord("x")), "key_callback"),
+        (MouseInput(event=1, x=20, y=15, flags=0), "mouse_callback"),
+    ],
+    ids=["ordinary-key", "mouse"],
+)
+def test_frame_input_expires_when_its_displayed_run_is_superseded(
+    *,
+    compile_chart: Callable[..., StatechartExecutor],
+    engine: StatechartEngine,
+    visualization: PerceptionVisualizationContext,
+    monkeypatch: pytest.MonkeyPatch,
+    event: KeyInput | MouseInput,
+    callback_name: str,
+) -> None:
+    """Frame-specific input is delivered only while its displayed run is current."""
+    executor = compile_chart()
+    tick_to_publication(executor=executor, visualization=visualization)
+    (displayed,) = visualization.snapshots
+    output = visualization.pipelines[engine.pipeline]
+    annotator = engine.pipeline.nodes[1]
+    callback = Mock()
+    monkeypatch.setattr(annotator, callback_name, callback)
+    target = displayed.visualizations[0].annotator_view_name
+    visualization.queue_input(
+        snapshot=displayed, annotator_view_name=target, event=event
+    )
+    executor.tick()
+    assert callback.call_count == 1
+
+    for _ in range(20):
+        executor.tick()
+        if output.run_number > displayed.run_number:
+            break
+    assert output.run_number == displayed.run_number + 1
+    visualization.queue_input(
+        snapshot=displayed, annotator_view_name=target, event=event
+    )
+    executor.tick()
+
+    assert callback.call_count == 1
 
 
 # %% Worker handoff

@@ -134,7 +134,10 @@ class MouseInput:
 
 @dataclass(frozen=True, kw_only=True)
 class AnnotatorInput:
-    """An input addressed to the annotator that the user saw."""
+    """An input addressed to an annotator on the displayed run."""
+
+    run_number: int
+    """Run that supplied the displayed snapshot."""
 
     pipeline_view_name: str
     """Pipeline view name from the displayed snapshot."""
@@ -211,8 +214,7 @@ class PipelineOutput:
 
     def deliver_input(self, *, addressed: AnnotatorInput) -> None:
         """
-        Dispatch input to the addressed annotator while this pipeline accepts input,
-        also when the run the user saw has already been followed by another.
+        Deliver input for the displayed run or a key the annotator accepts across runs.
         """
         if not self.accepts_input:
             return
@@ -228,9 +230,14 @@ class PipelineOutput:
             return
         event = addressed.event
         if isinstance(event, KeyInput):
-            annotator.key_callback(key=event.key)
+            if (
+                addressed.run_number == self.run_number
+                or annotator.accepts_key_across_runs(key=event.key)
+            ):
+                annotator.key_callback(key=event.key)
             return
-        annotator.mouse_callback(event=event)
+        if addressed.run_number == self.run_number:
+            annotator.mouse_callback(event=event)
 
 
 # %% Context and tick integration
@@ -372,6 +379,7 @@ class PerceptionVisualizationContext(ContextExtension):
         """Remember the exact displayed target of an annotator event."""
         self._inputs.append(
             AnnotatorInput(
+                run_number=snapshot.run_number,
                 pipeline_view_name=snapshot.pipeline_view_name,
                 annotator_view_name=annotator_view_name,
                 event=event,

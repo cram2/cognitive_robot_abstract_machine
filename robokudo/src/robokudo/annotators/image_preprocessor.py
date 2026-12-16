@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 from timeit import default_timer
 
 import cv2
@@ -126,6 +126,13 @@ class RGBDPointCloudBuilder:
 # %% ImagePreprocessor annotator
 
 
+class ImageViewKey(IntEnum):
+    """Keyboard controls for selecting the preprocessor's displayed image."""
+
+    COLOR = ord("1")
+    DEPTH = ord("2")
+
+
 @dataclass(kw_only=True, eq=False)
 class ImagePreprocessorAnnotator(BaseAnnotator[ImagePreprocessorDescriptor]):
     """
@@ -161,9 +168,9 @@ class ImagePreprocessorAnnotator(BaseAnnotator[ImagePreprocessorDescriptor]):
 
         def select_for_key(self, *, key: int) -> ImagePreprocessorAnnotator.ViewMode:
             """Select color with 1 or depth with 2, keeping the mode for other keys."""
-            if key == ord("1"):
+            if key == ImageViewKey.COLOR:
                 return self.COLOR
-            if key == ord("2"):
+            if key == ImageViewKey.DEPTH:
                 return self.DEPTH
             return self
 
