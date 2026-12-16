@@ -4,12 +4,11 @@ The values the parameters of a trial may take, and the parameters a campaign tri
 
 from __future__ import annotations
 
-import dataclasses
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import numpy as np
-from typing_extensions import TYPE_CHECKING, Generic, get_type_hints
+from typing_extensions import TYPE_CHECKING, Generic
 
 from krrood.bounds import Bounds
 from krrood.entity_query_language.factories import ConditionType, a
@@ -52,34 +51,9 @@ class ParameterSpace(Generic[ParametersTypeVar], SubClassSafeGeneric, ABC):
 
     def pattern(self) -> Match[ParametersTypeVar]:
         """
-        :return: The pattern of the parameters, with every field left to be drawn.
+        :return: The pattern of the parameters, which states none of their fields.
         """
-        return self.underspecified_pattern(
-            parameter_type=self.get_type_of_generic_parameter(
-                parameter=ParametersTypeVar
-            )
-        )
-
-    @classmethod
-    def underspecified_pattern(cls, *, parameter_type: type) -> Match:
-        """
-        :param parameter_type: The parameters or a dataclass nested in them.
-        :return: The pattern of the dataclass, with every field that is no dataclass
-            left to be drawn.
-        """
-        hints = get_type_hints(parameter_type)
-        return a(parameter_type)(
-            **{
-                parameter_field.name: (
-                    cls.underspecified_pattern(
-                        parameter_type=hints[parameter_field.name]
-                    )
-                    if dataclasses.is_dataclass(hints[parameter_field.name])
-                    else ...
-                )
-                for parameter_field in dataclasses.fields(parameter_type)
-            }
-        )
+        return a(self.get_type_of_generic_parameter(parameter=ParametersTypeVar))()
 
     @classproperty
     def informed_fields(cls) -> list[InformedField]:

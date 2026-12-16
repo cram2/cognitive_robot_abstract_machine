@@ -10,7 +10,8 @@ from datetime import datetime, timezone
 import pytest
 
 from cramera_protocol.bundle.files import BundleFile
-from cramera_protocol.questions import GraphViewName, QueryRequest, RecordedAnswers
+from cramera_protocol.questions import RecordedAnswers as ProtocolRecordedAnswers
+from cramera_bridge.questions.contract import GraphViewName, QueryRequest
 from cramera_bridge.questions.answer_recording import AnswerRecorder, RecordOption, main
 from cramera_bridge.questions.recorded.bundle import RecordedBundle
 from cramera_bridge.questions.recorded.knowledge_base import RecordedKnowledge
@@ -61,7 +62,7 @@ def test_the_recorded_answers_are_the_desks_answers(recorder):
 def test_every_graph_view_is_recorded(recorder):
     recorded = recorder.record(SceneName.ANNOTATED)
     assert [graph.view for graph in recorded.graphs] == list(GraphViewName)
-    assert recorded.graph(GraphViewName.KINEMATICS) == recorder.graph_views.build(
+    assert recorded.graph(view=GraphViewName.KINEMATICS) == recorder.graph_views.build(
         GraphViewName.KINEMATICS.value,
         RecordedKnowledge.of_bundle(
             RecordedBundle.of_catalog(recorder.catalog(), SceneName.ANNOTATED)
@@ -76,7 +77,7 @@ def test_the_recording_time_is_stamped_in_whole_seconds(recorder):
 def test_the_command_writes_the_answers_into_each_named_bundle(scenes):
     assert main([str(scenes), RecordOption.SCENE.value, SceneName.LEGACY.value]) == 0
     written = scenes / SceneName.LEGACY / BundleFile.RECORDED_ANSWERS
-    recorded = RecordedAnswers.from_json(json.loads(written.read_text("utf-8")))
+    recorded = ProtocolRecordedAnswers.from_json(json.loads(written.read_text("utf-8")))
     assert recorded.scene == SceneName.LEGACY
     assert not (scenes / SceneName.ANNOTATED / BundleFile.RECORDED_ANSWERS).exists()
 

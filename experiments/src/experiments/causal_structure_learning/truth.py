@@ -5,7 +5,7 @@ learn, and whether a set of observed nodes adjusts for an effect in the true gra
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 
 from causallearn.utils.DAG2CPDAG import dag2cpdag
@@ -13,6 +13,7 @@ from causallearn.utils.DAG2CPDAG import dag2cpdag
 from krrood.probabilistic_models.causal_structure.ancestral_graph import AncestralGraph
 from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DomainCausalKnowledge,
+    KnownEdge,
 )
 from krrood.probabilistic_models.causal_structure.graph import (
     CausalGraph,
@@ -32,6 +33,9 @@ from krrood.probabilistic_models.causal_structure.identification import (
 from krrood.probabilistic_models.causal_structure.learning import (
     DiscretizedTableStructureLearner,
 )
+from krrood.probabilistic_models.causal_structure.mixed_graph import (
+    AcyclicDirectedMixedGraph,
+)
 
 # %% the truth of a dataset
 
@@ -48,12 +52,25 @@ class GraphTruth:
     The true directed acyclic graph, hidden nodes included.
     """
 
+    context_name: str | None = None
+    """
+    The node of the context the rows were recorded in, such as their regime, which
+    nothing causes and no score covers; ``None`` without a context.
+    """
+
     @cached_property
     def observed_nodes(self) -> list[GraphNode]:
         """
         :return: The nodes the rows record, in the order of their names.
         """
         return [self.graph.node_named(name=name) for name in self.graph.observed_names]
+
+    @cached_property
+    def scored_nodes(self) -> list[GraphNode]:
+        """
+        :return: The observed nodes other than the context, in the order of their names.
+        """
+        return [node for node in self.observed_nodes if node.name != self.context_name]
 
     @cached_property
     def directed_acyclic_graph(self) -> MemberGraph:
@@ -70,14 +87,35 @@ class GraphTruth:
         """
         return self.graph.maximal_ancestral_graph()
 
+    @cached_property
+    def observed_graph(self) -> CausalGraph | None:
+        """
+        :return: The true graph over the observed nodes; ``None`` with hidden nodes,
+            whose effects no graph over the observed nodes shows.
+        """
+        if self.graph.hidden:
+            return None
+        return self.graph.causal_graph()
+
     def equivalence_class(self, *, knowledge: DomainCausalKnowledge) -> CausalGraph:
         """
         :param knowledge: What a learner is told in advance.
         :return: The completed partially directed graph of the true graph, its undirected
-            edges oriented by the knowledge and the orientations they imply: the
-            maximally oriented graph :cite:p:`perkovic2017interpreting`. Only defined
-            without hidden nodes.
+            edges oriented by the knowledge, away from the context, and the orientations
+            they imply: the maximally oriented graph
+            :cite:p:`perkovic2017interpreting`. Only defined without hidden nodes.
         """
+        if self.context_name is not None:
+            knowledge = replace(
+                knowledge,
+                forbidden_edges=[
+                    *knowledge.forbidden_edges,
+                    *(
+                        KnownEdge(parent=node.name, child=self.context_name)
+                        for node in self.scored_nodes
+                    ),
+                ],
+            )
         return CausalGraph.from_edges(
             nodes=self.observed_nodes,
             edges=DiscretizedTableStructureLearner.edges_oriented_by_knowledge(
@@ -97,9 +135,12 @@ class GraphTruth:
         :param knowledge: What its learner was told in advance.
         :return: The true graph in the learned graph's class: the maximally oriented
             graph for a causal graph, the partial ancestral graph for an ancestral graph
-            learned without tiers; ``None`` where the class has no true graph, such as a
+            learned without tiers, the latent projection for a mixed graph of directed
+            and bidirected edges; ``None`` where the class has no true graph, such as a
             causal graph's with hidden nodes.
         """
+        if isinstance(learned, AcyclicDirectedMixedGraph):
+            return self.graph.latent_projection()
         if isinstance(learned, AncestralGraph):
             if any(knowledge.tiers):
                 return None
@@ -140,12 +181,12 @@ class GraphTruth:
 
     def ancestral_pairs(self) -> list[tuple[GraphNode, GraphNode]]:
         """
-        :return: Every ordered pair of observed nodes of which the first is an ancestor of
+        :return: Every ordered pair of scored nodes of which the first is an ancestor of
             the second in the true graph.
         """
         return [
             (cause, effect)
-            for cause in self.observed_nodes
-            for effect in self.observed_nodes
+            for cause in self.scored_nodes
+            for effect in self.scored_nodes
             if cause in self.directed_acyclic_graph.ancestors(node=effect)
         ]

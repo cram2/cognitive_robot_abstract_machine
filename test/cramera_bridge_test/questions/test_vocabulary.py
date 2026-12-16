@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from cramera_protocol.questions import VocabularyKind
+from cramera_bridge.questions.contract import VocabularyKind
 from cramera_bridge.questions.entity import NamedEntity
 from cramera_bridge.questions.exceptions import UnknownVocabularyName
 from cramera_bridge.questions.knowledge import QueryDomain

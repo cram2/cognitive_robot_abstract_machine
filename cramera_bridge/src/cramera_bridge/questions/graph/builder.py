@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from typing_extensions import Dict, List, Optional
 
-from cramera_protocol.questions import GraphDetail, GraphEdge, GraphEdgeKind, GraphNode
+from cramera_bridge.questions.contract import GraphDetail, GraphEdge, GraphEdgeKind, GraphNode
 from cramera_bridge.questions.exceptions import DuplicateGraphNode
 
 TITLE_SEPARATOR = "\n"

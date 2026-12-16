@@ -55,7 +55,8 @@ supplies or checks that set. Estimation stays in the circuit; nothing in
   - `PartiallyIdentifiedEffect`: one candidate set per parent set of the cause, when
     the member graphs disagree on the cause's parents (Maathuis, Kalisch and Bühlmann,
     2009);
-  - `UnidentifiedEffect`: no set of the eligible variables works.
+  - `UnidentifiedEffect`: no set of the eligible variables works, or the graph stands
+    for more member graphs than `maximum_member_graphs`, too many to check.
 
   `check_declared` raises `InvalidAdjustmentSet` for a declared set that fails in some
   member graph. What a query does with such a set is a `DeclaredAdjustmentPolicy`:
@@ -92,7 +93,18 @@ supplies or checks that set. Estimation stays in the circuit; nothing in
   tiers and the required and forbidden edges, and returns its equivalence class
   oriented by them. Its criterion always takes Schwarz's penalty. Its time and memory
   grow exponentially, so it refuses more than 15 variables by default.
-  `learning.FastCausalInferenceStructureLearner` allows hidden confounders, see
+  `learning.DirectLinearNonGaussianStructureLearner` runs DirectLiNGAM (Shimizu et al.,
+  2011) on continuous columns: under linear relations with non-Gaussian noise and no
+  hidden common cause it identifies the graph itself, not only its equivalence class.
+  It refuses columns of at most ten distinct values. It takes tiers, read as which
+  directed paths may exist, and refuses required and forbidden edges.
+  `learning.ChangingDistributionStructureLearner` runs phases 1 and 2 of CD-NOD (Huang
+  et al., 2020) on rows from several domains or regimes, with the regime as a context
+  column whose edges point away from it, so an edge from the context marks a mechanism
+  that changes. It assumes any hidden common cause is a function of the context;
+  causal-learn does not implement phase 3, orientation by independent changes.
+  `learning.FastCausalInferenceStructureLearner` and
+  `learning.RepetitiveCausalDiscoveryStructureLearner` allow hidden confounders, see
   {ref}`section:hidden-confounders`.
   `learning.RelationalCausalStructureLearner` does the same with any learner on a
   relational circuit's class table and part tables. A part attribute becomes one node for every
@@ -210,6 +222,21 @@ $V$, and the effect is identified by adjusting for $C$.
 `UnsupportedKnowledgeUnderLatentConfounding`: causal-learn turns each into a fully
 directed edge, which claims a cause a hidden variable may explain instead. Required
 edges are kept.
+
+**Linear non-Gaussian data.** `learning.RepetitiveCausalDiscoveryStructureLearner` runs
+repetitive causal discovery (RCD) {cite:p}`maeda2020rcd` on continuous columns whose
+relations are linear and whose noise, hidden variables' included, is non-Gaussian. It
+learns a `mixed_graph.AcyclicDirectedMixedGraph` {cite:p}`richardson2003markov`: a
+directed edge is a direct cause that no hidden variable confounds, and a bidirected edge
+joins two variables a hidden variable causes both of, leaving open whether one also
+causes the other directly. Such a graph stands for the directed acyclic graphs with one
+hidden common cause per bidirected edge and, per bidirected edge, no direct edge or one
+either way, so `AdjustmentSelector` checks it like a `CausalGraph`, in every member
+graph. A parent set holding a hidden common cause is no candidate set, so an effect
+whose cause may be confounded is refused. The graph of the true graph that RCD aims at
+is `DirectedGraphWithHiddenNodes.latent_projection`. RCD takes no tiers and no required
+or forbidden edges; each raises `UnsupportedEdgeConstraints`. It refuses columns of at
+most ten distinct values, as DirectLiNGAM does.
 
 **Relational circuits.** A union of PAGs learned from overlapping tables is no PAG, and a
 part table's rows are not independent. The relational learner therefore learns one

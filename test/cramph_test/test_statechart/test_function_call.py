@@ -20,6 +20,11 @@ from cramph.node import EndStatechart, EndedByOwner, StatechartNode
 from cramph.statechart import Statechart
 from cramph.threaded_nodes import FunctionCall
 
+from ..dataset.thread_mimics import (
+    FunctionCallPausingBeforeKeepingAnOutcome,
+    ThreadsHeldByTheTest,
+)
+
 
 # %% errors the called functions raise
 
@@ -279,3 +284,102 @@ def test_the_outcome_of_a_superseded_call_is_discarded(
     )
 
     assert function_call.life_cycle_state == LifeCycleValue.SUCCEEDED
+
+
+# %% work input captured at the start
+
+
+def test_a_thread_runs_on_the_work_input_captured_when_its_node_started(
+    statechart_executor: StatechartExecutor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A thread that runs only after its node's function was replaced calls the function
+    the node had when it started.
+    """
+    threads = ThreadsHeldByTheTest()
+    monkeypatch.setattr(threading, "Thread", threads.create_thread)
+    bound_function_called = threading.Event()
+    later_function_called = threading.Event()
+    function_call = FunctionCall(function=bound_function_called.set)
+    statechart = Statechart(context=statechart_executor.context)
+    statechart.add_node(node=function_call)
+    statechart_executor.compile(statechart=statechart)
+    tick_until(
+        statechart_executor=statechart_executor,
+        condition=lambda: len(threads.threads) == 1,
+    )
+    function_call.function = later_function_called.set
+
+    threads.run_thread_to_end(thread_number=0)
+
+    assert bound_function_called.is_set()
+    assert not later_function_called.is_set()
+
+
+# %% outcome kept while a restart starts the node again
+
+
+def test_a_superseded_call_never_overwrites_the_outcome_of_the_latest_call(
+    statechart_executor: StatechartExecutor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A superseded call that found itself still the latest just before a restart, and
+    keeps its outcome only after the latest call ended, does not decide the outcome.
+    """
+    threads = ThreadsHeldByTheTest()
+    monkeypatch.setattr(threading, "Thread", threads.create_thread)
+
+    def fail() -> Never:
+        raise ExpectedFailure()
+
+    restart_cannot_go_further = threading.Event()
+    function_call = FunctionCallPausingBeforeKeepingAnOutcome(
+        function=lambda: True,
+        failure_types=(ExpectedFailure,),
+        outcome_lock_waited_for=restart_cannot_go_further,
+    )
+    restart = SwitchSetByTheTest()
+    statechart = Statechart(context=statechart_executor.context)
+    statechart.add_node(node=restart)
+    statechart.add_node(node=function_call)
+    function_call.start_condition = restart.observes_false
+    function_call.reset_condition = restart.observes_true
+    statechart_executor.compile(statechart=statechart)
+    tick_until(
+        statechart_executor=statechart_executor,
+        condition=lambda: len(threads.threads) == 1,
+    )
+    function_call.function = fail
+    threads.release_thread(thread_number=0)
+    assert function_call.outcome_about_to_be_kept.wait(
+        timeout=threads.timeout.total_seconds()
+    )
+    restart.observation = ObservationStateValue.TRUE
+    tick_until(
+        statechart_executor=statechart_executor,
+        condition=lambda: function_call.life_cycle_state == LifeCycleValue.NOT_STARTED,
+    )
+
+    def start_again_and_run_the_latest_call_to_end() -> None:
+        restart.observation = ObservationStateValue.FALSE
+        tick_until(
+            statechart_executor=statechart_executor,
+            condition=lambda: len(threads.threads) == 2,
+        )
+        threads.run_thread_to_end(thread_number=1)
+        restart_cannot_go_further.set()
+
+    restarting = threads.thread_type(
+        target=start_again_and_run_the_latest_call_to_end, daemon=True
+    )
+    restarting.start()
+    assert restart_cannot_go_further.wait(timeout=threads.timeout.total_seconds())
+    function_call.keep_outcome.set()
+    threads.threads[0].join(timeout=threads.timeout.total_seconds())
+    restarting.join(timeout=threads.timeout.total_seconds())
+    tick_until(
+        statechart_executor=statechart_executor,
+        condition=lambda: function_call.life_cycle_state != LifeCycleValue.RUNNING,
+    )
+
+    assert function_call.life_cycle_state == LifeCycleValue.FAILED

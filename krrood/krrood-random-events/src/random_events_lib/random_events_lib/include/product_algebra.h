@@ -4,8 +4,6 @@
 #include <map>
 #include <memory>
 #include "variable.h"
-#include <variant>
-#include "variable.h"
 
 // FORWARD DECLARATIONS
 class SimpleEvent;
@@ -35,15 +33,6 @@ VariableSetPtr_t make_shared_variable_set(Args &&... args) {
     return std::make_shared<VariableSet>(std::forward<Args>(args)...);
 }
 
-struct VariableMapHash {
-    std::size_t operator()(const VariableMap &vm) const {
-        std::size_t seed = 0;
-        for (const auto &pair : vm) {
-            seed ^= std::hash<std::shared_ptr<AbstractVariable>>{}(pair.first) ^ std::hash<std::shared_ptr<AbstractCompositeSet>>{}(pair.second);
-        }
-        return seed;
-    }
-};
 
 class SimpleEvent : public AbstractSimpleSet {
 public:
@@ -72,11 +61,12 @@ public:
 
     SimpleSetSetPtr_t complement() override;
 
-    bool contains(const ElementaryVariant *element) override;
 
     bool is_empty() override;
 
-    std::string *non_empty_to_string() override;
+    std::string non_empty_to_string() override;
+
+    std::size_t hash() const override;
 
     bool operator==(const AbstractSimpleSet &other) override;
 

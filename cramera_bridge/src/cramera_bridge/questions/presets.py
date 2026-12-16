@@ -10,7 +10,7 @@ from enum import StrEnum
 
 from typing_extensions import Iterable, List, Optional, Tuple
 
-from cramera_protocol.questions import PresetDescription, QueryScope, Verbalization
+from cramera_bridge.questions.contract import PresetDescription, QueryScope, Verbalization
 
 WORD_START = re.compile(r"(?<!^)(?=[A-Z])")
 """

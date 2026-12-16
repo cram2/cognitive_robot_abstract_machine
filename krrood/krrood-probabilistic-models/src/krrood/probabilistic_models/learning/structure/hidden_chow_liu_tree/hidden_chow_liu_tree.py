@@ -42,8 +42,11 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.ba
     Layer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
-    DenseEdgeMatrix,
+    BlockEdgeMatrix,
     SparseEntries,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.inner_layer_edge import (
+    InnerLayerEdges,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.product_layer import (
     ProductLayer,
@@ -63,9 +66,35 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.pr
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
-    SymbolicEncoding,
-)
+
+
+# %% parameters of a tree circuit
+
+
+@dataclass(kw_only=True)
+class ChowLiuTreeParameters(ABC):
+    """
+    The parameters of the circuit of a tree over variables: the units every variable
+    contributes and the weights of the transitions from every unit of a parent to every
+    unit of its child.
+    """
+
+    @abstractmethod
+    def input_layer(self, *, variable_index: int) -> Layer:
+        """
+        :param variable_index: The index of a variable of the tree.
+        :return: The units of the variable.
+        """
+
+    @abstractmethod
+    def transition_weights(self, *, parent: int | None, child: int) -> DenseEdgeValues:
+        """
+        :param parent: The index of the parent variable, ``None`` for the root.
+        :param child: The index of the child variable.
+        :return: The unnormalized weight of every unit of the child given every unit of
+            the parent, shape (#units of the parent or 1 for the root, #units of the
+            child).
+        """
 
 
 # %% Chow-Liu tree
@@ -138,6 +167,138 @@ class ChowLiuTree:
             spanning_tree=self.edges, root=int(np.argmin(distances.max(axis=1)))
         )
 
+    def build_layers(self, *, parameters: ChowLiuTreeParameters) -> SumLayer:
+        """
+        :param parameters: The parameters of the circuit of the tree.
+        :return: The root of the circuit of the tree: per variable and unit of its
+            parent, a mixture over the variable's units, each multiplied by the mixtures
+            of the variable's children given that unit. The variables of one depth
+            share a product layer and a sum layer.
+        """
+        depths = np.zeros(len(self.parents), dtype=np.int64)
+        for variable_index in self.order[1:].tolist():
+            depths[variable_index] = depths[self.parents[variable_index]] + 1
+        mixtures_below: SumLayer | None = None
+        mixture_rows_below: dict[int, int] = {}
+        for depth in range(int(depths.max()), -1, -1):
+            level = [
+                variable_index
+                for variable_index in self.order.tolist()
+                if depths[variable_index] == depth
+            ]
+            units, first_units = self.level_units(
+                level=level,
+                parameters=parameters,
+                mixtures_below=mixtures_below,
+                mixture_rows_below=mixture_rows_below,
+            )
+            mixtures_below, mixture_rows_below = self.level_mixtures(
+                level=level,
+                parameters=parameters,
+                units=units,
+                first_units=first_units,
+            )
+        return mixtures_below
+
+    def level_units(
+        self,
+        *,
+        level: list[int],
+        parameters: ChowLiuTreeParameters,
+        mixtures_below: SumLayer | None,
+        mixture_rows_below: dict[int, int],
+    ) -> tuple[ProductLayer, dict[int, int]]:
+        """
+        :param level: The variables of one depth.
+        :param parameters: The parameters of the circuit of the tree.
+        :param mixtures_below: The mixtures of the variables one depth below, ``None``
+            at the deepest depth.
+        :param mixture_rows_below: The first mixture of every variable one depth below.
+        :return: The layer whose nodes are the units of the variables, each its input
+            unit multiplied by the mixtures of the variable's children given it, and
+            the first unit of every variable.
+        """
+        input_layers = [
+            parameters.input_layer(variable_index=variable_index)
+            for variable_index in level
+        ]
+        child_layers = input_layers + (
+            [] if mixtures_below is None else [mixtures_below]
+        )
+        nodes, child_layer_indices, child_nodes = [], [], []
+        first_units: dict[int, int] = {}
+        first_unit = 0
+        for position, (variable_index, input_layer) in enumerate(
+            zip(level, input_layers)
+        ):
+            first_units[variable_index] = first_unit
+            units = first_unit + np.arange(input_layer.number_of_nodes)
+            nodes.append(units)
+            child_layer_indices.append(np.full(len(units), position))
+            child_nodes.append(np.arange(len(units)))
+            for child in np.flatnonzero(self.parents == variable_index).tolist():
+                nodes.append(units)
+                child_layer_indices.append(np.full(len(units), len(input_layers)))
+                child_nodes.append(mixture_rows_below[child] + np.arange(len(units)))
+            first_unit += len(units)
+        return (
+            ProductLayer.from_edges(
+                child_layers=child_layers,
+                edges=InnerLayerEdges(
+                    nodes=np.concatenate(nodes),
+                    child_layer_indices=np.concatenate(child_layer_indices),
+                    child_nodes=np.concatenate(child_nodes),
+                ),
+                number_of_nodes=first_unit,
+            ),
+            first_units,
+        )
+
+    def level_mixtures(
+        self,
+        *,
+        level: list[int],
+        parameters: ChowLiuTreeParameters,
+        units: ProductLayer,
+        first_units: dict[int, int],
+    ) -> tuple[SumLayer, dict[int, int]]:
+        """
+        :param level: The variables of one depth.
+        :param parameters: The parameters of the circuit of the tree.
+        :param units: The units of the variables.
+        :param first_units: The first unit of every variable.
+        :return: The layer whose nodes are, per variable and unit of its parent, the
+            mixture over the variable's units weighted by the transitions, and the first
+            mixture of every variable.
+        """
+        rows, columns, log_weights = [], [], []
+        first_rows: dict[int, int] = {}
+        first_row = 0
+        for variable_index in level:
+            parent = int(self.parents[variable_index])
+            weights = parameters.transition_weights(
+                parent=None if parent < 0 else parent, child=variable_index
+            )
+            weight_rows, weight_columns = np.nonzero(np.ones_like(weights))
+            first_rows[variable_index] = first_row
+            rows.append(first_row + weight_rows)
+            columns.append(first_units[variable_index] + weight_columns)
+            log_weights.append(np.log(weights[weight_rows, weight_columns]))
+            first_row += weights.shape[0]
+        return (
+            SumLayer.from_entries(
+                child_layers=[units],
+                log_weights=SparseEntries(
+                    data=np.concatenate(log_weights),
+                    rows=np.concatenate(rows),
+                    columns=np.concatenate(columns),
+                ),
+                number_of_nodes=first_row,
+                edge_matrix_type=BlockEdgeMatrix,
+            ),
+            first_rows,
+        )
+
 
 # %% initial parameters
 
@@ -187,7 +348,7 @@ class GaussianParameters:
 
 
 @dataclass(kw_only=True)
-class InitialParameters(ABC):
+class InitialParameters(ChowLiuTreeParameters, ABC):
     """
     The parameters a hidden Chow-Liu tree circuit starts from: one input distribution of
     every variable and one transition from every parent's latent state to every child's.
@@ -250,16 +411,6 @@ class InitialParameters(ABC):
         """
         :param variable_index: The index of a continuous variable.
         :return: The Gaussian of the variable under every latent state.
-        """
-
-    @abstractmethod
-    def transition_weights(self, *, parent: int | None, child: int) -> DenseEdgeValues:
-        """
-        :param parent: The index of the parent variable, ``None`` for the root.
-        :param child: The index of the child variable.
-        :return: The unnormalized weight of every state of the child's latent variable
-            given every state of the parent's, shape (#hidden states or 1 for the root,
-            #hidden states).
         """
 
 
@@ -355,9 +506,7 @@ class CountedParameters(InitialParameters):
 
     def symbolic_probabilities(self, *, variable_index: int) -> npt.NDArray[np.float64]:
         variable = self.variables[variable_index]
-        states = SymbolicEncoding(variable=variable).indices_of_hashes(
-            values=self.data[:, variable_index]
-        )
+        states = self.data[:, variable_index].astype(np.int64)
         counts = np.full(
             (self.hidden_states, len(variable.domain.simple_sets)), self.pseudocount
         )
@@ -477,33 +626,7 @@ class HiddenChowLiuTree(DependsOnSeedSequence):
                 pseudocount=self.pseudocount,
             )
         )
-        # the mixture of every variable's units under each state of its parent's latent
-        # variable, or under the single state above the root
-        mixtures: dict[int, SumLayer] = {}
-        for variable_index in tree.order[::-1].tolist():
-            factors = [parameters.input_layer(variable_index=variable_index)]
-            factors.extend(
-                mixtures.pop(child)
-                for child in np.flatnonzero(tree.parents == variable_index).tolist()
-            )
-            units = (
-                factors[0]
-                if len(factors) == 1
-                else ProductLayer.node_wise_product_of(child_layers=factors)
-            )
-            parent = int(tree.parents[variable_index])
-            weights = parameters.transition_weights(
-                parent=None if parent < 0 else parent, child=variable_index
-            )
-            rows, columns = np.nonzero(np.ones_like(weights))
-            mixtures[variable_index] = SumLayer.from_entries(
-                child_layers=[units],
-                log_weights=SparseEntries(
-                    data=np.log(weights[rows, columns]), rows=rows, columns=columns
-                ),
-                number_of_nodes=weights.shape[0],
-                edge_matrix_type=DenseEdgeMatrix,
-            )
         return LayeredProbabilisticCircuit(
-            variables=SortedSet(self.variables), root=mixtures[int(tree.order[0])]
+            variables=SortedSet(self.variables),
+            root=tree.build_layers(parameters=parameters),
         )

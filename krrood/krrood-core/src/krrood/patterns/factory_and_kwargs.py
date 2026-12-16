@@ -1,5 +1,12 @@
+"""
+A factory together with the keyword arguments to call it with.
+"""
+
+from __future__ import annotations
+
 from copy import deepcopy
 from dataclasses import dataclass, field
+from functools import cached_property
 from inspect import isclass, ismethod
 
 from typing_extensions import (
@@ -13,9 +20,14 @@ from typing_extensions import (
 )
 
 from krrood.class_diagrams.call_signature import CallSignature
+from krrood.class_diagrams.factory_parameter import (
+    AnnotatedParameter,
+    FactoryParameter,
+)
 from krrood.class_diagrams.collection_kind import CollectionKind
 from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.patterns.exceptions import KeywordNamesNoFactoryParameter
+from krrood.symbol_graph.symbol_graph import SymbolGraph
 
 T = TypeVar("T")
 
@@ -124,9 +136,32 @@ class HasFactoryAndKwargs(Generic[T]):
         :return: Whether :attr:`_factory_` takes that keyword, as a parameter of that
             name or through arbitrary keywords (a ``**kwargs`` parameter).
         """
-        return CallSignature.from_callable(callee=self._factory_).accepts_keyword(
-            keyword=keyword
+        return (
+            keyword in self._factory_parameters_
+            or CallSignature.from_callable(
+                callee=self._factory_
+            ).takes_arbitrary_keywords
         )
+
+    @cached_property
+    def _factory_parameters_(self) -> dict[str, FactoryParameter]:
+        """
+        The parameters :attr:`_factory_` takes by name, by their names: each the field
+        of the built dataclass it sets, or else described by the factory's annotation.
+        """
+        built_type = self._type_built_by_(factory=self._factory_)
+        class_diagram = SymbolGraph().class_diagram
+        return {
+            parameter.name: class_diagram.find_field(
+                clazz=built_type, name=parameter.name
+            )
+            or AnnotatedParameter(
+                factory=self._factory_, factory_type=built_type, parameter=parameter
+            )
+            for parameter in CallSignature.from_callable(
+                callee=self._factory_
+            ).parameters_passed_by_name
+        }
 
     def _is_kept_out_of_construction_(self, *, keyword: str, value_type: type) -> bool:
         """

@@ -11,7 +11,7 @@ from enum import StrEnum
 from typing_extensions import Dict, List, Optional
 
 from cramera_protocol.bundle.scene import PartRole, PartSide, PlanNodeKind, RobotPart
-from cramera_protocol.questions import (
+from cramera_bridge.questions.contract import (
     GraphEdgeKind,
     GraphLayout,
     GraphView,
@@ -387,11 +387,12 @@ class RecordedStatechartView(GraphViewBuilder):
         return GraphViewName.STATECHART
 
     def build(self, knowledge: RecordedKnowledge) -> GraphView:
+        statecharts = knowledge.bundle.statecharts
         return GraphView(
             view=self.view_name(),
             layout=GraphLayout.HIERARCHY,
             empty=GraphText.NO_STATECHART,
-            recorded=knowledge.bundle.statecharts,
+            recorded=None if statecharts is None else statecharts.to_json(),
         )
 
 

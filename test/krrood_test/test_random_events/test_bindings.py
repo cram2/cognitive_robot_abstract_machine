@@ -4,6 +4,7 @@ import time
 import random
 from unittest import skip
 from krrood.random_events import random_events_lib as rl
+from krrood.random_events.sigma_algebra import EMPTY_SET_SYMBOL
 
 
 @skip
@@ -44,8 +45,8 @@ class BindingsTestCase(unittest.TestCase):
                     rl.SimpleInterval(
                         random.randint(0, 100),
                         random.randint(0, 100),
-                        Bound.OPEN.value,
-                        Bound.CLOSED.value,
+                        rl.BorderType.OPEN,
+                        rl.BorderType.CLOSED,
                     )
                 )
             z = rl.Interval(b)
@@ -81,3 +82,18 @@ class BindingsTestCase(unittest.TestCase):
 
 if __name__ == "__main__":
     cProfile.run("unittest.main()", sort="cumtime")
+
+
+# %% properties of the bound C++ objects
+
+
+def test_setting_the_variable_map_of_a_simple_event_changes_it():
+    variable = rl.Continuous("x")
+    simple_event = rl.SimpleEvent()
+    simple_event.variable_map = {variable: rl.closed(0.0, 1.0)}
+    assert simple_event.variable_map == {variable: rl.closed(0.0, 1.0)}
+
+
+def test_an_empty_simple_set_reads_as_the_empty_set_symbol_every_time():
+    empty_element = rl.SetElement(3)
+    assert [repr(empty_element) for _ in range(3)] == [EMPTY_SET_SYMBOL] * 3

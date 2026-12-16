@@ -3007,3 +3007,42 @@ class TestDistanceAlongAxis:
         assert root_P_tip[2] - root_P_reference[2] == pytest.approx(
             goal.distance, abs=goal.threshold
         )
+
+
+# %% a cartesian position built from its parameters
+
+
+def test_the_goal_reference_frame_is_the_frame_of_the_goal():
+    """
+    A task's goal reference frame is the frame its goal is expressed in, not the root of
+    its chain.
+    """
+    goal_frame = Body(name=PrefixedName(name="goal_frame"))
+    task = CartesianPosition(
+        kinematic_chain=KinematicChain(
+            root=Body(name=PrefixedName(name="root")),
+            tip=Body(name=PrefixedName(name="tip")),
+        ),
+        goal_point=Point3Dimensional(reference_frame=goal_frame),
+    )
+    assert task.goal_reference_frame is goal_frame
+
+
+def test_nodes_with_equal_parameters_are_told_apart_by_identity():
+    """
+    Two nodes built from equal parameters are still two nodes, in comparisons and in
+    sets.
+    """
+    root, tip = (
+        Body(name=PrefixedName(name="root")),
+        Body(name=PrefixedName(name="tip")),
+    )
+    goal = Point3Dimensional(reference_frame=root)
+    first = CartesianPosition(
+        kinematic_chain=KinematicChain(root=root, tip=tip), goal_point=goal
+    )
+    second = CartesianPosition(
+        kinematic_chain=KinematicChain(root=root, tip=tip), goal_point=goal
+    )
+    assert first != second
+    assert len({first, second}) == 2

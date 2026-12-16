@@ -51,9 +51,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.ga
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
-    SymbolicEncoding,
-)
 
 
 # %% clustering of rows
@@ -709,9 +706,7 @@ class LearnSumProductNetwork(
             return self.discrete_leaf_fitting.symbolic_leaf(
                 circuit=self.circuit,
                 variable=variable,
-                indices=SymbolicEncoding(variable=variable)
-                .indices_of_hashes(values=values)
-                .astype(np.int64),
+                indices=np.asarray(values).astype(np.int64),
             )
         if isinstance(variable, Integer):
             return self.discrete_leaf_fitting.integer_leaf(

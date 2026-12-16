@@ -109,16 +109,11 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
             np.asarray(self.probabilities == likelihood).nonzero()
         )
 
-        hash_map_variable_values = {
-            variable: list(variable.domain.hash_map.values())
-            for variable in self.variables
-        }
-
         mode = None
         for index_of_maximum in indices_of_maximum:
             current_mode = SimpleEvent.from_data(
                 {
-                    variable: hash_map_variable_values[variable][value]
+                    variable: variable.domain.all_elements[value]
                     for variable, value in zip(self.variables, index_of_maximum)
                 }
             ).as_composite_set()
@@ -212,13 +207,10 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
         :param event: The simple event.
         :return: The indices.
         """
-        hash_map_variable_keys = {
-            variable: list(variable.domain.hash_map) for variable in self.variables
-        }
         return tuple(
             [
-                hash_map_variable_keys[variable].index(hash(simple_set))
-                for simple_set in event[variable]
+                set_element.element_index
+                for set_element in variable.make_value(value=event[variable])
             ]
             for variable in self.variables
         )
@@ -270,7 +262,7 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
             for variable, value in zip(self.variables, event):
                 # create probabilities for the current variables state as one hot encoding
                 weights = MissingDict(float)
-                weights[hash(value)] = 1.0
+                weights[value] = 1.0
 
                 # create a distribution for the current variable
                 distribution = SymbolicDistribution(

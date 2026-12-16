@@ -2632,6 +2632,12 @@ class CompositeNode(StatechartNode):
     The children of this node.
     """
 
+    expansion_copied: bool = field(default=False, init=False, repr=False)
+    """
+    Whether this node was built anew holding the children another node created when it
+    expanded, so that it does not expand itself, see :meth:`StatechartNode.rebuilt_by`.
+    """
+
     structuring_framework: Framework | None = None
     """
     The framework that may change the children of this node, None to leave it to the

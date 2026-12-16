@@ -84,7 +84,7 @@ def test_symbolic_column_keeps_a_level_per_state_however_many_states_it_has():
     """
     states = [str(index) for index in range(12)]
     variable = Symbolic(name="a", domain=Set.from_iterable(iterable=states))
-    data = np.array([hash(state) for state in states], dtype=float)[:, None]
+    data = np.arange(len(states), dtype=float)[:, None]
 
     levels = BinnedMutualInformation(number_of_bins=4).discretize_rows(
         variables=SortedSet([variable]), data=data
@@ -222,10 +222,10 @@ def test_nearest_neighbour_mutual_information_of_a_symbolic_copy_is_its_entropy(
     """
     rows, entropy = copy_and_noise()
     variables = DependentBits(number_of_variables=4).variables
-    hashes = DependentBits.hashes_of_bits(bits=rows.astype(int))
+    data = DependentBits.rows_of_bits(bits=rows.astype(int))
 
     mutual_information = NearestNeighbourMutualInformation(maximum_rows=None).estimate(
-        variables=SortedSet(list(variables)[:3]), data=hashes
+        variables=SortedSet(list(variables)[:3]), data=data
     )
 
     assert mutual_information[0, 1] == pytest.approx(entropy)
