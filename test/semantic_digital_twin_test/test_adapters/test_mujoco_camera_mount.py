@@ -143,6 +143,22 @@ def test_mounted_camera_is_named_after_the_optical_frame(
     assert mujoco_camera.name == camera.root.name.name
 
 
+@pytest.mark.parametrize("camera_resolution", [CameraResolution(width=160, height=120)])
+def test_mounting_again_returns_the_mounted_camera(
+    camera_facing_a_box: CameraFacingABox,
+) -> None:
+    """
+    A second camera of the same name would keep the whole simulation from being built.
+    """
+    camera = camera_facing_a_box.camera
+    mujoco_camera = MujocoCamera.mount(camera=camera)
+
+    mounted_again = MujocoCamera.mount(camera=camera)
+
+    assert mounted_again is mujoco_camera
+    assert camera.root.simulator_additional_properties == [mujoco_camera]
+
+
 # %% what the mounted camera renders
 
 

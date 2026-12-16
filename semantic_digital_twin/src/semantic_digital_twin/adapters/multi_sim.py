@@ -1182,15 +1182,22 @@ class MujocoCamera(MultiSimCamera):
         Attach a MuJoCo camera that renders what ``camera`` sees to its optical frame,
         named after that frame. Only a simulation built afterwards contains it.
 
+        A frame holds one MuJoCo camera of its name, since a simulation with two cannot
+        be built. If it holds one already, that one is returned unchanged.
+
         :param camera: The semantic camera whose images to render.
-        :return: The attached MuJoCo camera.
+        :return: The MuJoCo camera on the optical frame.
         """
+        name = camera.root.name.name
+        for simulator_property in camera.root.simulator_additional_properties:
+            if isinstance(simulator_property, cls) and simulator_property.name == name:
+                return simulator_property
         pinhole = PinholeCameraModel.from_field_of_view(
             resolution=camera.resolution, field_of_view=camera.field_of_view
         )
         resolution = [float(camera.resolution.width), float(camera.resolution.height)]
         mujoco_camera = cls(
-            name=camera.root.name.name,
+            name=name,
             body=camera.root,
             quaternion=cls.quaternion_in_optical_frame,
             resolution=resolution,
