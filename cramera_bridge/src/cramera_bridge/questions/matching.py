@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from typing_extensions import Dict, FrozenSet, List, Optional, Tuple
 
-from cramera_protocol.questions import QuestionMatch, Verbalization
+from cramera_bridge.questions.contract import QuestionMatch, Verbalization
 from cramera_bridge.questions.presets import Preset
 
 MINIMUM_SIMILARITY = 70.0

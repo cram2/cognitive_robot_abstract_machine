@@ -242,7 +242,11 @@ def test_conditioning_on_a_symbolic_point(mixture_of_nested_squares):
     circuit = copy.deepcopy(mixture_of_nested_squares)
     letter = Symbolic(name="s", domain=Set.from_iterable(iterable=Letter))
     probabilities = MissingDict(
-        float, {hash(Letter.A): 7 / 20, hash(Letter.B): 13 / 20}
+        float,
+        {
+            letter.domain.element_indices[Letter.A]: 7 / 20,
+            letter.domain.element_indices[Letter.B]: 13 / 20,
+        },
     )
     old_root = circuit.root
     new_root = ProductUnit(probabilistic_circuit=circuit)

@@ -159,7 +159,9 @@ class GraphOfBoundingBoxes(
         """
         self.box_to_index_map[box] = self.graph.add_node(box)
 
-    def calculate_connectivity(self, *, tolerance: float = 0.001) -> None:
+    def calculate_connectivity(
+        self, *, tolerance: float = 0.001, rounding_error: float = 1e-6
+    ) -> None:
         """
         Calculate the connectivity of the graph by checking for intersections between
         the bounding boxes of the nodes. This uses an R-tree for efficient spatial
@@ -169,14 +171,13 @@ class GraphOfBoundingBoxes(
 
         :param tolerance: The tolerance for the intersection when calculating the
             connectivity.
+        :param rounding_error: The largest gap between two boxes that are still
+            neighbours, which their bounds miss each other by after rounding.
         """
-
-        def _overlap(a_min, a_max, b_min, b_max) -> bool:
-            return bool(np.all(a_min <= b_max) and np.all(b_min <= a_max))
-
-        node_list = list(self.graph.nodes())
-        if not node_list:
+        node_indices = list(self.graph.node_indices())
+        if not node_indices:
             return
+        node_list = [self.graph[node_index] for node_index in node_indices]
 
         # VolumetricBoundingBox.x_interval/y_interval/z_interval (and their planar counterparts)
         # recompute symbolic arithmetic on every access, so every node's bounds are read
@@ -189,39 +190,39 @@ class GraphOfBoundingBoxes(
             for bounds in bounds_list
         ]
 
-        prop = index.Property()
-        prop.dimension = dimensionality
-        rtree_idx = index.Index(properties=prop)
-        for i, box_expansion in enumerate(expanded):
-            rtree_idx.insert(i, box_expansion)
+        index_properties = index.Property()
+        index_properties.dimension = dimensionality
+        spatial_index = index.Index(properties=index_properties)
+        for box_position, box_expansion in enumerate(expanded):
+            spatial_index.insert(box_position, box_expansion)
 
-        # Query & link, skip self-loops and symmetric pairs
-        for i, bounds_i in enumerate(bounds_list):
-            for j in rtree_idx.intersection(expanded[i]):
-                if j <= i:  # symmetry → skip
+        # link every pair of overlapping boxes once, skipping self-loops
+        for first_position, first_bounds in enumerate(bounds_list):
+            for second_position in spatial_index.intersection(expanded[first_position]):
+                if second_position <= first_position:
                     continue
-                bounds_j = bounds_list[j]
-                if not _overlap(
-                    bounds_i.lower, bounds_i.upper, bounds_j.lower, bounds_j.upper
-                ):
-                    continue  # no true overlap
-                lower = np.maximum(bounds_i.lower, bounds_j.lower)
-                upper = np.minimum(bounds_i.upper, bounds_j.upper)
-                box = type(node_list[i]).from_array_bounds(
+                second_bounds = bounds_list[second_position]
+                lower = np.maximum(first_bounds.lower, second_bounds.lower)
+                upper = np.minimum(first_bounds.upper, second_bounds.upper)
+                if np.any(lower > upper + rounding_error):
+                    continue  # apart by a real gap
+                # boxes apart by a rounding error share the face between them
+                lower, upper = np.minimum(lower, upper), np.maximum(lower, upper)
+                box = type(node_list[first_position]).from_array_bounds(
                     lower=lower,
                     upper=upper,
                     origin=HomogeneousTransformationMatrix3Dimensional(
                         reference_frame=self.search_space.reference_frame
                     ),
                 )
-                distance = float(np.linalg.norm(centers[i] - centers[j]))
-
-                # Map from the local list positions back to the graph node indices
-                u = self.box_to_index_map[node_list[i]]
-                v = self.box_to_index_map[node_list[j]]
+                distance = float(
+                    np.linalg.norm(centers[first_position] - centers[second_position])
+                )
 
                 self.graph.add_edge(
-                    u, v, BoundingBoxAdjacency(intersection=box, distance=distance)
+                    node_indices[first_position],
+                    node_indices[second_position],
+                    BoundingBoxAdjacency(intersection=box, distance=distance),
                 )
 
     def draw(self):

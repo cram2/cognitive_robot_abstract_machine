@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 
-from cramera_protocol.questions import QueryScope, Verbalization
+from cramera_bridge.questions.contract import QueryScope, Verbalization
 from cramera_bridge.questions.matching import (
     MINIMUM_SIMILARITY,
     UNMATCHED_QUESTION_REPLY,

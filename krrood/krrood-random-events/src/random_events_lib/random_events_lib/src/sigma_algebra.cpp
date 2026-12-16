@@ -1,32 +1,12 @@
 #include "sigma_algebra.h"
 #include <algorithm>
-#include <stdexcept>
 #include <iterator>
 #include <vector>
-#include <sstream>     // For string‐length estimation in to_string()
 
-//
-// We assume the following factory functions and typedefs still come from sigma_algebra.h:
-//
-//   - SimpleSetSetPtr_t             → shared_ptr< std::set<AbstractSimpleSetPtr_t> >
-//   - AbstractCompositeSetPtr_t     → shared_ptr<AbstractCompositeSet>
-//   - AbstractSimpleSetPtr_t        → shared_ptr<AbstractSimpleSet>
-//   - make_new_empty()              → returns an empty Composite or Simple‐set collection
-//   - EMPTY_SET_SYMBOL              → a global const std::string representing "∅"
-//   - unique_combinations<T>(vector<T>&) → returns an iterable of all (i<j) pairs
-//   - share_more()                  → returns "this" in a shared_ptr when difference = this
-//
-// We do **not** alter any of those.  We only rewrite the function bodies below.
-//
-
-// ========================================================
-//  —— AbstractSimpleSet (atomic) ——
-// ========================================================
-//
+// AbstractSimpleSet
 
 SimpleSetSetPtr_t AbstractSimpleSet::difference_with(const AbstractSimpleSetPtr_t &other) {
-    // Compute A \ B by: 1) Let I = A ∩ B.  2) If I empty, return { A }.  3) Otherwise take (A ∩ B)^c and intersect with A.
-    // Original approach looped over each piece of I^c and inserted one‐by‐one.  We batch‐collect final pieces.
+    // A \ B is {A} when A and B do not overlap, and otherwise A intersected with each piece of (A ∩ B)^c.
 
     // 1) intersection I = A ∩ B
     auto I = intersection_with(other);                // cost = T_cap
@@ -60,17 +40,11 @@ SimpleSetSetPtr_t AbstractSimpleSet::difference_with(const AbstractSimpleSetPtr_
     return difference;
 }
 
-std::string *AbstractSimpleSet::to_string() {
+std::string AbstractSimpleSet::to_string() {
     if (is_empty()) {
-        return &EMPTY_SET_SYMBOL;
+        return EMPTY_SET_SYMBOL;
     }
-    // The old code did "new string; append(*non_empty_to_string());"
-    // That meant two separate allocations.  Instead, fetch the atomic string once,
-    // move it into a local std::string, then return it in one heap allocation.
-    std::string *raw        = non_empty_to_string();  // user‐allocated string
-    std::string  local_copy = std::move(*raw);        // make a local std::string
-    delete raw;                                       // free original
-    return new std::string(std::move(local_copy));    // single allocation
+    return non_empty_to_string();
 }
 
 
@@ -79,10 +53,7 @@ bool AbstractSimpleSet::operator!=(const AbstractSimpleSet &other) {
 }
 
 
-// =============================================================
-//  —— AbstractCompositeSet (composite of "atomic" SimpleSets) ——
-// =============================================================
-//
+// AbstractCompositeSet
 
 bool AbstractCompositeSet::is_disjoint() {
     if (simple_sets->size() < 2) return true;
@@ -109,42 +80,33 @@ bool AbstractCompositeSet::is_empty() {
     return true;
 }
 
-std::string *AbstractCompositeSet::to_string() {
+std::string AbstractCompositeSet::to_string() {
     if (is_empty()) {
-        return &EMPTY_SET_SYMBOL;
+        return EMPTY_SET_SYMBOL;
     }
-
-    // 1) Build a vector of the atomic‐strings so we can measure total length
-    size_t n = simple_sets->size();
-    std::vector<std::string> fragments;
-    fragments.reserve(n);
-
-    size_t total_chars = 0;
-    for (auto const &p : *simple_sets) {
-        // each p->to_string() returns a "new std::string*"
-        std::string *raw = p->to_string();     // alloc on heap
-        fragments.push_back(std::move(*raw));  // copy into local std::string
-        total_chars += fragments.back().size();
-        delete raw;                            // free the original
-    }
-
-    // 2) We will join them with " u " (space‐u‐space), so that's (n−1)*3 chars
-    if (n >= 2) {
-        total_chars += (n - 1) * 3;
-    }
-
-    // 3) Build the final string in one shot, reserving total_chars
-    auto result = new std::string();
-    result->reserve(total_chars);
-
+    std::string result;
     bool first = true;
-    for (size_t i = 0; i < n; ++i) {
+    for (auto const &simple_set: *simple_sets) {
         if (!first) {
-            result->append(" u ");
+            result.append(" u ");
         }
         first = false;
-        result->append(fragments[i]);
+        result.append(simple_set->to_string());
     }
+    return result;
+}
+
+std::size_t AbstractCompositeSet::hash() const {
+    std::size_t result = simple_sets->size();
+    for (auto const &simple_set: *simple_sets) {
+        hash_combine(result, simple_set->hash());
+    }
+    return result;
+}
+
+AbstractCompositeSetPtr_t AbstractCompositeSet::copy() const {
+    auto result = make_new_empty();
+    result->simple_sets->insert(simple_sets->begin(), simple_sets->end());
     return result;
 }
 
@@ -408,9 +370,8 @@ AbstractCompositeSetPtr_t AbstractCompositeSet::complement() const {
     // Key optimisation: for each piece P of result and each obstacle Aᵢ,
     // test overlap with a single intersection call.
     //   - No overlap (common case): P survives unchanged — O(1) per piece.
-    //   - Overlap:  compute I = P ∩ Aᵢ, then I^c, then P ∩ each piece of I^c.
-    //     Same work as the old intersection_with(Aᵢ^c) approach but the
-    //     complement is taken on the smaller set I rather than all of Aᵢ.
+    //   - Overlap:  compute I = P ∩ Aᵢ, then I^c, then P ∩ each piece of I^c;
+    //     the complement is taken of the smaller set I rather than of all of Aᵢ.
     //
     // We inline the "piece \ Aᵢ" logic to avoid the intermediate
     // SimpleSetSetPtr_t allocation that AbstractSimpleSet::difference_with
@@ -481,7 +442,7 @@ AbstractCompositeSetPtr_t AbstractCompositeSet::union_with(
         return result;
     }
     if (other->is_empty()) {
-        return shared_from_this();
+        return copy();
     }
 
     auto result = make_new_empty();
@@ -533,7 +494,7 @@ AbstractCompositeSetPtr_t AbstractCompositeSet::difference_with(
         return make_new_empty();
     }
     if (other->is_empty()) {
-        return shared_from_this();
+        return copy();
     }
 
     // Build "all pieces of Ai \ other," then collect and make_disjoint at the end
@@ -561,7 +522,7 @@ AbstractCompositeSetPtr_t AbstractCompositeSet::difference_with(
         return make_new_empty();
     }
     if (other->is_empty()) {
-        return shared_from_this();
+        return copy();
     }
 
     std::vector<AbstractSimpleSetPtr_t> all_survivors;
@@ -604,7 +565,7 @@ AbstractCompositeSetPtr_t AbstractCompositeSet::subtract_simple_set_disjoint(
     // Precondition: this is a disjoint union.
     // Correctness: (piece_i - obstacle) ∩ (piece_j - obstacle) ⊆ piece_i ∩ piece_j = ∅
     // when the pieces are disjoint, so the result is disjoint without calling make_disjoint().
-    if (simple_sets->empty() || obstacle->is_empty()) return shared_from_this();
+    if (simple_sets->empty() || obstacle->is_empty()) return copy();
 
     // Each 3-D box can split into at most 6 sub-pieces when one box is subtracted from it.
     std::vector<AbstractSimpleSetPtr_t> result_pieces;
@@ -636,9 +597,9 @@ AbstractCompositeSetPtr_t AbstractCompositeSet::subtract_disjoint(
     // Equivalent to (this & ~obstacle_set) but stays bounded in the same space as this
     // composite set.  Never calls make_disjoint() — disjointness is maintained at each step.
     if (simple_sets->empty()) return make_new_empty();
-    if (obstacle_set->is_empty()) return shared_from_this();
+    if (obstacle_set->is_empty()) return copy();
 
-    auto remaining = shared_from_this();
+    auto remaining = copy();
     for (auto const &obstacle_piece : *obstacle_set->simple_sets) {
         remaining = remaining->subtract_simple_set_disjoint(obstacle_piece);
         if (remaining->is_empty()) break;

@@ -11,7 +11,7 @@ import pytest
 from cramera_protocol.bundle.files import BundleFile
 from cramera_protocol.bundle.scene import PartRole, PartSide, SceneDescription
 from cramera_protocol.bundle.trajectory import TrajectoryKey
-from cramera_protocol.questions import QueryRequest, QueryScope, ReplayWindow
+from cramera_bridge.questions.contract import QueryRequest, QueryScope, ReplayWindow
 from cramera_bridge.questions.presets import (
     DetectedEventQuestion,
     QueryVariable,

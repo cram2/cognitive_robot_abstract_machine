@@ -64,9 +64,8 @@ def model(continuous_variable, symbolic_variable) -> ProbabilisticCircuit:
     product.add_subcircuit(subcircuit=uniform_leaf(continuous_variable, 0, 1, circuit))
     product.add_subcircuit(
         subcircuit=leaf(
-            SymbolicDistribution(
-                variable=symbolic_variable,
-                probabilities=MissingDict(float, {hash("a"): 0.5, hash("b"): 0.5}),
+            SymbolicDistribution.from_probabilities_of_elements(
+                variable=symbolic_variable, probabilities={"a": 0.5, "b": 0.5}
             ),
             circuit,
         )

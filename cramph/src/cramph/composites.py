@@ -321,6 +321,20 @@ class ControlStructureNode(CompositeNode, ABC):
         if self.statechart.compiler.latest_compile_covers(node=self):
             self.statechart.request_rebuild(node=self)
 
+    def rebuilt_by(self, *, rebuild: NodeRebuild) -> Self | None:
+        """
+        Differs from :meth:`~cramph.node.StatechartNode.rebuilt_by` in copying the
+        structure this node has now instead of expanding again: the node built anew
+        holds every child of this one, built anew, those :meth:`expand` created and
+        those added to it since, and does not expand.
+        """
+        rebuilt = super().rebuilt_by(rebuild=rebuild)
+        if rebuilt is None:
+            return None
+        rebuilt.nodes = rebuild.rebuilt_children(owner=self, children=self.nodes)
+        rebuilt.expansion_copied = True
+        return rebuilt
+
 
 @dataclass(repr=False, eq=False, kw_only=True)
 class ControlStructureNodeRunningItsChildrenInTurn(

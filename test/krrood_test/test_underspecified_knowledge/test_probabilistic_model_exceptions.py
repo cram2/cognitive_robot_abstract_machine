@@ -5,7 +5,6 @@ import pytest
 from krrood.parametrization.exceptions import (
     AmbiguousVariableName,
     DoRequiresCausalCircuitModel,
-    DomainElementsIndistinguishableInSamples,
     JointQueryAcrossClassesNotSupported,
     ModelVariableNotBound,
     MultipleEffectVariablesNotSupported,
@@ -32,7 +31,6 @@ from krrood.probabilistic_models.exceptions import ProbabilisticModelException
         JointQueryAcrossClassesNotSupported,
         RelationalCircuitRegistryRequiresMatch,
         AmbiguousVariableName,
-        DomainElementsIndistinguishableInSamples,
         UnboundedParameterError,
         OutOfDomainValueError,
         UnsupportedFeatureTypeError,

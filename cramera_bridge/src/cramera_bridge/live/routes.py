@@ -8,7 +8,7 @@ import json
 from dataclasses import dataclass
 from enum import Enum
 
-from typing_extensions import Callable, Optional, Type, TypeVar
+from typing_extensions import Any, Callable, Optional, Type, TypeVar
 
 from cramera.http.messages import HttpMethod, MediaType, Request, Response
 from cramera.http.routing import ExactRoute, Router
@@ -29,11 +29,12 @@ from cramera_protocol.live_messages import (
 )
 from cramera_protocol.query_steps import StepAdvance, SteppingRequest
 from cramera_protocol.resolutions import ExecutionRequest
-from cramera_protocol.questions import (
+from cramera_protocol.questions import QuestionsParameter
+from cramera_bridge.questions.contract import (
+    ContractDocument,
     QueryRequest,
     QueryScope,
     QuestionRequest,
-    QuestionsParameter,
 )
 
 DocumentType = TypeVar("DocumentType", bound=JsonDocument)
@@ -72,6 +73,8 @@ class LiveRequest:
             data = self.request.json()
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
             raise MalformedBody(str(error)) from error
+        if issubclass(document_class, ContractDocument):
+            return document_class.from_json(data=data)
         return document_class.from_json(data)
 
     def parameter(self, name: str) -> Optional[str]:
@@ -206,12 +209,21 @@ class LiveRoutes:
         return router
 
     @staticmethod
+    def serializable(value: Any) -> Any:
+        """
+        :param value: What a route answers.
+        :return: A document of the question engine as its JSON object, anything else
+            unchanged.
+        """
+        return value.to_json() if isinstance(value, ContractDocument) else value
+
+    @staticmethod
     def reading(read: Callable[[], JsonValue]) -> Callable[[Request], Response]:
         """
         :param read: Answers a document.
         :return: A handler answering the document.
         """
-        return lambda request: Response.of_json(read())
+        return lambda request: Response.of_json(LiveRoutes.serializable(read()))
 
     @staticmethod
     def changing(
@@ -224,7 +236,9 @@ class LiveRoutes:
         :return: A handler reading the body and answering the document.
         """
         return lambda request: Response.of_json(
-            change(LiveRequest(request).document(document_class))
+            LiveRoutes.serializable(
+                change(LiveRequest(request).document(document_class))
+            )
         )
 
     def answer_mesh(self, request: Request) -> Response:
@@ -255,7 +269,9 @@ class LiveRoutes:
         :param request: A request optionally naming a scope.
         :return: The names a query of the scope may use.
         """
-        return Response.of_json(self.publisher.vocabulary(LiveRequest(request).scope()))
+        return Response.of_json(
+            self.serializable(self.publisher.vocabulary(LiveRequest(request).scope()))
+        )
 
     def answer_query_steps(self, request: Request) -> Response:
         """
@@ -279,7 +295,9 @@ class LiveRoutes:
         """
         reader = LiveRequest(request)
         return Response.of_json(
-            self.publisher.members(
-                reader.scope(), reader.required_parameter(QuestionsParameter.NAME)
+            self.serializable(
+                self.publisher.members(
+                    reader.scope(), reader.required_parameter(QuestionsParameter.NAME)
+                )
             )
         )

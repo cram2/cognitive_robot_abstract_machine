@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 from krrood.random_events.interval import closed
 from krrood.random_events.product_algebra import SimpleEvent
-from krrood.random_events.variable import Continuous
+from krrood.random_events.variable import Continuous, Symbolic
 from sklearn.mixture import GaussianMixture
 
 from krrood.probabilistic_models.distributions.multivariate_gaussian import (
@@ -63,9 +63,19 @@ def two_clusters() -> pd.DataFrame:
 
 def _circuit_columns(circuit, data: pd.DataFrame) -> np.ndarray:
     """
-    :return: The rows of the dataframe, with columns in the circuit's variable order.
+    :return: The rows of the dataframe, with columns in the circuit's variable order and
+        a symbolic value as the position of its element in the domain.
     """
-    return data[[variable.name for variable in circuit.variables]].to_numpy()
+    return np.column_stack(
+        [
+            (
+                data[variable.name].map(variable.domain.element_indices)
+                if isinstance(variable, Symbolic)
+                else data[variable.name]
+            )
+            for variable in circuit.variables
+        ]
+    ).astype(float)
 
 
 @pytest.mark.parametrize("covariance_type", CovarianceType)

@@ -60,9 +60,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache im
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
     LayerWithLogProbabilities,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
-    SymbolicEncoding,
-)
 from krrood.probabilistic_models.utils import MissingDict
 
 
@@ -172,8 +169,8 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
 
         :param values: The values of the variables as the layers read them: the value
             itself for an integer variable and the position of the domain element for a
-            symbolic variable, see :class:`SymbolicEncoding`. One value for every node,
-            shape (#events,), or the value of every node, shape (#events, #nodes).
+            symbolic variable. One value for every node, shape (#events,), or the value
+            of every node, shape (#events, #nodes).
         :return: The index of every value, in the shape of ``values``, or ``-1`` for
             values that are not a state.
         """
@@ -485,39 +482,14 @@ class SymbolicLayer(DiscreteLayer):
     """
     A layer of categorical distributions over one symbolic variable.
 
-    The states are the positions of the domain elements, see :class:`SymbolicEncoding`.
+    The states are the positions of the domain elements.
     """
-
-    @classmethod
-    def probabilities_by_state_of(
-        cls, *, distribution: SymbolicDistribution
-    ) -> dict[int, float]:
-        """
-        See :meth:`DiscreteLayer.probabilities_by_state_of`.
-
-        The states are the indices of the variable's values in its encoding.
-        """
-        encoding = SymbolicEncoding(variable=distribution.variable)
-        return {
-            encoding.index_of_hash(hash_value=hash_value): probability
-            for hash_value, probability in distribution.probabilities.items()
-        }
 
     def node_distribution(
         self, *, index: int, variable: Variable
     ) -> SymbolicDistribution:
-        domain_elements = variable.domain.simple_sets
         return SymbolicDistribution(
-            variable=variable,
-            probabilities=MissingDict(
-                float,
-                {
-                    hash(domain_elements[state]): probability
-                    for state, probability in self.probabilities_of_node(
-                        node=index
-                    ).items()
-                },
-            ),
+            variable=variable, probabilities=self.probabilities_of_node(node=index)
         )
 
     def selected_states(self, *, assignment: Set, variable: Variable) -> StateMask:
@@ -525,14 +497,11 @@ class SymbolicLayer(DiscreteLayer):
         Like :meth:`DiscreteLayer.selected_states`; a state past the domain of the
         variable, which a layer over several variables pads, is never selected.
         """
-        assigned = np.array(
-            [hash(simple_set) for simple_set in assignment.simple_sets], dtype=float
-        )
-        domain = SymbolicEncoding(variable=variable).hashes
-        in_domain = self.states < len(domain)
-        selected = np.zeros(self.number_of_states, dtype=bool)
-        selected[in_domain] = np.isin(domain[self.states[in_domain]], assigned)
-        return selected
+        assigned = [
+            simple_set.element_index
+            for simple_set in variable.make_value(value=assignment).simple_sets
+        ]
+        return np.isin(self.states, assigned)
 
 
 @dataclass(eq=False, repr=False, kw_only=True)

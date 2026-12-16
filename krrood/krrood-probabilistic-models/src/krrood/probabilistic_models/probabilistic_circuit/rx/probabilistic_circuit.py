@@ -2781,9 +2781,12 @@ class UnivariateDiscreteLeaf(UnivariateLeaf):
             probability = mixture.probability_of_simple_event(
                 event=SimpleEvent.from_data({variable: element})
             )
-            if isinstance(element, SimpleInterval):
-                element = element.lower
-            probabilities[hash(element)] = probability
+            key = (
+                int(element.lower)
+                if isinstance(element, SimpleInterval)
+                else element.element_index
+            )
+            probabilities[key] = probability
 
         distribution_class = (
             IntegerDistribution

@@ -76,7 +76,7 @@ class DiscreteLeafFitting:
             SymbolicDistribution(
                 variable=variable,
                 probabilities=self.smoothed_frequencies(
-                    keys=[hash(simple_set) for simple_set in simple_sets],
+                    keys=[simple_set.element_index for simple_set in simple_sets],
                     counts=np.bincount(indices, minlength=len(simple_sets)),
                 ),
             ),

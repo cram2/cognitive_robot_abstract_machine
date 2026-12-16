@@ -23,6 +23,7 @@ from sqlalchemy import (
 )
 
 from krrood.adapters.json_serializer import to_json, from_json
+from krrood.ormatic.custom_types import ValueType
 from krrood.ormatic.exceptions import UnsupportedColumnType
 
 
@@ -184,6 +185,9 @@ def get_python_type_from_sqlalchemy_column(column: Column):
     :return: The python type of the column.
     :raises UnsupportedColumnType: If the column type names no specific python type.
     """
+    if isinstance(column.type, ValueType):
+        return column.type.python_type
+
     type_mappings = _get_default_type_mappings()
 
     if type(column.type) in type_mappings.values():

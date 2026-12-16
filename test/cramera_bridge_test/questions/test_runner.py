@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from cramera_protocol.bundle.trajectory import Trajectory
-from cramera_protocol.questions import (
+from cramera_bridge.questions.contract import (
     AnswerColumn,
     AnswerKind,
     QueryTranslation,
