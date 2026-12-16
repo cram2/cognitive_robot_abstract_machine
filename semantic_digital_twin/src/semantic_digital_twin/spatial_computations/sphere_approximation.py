@@ -12,10 +12,10 @@ from dataclasses import asdict, dataclass
 from enum import Enum
 from functools import cached_property
 
-import casadi as ca
 import numpy as np
 import numpy.typing as npt
 import scipy.optimize
+import scipy.special
 import trimesh
 from typing_extensions import Self
 
@@ -295,22 +295,149 @@ class MeshSamples:
 
 # %% Loss
 @dataclass(kw_only=True)
+class LossTerm:
+    """
+    A part of :class:`SphereApproximationLoss`, with its gradient by the center and the
+    radius of every sphere.
+    """
+
+    value: float
+    """
+    The value of this part of the loss.
+    """
+
+    center_gradient: npt.NDArray[np.float64]
+    """
+    The derivative of :attr:`value` by every coordinate of every center, one sphere per
+    row.
+    """
+
+    radius_gradient: npt.NDArray[np.float64]
+    """
+    The derivative of :attr:`value` by the radius of every sphere.
+    """
+
+    def __add__(self, other: LossTerm) -> LossTerm:
+        """
+        :param other: Another part of the same loss.
+        :return: The sum of both parts, with the sum of their gradients.
+        """
+        return LossTerm(
+            value=self.value + other.value,
+            center_gradient=self.center_gradient + other.center_gradient,
+            radius_gradient=self.radius_gradient + other.radius_gradient,
+        )
+
+    @property
+    def flat_gradient(self) -> npt.NDArray[np.float64]:
+        """
+        The gradient by the array :meth:`SphereSet.to_flat_array` returns.
+        """
+        return np.concatenate([self.center_gradient.ravel(), self.radius_gradient])
+
+
+@dataclass(kw_only=True)
+class ValuesAndSlopes:
+    """
+    The values of a function of one argument at several arguments, with its derivative
+    at each.
+    """
+
+    values: npt.NDArray[np.float64]
+    """
+    The value of the function at every argument.
+    """
+
+    slopes: npt.NDArray[np.float64]
+    """
+    The derivative of the function at every argument.
+    """
+
+
+@dataclass(kw_only=True)
 class NearestSphere:
     """
     The sphere nearest to each of a set of points, blended with the spheres nearly as
     near when the loss is smoothed.
     """
 
-    signed_distances: ca.MX
+    offsets_from_centers: npt.NDArray[np.float64]
+    """
+    The vector from the center of every sphere to every point, indexed by point, then
+    sphere, then coordinate.
+    """
+
+    distances_to_centers: npt.NDArray[np.float64]
+    """
+    The distance from every point to the center of every sphere, one point per row.
+    """
+
+    signed_distances: npt.NDArray[np.float64]
     """
     The distance from each point to the surface of its nearest sphere, negative inside.
     """
 
-    sphere_shares: list[ca.MX]
+    sphere_shares: npt.NDArray[np.float64]
     """
-    For every sphere, the share it has in being the nearest sphere of each point; the
-    shares of a point add up to one.
+    The share every sphere has in being the nearest sphere of each point, one point per
+    row; the shares of a point add up to one.
     """
+
+    @classmethod
+    def from_points(
+        cls,
+        *,
+        points: npt.NDArray[np.float64],
+        sphere_set: SphereSet,
+        smoothing: float,
+        squared_distance_offset: float,
+    ) -> Self:
+        """
+        :param points: Points in the frame of the spheres, one per row.
+        :param sphere_set: The spheres to measure the points against.
+        :param smoothing: See :attr:`SphereApproximationLoss.smoothing`; when it is not
+            zero, the distance is a soft minimum and the shares its softmax weights.
+        :param squared_distance_offset: See
+            :attr:`SphereApproximationLoss.squared_distance_offset`.
+        :return: The nearest sphere of every point.
+        """
+        offsets = points[:, None, :] - sphere_set.centers[None, :, :]
+        distances_to_centers = np.sqrt(
+            np.einsum("psi,psi->ps", offsets, offsets) + squared_distance_offset
+        )
+        sphere_distances = distances_to_centers - sphere_set.radii
+        nearest = sphere_distances.min(axis=1, keepdims=True)
+        if smoothing == 0:
+            weights = (sphere_distances <= nearest).astype(np.float64)
+        else:
+            weights = np.exp((nearest - sphere_distances) / smoothing)
+        weight_sums = weights.sum(axis=1, keepdims=True)
+        return cls(
+            offsets_from_centers=offsets,
+            distances_to_centers=distances_to_centers,
+            signed_distances=(nearest - smoothing * np.log(weight_sums))[:, 0],
+            sphere_shares=weights / weight_sums,
+        )
+
+    def loss_term(
+        self, *, value: float, sphere_distance_gradient: npt.NDArray[np.float64]
+    ) -> LossTerm:
+        """
+        :param value: A loss term that depends on the spheres only through the distance
+            from every point to the surface of every sphere.
+        :param sphere_distance_gradient: The derivative of *value* by those distances,
+            one point per row.
+        :return: The loss term with its gradient by the centers and radii.
+        """
+        return LossTerm(
+            value=value,
+            center_gradient=-np.einsum(
+                "ps,psi->si",
+                sphere_distance_gradient / self.distances_to_centers,
+                self.offsets_from_centers,
+            ),
+            radius_gradient=-sphere_distance_gradient.sum(axis=0),
+        )
 
 
 @dataclass(kw_only=True)
@@ -348,22 +475,6 @@ class SphereApproximationLoss:
     distance stays finite where it is zero.
     """
 
-    @cached_property
-    def value_and_gradient(self) -> ca.Function:
-        """
-        The loss and its gradient, both taking the array :meth:`SphereSet.to_flat_array`
-        returns.
-        """
-        variables = ca.MX.sym("spheres", 4 * self.sphere_count)
-        centers = ca.reshape(variables[: 3 * self.sphere_count], 3, self.sphere_count)
-        radii = variables[3 * self.sphere_count :]
-        loss = self._weighted_sum(centers=centers, radii=radii)
-        return ca.Function(
-            "sphere_approximation_loss",
-            [variables],
-            [loss, ca.gradient(loss, variables)],
-        )
-
     def evaluate(
         self, *, values: npt.NDArray[np.float64]
     ) -> tuple[float, npt.NDArray[np.float64]]:
@@ -371,196 +482,170 @@ class SphereApproximationLoss:
         :param values: The array :meth:`SphereSet.to_flat_array` returns.
         :return: The loss of the spheres *values* describes, and its gradient.
         """
-        loss, gradient = self.value_and_gradient(values)
-        return float(loss), np.asarray(gradient).ravel()
+        sphere_set = SphereSet.from_flat_array(values=values)
+        loss = (
+            self._interior_term(sphere_set=sphere_set)
+            + self._surface_term(sphere_set=sphere_set)
+            + self._sphere_pair_term(sphere_set=sphere_set)
+        )
+        return float(loss.value), loss.flat_gradient
 
-    def _weighted_sum(self, *, centers: ca.MX, radii: ca.MX) -> ca.MX:
+    def _interior_term(self, *, sphere_set: SphereSet) -> LossTerm:
         """
-        :param centers: The center of every sphere, one per column.
-        :param radii: The radius of every sphere.
-        :return: The sum of all loss terms, each multiplied by its weight.
+        :param sphere_set: The spheres to measure.
+        :return: The weighted mean distance by which the interior samples lie outside
+            every sphere.
         """
-        surface_points = ca.DM(self.samples.surface_points.T)
-        interior = self._nearest_sphere(
-            signed_distances=self._signed_distances(
-                points=ca.DM(self.samples.interior_points.T),
-                centers=centers,
-                radii=radii,
+        interior = NearestSphere.from_points(
+            points=self.samples.interior_points,
+            sphere_set=sphere_set,
+            smoothing=self.smoothing,
+            squared_distance_offset=self.squared_distance_offset,
+        )
+        uncovered = self._positive_part(values=interior.signed_distances)
+        weight = self.weights.interior_coverage / len(uncovered.values)
+        return interior.loss_term(
+            value=weight * uncovered.values.sum(),
+            sphere_distance_gradient=(weight * uncovered.slopes)[:, None]
+            * interior.sphere_shares,
+        )
+
+    def _surface_term(self, *, sphere_set: SphereSet) -> LossTerm:
+        """
+        :param sphere_set: The spheres to measure.
+        :return: The weighted means of how far the surface samples lie inside the
+            spheres, of their distance to their nearest sphere, and of the squared
+            distance from their tangent plane to the surface of that sphere.
+        """
+        surface = NearestSphere.from_points(
+            points=self.samples.surface_points,
+            sphere_set=sphere_set,
+            smoothing=self.smoothing,
+            squared_distance_offset=self.squared_distance_offset,
+        )
+        protrusion = self._positive_part(values=-surface.signed_distances)
+        surface_distance = self._absolute_value(values=surface.signed_distances)
+        quadric_residuals = (
+            np.einsum(
+                "psi,pi->ps", surface.offsets_from_centers, self.samples.surface_normals
             )
+            - sphere_set.radii
         )
-        surface = self._nearest_sphere(
-            signed_distances=self._signed_distances(
-                points=surface_points, centers=centers, radii=radii
-            )
+        squared_quadric_residuals = (surface.sphere_shares * quadric_residuals**2).sum(
+            axis=1
         )
-        squared_quadric_residuals = ca.MX(1, surface_points.shape[1])
-        for share, residuals in zip(
-            surface.sphere_shares,
-            self._quadric_residuals(centers=centers, radii=radii),
-        ):
-            squared_quadric_residuals += share * residuals**2
-        center_distances = self._center_distances(centers=centers)
-        return (
-            self.weights.interior_coverage
-            * self._mean(values=self._positive_part(values=interior.signed_distances))
-            + self.weights.protrusion
-            * self._mean(values=self._positive_part(values=-surface.signed_distances))
-            + self.weights.surface_distance
-            * self._mean(values=self._absolute_value(values=surface.signed_distances))
-            + self.weights.spherical_quadric_error
-            * self._mean(values=squared_quadric_residuals)
-            + self.weights.sphere_overlap
-            * self._sphere_overlap(center_distances=center_distances, radii=radii)
-            + self.weights.sphere_containment
-            * self._sphere_containment(center_distances=center_distances, radii=radii)
+        point_count = len(surface.signed_distances)
+        nearest_distance_gradient = (
+            self.weights.surface_distance * surface_distance.slopes
+            - self.weights.protrusion * protrusion.slopes
+        ) / point_count
+        sphere_distance_gradient = (
+            nearest_distance_gradient[:, None] * surface.sphere_shares
         )
-
-    def _distances(self, *, points: ca.DM | ca.MX, center: ca.MX) -> ca.MX:
-        """
-        :param points: Points, one per column.
-        :param center: A single point.
-        :return: The distance from every column of *points* to *center*.
-        """
-        return ca.sqrt(ca.sum1((points - center) ** 2) + self.squared_distance_offset)
-
-    def _signed_distances(
-        self, *, points: ca.DM, centers: ca.MX, radii: ca.MX
-    ) -> list[ca.MX]:
-        """
-        :param points: Points, one per column.
-        :param centers: The center of every sphere, one per column.
-        :param radii: The radius of every sphere.
-        :return: For every sphere, the distance from every point to its surface.
-        """
-        return [
-            self._distances(points=points, center=centers[:, index]) - radii[index]
-            for index in range(self.sphere_count)
-        ]
-
-    def _quadric_residuals(self, *, centers: ca.MX, radii: ca.MX) -> list[ca.MX]:
-        """
-        :param centers: The center of every sphere, one per column.
-        :param radii: The radius of every sphere.
-        :return: For every sphere, the distance from the tangent plane at every surface
-            sample to its surface, measured along the surface normal.
-        """
-        points = ca.DM(self.samples.surface_points.T)
-        normals = ca.DM(self.samples.surface_normals.T)
-        return [
-            ca.sum1((points - centers[:, index]) * normals) - radii[index]
-            for index in range(self.sphere_count)
-        ]
-
-    def _nearest_sphere(self, *, signed_distances: list[ca.MX]) -> NearestSphere:
-        """
-        :param signed_distances: The list :meth:`_signed_distances` returns.
-        :return: The nearest sphere of every point; when smoothed, the distance is a
-            soft minimum and the shares are the matching softmax over the spheres.
-        """
-        nearest = signed_distances[0]
-        for distances in signed_distances[1:]:
-            nearest = ca.fmin(nearest, distances)
-        if self.smoothing == 0:
-            weights = [distances <= nearest for distances in signed_distances]
-        else:
-            weights = [
-                ca.exp((nearest - distances) / self.smoothing)
-                for distances in signed_distances
-            ]
-        total = weights[0]
-        for weight in weights[1:]:
-            total += weight
         if self.smoothing != 0:
-            nearest = nearest - self.smoothing * ca.log(total)
-        return NearestSphere(
-            signed_distances=nearest,
-            sphere_shares=[weight / total for weight in weights],
+            # The derivative of the softmax shares that weigh the quadric residuals.
+            sphere_distance_gradient -= (
+                self.weights.spherical_quadric_error
+                / (point_count * self.smoothing)
+                * surface.sphere_shares
+                * (quadric_residuals**2 - squared_quadric_residuals[:, None])
+            )
+        residual_gradient = (
+            2
+            * self.weights.spherical_quadric_error
+            / point_count
+            * surface.sphere_shares
+            * quadric_residuals
+        )
+        return surface.loss_term(
+            value=(
+                self.weights.protrusion * protrusion.values.mean()
+                + self.weights.surface_distance * surface_distance.values.mean()
+                + self.weights.spherical_quadric_error
+                * squared_quadric_residuals.mean()
+            ),
+            sphere_distance_gradient=sphere_distance_gradient,
+        ) + LossTerm(
+            value=0.0,
+            center_gradient=-residual_gradient.T @ self.samples.surface_normals,
+            radius_gradient=-residual_gradient.sum(axis=0),
         )
 
-    def _positive_part(self, *, values: ca.MX) -> ca.MX:
+    def _sphere_pair_term(self, *, sphere_set: SphereSet) -> LossTerm:
+        """
+        :param sphere_set: The spheres to measure.
+        :return: The weighted means, over every ordered pair of different spheres, of
+            the depth by which they overlap and of the squared depth by which the sphere
+            of a column lies inside the sphere of a row; zero for a single sphere.
+        """
+        if self.sphere_count == 1:
+            return LossTerm(
+                value=0.0, center_gradient=np.zeros((1, 3)), radius_gradient=np.zeros(1)
+            )
+        offsets = sphere_set.centers[:, None, :] - sphere_set.centers[None, :, :]
+        center_distances = np.sqrt(
+            np.einsum("rci,rci->rc", offsets, offsets) + self.squared_distance_offset
+        )
+        radii = sphere_set.radii
+        pair_weights = (
+            np.ones((self.sphere_count, self.sphere_count)) - np.eye(self.sphere_count)
+        ) / (self.sphere_count * (self.sphere_count - 1))
+        overlap = self._positive_part(
+            values=radii[:, None] + radii[None, :] - center_distances
+        )
+        containment = self._positive_part(
+            values=radii[None, :] - center_distances - radii[:, None]
+        )
+        overlap_gradient = self.weights.sphere_overlap * pair_weights * overlap.slopes
+        containment_gradient = (
+            self.weights.sphere_containment
+            * pair_weights
+            * 2
+            * containment.values
+            * containment.slopes
+        )
+        distance_gradient = -(overlap_gradient + containment_gradient)
+        return LossTerm(
+            value=(
+                self.weights.sphere_overlap * (pair_weights * overlap.values).sum()
+                + self.weights.sphere_containment
+                * (pair_weights * containment.values**2).sum()
+            ),
+            center_gradient=np.einsum(
+                "rc,rci->ri",
+                (distance_gradient + distance_gradient.T) / center_distances,
+                offsets,
+            ),
+            radius_gradient=overlap_gradient.sum(axis=0)
+            + overlap_gradient.sum(axis=1)
+            + containment_gradient.sum(axis=0)
+            - containment_gradient.sum(axis=1),
+        )
+
+    def _positive_part(self, *, values: npt.NDArray[np.float64]) -> ValuesAndSlopes:
         """
         :param values: Any values.
         :return: The positive part of *values*, as a softplus when smoothed.
         """
         if self.smoothing == 0:
-            return ca.fmax(0, values)
-        return ca.fmax(0, values) + self.smoothing * ca.log1p(
-            ca.exp(-ca.fabs(values) / self.smoothing)
+            return ValuesAndSlopes(
+                values=np.maximum(0, values), slopes=(values > 0).astype(np.float64)
+            )
+        return ValuesAndSlopes(
+            values=np.maximum(0, values)
+            + self.smoothing * np.log1p(np.exp(-np.abs(values) / self.smoothing)),
+            slopes=scipy.special.expit(values / self.smoothing),
         )
 
-    def _absolute_value(self, *, values: ca.MX) -> ca.MX:
+    def _absolute_value(self, *, values: npt.NDArray[np.float64]) -> ValuesAndSlopes:
         """
         :param values: Any values.
         :return: The absolute value of *values*, rounded near zero when smoothed.
         """
         if self.smoothing == 0:
-            return ca.fabs(values)
-        return ca.sqrt(values**2 + self.smoothing**2) - self.smoothing
-
-    def _center_distances(self, *, centers: ca.MX) -> ca.MX:
-        """
-        :param centers: The center of every sphere, one per column.
-        :return: The matrix of distances between every pair of centers.
-        """
-        return ca.vertcat(
-            *(
-                self._distances(points=centers, center=centers[:, index])
-                for index in range(self.sphere_count)
-            )
-        )
-
-    def _sphere_overlap(self, *, center_distances: ca.MX, radii: ca.MX) -> ca.MX:
-        """
-        :param center_distances: The matrix :meth:`_center_distances` returns.
-        :param radii: The radius of every sphere.
-        :return: The mean depth by which two different spheres overlap.
-        """
-        depths = (
-            ca.repmat(radii, 1, self.sphere_count)
-            + ca.repmat(radii.T, self.sphere_count, 1)
-            - center_distances
-        )
-        return self._mean_between_different_spheres(
-            values=self._positive_part(values=depths)
-        )
-
-    def _sphere_containment(self, *, center_distances: ca.MX, radii: ca.MX) -> ca.MX:
-        """
-        :param center_distances: The matrix :meth:`_center_distances` returns.
-        :param radii: The radius of every sphere.
-        :return: The mean squared depth by which the sphere of a column lies inside the
-            sphere of a row.
-        """
-        depths = (
-            ca.repmat(radii.T, self.sphere_count, 1)
-            - center_distances
-            - ca.repmat(radii, 1, self.sphere_count)
-        )
-        return self._mean_between_different_spheres(
-            values=self._positive_part(values=depths) ** 2
-        )
-
-    def _mean_between_different_spheres(self, *, values: ca.MX) -> ca.MX:
-        """
-        :param values: A value for every ordered pair of spheres, as a square matrix.
-        :return: The mean of *values* off the diagonal, or zero for a single sphere.
-        """
-        if self.sphere_count == 1:
-            return ca.MX(0)
-        off_diagonal = ca.DM(
-            np.ones((self.sphere_count, self.sphere_count)) - np.eye(self.sphere_count)
-        )
-        return ca.sum1(ca.sum2(off_diagonal * values)) / (
-            self.sphere_count * (self.sphere_count - 1)
-        )
-
-    @staticmethod
-    def _mean(*, values: ca.MX) -> ca.MX:
-        """
-        :param values: A row of values.
-        :return: The mean of *values*.
-        """
-        return ca.sum2(values) / values.shape[1]
+            return ValuesAndSlopes(values=np.abs(values), slopes=np.sign(values))
+        rounded = np.sqrt(values**2 + self.smoothing**2)
+        return ValuesAndSlopes(values=rounded - self.smoothing, slopes=values / rounded)
 
 
 # %% Approximation
@@ -636,6 +721,12 @@ class SphereApproximation:
     maximum_iterations_per_round: int = 500
     """
     The maximum number of optimiser iterations between two refinement rounds.
+    """
+
+    relative_loss_tolerance: float = 1e-6
+    """
+    An optimisation round ends once an iteration lowers the loss by less than this
+    fraction of it, or by less than this much while the loss is below one.
     """
 
     seed: int = 0
@@ -843,7 +934,10 @@ class SphereApproximation:
             jac=True,
             method="L-BFGS-B",
             bounds=self.variable_bounds,
-            options={"maxiter": self.maximum_iterations_per_round},
+            options={
+                "maxiter": self.maximum_iterations_per_round,
+                "ftol": self.relative_loss_tolerance,
+            },
         )
         return SphereSet.from_flat_array(values=result.x)
 

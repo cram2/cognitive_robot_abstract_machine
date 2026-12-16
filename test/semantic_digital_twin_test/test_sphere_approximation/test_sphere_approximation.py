@@ -182,6 +182,64 @@ def test_loss_gradient_matches_finite_differences(flat_box: Box) -> None:
     np.testing.assert_allclose(gradient, finite_differences, rtol=1e-3, atol=1e-3)
 
 
+def test_unsmoothed_loss_gradient_matches_finite_differences(flat_box: Box) -> None:
+    """
+    Away from its kinks, the gradient of the loss without smoothing is the derivative of
+    its value.
+    """
+    approximation = SphereApproximation(
+        shape=flat_box,
+        sphere_count=3,
+        interior_point_count=200,
+        surface_point_count=200,
+    )
+    loss = SphereApproximationLoss(
+        samples=approximation.samples,
+        weights=approximation.loss_weights,
+        sphere_count=approximation.sphere_count,
+    )
+    values = approximation.compute_sphere_set().to_flat_array() + 1e-3
+    _, gradient = loss.evaluate(values=values)
+    finite_differences = scipy.optimize.approx_fprime(
+        values, lambda point: loss.evaluate(values=point)[0], 1e-7
+    )
+    np.testing.assert_allclose(gradient, finite_differences, rtol=1e-3, atol=1e-3)
+
+
+# %% Stopping the optimisation
+def test_looser_loss_tolerance_stops_after_fewer_evaluations(
+    flat_box: Box, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    A larger relative loss tolerance ends the fit after fewer evaluations of the loss.
+    """
+    evaluations = []
+    evaluate = SphereApproximationLoss.evaluate
+
+    def counting_evaluate(
+        self: SphereApproximationLoss, *, values: np.ndarray
+    ) -> tuple[float, np.ndarray]:
+        """
+        :return: What :meth:`SphereApproximationLoss.evaluate` returns, once the call
+            is counted.
+        """
+        evaluations.append(values)
+        return evaluate(self, values=values)
+
+    monkeypatch.setattr(SphereApproximationLoss, "evaluate", counting_evaluate)
+    evaluation_counts = {}
+    for tolerance in [1e-9, 1e-3]:
+        evaluations.clear()
+        SphereApproximation(
+            shape=flat_box,
+            sphere_count=8,
+            relative_loss_tolerance=tolerance,
+            maximum_refinement_rounds=0,
+        ).compute_sphere_set()
+        evaluation_counts[tolerance] = len(evaluations)
+    assert evaluation_counts[1e-3] < evaluation_counts[1e-9]
+
+
 # %% Focus presets
 def test_volume_focus_covers_nearly_the_whole_volume(
     qualities: dict[SphereApproximationFocus, SphereApproximationQuality],
