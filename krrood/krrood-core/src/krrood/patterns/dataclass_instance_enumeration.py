@@ -1,5 +1,5 @@
 """
-Enumerations whose members are instances of a frozen dataclass they mix in, written as
+Enumerations whose members are instances of a dataclass they mix in, written as
 instances of that dataclass even when it takes its fields by keyword only.
 """
 
@@ -7,13 +7,13 @@ from __future__ import annotations
 
 from dataclasses import fields, is_dataclass
 from enum import Enum, EnumType
+from types import NotImplementedType
 
 from typing_extensions import Any, Self
 
 from krrood.patterns.exceptions import (
     MemberValueNotAnInstanceError,
     MixedInDataclassMissingError,
-    MixedInDataclassNotFrozenError,
 )
 
 # %% metaclass
@@ -67,15 +67,13 @@ class DataclassInstanceEnumType(EnumType):
 
     def validate_members(cls) -> None:
         """
-        Check that every member is an instance of a frozen mixed-in dataclass.
+        Check that every member is an instance of the mixed-in dataclass.
 
         Members are built before this check, since an exception raised while
         :class:`~enum.EnumType` builds them reaches the caller rebuilt from its message.
 
         :raises MixedInDataclassMissingError: If the enumeration has members but mixes
             in no dataclass.
-        :raises MixedInDataclassNotFrozenError: If the dataclass it mixes in is not
-            frozen.
         :raises MemberValueNotAnInstanceError: If a member is written as something other
             than an instance of that dataclass.
         """
@@ -84,10 +82,6 @@ class DataclassInstanceEnumType(EnumType):
         dataclass_type = cls.mixed_in_dataclass
         if dataclass_type is None:
             raise MixedInDataclassMissingError(enumeration=cls)
-        if not dataclass_type.__dataclass_params__.frozen:
-            raise MixedInDataclassNotFrozenError(
-                enumeration=cls, dataclass_type=dataclass_type
-            )
         for member in cls:
             if not isinstance(member.value, dataclass_type):
                 raise MemberValueNotAnInstanceError(
@@ -102,8 +96,8 @@ class DataclassInstanceEnumType(EnumType):
 
 class DataclassInstanceEnum(Enum, metaclass=DataclassInstanceEnumType):
     """
-    An enumeration whose members are instances of the frozen dataclass mixed in before
-    it, each written as an instance of that dataclass:
+    An enumeration whose members are instances of the dataclass mixed in before it, each
+    written as an instance of that dataclass:
 
     .. code-block:: python
 
@@ -111,8 +105,9 @@ class DataclassInstanceEnum(Enum, metaclass=DataclassInstanceEnumType):
             DEJAVU = Typeface(sans_serif="DejaVu Sans", monospace="DejaVu Sans Mono")
 
     A member holds the fields of the instance written for it, which is its
-    :attr:`~enum.Enum.value`. It equals and hashes as that instance, so a value read back
-    from storage turns into its member and a member serves as a dataclass field's default.
+    :attr:`~enum.Enum.value`, and compares and hashes as the dataclass does, so a value
+    read back from storage turns into its member and a member serves as a dataclass
+    field's default.
 
     .. warning:: :func:`dataclasses.replace` cannot build a member; replace fields on the
         member's :attr:`~enum.Enum.value` instead, which gives a plain instance.
@@ -144,16 +139,36 @@ class DataclassInstanceEnum(Enum, metaclass=DataclassInstanceEnumType):
         :param instance: The instance of the mixed-in dataclass written for the member.
         """
 
-    def __eq__(self, other: object) -> bool:
+    def __eq__(self, other: object) -> bool | NotImplementedType:
         """
+        Compare as the mixed-in dataclass does, with any instance of it rather than only
+        one of the member's own class.
+
         :param other: The object to compare with.
-        :return: Whether *other* equals the instance this member was written as.
+        :return: Whether *other* holds the member's current values of the fields the
+            dataclass compares; :data:`NotImplemented` if the dataclass defines no
+            equality or *other* is not an instance of it.
         """
-        return self.value == other
+        dataclass_type = type(self).mixed_in_dataclass
+        if not dataclass_type.__dataclass_params__.eq or not isinstance(
+            other, dataclass_type
+        ):
+            return NotImplemented
+        compared_names = [
+            dataclass_field.name
+            for dataclass_field in fields(dataclass_type)
+            if dataclass_field.compare
+        ]
+        return tuple(getattr(self, name) for name in compared_names) == tuple(
+            getattr(other, name) for name in compared_names
+        )
 
     def __hash__(self) -> int:
         """
-        Hash as the instance this member was written as, so a member and that instance
-        are one key.
+        Hash as the mixed-in dataclass does, so a member and an equal instance are one
+        key; by the member's name where the dataclass is not hashable.
         """
-        return hash(self.value)
+        dataclass_hash = type(self).mixed_in_dataclass.__hash__
+        if dataclass_hash is None:
+            return Enum.__hash__(self)
+        return dataclass_hash(self)

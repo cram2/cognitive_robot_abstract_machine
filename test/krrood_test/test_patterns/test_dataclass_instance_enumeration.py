@@ -1,7 +1,7 @@
 """
 Tests that a member of a
 :class:`~krrood.patterns.dataclass_instance_enumeration.DataclassInstanceEnum` is an
-instance of the keyword-only frozen dataclass its enumeration mixes in.
+instance of the keyword-only dataclass its enumeration mixes in.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ from krrood.patterns.dataclass_instance_enumeration import DataclassInstanceEnum
 from krrood.patterns.exceptions import (
     MemberValueNotAnInstanceError,
     MixedInDataclassMissingError,
-    MixedInDataclassNotFrozenError,
 )
 
 # %% enumeration under test
@@ -172,6 +171,50 @@ def test_member_survives_pickling() -> None:
     )
 
 
+# %% a mixed-in dataclass that is not frozen
+
+
+@dataclass(kw_only=True)
+class MutableSettings:
+    """
+    Settings whose fields can be changed after they are built.
+    """
+
+    width: int
+    """
+    A field that can be changed.
+    """
+
+
+def test_member_of_a_mutable_dataclass_hashes_by_its_name() -> None:
+    """
+    A member of an enumeration that mixes in an unhashable dataclass is still a key.
+    """
+
+    class PredefinedMutableSettings(MutableSettings, DataclassInstanceEnum):
+        MEMBER = MutableSettings(width=1)
+
+    assert {PredefinedMutableSettings.MEMBER: "member"}[
+        PredefinedMutableSettings.MEMBER
+    ] == "member"
+
+
+def test_changed_member_compares_by_its_current_fields() -> None:
+    """
+    A member whose field was changed equals an instance with the changed field, not the
+    instance it was written as.
+    """
+
+    class PredefinedMutableSettings(MutableSettings, DataclassInstanceEnum):
+        MEMBER = MutableSettings(width=1)
+
+    PredefinedMutableSettings.MEMBER.width = 5
+    assert (
+        PredefinedMutableSettings.MEMBER == MutableSettings(width=5),
+        PredefinedMutableSettings.MEMBER == PredefinedMutableSettings.MEMBER.value,
+    ) == (True, False)
+
+
 # %% misuse is refused
 
 
@@ -183,28 +226,6 @@ def test_enumeration_without_dataclass_is_refused() -> None:
 
         class WithoutDataclass(DataclassInstanceEnum):
             MEMBER = KeywordOnlySettings(width=1)
-
-
-def test_dataclass_that_is_not_frozen_is_refused() -> None:
-    """
-    An enumeration whose members could be changed cannot have members.
-    """
-
-    @dataclass(kw_only=True)
-    class MutableSettings:
-        """
-        Settings whose fields can be changed after they are built.
-        """
-
-        width: int
-        """
-        A field that can be changed.
-        """
-
-    with pytest.raises(MixedInDataclassNotFrozenError):
-
-        class PredefinedMutableSettings(MutableSettings, DataclassInstanceEnum):
-            MEMBER = MutableSettings(width=1)
 
 
 def test_member_written_as_another_value_is_refused() -> None:

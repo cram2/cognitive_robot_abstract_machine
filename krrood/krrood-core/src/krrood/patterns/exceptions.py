@@ -302,36 +302,9 @@ class MixedInDataclassMissingError(DataclassException, TypeError):
 
     def suggest_correction(self) -> str:
         return (
-            f"Mix a frozen dataclass in before the enumeration base, as in "
+            f"Mix a dataclass in before the enumeration base, as in "
             f"class {self.enumeration.__name__}(MyDataclass, DataclassInstanceEnum)."
         )
-
-
-@dataclass(kw_only=True)
-class MixedInDataclassNotFrozenError(DataclassException, TypeError):
-    """
-    Raised when an enumeration of dataclass instances mixes in a dataclass that is not
-    frozen, whose members could then be changed.
-    """
-
-    enumeration: type
-    """
-    The enumeration that was defined.
-    """
-
-    dataclass_type: type
-    """
-    The dataclass the enumeration mixes in.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"{self.enumeration.__name__} mixes in {self.dataclass_type.__name__}, "
-            f"which is not frozen."
-        )
-
-    def suggest_correction(self) -> str:
-        return f"Declare {self.dataclass_type.__name__} with @dataclass(frozen=True)."
 
 
 @dataclass(kw_only=True)
