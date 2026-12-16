@@ -15,6 +15,7 @@ from sortedcontainers import SortedSet
 from krrood.probabilistic_models.learning.structure.cutset_network.cutset_network import (
     ChowLiuLeaf,
     ChowLiuLeafFitting,
+    CutsetNetwork,
     CutsetNetworkLearning,
     MixtureOfCutsetNetworks,
     OrNode,
@@ -29,6 +30,12 @@ from krrood.probabilistic_models.learning.structure.exceptions import (
 )
 from krrood.probabilistic_models.learning.structure.variable_states import (
     SymbolicStates,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.product_layer import (
+    ProductLayer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
+    SumLayer,
 )
 from ..test_hidden_chow_liu_tree.dependent_bits import DependentBits
 
@@ -153,6 +160,44 @@ def test_circuit_is_deterministic_and_normalized(bits):
     assert circuit.is_decomposable()
     assert circuit.is_deterministic()
     assert total == pytest.approx(1.0)
+
+
+def chain_height(*, network: CutsetNetwork) -> int:
+    """
+    :param network: A cutset network.
+    :return: The most variables on a path from the root down to a variable without
+        children, through the OR nodes and the variables of a Chow-Liu tree.
+    """
+    or_depths = {network.root: 0}
+    result = 0
+    for placement in network.placements():
+        node = placement.node
+        if isinstance(node, OrNode):
+            for child in node.children:
+                or_depths[child] = or_depths[node] + 1
+            continue
+        tree_depths = np.zeros(len(node.tree.parents), dtype=np.int64)
+        for position in node.tree.order[1:].tolist():
+            tree_depths[position] = tree_depths[node.tree.parents[position]] + 1
+        result = max(result, or_depths[node] + int(tree_depths.max()) + 1)
+    return result
+
+
+def test_circuit_has_a_sum_and_a_product_layer_per_variable_on_the_longest_path(bits):
+    """
+    The variables of the network at one height above the bottom share one product layer
+    and one sum layer.
+    """
+    network = CutsetNetworkLearning().learn(variables=bits.variables, data=bits.rows())
+
+    layers = list(network.to_circuit().root.all_layers())
+
+    assert sum(isinstance(layer, SumLayer) for layer in layers) == chain_height(
+        network=network
+    )
+    assert sum(isinstance(layer, ProductLayer) for layer in layers) == chain_height(
+        network=network
+    )
 
 
 def test_network_conditions_on_the_mixture(bits):

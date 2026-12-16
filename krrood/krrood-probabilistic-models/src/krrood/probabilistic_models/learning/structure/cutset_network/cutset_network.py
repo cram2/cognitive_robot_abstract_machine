@@ -13,12 +13,9 @@ from collections import deque
 from dataclasses import dataclass, field
 
 import numpy as np
-from scipy.stats import entropy
+from scipy.special import entr
 from sortedcontainers import SortedSet
 
-from krrood.probabilistic_models.adapters.circuit_representations import (
-    CircuitRepresentations,
-)
 from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
     ChowLiuTree,
 )
@@ -29,12 +26,20 @@ from krrood.probabilistic_models.learning.structure.variable_states import (
     StateDiscretization,
     VariableStates,
 )
-from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
-    ProbabilisticCircuit,
-    ProductUnit,
-    SumUnit,
-    Unit,
-    leaf,
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
+    Layer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+    SparseEntries,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.inner_layer_edge import (
+    InnerLayerEdges,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.product_layer import (
+    ProductLayer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
+    SumLayer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     ComponentValues,
@@ -150,9 +155,15 @@ class WeightedStates:
         """
         if self.total_weight <= 0:
             return np.zeros(len(columns))
-        return np.array(
-            [entropy(self.state_weights(column=column)) for column in columns.tolist()]
-        )
+        most_states = int(self.number_of_states[columns].max())
+        positions = self.states[:, columns] + most_states * np.arange(len(columns))
+        state_weights = np.bincount(
+            positions.ravel(),
+            weights=np.repeat(self.weights, len(columns)),
+            minlength=most_states * len(columns),
+        ).reshape(len(columns), most_states)
+        frequencies = state_weights / self.total_weight
+        return entr(frequencies).sum(axis=1)
 
     def mean_entropy(self, *, columns: VariableIndices) -> float:
         """
@@ -186,13 +197,16 @@ class WeightedStates:
         return (pairwise.sum(axis=1) + self.entropies(columns=columns)) / len(columns)
 
 
-# %% assembly of the circuit
+# %% layers of the circuit
 
 
-@dataclass(kw_only=True, frozen=True)
-class VariableState:
+@dataclass(kw_only=True, eq=False)
+class ConditionalVariable:
     """
-    One state of one variable of a cutset network.
+    A variable of a cutset network, distributed over its states given every state of its
+    parent, with the variables below it given each of its states.
+
+    Variables are equal only to themselves.
     """
 
     column: int
@@ -200,17 +214,72 @@ class VariableState:
     The column of the variable.
     """
 
-    state: int
+    log_weights: ConditionalStateValues
     """
-    The index of the state among the states of the variable.
+    The logarithm of the probability of every state of the variable given every state of
+    its parent, one row for a variable without parent.
+    """
+
+    children: list[list[ConditionedSum]]
+    """
+    The sums of the variables below the variable given each of its states.
+    """
+
+    height: int
+    """
+    The length of the longest path from the variable down to a variable without
+    children.
+    """
+
+    @classmethod
+    def from_children(
+        cls,
+        *,
+        column: int,
+        log_weights: ConditionalStateValues,
+        children: list[list[ConditionedSum]],
+    ) -> ConditionalVariable:
+        """
+        :param column: The column of the variable.
+        :param log_weights: The logarithm of the probability of every state of the
+            variable given every state of its parent.
+        :param children: The sums of the variables below it given each of its states.
+        :return: The variable, with its height above its children.
+        """
+        heights = [child.variable.height for sums in children for child in sums]
+        return cls(
+            column=column,
+            log_weights=log_weights,
+            children=children,
+            height=1 + max(heights) if heights else 0,
+        )
+
+
+@dataclass(kw_only=True, frozen=True)
+class ConditionedSum:
+    """
+    The distribution of a variable of a cutset network and the variables below it, given
+    one state of the variable's parent.
+    """
+
+    variable: ConditionalVariable
+    """
+    The variable.
+    """
+
+    parent_state: int
+    """
+    The state of the parent, ``0`` for a variable without parent.
     """
 
 
 @dataclass(kw_only=True)
-class CircuitAssembly:
+class CircuitLayers:
     """
-    A circuit being assembled from the nodes of a cutset network, with one leaf per
-    state of every variable shared by every unit that needs it.
+    The layers of the circuit of a cutset network: per height of its variables, a
+    product layer whose nodes are the states of the variables, each the indicator of the
+    state times the sums of the variables below it given that state, and a sum layer
+    whose nodes are the variables given every state of their parents.
     """
 
     variable_states: list[VariableStates]
@@ -218,52 +287,139 @@ class CircuitAssembly:
     The states of every variable, one per column.
     """
 
-    circuit: ProbabilisticCircuit = field(default_factory=ProbabilisticCircuit)
+    variables: list[ConditionalVariable] = field(default_factory=list)
     """
-    The circuit.
-    """
-
-    leaves: dict[VariableState, Unit] = field(default_factory=dict)
-    """
-    The leaf of every state of every variable.
+    The variables of the network, every one after those below it.
     """
 
-    def state_leaf(self, *, variable_state: VariableState) -> Unit:
+    def add(self, *, variable: ConditionalVariable) -> ConditionedSum:
         """
-        :param variable_state: A state of a variable.
-        :return: The leaf of the state, zero outside it.
+        :param variable: A variable whose children were added before it.
+        :return: Its sum given the first state of its parent.
         """
-        if variable_state not in self.leaves:
-            self.leaves[variable_state] = leaf(
-                self.variable_states[variable_state.column].leaf_distribution(
-                    state=variable_state.state
-                ),
-                self.circuit,
+        self.variables.append(variable)
+        return ConditionedSum(variable=variable, parent_state=0)
+
+    def circuit(self, *, variables: SortedSet) -> LayeredProbabilisticCircuit:
+        """
+        :param variables: The variables of the network, one per column.
+        :return: The circuit rooted at the sum of the variable added last, the root of
+            the network.
+        """
+        input_layers = [
+            states.leaf_layer(
+                variable_index=column, states=np.arange(states.number_of_states)
             )
-        return self.leaves[variable_state]
+            for column, states in enumerate(self.variable_states)
+        ]
+        first_sums: dict[ConditionalVariable, int] = {}
+        sum_layers: list[SumLayer] = []
+        for height in range(self.variables[-1].height + 1):
+            level = [
+                variable for variable in self.variables if variable.height == height
+            ]
+            products = self.product_layer(
+                level=level,
+                input_layers=input_layers,
+                sum_layers=sum_layers,
+                first_sums=first_sums,
+            )
+            sum_layers.append(
+                self.sum_layer(level=level, products=products, first_sums=first_sums)
+            )
+        return LayeredProbabilisticCircuit(
+            variables=SortedSet(variables), root=sum_layers[-1]
+        )
 
-    def product(self, *, children: list[Unit]) -> ProductUnit:
+    @staticmethod
+    def product_layer(
+        *,
+        level: list[ConditionalVariable],
+        input_layers: list[Layer],
+        sum_layers: list[SumLayer],
+        first_sums: dict[ConditionalVariable, int],
+    ) -> ProductLayer:
         """
-        :param children: Units over disjoint scopes.
-        :return: A new product unit of them.
+        :param level: The variables of one height.
+        :param input_layers: The indicators of the states of every column.
+        :param sum_layers: The sum layers of the heights below.
+        :param first_sums: The first node of every variable below in its sum layer.
+        :return: The layer with a node per state of every variable of the level, in
+            order, the indicator of the state times the sums below given it.
         """
-        unit = ProductUnit(probabilistic_circuit=self.circuit)
-        for child in children:
-            unit.add_subcircuit(subcircuit=child)
-        return unit
+        child_layers: list[Layer] = []
+        index_of_child_layer: dict[int, int] = {}
 
-    def weighted_sum(
-        self, *, log_weights: StateValues, children: list[Unit]
-    ) -> SumUnit:
+        def child_layer_index(layer: Layer) -> int:
+            """
+            :param layer: A layer a product of the level multiplies.
+            :return: Its index among the child layers.
+            """
+            if id(layer) not in index_of_child_layer:
+                index_of_child_layer[id(layer)] = len(child_layers)
+                child_layers.append(layer)
+            return index_of_child_layer[id(layer)]
+
+        nodes, child_layer_indices, child_nodes = [], [], []
+        node = 0
+        for variable in level:
+            for state, children in enumerate(variable.children):
+                nodes.append(node)
+                child_layer_indices.append(
+                    child_layer_index(input_layers[variable.column])
+                )
+                child_nodes.append(state)
+                for child in children:
+                    nodes.append(node)
+                    child_layer_indices.append(
+                        child_layer_index(sum_layers[child.variable.height])
+                    )
+                    child_nodes.append(first_sums[child.variable] + child.parent_state)
+                node += 1
+        return ProductLayer.from_edges(
+            child_layers=child_layers,
+            edges=InnerLayerEdges(
+                nodes=np.array(nodes, dtype=np.int64),
+                child_layer_indices=np.array(child_layer_indices, dtype=np.int64),
+                child_nodes=np.array(child_nodes, dtype=np.int64),
+            ),
+            number_of_nodes=node,
+        )
+
+    @staticmethod
+    def sum_layer(
+        *,
+        level: list[ConditionalVariable],
+        products: ProductLayer,
+        first_sums: dict[ConditionalVariable, int],
+    ) -> SumLayer:
         """
-        :param log_weights: The logarithm of the weight of every child.
-        :param children: Units over one scope.
-        :return: A new sum unit of them.
+        :param level: The variables of one height.
+        :param products: Their product layer.
+        :param first_sums: The first sum node of every variable, filled in for the level.
+        :return: The layer with a node per variable of the level and state of its
+            parent, the mixture of the variable's products weighted by its log weights.
         """
-        unit = SumUnit(probabilistic_circuit=self.circuit)
-        for log_weight, child in zip(log_weights.tolist(), children):
-            unit.add_subcircuit(subcircuit=child, log_weight=log_weight)
-        return unit
+        rows, columns, log_weights = [], [], []
+        first_sum, first_product = 0, 0
+        for variable in level:
+            first_sums[variable] = first_sum
+            parent_states, states = variable.log_weights.shape
+            weight_rows, weight_columns = np.indices((parent_states, states))
+            rows.append(first_sum + weight_rows.ravel())
+            columns.append(first_product + weight_columns.ravel())
+            log_weights.append(variable.log_weights.ravel())
+            first_sum += parent_states
+            first_product += states
+        return SumLayer.from_entries(
+            child_layers=[products],
+            log_weights=SparseEntries(
+                data=np.concatenate(log_weights),
+                rows=np.concatenate(rows),
+                columns=np.concatenate(columns),
+            ),
+            number_of_nodes=first_sum,
+        )
 
 
 # %% nodes
@@ -283,11 +439,13 @@ class CutsetNetworkNode(ABC):
     """
 
     @abstractmethod
-    def add_to(self, *, assembly: CircuitAssembly, child_units: list[Unit]) -> Unit:
+    def add_variables(
+        self, *, layers: CircuitLayers, child_sums: list[ConditionedSum]
+    ) -> ConditionedSum:
         """
-        :param assembly: The circuit being assembled.
-        :param child_units: The units of the node's children, in order.
-        :return: The unit of the node, added to the circuit.
+        :param layers: The layers of the circuit being built.
+        :param child_sums: The sums of the node's children, in order.
+        :return: The sum of the node, whose variables were added to the layers.
         """
 
 
@@ -322,38 +480,36 @@ class ChowLiuLeaf(CutsetNetworkNode):
             ]
         return result
 
-    def add_to(self, *, assembly: CircuitAssembly, child_units: list[Unit]) -> Unit:
+    def add_variables(
+        self, *, layers: CircuitLayers, child_sums: list[ConditionedSum]
+    ) -> ConditionedSum:
         """
-        :param child_units: Unused, since a leaf has no children.
-        :return: Per variable and state of its parent, a sum over the variable's states,
-            each the product of the state's leaf and the sums of the variable's children
-            given that state.
+        :param child_sums: Unused, since a leaf has no children.
+        :return: The sum of the root of the tree, after the variables of the tree were
+            added children first, each conditioned on its parent in the tree.
         """
-        sums_given_parent_state: dict[int, list[SumUnit]] = {}
+        variables: dict[int, ConditionalVariable] = {}
         for position in self.tree.order[::-1].tolist():
-            column = int(self.columns[position])
-            children_sums = [
-                sums_given_parent_state.pop(child)
+            children = [
+                variables[child]
                 for child in np.flatnonzero(self.tree.parents == position).tolist()
             ]
             log_probabilities = self.log_probabilities[position]
-            products = [
-                assembly.product(
-                    children=[
-                        assembly.state_leaf(
-                            variable_state=VariableState(column=column, state=state)
-                        )
+            variables[position] = ConditionalVariable.from_children(
+                column=int(self.columns[position]),
+                log_weights=log_probabilities,
+                children=[
+                    [
+                        ConditionedSum(variable=child, parent_state=state)
+                        for child in children
                     ]
-                    + [sums[state] for sums in children_sums]
-                )
-                for state in range(log_probabilities.shape[1])
-            ]
-            sums_given_parent_state[position] = [
-                assembly.weighted_sum(log_weights=row, children=products)
-                for row in log_probabilities
-            ]
-        [root_sum] = sums_given_parent_state[int(self.tree.order[0])]
-        return root_sum
+                    for state in range(log_probabilities.shape[1])
+                ],
+            )
+            layers.add(variable=variables[position])
+        return ConditionedSum(
+            variable=variables[int(self.tree.order[0])], parent_state=0
+        )
 
 
 @dataclass(kw_only=True, eq=False)
@@ -377,26 +533,19 @@ class OrNode(CutsetNetworkNode):
     The distribution of the other variables given every state of the variable.
     """
 
-    def add_to(self, *, assembly: CircuitAssembly, child_units: list[Unit]) -> Unit:
+    def add_variables(
+        self, *, layers: CircuitLayers, child_sums: list[ConditionedSum]
+    ) -> ConditionedSum:
         """
-        :return: The sum over the states of the variable, each the product of the
-            state's leaf and the unit of the child given that state.
+        :return: The sum of the variable conditioned on, after it was added with the
+            sum of the child given every one of its states below it.
         """
-        return assembly.weighted_sum(
-            log_weights=self.log_weights,
-            children=[
-                assembly.product(
-                    children=[
-                        assembly.state_leaf(
-                            variable_state=VariableState(
-                                column=self.column, state=state
-                            )
-                        ),
-                        unit,
-                    ]
-                )
-                for state, unit in enumerate(child_units)
-            ],
+        return layers.add(
+            variable=ConditionalVariable.from_children(
+                column=self.column,
+                log_weights=self.log_weights[None, :],
+                children=[[child_sum] for child_sum in child_sums],
+            )
         )
 
 
@@ -536,19 +685,17 @@ class CutsetNetwork:
         :return: The smooth and deterministic circuit of the network with numpy
             parameters.
         """
-        assembly = CircuitAssembly(variable_states=self.variable_states)
-        units: dict[CutsetNetworkNode, Unit] = {}
+        layers = CircuitLayers(variable_states=self.variable_states)
+        sums: dict[CutsetNetworkNode, ConditionedSum] = {}
         for placement in reversed(self.placements()):
             node = placement.node
-            child_units = (
-                [units.pop(child) for child in node.children]
+            child_sums = (
+                [sums.pop(child) for child in node.children]
                 if isinstance(node, OrNode)
                 else []
             )
-            units[node] = node.add_to(assembly=assembly, child_units=child_units)
-        return CircuitRepresentations().convert(
-            circuit=assembly.circuit, representation=LayeredProbabilisticCircuit
-        )
+            sums[node] = node.add_variables(layers=layers, child_sums=child_sums)
+        return layers.circuit(variables=self.variables)
 
 
 # %% learning
