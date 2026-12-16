@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 import pytest
 from cramph.context import StatechartContext
-from cramph.data_types import LifeCycleValue
+from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.exceptions import DuplicateContextExtensionError
 from cramph.executor import TickingExecutorExtension
 from semantic_digital_twin.world import World
@@ -25,6 +25,7 @@ from robokudo.statechart.visualization import PerceptionVisualizationContext
 from ..dataset.camera_mimics import CameraDeliveringFramesOfTheTest, CameraName
 from ._annotator_mimics import (
     AnnotatorRecordingItsCAS,
+    SwitchSetByTheTest,
     compile_perception_executor,
     pipeline_reading_the_camera_of_the_test,
     tick_until,
@@ -127,6 +128,34 @@ def test_a_continuous_statechart_annotates_the_next_frame_after_each_run(
 
     assert annotator.annotated_cas_instances == camera_of_the_test.filled_cas_instances
     assert len(annotator.annotated_cas_instances) == 2
+
+
+def test_a_continuous_statechart_honors_the_engines_reset_condition(
+    camera_of_the_test: CameraDeliveringFramesOfTheTest,
+) -> None:
+    """
+    An engine can reset a pass while its own monitor is running.
+    """
+    engine = create_engine_annotating_frames(
+        camera=camera_of_the_test, annotator=AnnotatorRecordingItsCAS()
+    )
+    reset_monitor = SwitchSetByTheTest()
+    engine.pipeline.nodes.insert(0, reset_monitor)
+    engine.pipeline.reset_condition = reset_monitor.observes_true
+    executor = compile_perception_executor(
+        engine=engine, visualization=PerceptionVisualizationContext()
+    )
+    try:
+        assert engine.pipeline.life_cycle_state == LifeCycleValue.RUNNING
+        reset_monitor.observation = ObservationStateValue.TRUE
+        tick_until(
+            statechart_executor=executor,
+            condition=lambda: (
+                engine.pipeline.life_cycle_state == LifeCycleValue.NOT_STARTED
+            ),
+        )
+    finally:
+        executor.finish_run()
 
 
 def test_a_stop_request_ends_a_statechart_that_never_ends(

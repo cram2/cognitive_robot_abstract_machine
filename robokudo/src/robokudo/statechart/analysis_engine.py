@@ -75,8 +75,8 @@ class StatechartEngine:
         stop_requested: Callable[[], bool] | None = None,
     ) -> Statechart:
         """
-        Create a statechart in `context` that starts :attr:`pipeline` again after each
-        of its runs, whatever the outcome.
+        Create a statechart in `context` with the selected entry pipeline run policy.
+        Engine-defined reset triggers stay available while the chart is active.
 
         :param once: Whether the statechart ends after the first run.
         :param continuous: Whether a completed pass starts another automatically.
@@ -90,15 +90,15 @@ class StatechartEngine:
             statechart.add_node(node=stop)
             statechart.add_node(node=EndStatechart.when_true(node=stop))
         statechart.add_node(node=self.pipeline)
+        restart = self.pipeline.reset_condition
+        if not once and continuous:
+            restart = logic_or(restart, self.pipeline.is_terminated)
         if stop is not None:
             self.pipeline.interrupt_condition = logic_or(
                 self.pipeline.interrupt_condition, stop.observes_true
             )
-        if not once and continuous:
-            restart = self.pipeline.is_terminated
-            if stop is not None:
-                restart = logic_and(restart, logic_not(stop.observes_true))
-            self.pipeline.reset_condition = restart
+            restart = logic_and(restart, logic_not(stop.observes_true))
+        self.pipeline.reset_condition = restart
         if not once:
             return statechart
         end = EndStatechart()
