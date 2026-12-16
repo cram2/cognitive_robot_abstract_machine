@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from cramph.visualization import RvizVisualization
 
     from robokudo.statechart.perception_context import PerceptionVisualizationContext
-    from robokudo.vis.statechart_viewers import StatechartViewers
+    from robokudo.vis.pipeline_view_manager import PipelineViewManager
 
 # %% Annotator visualization
 
@@ -117,9 +117,9 @@ class ViewerExecutorExtension(TickingExecutorExtension):
     Pump the desktop on the executor thread after perception publishes its output.
     """
 
-    viewers: StatechartViewers | None
+    view_manager: PipelineViewManager | None
     """
-    Desktop and ROS image viewers, when enabled.
+    Manager for the desktop windows and ROS image publishing, when enabled.
     """
 
     world_visualization: RvizVisualization | None
@@ -138,5 +138,5 @@ class ViewerExecutorExtension(TickingExecutorExtension):
             and not self.world_visualization.is_rendering
         ):
             self.world_visualization.start(world=world)
-        if self.viewers is not None:
-            self.viewers.pump()
+        if self.view_manager is not None:
+            self.view_manager.pump()

@@ -192,9 +192,9 @@ class WaitingScreenText(StrEnum):
 
 
 @dataclass(kw_only=True)
-class StatechartViewers:
+class PipelineViewManager:
     """
-    Show committed output and pump desktop events on the process main thread.
+    Render pipeline views, publish ROS images, and route desktop input.
     """
 
     visualization: PerceptionVisualizationContext
@@ -218,7 +218,7 @@ class StatechartViewers:
     """
 
     window_focus: Callable[[], str | None] = field(
-        default_factory=lambda: StatechartViewers.focused_window_title
+        default_factory=lambda: PipelineViewManager.focused_window_title
     )
     """
     Looks up the focused window for keyboard navigation.

@@ -36,7 +36,10 @@ from robokudo.statechart.executor_extensions import (
     VisualizationExecutorExtension,
 )
 from robokudo.statechart.perception_context import PerceptionVisualizationContext
-from robokudo.vis.statechart_viewers import RosImageOutputs, StatechartViewers
+from robokudo.vis.pipeline_view_manager import (
+    PipelineViewManager,
+    RosImageOutputs,
+)
 
 if TYPE_CHECKING:
     from cramph.data_types import LifeCycleValue
@@ -131,7 +134,9 @@ class StatechartRoboKudo:
     Pipeline whose outcome is returned when the chart ends.
     """
 
-    _viewers: StatechartViewers | None = field(default=None, init=False, repr=False)
+    _view_manager: PipelineViewManager | None = field(
+        default=None, init=False, repr=False
+    )
     """
     Desktop and ROS image views for the active chart.
     """
@@ -179,17 +184,17 @@ class StatechartRoboKudo:
             visualization = PerceptionVisualizationContext(
                 publishes_snapshots=self.include_gui
             )
-            viewers = None
+            view_manager = None
             if self.include_gui:
-                viewers = StatechartViewers(
+                view_manager = PipelineViewManager(
                     visualization=visualization,
                     ros_images=RosImageOutputs(node=self.node),
                     enable_open3d=self.enable_open3d,
                     manual=not self.once and not self.continuous,
                 )
-                cleanup.callback(viewers.close)
+                cleanup.callback(view_manager.close)
             viewer_extension = ViewerExecutorExtension(
-                viewers=viewers, world_visualization=world_visualization
+                view_manager=view_manager, world_visualization=world_visualization
             )
             engine = self.analysis_engine.build(world=world)
             for camera in engine.cameras.values():
@@ -226,7 +231,7 @@ class StatechartRoboKudo:
             execution_cleanup.callback(executor.finish_run)
 
             self.world = world
-            self._viewers = viewers
+            self._view_manager = view_manager
             self._entry_pipeline = engine.pipeline
             self._statechart_executor = executor
             self._execution_cleanup = execution_cleanup
@@ -283,7 +288,7 @@ class StatechartRoboKudo:
         return (
             self._stop.is_set()
             or not rclpy.ok(context=self.node.context)
-            or (self._viewers is not None and self._viewers.stop_requested)
+            or (self._view_manager is not None and self._view_manager.stop_requested)
         )
 
     def close(self) -> None:
@@ -292,6 +297,6 @@ class StatechartRoboKudo:
         """
         self._statechart_executor = None
         self._execution_cleanup = None
-        self._viewers = None
+        self._view_manager = None
         self._cleanup.close()
         self._stop.clear()

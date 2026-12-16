@@ -38,11 +38,11 @@ from robokudo.statechart.visualization import (
     KeyInput,
     MouseInput,
 )
-from robokudo.vis import statechart_viewers
-from robokudo.vis.statechart_viewers import (
+from robokudo.vis import pipeline_view_manager
+from robokudo.vis.pipeline_view_manager import (
     PipelineView,
     RosImageOutputs,
-    StatechartViewers,
+    PipelineViewManager,
 )
 from semantic_digital_twin.world import World
 
@@ -180,24 +180,24 @@ def compile_chart(
 
 
 @pytest.fixture
-def desktop_viewers(
+def view_manager(
     visualization: PerceptionVisualizationContext,
     node: Node,
     monkeypatch: pytest.MonkeyPatch,
-) -> Iterator[StatechartViewers]:
+) -> Iterator[PipelineViewManager]:
     """
     Run the real viewer service and ROS publishers with mocked OpenCV windows.
     """
     for operation in ("namedWindow", "setMouseCallback", "imshow", "destroyWindow"):
-        monkeypatch.setattr(statechart_viewers.cv2, operation, lambda *args: None)
-    monkeypatch.setattr(statechart_viewers.cv2, "waitKeyEx", lambda duration: -1)
-    viewers = StatechartViewers(
+        monkeypatch.setattr(pipeline_view_manager.cv2, operation, lambda *args: None)
+    monkeypatch.setattr(pipeline_view_manager.cv2, "waitKeyEx", lambda duration: -1)
+    view_manager = PipelineViewManager(
         visualization=visualization,
         ros_images=RosImageOutputs(node=node),
         enable_open3d=False,
     )
-    yield viewers
-    viewers.close()
+    yield view_manager
+    view_manager.close()
 
 
 def tick_to_publication(
@@ -331,7 +331,7 @@ def test_manual_mode_waits_for_a_trigger_after_the_first_pass(
     compile_chart: Callable[..., StatechartExecutor],
     engine: StatechartEngine,
     visualization: PerceptionVisualizationContext,
-    desktop_viewers: StatechartViewers,
+    view_manager: PipelineViewManager,
 ) -> None:
     """
     Manual mode leaves the first result visible until the user reruns the entry.
@@ -347,8 +347,8 @@ def test_manual_mode_waits_for_a_trigger_after_the_first_pass(
 
     assert visualization.snapshots == (first,)
     assert engine.pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
-    desktop_viewers.manual = True
-    desktop_viewers.handle_key(view=PipelineView(snapshot=first), key=ord(" "))
+    view_manager.manual = True
+    view_manager.handle_key(view=PipelineView(snapshot=first), key=ord(" "))
     tick_to_publication(executor=executor, visualization=visualization, run_number=2)
 
 
@@ -572,7 +572,7 @@ def test_desktop_viewers_open_before_a_camera_delivers_its_first_frame(
     compile_chart: Callable[..., StatechartExecutor],
     engine: StatechartEngine,
     visualization: PerceptionVisualizationContext,
-    desktop_viewers: StatechartViewers,
+    view_manager: PipelineViewManager,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
@@ -581,16 +581,16 @@ def test_desktop_viewers_open_before_a_camera_delivers_its_first_frame(
     open_image_window = Mock()
     open_geometry_window = Mock()
     publish_image = Mock()
-    monkeypatch.setattr(statechart_viewers.cv2, "namedWindow", open_image_window)
-    monkeypatch.setattr(statechart_viewers, "Viewer3D", open_geometry_window)
-    monkeypatch.setattr(statechart_viewers, "Application", Mock())
-    monkeypatch.setattr(desktop_viewers.ros_images, "publish", publish_image)
-    desktop_viewers.enable_open3d = True
+    monkeypatch.setattr(pipeline_view_manager.cv2, "namedWindow", open_image_window)
+    monkeypatch.setattr(pipeline_view_manager, "Viewer3D", open_geometry_window)
+    monkeypatch.setattr(pipeline_view_manager, "Application", Mock())
+    monkeypatch.setattr(view_manager.ros_images, "publish", publish_image)
+    view_manager.enable_open3d = True
     executor = compile_chart()
     pipeline_name = visualization.pipelines[engine.pipeline].pipeline_view_name
     window_title = f"RoboKudo/{pipeline_name}"
 
-    desktop_viewers.pump()
+    view_manager.pump()
 
     assert visualization.snapshots == ()
     open_image_window.assert_called_once_with(window_title)
@@ -598,7 +598,7 @@ def test_desktop_viewers_open_before_a_camera_delivers_its_first_frame(
     publish_image.assert_not_called()
 
     tick_to_publication(executor=executor, visualization=visualization)
-    desktop_viewers.pump()
+    view_manager.pump()
 
     assert open_image_window.call_count == open_geometry_window.call_count == 1
     assert publish_image.call_count == 1 + len(
@@ -622,19 +622,19 @@ class DisplayCalls:
 
 @pytest.fixture
 def display_calls(
-    *, desktop_viewers: StatechartViewers, monkeypatch: pytest.MonkeyPatch
+    *, view_manager: PipelineViewManager, monkeypatch: pytest.MonkeyPatch
 ) -> DisplayCalls:
     """Record the rendering calls from the real viewer service."""
     calls = DisplayCalls()
-    monkeypatch.setattr(statechart_viewers.cv2, "imshow", calls.image)
-    monkeypatch.setattr(statechart_viewers.cv2, "putText", calls.text)
+    monkeypatch.setattr(pipeline_view_manager.cv2, "imshow", calls.image)
+    monkeypatch.setattr(pipeline_view_manager.cv2, "putText", calls.text)
     monkeypatch.setattr(
-        statechart_viewers,
+        pipeline_view_manager,
         "Viewer3D",
         Mock(return_value=Mock(update_cloud=calls.geometry)),
     )
-    monkeypatch.setattr(statechart_viewers, "Application", Mock())
-    desktop_viewers.enable_open3d = True
+    monkeypatch.setattr(pipeline_view_manager, "Application", Mock())
+    view_manager.enable_open3d = True
     return calls
 
 
@@ -656,14 +656,14 @@ def test_a_first_pass_failure_redraws_an_already_blank_view(
     *,
     compile_chart: Callable[..., StatechartExecutor],
     engine: StatechartEngine,
-    desktop_viewers: StatechartViewers,
+    view_manager: PipelineViewManager,
     display_calls: DisplayCalls,
 ) -> None:
     """The first failure replaces the waiting image even without earlier output."""
     pipeline = engine.pipeline
     pipeline.nodes.append(AnnotatorRecordingItsCAS(annotation_succeeds=False))
     executor = compile_chart()
-    desktop_viewers.pump()
+    view_manager.pump()
     assert [call.args[1] for call in display_calls.text.call_args_list] == [
         "Waiting for perception output"
     ]
@@ -673,7 +673,7 @@ def test_a_first_pass_failure_redraws_an_already_blank_view(
     tick_to_pipeline_outcome(
         executor=executor, pipeline=pipeline, outcome=LifeCycleValue.FAILED
     )
-    desktop_viewers.pump()
+    view_manager.pump()
 
     assert [call.args[1] for call in display_calls.text.call_args_list] == [
         "Waiting for perception output",
@@ -688,7 +688,7 @@ def test_a_failed_pass_clears_the_view_until_the_next_pass_succeeds(
     compile_chart: Callable[..., StatechartExecutor],
     engine: StatechartEngine,
     visualization: PerceptionVisualizationContext,
-    desktop_viewers: StatechartViewers,
+    view_manager: PipelineViewManager,
     display_calls: DisplayCalls,
 ) -> None:
     """Clear the last result on failure and hold the message through a retry preview."""
@@ -702,7 +702,7 @@ def test_a_failed_pass_clears_the_view_until_the_next_pass_succeeds(
         executor=executor, pipeline=pipeline, outcome=LifeCycleValue.SUCCEEDED
     )
     (first_publication,) = visualization.snapshots
-    desktop_viewers.pump()
+    view_manager.pump()
     first_image = display_calls.image.call_args.args[1].copy()
     first_label = display_calls.text.call_args.args[1]
     (first_geometry,) = display_calls.geometry.call_args.kwargs["geometries"]
@@ -711,7 +711,7 @@ def test_a_failed_pass_clears_the_view_until_the_next_pass_succeeds(
     tick_to_pipeline_outcome(
         executor=executor, pipeline=pipeline, outcome=LifeCycleValue.FAILED
     )
-    desktop_viewers.pump()
+    view_manager.pump()
     display_calls.geometry.assert_called_with(geometries=[])
     assert display_calls.text.call_args.args[1] == "Last pipeline run failed."
     failure_image = display_calls.image.call_args.args[1]
@@ -728,14 +728,14 @@ def test_a_failed_pass_clears_the_view_until_the_next_pass_succeeds(
             break
     assert preview.life_cycle_state == LifeCycleValue.SUCCEEDED
     assert pipeline.life_cycle_state == LifeCycleValue.RUNNING
-    desktop_viewers.pump()
+    view_manager.pump()
     display_calls.image.assert_not_called()
     display_calls.geometry.assert_not_called()
 
     gate.observation = ObservationStateValue.TRUE
     tick_to_publication(executor=executor, visualization=visualization, run_number=3)
     assert pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
-    desktop_viewers.pump()
+    view_manager.pump()
     np.testing.assert_array_equal(display_calls.image.call_args.args[1], first_image)
     assert [call.args[1] for call in display_calls.text.call_args_list] == [first_label]
     (recovered_geometry,) = display_calls.geometry.call_args.kwargs["geometries"]
@@ -773,7 +773,7 @@ def test_viewer_publishes_selected_and_raw_ros_image_topics(
     compile_chart: Callable[..., StatechartExecutor],
     visualization: PerceptionVisualizationContext,
     node: Node,
-    desktop_viewers: StatechartViewers,
+    view_manager: PipelineViewManager,
 ) -> None:
     """
     The actual ROS publishers expose both views without requiring a display.
@@ -785,7 +785,7 @@ def test_viewer_publishes_selected_and_raw_ros_image_topics(
         f"/{snapshot.pipeline_view_name}/{visualization.annotator_view_name}/output_image"
         for visualization in snapshot.visualizations
     }
-    desktop_viewers.pump()
+    view_manager.pump()
 
     image_topics = {
         name
@@ -799,7 +799,7 @@ def test_key_is_delivered_to_the_annotator_in_the_focused_pipeline(
     compile_chart: Callable[..., StatechartExecutor],
     engine: StatechartEngine,
     visualization: PerceptionVisualizationContext,
-    desktop_viewers: StatechartViewers,
+    view_manager: PipelineViewManager,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
@@ -814,10 +814,12 @@ def test_key_is_delivered_to_the_annotator_in_the_focused_pipeline(
         if entry.life_cycle_state.is_terminal:
             break
     owned_output = visualization.pipelines[nested]
-    desktop_viewers.window_focus = lambda: f"RoboKudo/{owned_output.pipeline_view_name}"
-    monkeypatch.setattr(statechart_viewers.cv2, "waitKeyEx", lambda duration: ord("2"))
+    view_manager.window_focus = lambda: f"RoboKudo/{owned_output.pipeline_view_name}"
+    monkeypatch.setattr(
+        pipeline_view_manager.cv2, "waitKeyEx", lambda duration: ord("2")
+    )
 
-    desktop_viewers.pump()
+    view_manager.pump()
     executor.tick()
 
     assert (entry.nodes[1].alternate_color, nested.nodes[1].alternate_color) == (
