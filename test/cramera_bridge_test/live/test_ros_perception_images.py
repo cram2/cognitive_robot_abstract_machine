@@ -97,6 +97,26 @@ def test_an_image_published_while_a_step_ran_is_one_of_its_images(encoding):
     assert listener.context.ok() is False
 
 
+def test_a_subscription_has_room_for_more_than_one_waiting_image():
+    sender_context = Context()
+    rclpy.init(context=sender_context)
+    node = rclpy.create_node("cramera_test_robokudo_room", context=sender_context)
+    node.create_publisher(Image, TOPIC, 10)
+    listener = RoboKudoImageListener().start()
+    deadline = time.monotonic() + DELIVERY_TIMEOUT_SECONDS
+    waiting = threading.Event()
+    while TOPIC not in listener.subscriptions and time.monotonic() < deadline:
+        waiting.wait(POLL_SECONDS)
+    subscription = listener.subscriptions.get(TOPIC)
+    listener.stop()
+    node.destroy_node()
+    sender_context.try_shutdown()
+    assert subscription is not None
+    # With room for one, Fast DDS drops the first image a new subscription gets on some
+    # of RoboKudo's topics.
+    assert subscription.qos_profile.depth > 1
+
+
 def test_a_topic_created_while_the_listener_s_clock_stands_still_is_found():
     topic = "/cramera_test_pipeline/LaterAnnotator/output_image"
     listener = RoboKudoImageListener(clock=SetClock()).start()

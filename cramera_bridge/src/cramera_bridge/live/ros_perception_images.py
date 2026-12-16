@@ -52,9 +52,9 @@ OUTPUT_IMAGE_SUFFIX = "/output_image"
 How the name of every topic a RoboKudo visualizer publishes an image on ends.
 """
 
-QUEUE_DEPTH = 1
+QUEUE_DEPTH = 10
 """
-How many images a subscription buffers; only the newest is kept.
+How many images a subscription buffers.
 """
 
 DISCOVERY_SECONDS = 2.0
