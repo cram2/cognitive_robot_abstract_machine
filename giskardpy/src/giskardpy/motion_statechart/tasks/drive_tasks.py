@@ -188,11 +188,11 @@ class BaseOrientation(DrivenBaseRotation):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class BaseHeading(DrivenBaseRotation, HasPositionThresholdParameter):
+class BaseHeading(DrivenBaseRotation, HasOrientationThresholdParameter):
     """
     Turns the front of the base towards the position of :attr:`goal_pose`.
 
-    Within :attr:`position_threshold` of that position along the floor, the base counts
+    Within :attr:`orientation_threshold` of that position along the floor, the base counts
     as arrived and keeps facing the way it does.
     """
 
@@ -207,7 +207,7 @@ class BaseHeading(DrivenBaseRotation, HasPositionThresholdParameter):
         parent_V_base_to_goal.scale(a=1)
         parent_R_goal = sm.if_less(
             distance_to_goal,
-            self.position_threshold,
+            self.orientation_threshold,
             parent_T_base.rotation_matrix,
             RotationMatrix.from_vectors(
                 x=parent_V_base_to_goal,
@@ -534,7 +534,7 @@ class DifferentialDriveBaseGoal(DrivenBaseGoal):
             BaseTurnTowardsGoalPosition(
                 name=f"{self.name}/step1",
                 threshold=self.orientation_threshold,
-                position_threshold=self.position_threshold,
+                orientation_threshold=self.orientation_threshold,
                 **task_parameters,
             ),
             Parallel(
@@ -548,7 +548,7 @@ class DifferentialDriveBaseGoal(DrivenBaseGoal):
                     BaseHeading(
                         name=f"{self.name}/step2/heading",
                         threshold=self.orientation_threshold,
-                        position_threshold=self.position_threshold,
+                        orientation_threshold=self.orientation_threshold,
                         **task_parameters,
                     ),
                 ],

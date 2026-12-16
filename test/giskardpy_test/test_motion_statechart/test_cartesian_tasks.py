@@ -2428,8 +2428,8 @@ class TestDiffDriveBaseGoal:
             task.threshold for task in tasks if isinstance(task, DrivenBaseRotation)
         } == {goal.orientation_threshold}
         assert {
-            task.position_threshold for task in tasks if isinstance(task, BaseHeading)
-        } == {goal.position_threshold}
+            task.orientation_threshold for task in tasks if isinstance(task, BaseHeading)
+        } == {goal.orientation_threshold}
 
     def test_second_goal_drives_from_where_the_first_one_ended(
         self, *, cylinder_bot_diff_world
