@@ -23,6 +23,7 @@ from krrood.entity_query_language.verbalization.grammar.conditions.assembler imp
 )
 from krrood.entity_query_language.verbalization.grammar.conditions.recognition import (
     is_atomic_value,
+    is_boolean_attribute_chain,
     is_none_literal,
 )
 from krrood.entity_query_language.verbalization.grammar.framework.assembler import (
@@ -108,8 +109,8 @@ class MatchAssembler(Assembler[Match, MatchPlan]):
 
         >>> robot = a(Robot)(name="R2", operational=True)
         >>> verbalize_expression(robot, backend=ProbabilisticBackend())  # doctest: +NORMALIZE_WHITESPACE
-        "Generate a Robot and predict its battery value given that the name and
-        operational of the Robot are 'R2' and True respectively"
+        "Generate a Robot and predict its battery value given that its name is 'R2',
+        and it is operational"
         """
         if len(predict_groups) != 1:
             return None
@@ -137,8 +138,8 @@ class MatchAssembler(Assembler[Match, MatchPlan]):
         >>> mission = a(Mission)(assigned_to=robot, priority=1)
         >>> verbalize_expression(mission, backend=ProbabilisticBackend())  # doctest: +NORMALIZE_WHITESPACE
         "Generate a Mission and predict the battery of the Robot to which it is
-        assigned, given that the name and operational of the Robot are 'R2' and True
-        respectively, and its priority is 1"
+        assigned, given that its name is 'R2', the Robot is operational, and its
+        priority is 1"
         """
         points = [
             self._predict_point(group=group, plan=plan) for group in predict_groups
@@ -162,8 +163,8 @@ class MatchAssembler(Assembler[Match, MatchPlan]):
         >>> mission = a(Mission)(assigned_to=robot, priority=1)
         >>> verbalize_expression(mission, backend=ProbabilisticBackend())  # doctest: +NORMALIZE_WHITESPACE
         "Generate a Mission and predict the battery of the Robot to which it is
-        assigned, given that the name and operational of the Robot are 'R2' and True
-        respectively, and its priority is 1"
+        assigned, given that its name is 'R2', the Robot is operational, and its
+        priority is 1"
         """
         return self._owned_attributes(
             attributes=[assignment.attribute for assignment in group.predicted],
@@ -228,14 +229,20 @@ class MatchAssembler(Assembler[Match, MatchPlan]):
         """:return: ``(grouped, singles)`` — the atomic-scalar assignments to coordinate under one
         *"respectively"* point, and the assignments to say each on their own. Grouping applies only
         when 2..:data:`_MAX_RESPECTIVELY` atomic values are present; otherwise every assignment stands
-        alone (a lone value needs no *"respectively"*, and too many would be unreadable to zip).
+        alone (a lone value needs no *"respectively"*, and too many would be unreadable to zip). A
+        boolean attribute names a property rather than a value, so its assignment is said on its own
+        as a predicate (*"it is operational"*).
 
         >>> verbalize_expression(a(Robot)(name="R2", battery=80, operational=True))
-        "Generate a Robot given that the name, battery, and operational of the Robot are 'R2', 80, and True respectively"
+        "Generate a Robot given that the name and battery of the Robot are 'R2' and 80 respectively, and it is operational"
         """
-        atomic = [a for a in present if is_atomic_value(a.value)]
-        if 2 <= len(atomic) <= _MAX_RESPECTIVELY:
-            return atomic, [a for a in present if not is_atomic_value(a.value)]
+        groupable = [
+            a
+            for a in present
+            if is_atomic_value(a.value) and not is_boolean_attribute_chain(a.attribute)
+        ]
+        if 2 <= len(groupable) <= _MAX_RESPECTIVELY:
+            return groupable, [a for a in present if a not in groupable]
         return [], present
 
     def _absence_point(

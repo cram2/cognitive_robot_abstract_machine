@@ -40,7 +40,7 @@ keyword arguments that constrain each field:
 ```python
 from krrood.entity_query_language.factories import an, a
 
-query = a(KRROODPosition)()
+query = a(KRROODPosition)
 ```
 
 The returned object is a {py:class}`~krrood.entity_query_language.query.match.Match` and supports
@@ -71,20 +71,20 @@ as ordinary structural equality conditions over existing objects.
 ### An unstated field — free variable
 
 ```python
-query = a(KRROODPosition)()
+query = a(KRROODPosition)
 ```
 
 A field the pattern does not state is *unconstrained*.  With the `ProbabilisticBackend`, the
 backend samples a value for that dimension from the **marginal** of the probabilistic model —
 no restriction is applied.  `...` stands for elements of a collection, or asks for the value
-of an optional field (see [Match](match.md)).
+of a field (see [Match](match.md)).
 
 A generative backend's `unstated_field_treatment` decides which unstated fields it fills:
 
 - `UnstatedFieldTreatment.KEEP_DEFAULTS` fills only fields without a default; the default of
   the `EntityQueryLanguageGenerativeBackend`, since every enum field it fills multiplies the
   instances it enumerates.
-- `UnstatedFieldTreatment.FILL_EVERY_VALUE` fills fields with a default too; the default of the
+- `UnstatedFieldTreatment.OVERWRITE_DEFAULTS` fills fields with a default too; the default of the
   `ProbabilisticBackend`.
 - `UnstatedFieldTreatment.FILL_EVERY_FIELD_AND_PART` also fills an optional field holding a
   dataclass, one with a default or typed `Part | None`, as a nested pattern, except where a
@@ -168,7 +168,7 @@ joint distribution.
 
 ```python
 query = a(KRROODPose)(
-    position=a(KRROODPosition)(),
+    position=a(KRROODPosition),
     orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),  # ← kwargs: condition the model
 )
 query.where(query.position.x > 0.5)   # ← .where(): truncate the conditioned distribution
@@ -206,7 +206,7 @@ class Position:
     z: float
 
 # All fields free — samples from the prior
-query = a(Position)()
+query = a(Position)
 
 backend = ProbabilisticBackend(number_of_samples=5)
 positions = list(query.evaluate(backend=backend))
@@ -238,7 +238,7 @@ assert all(p.z in (1, 2, 3) for p in positions)
 # Sample only poses where position.x > 0.5.
 # The orientation is fixed by conditioning (kwargs); the x constraint is a range filter (.where).
 query = a(Pose)(
-    position=a(Position)(),
+    position=a(Position),
     orientation=Orientation(x=0.0, y=0.0, z=0.0, w=1.0),
 )
 query.where(query.position.x > 0.5)
@@ -307,8 +307,8 @@ registry = DictRegistry({NestedAction: learned_model})
 query = a(NestedAction)(
     obj=Body(name="mug"),
     pose=a(KRROODPose)(
-        position=a(KRROODPosition)(),
-        orientation=a(KRROODOrientation)(),
+        position=a(KRROODPosition),
+        orientation=a(KRROODOrientation),
     ),
 )
 

@@ -509,7 +509,7 @@ def test_rank_causes_does_not_change_the_result_of_evaluate():
 
 
 def test_rank_causes_rejects_a_match_with_no_cause_fields():
-    match = a(PickAttempt)()
+    match = a(PickAttempt)
     backend = ProbabilisticBackend(model_registry=CausalCircuitRegistry(circuits={}))
     with pytest.raises(NoCauseVariablesForRanking):
         backend.rank_causes(expression=match)

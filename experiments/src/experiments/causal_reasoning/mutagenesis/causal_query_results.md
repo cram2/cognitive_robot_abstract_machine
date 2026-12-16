@@ -14,8 +14,8 @@ registered afterward as a separate step:
 query = a(MutagenesisMolecule)(
     indicator_1=confounder,
     branching_atom_count=cause,
-    atoms=[a(MutagenesisAtom)() for _ in range(2)],
-    bonds=[a(MutagenesisBond)() for _ in range(1)],
+    atoms=[a(MutagenesisAtom) for _ in range(2)],
+    bonds=[a(MutagenesisBond) for _ in range(1)],
 )
 query.causes_effect(query.variable.mutagenic == True)
 causal_circuit = RelationalCircuitRegistry(relational_probabilistic_circuit=model).get_model(

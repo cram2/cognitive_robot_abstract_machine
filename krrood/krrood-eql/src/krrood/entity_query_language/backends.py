@@ -34,7 +34,7 @@ from krrood.entity_query_language.query.unstated_field_generation import (
     UnstatedFieldGeneration,
 )
 from krrood.entity_query_language.query.unstated_fields import (
-    UnstatedField,
+    FactoryParameter,
     UnstatedFieldTreatment,
 )
 from krrood.patterns.classproperty import classproperty
@@ -213,7 +213,7 @@ class EntityQueryLanguageGenerativeBackend(GenerativeBackend):
         """
         return True
 
-    def can_generate(self, *, unstated_field: UnstatedField) -> bool:
+    def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
         """
         Only an enum field can be generated: its values are enumerated.
         """

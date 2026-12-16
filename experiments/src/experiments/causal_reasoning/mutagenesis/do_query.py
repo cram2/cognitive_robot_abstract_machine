@@ -196,8 +196,8 @@ class MutagenesisQuestion(ABC):
         :return: The molecule query.
         """
         parts: dict[str, Any] = {
-            "atoms": [a(MutagenesisAtom)() for _ in range(self.atom_count)],
-            "bonds": [a(MutagenesisBond)() for _ in range(self.bond_count)],
+            "atoms": [a(MutagenesisAtom) for _ in range(self.atom_count)],
+            "bonds": [a(MutagenesisBond) for _ in range(self.bond_count)],
         }
         return a(MutagenesisMolecule)(**parts, **specified)
 

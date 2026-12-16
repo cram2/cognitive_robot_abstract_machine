@@ -985,9 +985,9 @@ class StatedElementsBetweenEllipsesInPattern(DataclassException):
 @dataclass(kw_only=True)
 class MisplacedEllipsis(DataclassException, TypeError):
     """
-    Raised when a pattern states ``...`` for a required field or one holding a
-    collection, or as its only positional argument, where ``...`` stands only for
-    elements of a list, tuple or set or for the value of an optional field.
+    Raised when a pattern states ``...`` for a field holding a collection or one the
+    factory does not take, or as its only positional argument, where ``...`` stands only
+    for elements of a list, tuple or set or for the value of a field.
     """
 
     match: AbstractMatchExpression
@@ -1008,13 +1008,15 @@ class MisplacedEllipsis(DataclassException, TypeError):
         )
         return (
             f"The pattern of '{self.match}' states '...' {place}, and '...' stands only "
-            f"for elements of a list, tuple or set or for the value of an optional field."
+            f"for elements of a list, tuple or set or for the value of a field the "
+            f"factory takes that holds no collection."
         )
 
     def suggest_correction(self) -> str:
         return (
-            "Leave the field out: a selective backend reads it as any value, and a "
-            "generative backend generates it as its unstated_field_treatment says."
+            "State the elements of a collection, each '...' standing for any number "
+            "of them, or leave the field out: a selective backend reads it as any value, "
+            "and a generative backend generates it as its unstated_field_treatment says."
         )
 
 
@@ -1073,7 +1075,7 @@ class SequencePatternForUnorderedCollection(DataclassException, TypeError):
         )
 
     def suggest_correction(self) -> str:
-        return "State the elements as a set, such as {a(Part)(), ...}."
+        return "State the elements as a set, such as {a(Part), ...}."
 
 
 @dataclass(kw_only=True)
@@ -1283,10 +1285,10 @@ class PositionalArgumentsInMatchPattern(DataclassException, TypeError):
 
     def suggest_correction(self) -> str:
         return (
-            "Name the fields to match, as in `a(Drawer)(handle=a(Handle)())`. To call a "
+            "Name the fields to match, as in `a(Drawer)(handle=a(Handle))`. To call a "
             "matched "
             "instance that is itself callable, state the pattern first and call the "
-            "result: `an(Adder)(offset=1)(2)`, or `an(Adder)()(2)` for an empty pattern."
+            "result: `an(Adder)(offset=1)(2)`, or `an(Adder)(2)` for an empty pattern."
         )
 
 

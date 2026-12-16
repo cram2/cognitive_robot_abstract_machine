@@ -13,7 +13,7 @@ from krrood.entity_query_language.exceptions import UnstatedFieldCannotBeGenerat
 from krrood.entity_query_language.core.base_expressions import HasExpression
 from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.query.unstated_fields import (
-    UnstatedField,
+    FactoryParameter,
     UnstatedFieldTreatment,
 )
 
@@ -27,7 +27,7 @@ class UnstatedFieldGeneration(ABC):
     """
 
     unstated_field_treatment: UnstatedFieldTreatment = (
-        UnstatedFieldTreatment.FILL_EVERY_VALUE
+        UnstatedFieldTreatment.OVERWRITE_DEFAULTS
     )
     """
     Which unstated fields are generated, in a pattern whose fields were not generated
@@ -35,13 +35,13 @@ class UnstatedFieldGeneration(ABC):
     """
 
     @abstractmethod
-    def can_generate(self, *, unstated_field: UnstatedField) -> bool:
+    def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
         """
         :param unstated_field: A field a pattern does not state.
         :return: Whether values of the field can be generated.
         """
 
-    def value_to_generate(self, *, unstated_field: UnstatedField) -> Any:
+    def value_to_generate(self, *, unstated_field: FactoryParameter) -> Any:
         """
         :param unstated_field: A field a pattern does not state and that is generated.
         :return: What the pattern states for the field: ``...``, or a pattern of the
@@ -52,7 +52,7 @@ class UnstatedFieldGeneration(ABC):
         return Match(_factory_=unstated_field.dataclass_type)()
 
     def generates(
-        self, *, unstated_field: UnstatedField, treatment: UnstatedFieldTreatment
+        self, *, unstated_field: FactoryParameter, treatment: UnstatedFieldTreatment
     ) -> bool:
         """
         :param unstated_field: A field a pattern does not state.

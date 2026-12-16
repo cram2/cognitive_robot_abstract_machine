@@ -57,7 +57,7 @@ def test_distribution_no_conditions_or_where_is_the_full_joint():
     circuit, var_a, var_b, var_c = build_three_independent_variables_circuit()
     backend = ProbabilisticBackend(model_registry=DictRegistry(models={Coin: circuit}))
 
-    x = a(Coin)()
+    x = a(Coin)
     result = distribution_of(x).first(backend=backend)
 
     assert {v.name for v in result.variables} == {"Coin.a", "Coin.b", "Coin.c"}

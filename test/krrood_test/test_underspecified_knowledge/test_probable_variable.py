@@ -43,7 +43,7 @@ def test_query_writing_with_match_and_copy():
 def test_probable_variable_with_concrete_kwarg():
     query = marked_for_generation(
         a(KRROODPose)(
-            position=a(KRROODPosition)(),
+            position=a(KRROODPosition),
             orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),
         )
     )
@@ -63,7 +63,7 @@ def test_new_underspecified_with_factory():
 
     query = marked_for_generation(
         a(KRROODPose)(
-            position=a(KRROODPosition.from_abc, target_type=KRROODPosition)(),
+            position=a(KRROODPosition.from_abc, target_type=KRROODPosition),
             orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),
         )
     )

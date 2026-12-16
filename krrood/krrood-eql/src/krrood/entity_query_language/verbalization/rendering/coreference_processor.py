@@ -327,8 +327,8 @@ class CoreferenceProcessor(RealizationPass):
 
         >>> robot = a(Robot)(name="R2", operational=True)
         >>> verbalize_expression(robot, backend=ProbabilisticBackend())  # doctest: +NORMALIZE_WHITESPACE
-        "Generate a Robot and predict its battery value given that the name and
-        operational of the Robot are 'R2' and True respectively"
+        "Generate a Robot and predict its battery value given that its name is 'R2',
+        and it is operational"
         """
         if self._owner_is_subject(owned=owned):
             possessive = Pronouns.possessive(

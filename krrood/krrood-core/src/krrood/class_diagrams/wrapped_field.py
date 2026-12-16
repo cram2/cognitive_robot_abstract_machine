@@ -12,7 +12,7 @@ import re
 import sys
 from collections.abc import Sequence
 from copy import copy
-from dataclasses import dataclass, Field, MISSING
+from dataclasses import dataclass, Field, MISSING, is_dataclass
 from datetime import datetime
 from functools import cached_property, lru_cache
 from inspect import isclass
@@ -245,6 +245,21 @@ class WrappedField(Generic[FieldValue], SubClassSafeGeneric):
         if DeclaredValueKind.COLLECTION in kinds:
             return DeclaredValueKind.COLLECTION
         return DeclaredValueKind.SINGLE_VALUE
+
+    @cached_property
+    def dataclass_type(self) -> type | None:
+        """
+        The dataclass the field's annotation names, alone or together with ``None``;
+        ``None`` for any other annotation.
+        """
+        members = [
+            annotation
+            for annotation in self._union_members_
+            if annotation is not NoneType
+        ]
+        if len(members) != 1 or not isclass(members[0]) or not is_dataclass(members[0]):
+            return None
+        return members[0]
 
     @cached_property
     def _union_members_(self) -> tuple[Any, ...]:

@@ -151,7 +151,7 @@ def test_every_drawn_field_predicts_in_header():
     Every field a generative backend generates is predicted → *"and predict its …
     values"* in the header.
     """
-    text = verbalize_expression(a(Position)(), backend=ProbabilisticBackend())
+    text = verbalize_expression(a(Position), backend=ProbabilisticBackend())
     assert text == "Generate a Position and predict its x, y, and z values"
 
 
@@ -226,8 +226,8 @@ def _nested_pose():
     """:return: An underspecified pose whose position and orientation are themselves
     patterns that state none of their fields."""
     return a(Pose)(
-        position=a(Position)(),
-        orientation=a(Position)(),
+        position=a(Position),
+        orientation=a(Position),
     )
 
 
@@ -251,7 +251,7 @@ def test_nested_predict_with_where_range_on_sub_object():
     A nested predict block, the unstated orientation generated as well, coexists with a
     ``where`` block that folds a sub- object range.
     """
-    pose = a(Pose)(position=a(Position)())
+    pose = a(Pose)(position=a(Position))
     pose.where(pose.position.x > 0.0, pose.position.x < 5.0)
     text = _hierarchical(pose, backend=ProbabilisticBackend())
     assert text == (

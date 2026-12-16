@@ -36,7 +36,7 @@ from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.query.unstated_field_generation import (
     UnstatedFieldGeneration,
 )
-from krrood.entity_query_language.query.unstated_fields import UnstatedField
+from krrood.entity_query_language.query.unstated_fields import FactoryParameter
 from krrood.entity_query_language.query.query_modifiers import HasQueryModifiers
 from krrood.entity_query_language.core.base_expressions import UnificationDict
 from ..dataset.example_classes import KRROODPositions, KRROODPosition
@@ -273,7 +273,7 @@ def test_from_after_where_still_restricts_the_search():
         battery: int
 
     subset = [Robot(name="R2D2", battery=100), Robot(name="C3PO", battery=0)]
-    query = a(Robot)()
+    query = a(Robot)
     query.where(query.battery >= 0)
     query.from_(domain=subset)
     selected = query.tolist()
@@ -387,7 +387,7 @@ class EveryFieldGeneration(UnstatedFieldGeneration):
     A generation that can generate every unstated field.
     """
 
-    def can_generate(self, *, unstated_field: UnstatedField) -> bool:
+    def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
         return True
 
 

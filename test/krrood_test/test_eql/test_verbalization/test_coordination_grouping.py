@@ -10,6 +10,7 @@ from __future__ import annotations
 from krrood.entity_query_language.core.mapped_variable import Attribute
 from krrood.entity_query_language.factories import variable
 from krrood.entity_query_language.verbalization.microplanning.coordination import (
+    OwnedPayload,
     OwnerGroup,
     group_by_owner,
     group_consecutive_by_owner,
@@ -22,7 +23,9 @@ from krrood.entity_query_language.verbalization._example_domain import (
 
 def _attribute_owner(expression):
     return (
-        (expression._child_, expression) if isinstance(expression, Attribute) else None
+        OwnedPayload(owner=expression._child_, payload=expression)
+        if isinstance(expression, Attribute)
+        else None
     )
 
 

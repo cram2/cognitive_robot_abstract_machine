@@ -100,7 +100,7 @@ def test_cause_on_an_aggregation_statistic_resolves_its_return_type():
     """
     match = an(Assembly)(
         component_count=cause,
-        components=[a(Component)()],
+        components=[a(Component)],
     )
     parameters = UnderspecifiedParameters(statement=match)
     assert len(parameters.search_cause_variables) == 1
@@ -113,7 +113,7 @@ def test_cause_on_an_aggregation_statistic_resolves_its_return_type():
 def test_confounder_on_an_aggregation_statistic_resolves_its_return_type():
     match = an(Assembly)(
         component_count=confounder,
-        components=[a(Component)()],
+        components=[a(Component)],
     )
     parameters = UnderspecifiedParameters(statement=match)
     assert len(parameters.search_confounder_variables) == 1

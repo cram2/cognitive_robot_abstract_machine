@@ -405,8 +405,8 @@ def room_query():
     """
     query = a(SceneRoom)(
         position=a(KRROODPosition)(x=cause),
-        orientation=a(KRROODOrientation)(),
-        objects=[a(SceneObject)() for _ in range(4)],
+        orientation=a(KRROODOrientation),
+        objects=[a(SceneObject) for _ in range(4)],
     )
     query.causes_effect(query.position.y == 1.0)
     return query

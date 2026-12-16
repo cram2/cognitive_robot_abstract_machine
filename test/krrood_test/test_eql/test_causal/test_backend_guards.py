@@ -44,7 +44,7 @@ def test_selective_backend_raises_when_configured_to_raise():
         list(match.evaluate(backend=backend))
 
 
-def test_selective_backend_reads_a_plain_ellipsis_attribute_as_any_value():
+def test_selective_backend_reads_an_unstated_attribute_as_any_value():
     pick = Pick(arm=0.3, grasped=True)
     match = a(Pick)(grasped=True).from_(domain=[pick])
     assert list(match.evaluate(backend=EntityQueryLanguageBackend())) == [pick]

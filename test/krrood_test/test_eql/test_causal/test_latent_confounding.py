@@ -371,7 +371,7 @@ def test_every_possible_ancestor_of_the_effect_is_a_possible_cause():
     """
     Every possible ancestor of the effect is a possible cause.
     """
-    query = a(PourWithRecordedTremor)()
+    query = a(PourWithRecordedTremor)
     query.causes_effect(query.spill == 1)
     backend = ProbabilisticBackend(
         causal_structures=learned_structure(
@@ -433,7 +433,7 @@ def test_a_cause_linked_to_the_effect_only_by_a_hidden_confounder_is_no_possible
     """
     A cause linked to the effect only by a hidden confounder is no possible cause.
     """
-    query = a(PourWithHiddenTremor)()
+    query = a(PourWithHiddenTremor)
     query.causes_effect(query.spill == 1)
     backend = ProbabilisticBackend(
         causal_structures=learned_structure(
@@ -517,7 +517,7 @@ def spill_query() -> Match[ConfoundedPour]:
     """
     :return: Does the speed cause the first drop to spill?
     """
-    query = a(ConfoundedPour)(speed=cause, drops=[a(PouredDrop)()])
+    query = a(ConfoundedPour)(speed=cause, drops=[a(PouredDrop)])
     query.causes_effect(query.drops[0].spilled == 1)
     return query
 

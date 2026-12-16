@@ -117,7 +117,7 @@ def test_ellipsis_for_a_field_names_every_kind_of_collection():
 
 def test_a_generative_backend_builds_a_set_for_a_set_pattern():
     racks = list(
-        a(LightRack)(lights={a(Light)()}).evaluate(
+        a(LightRack)(lights={a(Light)}).evaluate(
             backend=EntityQueryLanguageGenerativeBackend()
         )
     )

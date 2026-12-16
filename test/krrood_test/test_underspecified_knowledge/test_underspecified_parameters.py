@@ -80,7 +80,7 @@ def test_assignments_for_conditioning():
 
 
 def test_union_types_easy():
-    query = a(KRROODPosition)()
+    query = a(KRROODPosition)
     query.where(
         query.x < 5.0,
     )

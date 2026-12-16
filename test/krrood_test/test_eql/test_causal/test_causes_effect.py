@@ -91,14 +91,14 @@ def test_causes_effect_negation_still_selects_the_complement():
 
 
 def test_match_causes_effect_is_sugar_for_where_with_causes_effect():
-    match = a(Pick)()
+    match = a(Pick)
     match.causes_effect(match.status == "SUCCESS")
     [condition] = match._where_conditions_
     assert isinstance(condition, CausesEffect)
 
 
 def test_match_causes_effect_ands_multiple_conditions():
-    match = a(Pick)()
+    match = a(Pick)
     match.causes_effect(match.status == "SUCCESS", match.arm == 0.3)
     [condition] = match._where_conditions_
     assert isinstance(condition, CausesEffect)

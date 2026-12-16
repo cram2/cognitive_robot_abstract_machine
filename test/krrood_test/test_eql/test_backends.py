@@ -215,8 +215,8 @@ def test_underspecified_parameters_with_full_symbolic_expression():
 
 def test_underspecified_parameters_with_only_underspecified():
     query = a(KRROODPose)(
-        position=a(KRROODPosition)(),
-        orientation=a(KRROODOrientation)(),
+        position=a(KRROODPosition),
+        orientation=a(KRROODOrientation),
     )
     parameters = UnderspecifiedParameters(statement=query)
     variables = parameters.variables
@@ -252,7 +252,7 @@ def test_enum_value_as_literal():
 
 def test_probabilistic_query_backend():
     query = a(KRROODPose)(
-        position=a(KRROODPosition)(),
+        position=a(KRROODPosition),
         orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),
     )
     query.where(query.position.x > 0.5)
@@ -692,7 +692,7 @@ def rectangle_backend(rectangle_model) -> ProbabilisticBackend:
 def test_probabilistic_backend_samples_bindings_with_their_log_likelihood(
     rectangle_backend,
 ):
-    query = a(Rectangle)()
+    query = a(Rectangle)
     rectangle_backend.state_fields_to_generate(expression=query)
     width = query._find_assigned_variable_(access_path_name="Rectangle.width")
     height = query._find_assigned_variable_(access_path_name="Rectangle.height")
@@ -709,7 +709,7 @@ def test_probabilistic_backend_samples_bindings_with_their_log_likelihood(
 def test_probabilistic_backend_computes_the_log_likelihood_of_given_bindings(
     rectangle_backend,
 ):
-    query = a(Rectangle)()
+    query = a(Rectangle)
     rectangle_backend.state_fields_to_generate(expression=query)
     width = query._find_assigned_variable_(access_path_name="Rectangle.width")
     height = query._find_assigned_variable_(access_path_name="Rectangle.height")
@@ -721,7 +721,7 @@ def test_probabilistic_backend_computes_the_log_likelihood_of_given_bindings(
 
 
 def test_bindings_the_model_cannot_produce_have_no_likelihood(rectangle_backend):
-    query = a(Rectangle)()
+    query = a(Rectangle)
     rectangle_backend.state_fields_to_generate(expression=query)
     width = query._find_assigned_variable_(access_path_name="Rectangle.width")
     height = query._find_assigned_variable_(access_path_name="Rectangle.height")
@@ -736,7 +736,7 @@ def test_bindings_the_model_cannot_produce_have_no_likelihood(rectangle_backend)
 def test_a_sampled_row_is_a_role_of_the_operation_result_of_its_bindings(
     rectangle_backend,
 ):
-    query = a(Rectangle)()
+    query = a(Rectangle)
     row = next(rectangle_backend.sample_bindings(expression=query))
     assert isinstance(row.role_taker, OperationResult)
     assert Role.roles_for(

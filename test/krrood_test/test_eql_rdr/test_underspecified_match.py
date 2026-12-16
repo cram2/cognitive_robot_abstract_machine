@@ -83,7 +83,7 @@ def _animals():
 
 
 def test_case_type_and_variable_reflect_the_underlying_match():
-    match = an(Animal)().from_(domain=_animals())
+    match = an(Animal).from_(domain=_animals())
     parser = RippleDownRulesMatchParser(match=match, target_attribute_name="species")
 
     assert parser.case_type is Animal
@@ -94,7 +94,7 @@ def test_case_type_and_variable_reflect_the_underlying_match():
 
 
 def test_a_collection_target_raises_unsupported_inference_target():
-    match = a(TaggedAnimal)().from_(domain=[TaggedAnimal(name="cat", tags=["fluffy"])])
+    match = a(TaggedAnimal).from_(domain=[TaggedAnimal(name="cat", tags=["fluffy"])])
 
     with pytest.raises(UnsupportedInferenceTarget) as error:
         RippleDownRulesMatchParser(match=match, target_attribute_name="tags")
@@ -103,7 +103,7 @@ def test_a_collection_target_raises_unsupported_inference_target():
 
 
 def test_a_target_on_a_case_type_that_is_not_a_dataclass_is_undeclared():
-    match = a(PlainAnimal)().from_(domain=[PlainAnimal("cat")])
+    match = a(PlainAnimal).from_(domain=[PlainAnimal("cat")])
 
     with pytest.raises(UndeclaredInferenceTarget) as error:
         RippleDownRulesMatchParser(match=match, target_attribute_name="species")
@@ -112,7 +112,7 @@ def test_a_target_on_a_case_type_that_is_not_a_dataclass_is_undeclared():
 
 
 def test_a_target_that_is_not_a_field_of_the_case_type_is_undeclared():
-    match = an(AnimalWithDerivedLabel)().from_(
+    match = an(AnimalWithDerivedLabel).from_(
         domain=[AnimalWithDerivedLabel(name="cat")]
     )
 
@@ -137,7 +137,7 @@ def test_filtered_cases_keeps_only_instances_matching_the_stated_values():
 
 
 def test_filtered_cases_with_no_stated_values_yields_the_whole_domain():
-    match = an(Animal)().from_(domain=_animals())
+    match = an(Animal).from_(domain=_animals())
     parser = RippleDownRulesMatchParser(match=match, target_attribute_name="species")
 
     cases = list(parser.filtered_cases())

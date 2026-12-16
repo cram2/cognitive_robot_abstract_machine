@@ -84,8 +84,8 @@ def cause_query() -> Match[SceneRoom]:
     """
     query = a(SceneRoom)(
         position=a(KRROODPosition)(x=cause, y=cause),
-        orientation=a(KRROODOrientation)(),
-        objects=[a(SceneObject)() for _ in range(3)],
+        orientation=a(KRROODOrientation),
+        objects=[a(SceneObject) for _ in range(3)],
     )
     query.causes_effect(query.objects[0].type == SceneObjectType.CHAIR)
     return query

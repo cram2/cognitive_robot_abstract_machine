@@ -31,7 +31,7 @@ def test_verbalize_distribution_of_match():
 
 
 def test_verbalize_distribution_of_select_all():
-    match = a(Coin)()
+    match = a(Coin)
 
     text = verbalize_expression(distribution_of(match))
 

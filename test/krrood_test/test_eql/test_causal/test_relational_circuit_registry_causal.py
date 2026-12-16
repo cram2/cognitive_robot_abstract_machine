@@ -40,8 +40,8 @@ from ...test_feature_extraction.test_relational_probabilistic_circuit import (  
 def _cause_and_effect_query():
     query = a(SceneRoom)(
         position=a(KRROODPosition)(x=cause),
-        orientation=a(KRROODOrientation)(),
-        objects=[a(SceneObject)() for _ in range(4)],
+        orientation=a(KRROODOrientation),
+        objects=[a(SceneObject) for _ in range(4)],
     )
     query.causes_effect(query.objects[0].type == SceneObjectType.CHAIR)
     return query
@@ -108,9 +108,9 @@ def test_non_causal_query_is_unaffected(relational_probabilistic_circuit):
         relational_probabilistic_circuit=relational_probabilistic_circuit
     )
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(),
-        orientation=a(KRROODOrientation)(),
-        objects=[a(SceneObject)() for _ in range(4)],
+        position=a(KRROODPosition),
+        orientation=a(KRROODOrientation),
+        objects=[a(SceneObject) for _ in range(4)],
     )
     parameters = UnderspecifiedParameters(statement=query)
 
@@ -180,9 +180,9 @@ def test_cause_on_an_aggregation_statistic_grounds_through_the_registry():
     model.fit(instances=rooms)
 
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(),
-        orientation=a(KRROODOrientation)(),
-        objects=[a(SceneObject)() for _ in range(3)],
+        position=a(KRROODPosition),
+        orientation=a(KRROODOrientation),
+        objects=[a(SceneObject) for _ in range(3)],
         chair_count=cause,
     )
     query.causes_effect(query.objects[0].type == SceneObjectType.CHAIR)

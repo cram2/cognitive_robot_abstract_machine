@@ -725,7 +725,7 @@ class EQLTranslator:
 
     def _translate_entity_from_selected_query(self, *, query: Entity) -> None:
         """
-        Translate ``entity(query)``, such as ``entity(a(Drawer)(body=a(Body)()))``, into
+        Translate ``entity(query)``, such as ``entity(a(Drawer)(body=a(Body)))``, into
         the selection of *query* restricted by its conditions.
 
         :param query: The query the outer query selects.

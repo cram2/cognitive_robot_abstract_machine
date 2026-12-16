@@ -82,8 +82,8 @@ def _any_displacement() -> Match[Displacement]:
     :return: A pattern of a displacement with every component left free.
     """
     return a(Displacement)(
-        translation=a(Vector3Dimensional)(),
-        rotation_vector=a(Vector3Dimensional)(),
+        translation=a(Vector3Dimensional),
+        rotation_vector=a(Vector3Dimensional),
     )
 
 

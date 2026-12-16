@@ -45,7 +45,7 @@ from krrood.entity_query_language.query.match import Match, AttributeMatch
 from krrood.entity_query_language.query.unstated_field_generation import (
     UnstatedFieldGeneration,
 )
-from krrood.entity_query_language.query.unstated_fields import UnstatedField
+from krrood.entity_query_language.query.unstated_fields import FactoryParameter
 from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )
@@ -222,7 +222,7 @@ class RandomVariableGeneration(UnstatedFieldGeneration):
     Generating the unstated fields of a pattern as random variables of a model.
     """
 
-    def can_generate(self, *, unstated_field: UnstatedField) -> bool:
+    def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
         """
         A field of a type a random variable takes can be generated.
         """
