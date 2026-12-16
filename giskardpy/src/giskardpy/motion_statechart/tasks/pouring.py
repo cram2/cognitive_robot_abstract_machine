@@ -133,7 +133,7 @@ class TerminalFillConstraintTask(
     weight: float = DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE
     """QP constraint weight of the fill row."""
 
-    prediction_duration: float = 1.5
+    prediction_duration: float = 1.0
     """How far ahead the fill level is predicted, in seconds, independent of
     the controller's prediction horizon."""
 
