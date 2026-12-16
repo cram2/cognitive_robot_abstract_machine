@@ -27,7 +27,6 @@ from typing_extensions import (
 
 import rustworkx as rx
 
-from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.entity_query_language.core.base_expressions import (
     Bindings,
     HasExpression,
@@ -73,14 +72,12 @@ from krrood.class_diagrams.call_signature import CallSignature
 from krrood.rustworkx_utils.rxnode import RWXNode
 from krrood.entity_query_language.class_diagram_lookup import (
     get_field_type_endpoint,
-    get_wrapped_field,
 )
 from krrood.entity_query_language.query.match_expression import (
     AbstractMatchExpression,
 )
 from krrood.entity_query_language.query.stated_values import StatedValue
 from krrood.class_diagrams.factory_parameter import (
-    AnnotatedParameter,
     FactoryParameter,
 )
 from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
@@ -235,6 +232,7 @@ class Match(
                 name
                 for name in self._fields_asked_for_
                 if name not in self._factory_parameters_
+                or not self._factory_parameters_[name].is_public
                 or self._factory_parameters_[name].holds_collection
             ),
             None,
@@ -256,49 +254,14 @@ class Match(
     @property
     def _unstated_fields_(self) -> list[FactoryParameter]:
         """
-        The parameters the factory of this match takes by name and its pattern does not
-        state.
+        The public parameters the factory of this match takes by name and its pattern
+        does not state.
         """
         return [
             parameter
             for name, parameter in self._factory_parameters_.items()
-            if name not in self._kwargs_
+            if parameter.is_public and name not in self._kwargs_
         ]
-
-    @cached_property
-    def _factory_parameters_(self) -> dict[str, FactoryParameter]:
-        """
-        The public parameters the factory of this match takes by name, by their names:
-
-        each described by the field of the matched dataclass it sets, or else by the
-        factory's annotation of it.
-        """
-        parameters = {}
-        for parameter in CallSignature.from_callable(
-            callee=self._factory_
-        ).parameters.parameters.values():
-            if (
-                parameter.kind not in CallSignature.kinds_passed_by_name
-                or parameter.name.startswith("_")
-            ):
-                continue
-            parameters[parameter.name] = get_wrapped_field(
-                self._type_, parameter.name
-            ) or AnnotatedParameter(
-                factory_type=self._type_,
-                parameter=parameter,
-                annotation=self._factory_annotations_.get(parameter.name),
-            )
-        return parameters
-
-    @cached_property
-    def _factory_annotations_(self) -> dict[str, Any]:
-        """
-        The type hints of the parameters the factory of this match takes.
-        """
-        return get_type_hints_of_object(
-            self._factory_.__init__ if isclass(self._factory_) else self._factory_
-        )
 
     def _state_fields_to_generate_(
         self,

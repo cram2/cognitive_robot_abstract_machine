@@ -2,6 +2,8 @@ import inspect
 
 import pytest
 
+from krrood.class_diagrams.factory_parameter import AnnotatedParameter
+from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.entity_query_language.factories import a
 from krrood.entity_query_language.operators.causal import cause
 from krrood.patterns.exceptions import KeywordNamesNoFactoryParameter
@@ -98,3 +100,33 @@ def test_repeated_construction_reads_the_factory_signature_once(monkeypatch):
     rectangle.construct_instance()
     rectangle.construct_instance()
     assert signature_reads == [make_rectangle]
+
+
+# %% describing the parameters of the factory
+
+
+def test_a_dataclass_factory_takes_its_public_fields_as_parameters():
+    parameters = HasFactoryAndKwargs(_factory_=KRROODPosition)._factory_parameters_
+    assert set(parameters) == set(inspect.signature(KRROODPosition).parameters)
+    assert all(
+        isinstance(parameter, WrappedField)
+        for parameter in parameters.values()
+        if parameter.is_public
+    )
+    assert parameters["x"].owner_type is KRROODPosition
+
+
+def test_a_factory_of_no_dataclass_describes_its_parameters_by_their_annotations():
+    def rectangle_area(width: float, height: float = 1.0) -> float:
+        return width * height
+
+    parameters = HasFactoryAndKwargs(_factory_=rectangle_area)._factory_parameters_
+    assert parameters == {
+        name: AnnotatedParameter(
+            factory_type=float,
+            parameter=inspect.signature(rectangle_area).parameters[name],
+            annotation=float,
+        )
+        for name in ("width", "height")
+    }
+    assert parameters["height"].unset_value == 1.0

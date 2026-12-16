@@ -109,17 +109,34 @@ class CallSignature:
                 keyword_arguments[name] = value
         return keyword_arguments
 
+    @property
+    def parameters_passed_by_name(self) -> list[inspect.Parameter]:
+        """
+        The parameters that take one argument by its name, in the order a call fills
+        them.
+        """
+        return [
+            parameter
+            for parameter in self.parameters.parameters.values()
+            if parameter.kind in self.kinds_passed_by_name
+        ]
+
+    @property
+    def takes_arbitrary_keywords(self) -> bool:
+        """
+        Whether the callee takes keywords no parameter names (a ``**kwargs`` parameter).
+        """
+        return any(
+            parameter.kind is inspect.Parameter.VAR_KEYWORD
+            for parameter in self.parameters.parameters.values()
+        )
+
     def accepts_keyword(self, *, keyword: str) -> bool:
         """
         :param keyword: The name of a keyword argument.
         :return: Whether the callee takes *keyword*, as a parameter of that name or
             through arbitrary keywords (a ``**kwargs`` parameter).
         """
-        return any(
-            parameter.kind is inspect.Parameter.VAR_KEYWORD
-            or (
-                parameter.name == keyword
-                and parameter.kind in self.kinds_passed_by_name
-            )
-            for parameter in self.parameters.parameters.values()
+        return self.takes_arbitrary_keywords or any(
+            parameter.name == keyword for parameter in self.parameters_passed_by_name
         )

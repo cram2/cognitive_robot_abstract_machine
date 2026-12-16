@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from typing_extensions import Any, Iterator
 
-from krrood.entity_query_language.class_diagram_lookup import get_wrapped_field
+from krrood.symbol_graph.symbol_graph import SymbolGraph
 from krrood.entity_query_language.core.variable import Variable
 from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.rdr.exceptions import (
@@ -73,7 +73,9 @@ class RippleDownRulesMatchParser:
             case type.
         :raises UnsupportedInferenceTarget: If the target's field holds a collection.
         """
-        wrapped_field = get_wrapped_field(self.case_type, self.target_attribute_name)
+        wrapped_field = SymbolGraph().class_diagram.find_field(
+            clazz=self.case_type, name=self.target_attribute_name
+        )
         if wrapped_field is None:
             raise UndeclaredInferenceTarget(
                 case_type=self.case_type, attribute_name=self.target_attribute_name

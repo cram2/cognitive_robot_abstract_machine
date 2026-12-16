@@ -29,9 +29,9 @@ class FactoryParameter(ABC):
 
     @property
     @abstractmethod
-    def owner_type(self) -> type:
+    def owner_type(self) -> type | None:
         """
-        The class the factory builds.
+        The class the factory builds; ``None`` if it is not known.
         """
 
     @property
@@ -87,6 +87,13 @@ class FactoryParameter(ABC):
         return NoneType in get_args(self.resolved_type)
 
     @property
+    def is_public(self) -> bool:
+        """
+        Whether the parameter's name marks it as public, not beginning with ``_``.
+        """
+        return not self.name.startswith("_")
+
+    @property
     def can_be_omitted(self) -> bool:
         """
         Whether the factory can be called with the parameter left out or ``None``.
@@ -101,9 +108,9 @@ class AnnotatedParameter(FactoryParameter):
     annotation of it, which never declares a collection or a dataclass.
     """
 
-    factory_type: type
+    factory_type: type | None
     """
-    The class the factory builds.
+    The class the factory builds; ``None`` if it is not known.
     """
 
     parameter: inspect.Parameter
@@ -121,7 +128,7 @@ class AnnotatedParameter(FactoryParameter):
         return self.parameter.name
 
     @property
-    def owner_type(self) -> type:
+    def owner_type(self) -> type | None:
         return self.factory_type
 
     @property
