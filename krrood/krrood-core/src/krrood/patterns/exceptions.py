@@ -284,3 +284,86 @@ class DerivedGenericParameterConflictError(DataclassException, TypeError):
             f"Leave {self.parameter} unbound on {self.clazz.__name__}'s other bases, or "
             f"bind it to {self.derived_type} or a base of it."
         )
+
+
+@dataclass(kw_only=True)
+class MixedInDataclassMissingError(DataclassException, TypeError):
+    """
+    Raised when an enumeration of dataclass instances mixes in no dataclass.
+    """
+
+    enumeration: type
+    """
+    The enumeration that was defined.
+    """
+
+    def error_message(self) -> str:
+        return f"{self.enumeration.__name__} mixes in no dataclass whose instances its members could be."
+
+    def suggest_correction(self) -> str:
+        return (
+            f"Mix a frozen dataclass in before the enumeration base, as in "
+            f"class {self.enumeration.__name__}(MyDataclass, DataclassInstanceEnum)."
+        )
+
+
+@dataclass(kw_only=True)
+class MixedInDataclassNotFrozenError(DataclassException, TypeError):
+    """
+    Raised when an enumeration of dataclass instances mixes in a dataclass that is not
+    frozen, whose members could then be changed.
+    """
+
+    enumeration: type
+    """
+    The enumeration that was defined.
+    """
+
+    dataclass_type: type
+    """
+    The dataclass the enumeration mixes in.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{self.enumeration.__name__} mixes in {self.dataclass_type.__name__}, "
+            f"which is not frozen."
+        )
+
+    def suggest_correction(self) -> str:
+        return f"Declare {self.dataclass_type.__name__} with @dataclass(frozen=True)."
+
+
+@dataclass(kw_only=True)
+class MemberValueNotAnInstanceError(DataclassException, TypeError):
+    """
+    Raised when a member of an enumeration of dataclass instances is written as
+    something other than an instance of the dataclass the enumeration mixes in.
+    """
+
+    enumeration: type
+    """
+    The enumeration that was defined.
+    """
+
+    member_value: Any
+    """
+    The value written for the member.
+    """
+
+    dataclass_type: type
+    """
+    The dataclass the enumeration mixes in.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"A member of {self.enumeration.__name__} is written as {self.member_value!r}, "
+            f"not as an instance of {self.dataclass_type.__name__}."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            f"Write the member as {self.dataclass_type.__name__}(...), passing its "
+            f"fields by keyword."
+        )
