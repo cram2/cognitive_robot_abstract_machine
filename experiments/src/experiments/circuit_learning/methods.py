@@ -8,6 +8,8 @@ from __future__ import annotations
 
 # %% imports
 import dataclasses
+import time
+from datetime import timedelta
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -24,6 +26,7 @@ from krrood_compute_resources.memory import BudgetedMemory, DeviceMemory, HostMe
 
 from experiments.circuit_learning.datasets import BenchmarkDataset
 from experiments.circuit_learning.evaluation import ChunkedLogLikelihoodEvaluation
+from experiments.circuit_learning.exceptions import UnnamedEnsembleError
 from krrood.entity_query_language.backends import EntityQueryLanguageGenerativeBackend
 from krrood.entity_query_language.factories import a, variable_from
 from experiments.circuit_learning.settings import (
@@ -125,6 +128,22 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
 # %% names
 
 
+class EnsembleKind(StrEnum):
+    """
+    How the components of an ensemble of learned circuits are learned and weighted.
+    """
+
+    BAGGING = "bagging"
+    """
+    Each component on a bootstrap sample of the training rows, all weighted equally.
+    """
+
+    BOOSTING = "boosting"
+    """
+    Each component on the rows the components before it explain worst.
+    """
+
+
 class LearningMethod(StrEnum):
     """
     A learning method of the benchmark, baselines included.
@@ -148,6 +167,20 @@ class LearningMethod(StrEnum):
         "RAT-SPN, gradient descent with probabilistic dropout"
     )
     STRUDEL = "Strudel"
+    JOINT_PROBABILITY_TREE_BAGGING = f"{JOINT_PROBABILITY_TREE}, {EnsembleKind.BAGGING}"
+    JOINT_PROBABILITY_TREE_BOOSTING = (
+        f"{JOINT_PROBABILITY_TREE}, {EnsembleKind.BOOSTING}"
+    )
+    HIDDEN_CHOW_LIU_TREE_BAGGING = f"{HIDDEN_CHOW_LIU_TREE}, {EnsembleKind.BAGGING}"
+    HIDDEN_CHOW_LIU_TREE_BOOSTING = f"{HIDDEN_CHOW_LIU_TREE}, {EnsembleKind.BOOSTING}"
+    LEARN_SUM_PRODUCT_NETWORK_BAGGING = (
+        f"{LEARN_SUM_PRODUCT_NETWORK}, {EnsembleKind.BAGGING}"
+    )
+    LEARN_SUM_PRODUCT_NETWORK_BOOSTING = (
+        f"{LEARN_SUM_PRODUCT_NETWORK}, {EnsembleKind.BOOSTING}"
+    )
+    STRUDEL_BAGGING = f"{STRUDEL}, {EnsembleKind.BAGGING}"
+    STRUDEL_BOOSTING = f"{STRUDEL}, {EnsembleKind.BOOSTING}"
 
 
 # %% learners
@@ -1361,6 +1394,373 @@ class StrudelByValidation(BenchmarkMethod):
         return LearnedCircuit(circuit=setting.placed(circuit=run.circuit), history=None)
 
 
+# %% ensembles
+
+
+@dataclass(kw_only=True)
+class EnsembleOfLearnedCircuits(BenchmarkMethod, ABC):
+    """
+    A sum unit over circuits that another method learned, each from a child of the
+    ensemble's seed sequence and from training rows the ensemble selects.
+    """
+
+    method: BenchmarkMethod
+    """
+    The method that learns every component.
+    """
+
+    number_of_components: int = 10
+    """
+    The number of circuits learned.
+    """
+
+    @property
+    @abstractmethod
+    def kind(self) -> EnsembleKind:
+        """
+        :return: How the components are learned and weighted.
+        """
+
+    def __post_init__(self) -> None:
+        """
+        :raises UnnamedEnsembleError: If the benchmark has no name for the ensemble.
+        """
+        if self.name_text not in set(LearningMethod):
+            raise UnnamedEnsembleError(method=self.method, ensemble_name=self.name_text)
+
+    @property
+    def name_text(self) -> str:
+        """
+        :return: The text of the ensemble's name: its method's name and its kind.
+        """
+        return f"{self.method.name}, {self.kind}"
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod(self.name_text)
+
+    def settings(self) -> list[ComputationSetting]:
+        return self.method.settings()
+
+    def supports(self, *, dataset: BenchmarkDataset) -> bool:
+        """
+        Unlike :meth:`BenchmarkMethod.supports`, an ensemble supports exactly the
+        datasets its :attr:`method` does.
+        """
+        return self.method.supports(dataset=dataset)
+
+    def component_seed_sequences(self) -> list[ComponentSeedSequences]:
+        """
+        :return: The seed sequences of every component, in the order they are learned.
+        """
+        return [
+            ComponentSeedSequences(
+                method_seed_sequence=method_seed_sequence,
+                row_selection_seed_sequence=row_selection_seed_sequence,
+            )
+            for method_seed_sequence, row_selection_seed_sequence in zip(
+                self.structure_seed_sequence.children(number=self.number_of_components),
+                self.row_order_seed_sequence.children(number=self.number_of_components),
+            )
+        ]
+
+    def learn_component(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        training_rows: npt.NDArray[np.int64],
+        seed_sequence: ComparableSeedSequence,
+        setting: ComputationSetting,
+        training_times: ComponentTrainingTimes,
+    ) -> LayeredProbabilisticCircuit:
+        """
+        :param dataset: The dataset.
+        :param training_rows: The positions of the training rows the component learns
+            from, repeated as often as it sees them.
+        :param seed_sequence: The seed sequence of the component's method.
+        :param setting: The setting the component is learned in.
+        :param training_times: The training time of the ensemble, which the component
+            takes its share of.
+        :return: The component, with numpy parameters.
+        """
+        learned = dataclasses.replace(self.method, seed_sequence=seed_sequence).learn(
+            dataset=dataset.select_training_rows(positions=training_rows),
+            setting=setting,
+            context=training_times.next_context(),
+        )
+        return learned.circuit.to_namespace(namespace=np)
+
+    @staticmethod
+    def placed_mixture(
+        *,
+        components: list[LayeredProbabilisticCircuit],
+        log_weights: npt.NDArray[np.float64],
+        setting: ComputationSetting,
+    ) -> LearnedCircuit:
+        """
+        :param components: The components, with numpy parameters.
+        :param log_weights: The logarithm of the weight of every component.
+        :param setting: The setting the ensemble was learned in.
+        :return: The sum unit over the components of a positive weight, placed as the
+            setting says.
+        """
+        kept = np.isfinite(log_weights)
+        mixture = LayeredProbabilisticCircuit.mixture_of(
+            components=[
+                component for component, is_kept in zip(components, kept) if is_kept
+            ],
+            log_weights=log_weights[kept],
+        )
+        return LearnedCircuit(circuit=setting.placed(circuit=mixture), history=None)
+
+
+@dataclass(kw_only=True, frozen=True)
+class ComponentSeedSequences:
+    """
+    The seed sequences one component of an ensemble draws from.
+    """
+
+    method_seed_sequence: ComparableSeedSequence
+    """
+    The seed sequence of the method that learns the component.
+    """
+
+    row_selection_seed_sequence: ComparableSeedSequence
+    """
+    The seed sequence of the training rows the component learns from.
+    """
+
+
+@dataclass(kw_only=True)
+class ComponentTrainingTimes:
+    """
+    The training time of an ensemble, shared by its components in the order they are
+    learned, so that together they train no longer than one method would.
+    """
+
+    context: TrainingContext
+    """
+    The limits of the ensemble's training.
+    """
+
+    number_of_components: int
+    """
+    The number of components that share the training time.
+    """
+
+    started: float = field(default_factory=time.monotonic)
+    """
+    When the ensemble started training, in seconds of :func:`time.monotonic`.
+    """
+
+    learned_components: int = 0
+    """
+    The number of components that were given their share.
+    """
+
+    def next_context(self) -> TrainingContext:
+        """
+        :return: The limits of the next component: the training time left, shared
+            equally by the components still to learn, or none if the ensemble has none.
+        """
+        maximum_duration = self.context.convergence.maximum_duration
+        components_left = self.number_of_components - self.learned_components
+        self.learned_components += 1
+        if maximum_duration is None:
+            return self.context
+        time_left = maximum_duration - timedelta(
+            seconds=time.monotonic() - self.started
+        )
+        return dataclasses.replace(
+            self.context,
+            convergence=dataclasses.replace(
+                self.context.convergence,
+                maximum_duration=max(time_left, timedelta()) / components_left,
+            ),
+        )
+
+
+@dataclass(kw_only=True)
+class BaggedEnsemble(EnsembleOfLearnedCircuits):
+    """
+    Bagging :cite:`breiman1996bagging` of learned circuits, as
+    :cite:`rahman2016learning` bag cutset networks: every component is learned from a
+    bootstrap sample of the training rows, and all are weighted equally.
+    """
+
+    @property
+    def kind(self) -> EnsembleKind:
+        return EnsembleKind.BAGGING
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        number_of_rows = len(dataset.train)
+        training_times = ComponentTrainingTimes(
+            context=context, number_of_components=self.number_of_components
+        )
+        components = [
+            self.learn_component(
+                dataset=dataset,
+                training_rows=seed_sequences.row_selection_seed_sequence.random_number_generator().integers(
+                    number_of_rows, size=number_of_rows
+                ),
+                seed_sequence=seed_sequences.method_seed_sequence,
+                setting=setting,
+                training_times=training_times,
+            )
+            for seed_sequences in self.component_seed_sequences()
+        ]
+        return self.placed_mixture(
+            components=components,
+            log_weights=np.full(len(components), -np.log(len(components))),
+            setting=setting,
+        )
+
+
+@dataclass(kw_only=True)
+class BoostedEnsemble(EnsembleOfLearnedCircuits):
+    """
+    Density boosting :cite:`rosset2002boosting`, as :cite:`rahman2016learning` boost
+    cutset networks: every component after the first is learned from the training rows
+    weighted by the inverse likelihood of the ensemble so far, and mixed in with the
+    weight that maximizes the training log-likelihood.
+    """
+
+    row_weight_ratio_limit: float = 100.0
+    """
+    The most a training row may weigh relative to the least weighted one, so that no
+    component is learned from a few repeated rows.
+    """
+
+    line_search_iterations: int = 50
+    """
+    The number of bisections of the interval of the weight a component is mixed in with.
+    """
+
+    @property
+    def kind(self) -> EnsembleKind:
+        return EnsembleKind.BOOSTING
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        rows = dataset.encoded(frame=dataset.train)
+        training_times = ComponentTrainingTimes(
+            context=context, number_of_components=self.number_of_components
+        )
+        [first, *rest] = self.component_seed_sequences()
+        components = [
+            self.learn_component(
+                dataset=dataset,
+                training_rows=np.arange(len(rows)),
+                seed_sequence=first.method_seed_sequence,
+                setting=setting,
+                training_times=training_times,
+            )
+        ]
+        log_weights = np.zeros(1)
+        ensemble_log_likelihoods = ChunkedLogLikelihoodEvaluation(
+            circuit=components[0]
+        ).compute_log_likelihoods(rows=rows)
+        for seed_sequences in rest:
+            component = self.learn_component(
+                dataset=dataset,
+                training_rows=seed_sequences.row_selection_seed_sequence.random_number_generator().choice(
+                    len(rows),
+                    size=len(rows),
+                    p=self.row_weights(log_likelihoods=ensemble_log_likelihoods),
+                ),
+                seed_sequence=seed_sequences.method_seed_sequence,
+                setting=setting,
+                training_times=training_times,
+            )
+            component_log_likelihoods = ChunkedLogLikelihoodEvaluation(
+                circuit=component
+            ).compute_log_likelihoods(rows=rows)
+            weight = self.component_weight(
+                ensemble_log_likelihoods=ensemble_log_likelihoods,
+                component_log_likelihoods=component_log_likelihoods,
+            )
+            with np.errstate(divide="ignore"):
+                kept_share, new_share = np.log1p(-weight), np.log(weight)
+            components.append(component)
+            log_weights = np.append(log_weights + kept_share, new_share)
+            ensemble_log_likelihoods = np.logaddexp(
+                ensemble_log_likelihoods + kept_share,
+                component_log_likelihoods + new_share,
+            )
+        return self.placed_mixture(
+            components=components, log_weights=log_weights, setting=setting
+        )
+
+    def row_weights(
+        self, *, log_likelihoods: npt.NDArray[np.float64]
+    ) -> npt.NDArray[np.float64]:
+        """
+        :param log_likelihoods: The log-likelihood of every training row under the
+            ensemble so far.
+        :return: The probability of every row to be drawn, proportional to its inverse
+            likelihood but at most :attr:`row_weight_ratio_limit` times that of the most
+            likely row.
+        """
+        inverse = np.minimum(
+            -log_likelihoods,
+            np.min(-log_likelihoods) + np.log(self.row_weight_ratio_limit),
+        )
+        weights = np.exp(inverse - inverse.max())
+        return weights / weights.sum()
+
+    def component_weight(
+        self,
+        *,
+        ensemble_log_likelihoods: npt.NDArray[np.float64],
+        component_log_likelihoods: npt.NDArray[np.float64],
+    ) -> float:
+        """
+        :param ensemble_log_likelihoods: The log-likelihood of every training row under
+            the ensemble so far.
+        :param component_log_likelihoods: The log-likelihood of every training row under
+            the new component.
+        :return: The weight α in [0, 1] that maximizes the training log-likelihood of
+            ``(1 - α) * ensemble + α * component``.
+        """
+        largest = np.maximum(ensemble_log_likelihoods, component_log_likelihoods)
+        possible = np.isfinite(largest)
+        ensemble = np.exp(ensemble_log_likelihoods[possible] - largest[possible])
+        component = np.exp(component_log_likelihoods[possible] - largest[possible])
+        difference = component - ensemble
+
+        def slope(weight: float) -> float:
+            """
+            :param weight: A weight of the component.
+            :return: The derivative of the training log-likelihood at that weight.
+            """
+            with np.errstate(divide="ignore"):
+                return float(np.sum(difference / (ensemble + weight * difference)))
+
+        if slope(0.0) <= 0:
+            return 0.0
+        if slope(1.0) >= 0:
+            return 1.0
+        lower, upper = 0.0, 1.0
+        for _ in range(self.line_search_iterations):
+            middle = (lower + upper) / 2
+            if slope(middle) > 0:
+                lower = middle
+            else:
+                upper = middle
+        return (lower + upper) / 2
+
+
 # %% all methods
 
 
@@ -1384,6 +1784,16 @@ class BenchmarkMethods:
             RegularizedHiddenChowLiuTree(),
             RandomTensorizedSumProductNetworkByProbabilisticDropout(),
             StrudelByValidation(),
+            *[
+                ensemble_type(method=method)
+                for method in (
+                    JointProbabilityTreeBaseline(),
+                    HiddenChowLiuTreeByExpectationMaximization(),
+                    LearnSumProductNetworkByValidation(),
+                    StrudelByValidation(),
+                )
+                for ensemble_type in (BaggedEnsemble, BoostedEnsemble)
+            ],
         ]
     )
     """

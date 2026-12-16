@@ -8,8 +8,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from krrood.exceptions import DataclassException
+from typing_extensions import TYPE_CHECKING
 
-from experiments.circuit_learning.records import BenchmarkRun
+if TYPE_CHECKING:
+    from experiments.circuit_learning.methods import BenchmarkMethod
+    from experiments.circuit_learning.records import BenchmarkRun
 
 # %% exceptions
 
@@ -34,4 +37,34 @@ class NoShareForRunError(DataclassException, RuntimeError):
         return (
             "Give the benchmark at least one share of the GPU for runs on the GPU and "
             "one share of the processor cores for runs on the processor cores."
+        )
+
+
+@dataclass(kw_only=True)
+class UnnamedEnsembleError(DataclassException, ValueError):
+    """
+    Exception raised when an ensemble wraps a method for whose ensembles of that kind
+    the benchmark has no name, so its runs could not be recorded.
+    """
+
+    method: BenchmarkMethod
+    """
+    The wrapped method.
+    """
+
+    ensemble_name: str
+    """
+    The name the ensemble would have.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The benchmark has no learning method named {self.ensemble_name!r} for an "
+            f"ensemble of {self.method.name}."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Add a member for the ensemble to LearningMethod, its value derived from the "
+            "wrapped method's member and the ensemble kind."
         )

@@ -100,7 +100,7 @@ from cramera_protocol.live_messages import (
 from cramera_protocol.bundle.index import ReservedSceneName
 from cramera_protocol.resolutions import SceneHighlight
 from cramera_protocol.robot_task import RobotTask
-from cramera_protocol.questions import (
+from cramera_bridge.questions.contract import (
     Members,
     PresetCatalog,
     QueryAnswer,

@@ -17,7 +17,7 @@ from cramera_bridge.questions.highlights import HighlightKeys, ValueFormat
 from cramera_bridge.questions.knowledge import QueryDomain, QueryableKnowledge
 from cramera_bridge.questions.presets import EntityListing, Preset, RobotQuestions
 from cramera_bridge.questions.workspace_classes import WorkspaceClassIndex
-from cramera_protocol.questions import QueryScope
+from cramera_bridge.questions.contract import QueryScope
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, Arm
 from semantic_digital_twin.semantic_annotations.mixins import HasSupportingSurface
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Handle

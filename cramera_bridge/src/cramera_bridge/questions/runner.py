@@ -17,7 +17,7 @@ from krrood.entity_query_language.evaluable import Evaluable
 from krrood.entity_query_language.scope import eql_factory_namespace
 from typing_extensions import Any, Dict, Iterable, List, Optional, Sequence, Tuple, Type
 
-from cramera_protocol.questions import (
+from cramera_bridge.questions.contract import (
     AnswerColumn,
     AnswerKind,
     QueryAnswer,
