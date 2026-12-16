@@ -392,39 +392,33 @@ class JointProbabilityTree(
         tolerance_at_extremes: float,
     ) -> SimpleInterval:
         """
-        The largest span around the range of `own_values` that stays clear of
-        `other_values`, widened by at most `tolerance_at_extremes` on each side.
-
-        Passed as the `support` of the :class:`NygaInduction` fit for a leaf, so that
-        widening that leaf's support for a variable to account for float
-        instabilities cannot cross into a sibling leaf's raw data for the same
-        variable - which would break the determinism of the tree the leaves are
-        mounted into. Considering only the nearest point on each side, rather than
-        every point in `other_values`, is sufficient because the widening cannot
-        reach further than `tolerance_at_extremes` in the first place.
+        The range of `own_values`, widened by at most `tolerance_at_extremes` on each
+        side but never past the midpoint to the nearest of `other_values`, where a leaf
+        ends open and its neighbour begins closed. The supports of neighbouring leaves
+        stay disjoint, so the tree they are mounted into stays deterministic.
 
         :param own_values: The values of one continuous variable, for the rows of the
             leaf under construction.
         :param other_values: The values of that variable, for every row outside that
             leaf.
-        :param tolerance_at_extremes: The widening to apply where `other_values`
-            leaves enough room for it.
+        :param tolerance_at_extremes: The widening to apply where `other_values` leaves
+            enough room for it.
         :return: The allowed support.
         """
         own_lower, own_upper = own_values.min(), own_values.max()
 
-        lower, left = own_lower - tolerance_at_extremes, Bound.CLOSED
+        lower = own_lower - tolerance_at_extremes
         below = other_values[other_values < own_lower]
-        if len(below) > 0 and below.max() > lower:
-            lower, left = float(below.max()), Bound.OPEN
+        if len(below) > 0:
+            lower = max(lower, float((below.max() + own_lower) / 2))
 
         upper, right = own_upper + tolerance_at_extremes, Bound.CLOSED
         above = other_values[other_values > own_upper]
-        if len(above) > 0 and above.min() < upper:
-            upper, right = float(above.min()), Bound.OPEN
+        if len(above) > 0 and (own_upper + above.min()) / 2 <= upper:
+            upper, right = float((own_upper + above.min()) / 2), Bound.OPEN
 
         return SimpleInterval.from_data(
-            lower=lower, upper=upper, left=left, right=right
+            lower=lower, upper=upper, left=Bound.CLOSED, right=right
         )
 
     def create_leaf_node(

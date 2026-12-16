@@ -17,6 +17,9 @@ from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
     DirectedGraphWithHiddenNodes,
 )
 from krrood.probabilistic_models.causal_structure.identification import AdjustmentSet
+from krrood.probabilistic_models.causal_structure.mixed_graph import (
+    AcyclicDirectedMixedGraph,
+)
 
 from experiments.causal_structure_learning.truth import GraphTruth
 
@@ -72,6 +75,12 @@ def test_a_causal_graph_has_no_true_graph_with_hidden_nodes():
     )
 
 
+def test_the_true_graph_over_the_observed_nodes_is_undefined_with_hidden_nodes():
+    truth = GraphTruth(graph=noisy_or_fork(hidden=["Z"]).graph)
+
+    assert truth.observed_graph is None
+
+
 def test_an_ancestral_graph_is_compared_with_the_partial_ancestral_graph():
     graph = noisy_or_fork(hidden=["Z"]).graph
     truth = GraphTruth(graph=graph)
@@ -82,6 +91,20 @@ def test_an_ancestral_graph_is_compared_with_the_partial_ancestral_graph():
     )
 
     assert set(target.edges()) == set(graph.partial_ancestral_graph().edges())
+
+
+def test_a_mixed_graph_is_compared_with_the_latent_projection():
+    graph = noisy_or_fork(hidden=["Z"]).graph
+    truth = GraphTruth(graph=graph)
+
+    target = truth.graph_in_class_of(
+        learned=AcyclicDirectedMixedGraph.from_edges(
+            nodes=truth.observed_nodes, edges=[]
+        ),
+        knowledge=DomainCausalKnowledge(),
+    )
+
+    assert set(target.edges()) == set(graph.latent_projection().edges())
 
 
 def context_truth() -> GraphTruth:

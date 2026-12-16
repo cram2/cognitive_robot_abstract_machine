@@ -2793,6 +2793,12 @@ class CompositeNode(StatechartNode):
     The children of this node.
     """
 
+    expansion_copied: bool = field(default=False, init=False, repr=False)
+    """
+    Whether this node was built anew holding the children another node created when it
+    expanded, so that it does not expand itself, see :meth:`StatechartNode.rebuilt_by`.
+    """
+
     plot_specifications: NodePlotSpec = plot_specification_field(
         NodePlotSpec.create_composite_node_style
     )

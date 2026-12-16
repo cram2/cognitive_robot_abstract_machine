@@ -600,6 +600,8 @@ class Statechart(SubclassJSONSerializer):
             :meth:`_check_can_join`.
         """
         node.adopt_handed_children()
+        if node.expansion_copied:
+            return
         node.expand()
 
     def _register_node(self, *, node: StatechartNode) -> None:

@@ -1,3 +1,8 @@
+"""
+What the verbalization of a match says: what it selects, the values its pattern states
+or leaves to predict, grouped by the object they belong to, and its where conditions.
+"""
+
 from __future__ import annotations
 
 import operator
@@ -9,9 +14,10 @@ from krrood.entity_query_language.core.expression_structure import walk_chain
 from krrood.entity_query_language.core.mapped_variable import Attribute
 from krrood.entity_query_language.core.variable import Literal
 from krrood.entity_query_language.operators.comparator import Comparator
-from krrood.entity_query_language.query.match import Match
+from krrood.entity_query_language.query.match import AttributeMatch, Match
 from krrood.entity_query_language.verbalization.grammar.framework.planner import Planner
 from krrood.entity_query_language.verbalization.microplanning.coordination import (
+    OwnedPayload,
     group_by_owner,
 )
 
@@ -38,11 +44,11 @@ class AttributeAssignment:
     verbalised as *"predict …"* rather than an equality.
     """
 
-    comparator: Comparator
+    comparator: Comparator | None
     """
     The source ``attribute == value`` equality, so an ungrouped concrete assignment can
     be said through the shared comparator-predicate path (and pronominalised by
-    coreference) rather than a hand-built genitive.
+    coreference) rather than a hand-built genitive; ``None`` for a predicted attribute.
     """
 
 
@@ -70,18 +76,22 @@ class AttributeGroup:
         """:return: The assignments with a concrete value (the *"given that …"* part).
 
         >>> from krrood.entity_query_language.verbalization.grammar.match.planner import MatchPlanner
-        >>> plan = MatchPlanner(node=a(Robot)(name="R2", battery=...)).plan()
+        >>> robot = a(Robot)(name="R2", operational=True)
+        >>> ProbabilisticBackend().state_fields_to_generate(expression=robot)
+        >>> plan = MatchPlanner(node=robot).plan()
         >>> len(plan.groups[0].concrete)
-        1
+        2
         """
         return [a for a in self.assignments if not a.is_predicted]
 
     @property
     def predicted(self) -> list[AttributeAssignment]:
-        """:return: The Ellipsis assignments (the *"predict …"* part).
+        """:return: The assignments left to be generated (the *"predict …"* part).
 
         >>> from krrood.entity_query_language.verbalization.grammar.match.planner import MatchPlanner
-        >>> plan = MatchPlanner(node=a(Robot)(name="R2", battery=...)).plan()
+        >>> robot = a(Robot)(name="R2", operational=True)
+        >>> ProbabilisticBackend().state_fields_to_generate(expression=robot)
+        >>> plan = MatchPlanner(node=robot).plan()
         >>> len(plan.groups[0].predicted)
         1
         """
@@ -152,10 +162,27 @@ class MatchPlanner(Planner[Match, MatchPlan]):
         match = self.node
         match.resolve()
         # Aggregate single-hop equalities by their object via the shared owner-grouping primitive;
-        # conditions that are not such an equality (``_as_assignment`` → ``None``) are the remainder.
+        # conditions that are not such an equality (``_classify_equality`` → ``None``) are the remainder.
+        predicted = [
+            attribute_match
+            for attribute_match in match._matches_with_variables_
+            if attribute_match.is_assigned_to_ellipsis
+            and attribute_match.index_access is None
+        ]
+        classified = {
+            **{
+                id(condition): self._classify_equality(condition=condition)
+                for condition in match._conditions_
+            },
+            **{
+                id(attribute_match): self._classify_predicted_attribute(
+                    attribute_match=attribute_match
+                )
+                for attribute_match in predicted
+            },
+        }
         owner_groups, other = group_by_owner(
-            list(match._conditions_),
-            lambda condition: self._as_assignment(condition=condition),
+            [*match._conditions_, *predicted], lambda item: classified[id(item)]
         )
         groups = [
             AttributeGroup(object=group.owner, assignments=group.items)
@@ -169,21 +196,43 @@ class MatchPlanner(Planner[Match, MatchPlan]):
         )
 
     @staticmethod
-    def _as_assignment(
+    def _classify_predicted_attribute(
+        *,
+        attribute_match: AttributeMatch,
+    ) -> OwnedPayload[AttributeAssignment]:
+        """
+        :param attribute_match: An attribute, not an element of a list, the pattern
+            assigns ``...``.
+        :return: The assignment, owned by the attribute's immediate owner, as
+            :meth:`_classify_equality` groups an equality.
+        """
+        chain, root = walk_chain(attribute_match.attribute)
+        return OwnedPayload(
+            owner=chain[-2] if len(chain) >= 2 else root,
+            payload=AttributeAssignment(
+                attribute=chain[-1],
+                value=attribute_match.assigned_variable,
+                is_predicted=True,
+                comparator=None,
+            ),
+        )
+
+    @staticmethod
+    def _classify_equality(
         *,
         condition: SymbolicExpression,
-    ) -> tuple[SymbolicExpression, AttributeAssignment] | None:
+    ) -> OwnedPayload[AttributeAssignment] | None:
         """
         :param condition: A construction-pattern condition.
-        :return: ``(object, assignment)`` when *condition* is an attribute equality
+        :return: The assignment, owned by its object, when *condition* is an attribute equality
             (``object.attr == value``) — grouping by the attribute's immediate owner so a nested
             match's attributes aggregate per sub-object (``pose.position.x/y/z`` group under
             ``pose.position``) — else ``None`` (a non-equality or non-attribute condition).
 
-        >>> MatchPlanner._as_assignment(condition=variable(Robot, []).battery > 50) is None
+        >>> MatchPlanner._classify_equality(condition=variable(Robot, []).battery > 50) is None
         True
-        >>> owner, assignment = MatchPlanner._as_assignment(condition=variable(Robot, []).name == "R2")
-        >>> assignment.is_predicted
+        >>> owned = MatchPlanner._classify_equality(condition=variable(Robot, []).name == "R2")
+        >>> owned.payload.is_predicted
         False
         """
         if not (
@@ -195,12 +244,13 @@ class MatchPlanner(Planner[Match, MatchPlan]):
             return None
         # The attribute's owner is the previous hop (``pose.position`` for ``pose.position.x``), or
         # the chain root for a direct attribute (``pose.frame``); group the assignments by it.
-        owner = chain[-2] if len(chain) >= 2 else root
         value = condition.right
-        is_predicted = isinstance(value, Literal) and value._value_ is Ellipsis
-        return owner, AttributeAssignment(
-            attribute=chain[-1],
-            value=value,
-            is_predicted=is_predicted,
-            comparator=condition,
+        return OwnedPayload(
+            owner=chain[-2] if len(chain) >= 2 else root,
+            payload=AttributeAssignment(
+                attribute=chain[-1],
+                value=value,
+                is_predicted=isinstance(value, Literal) and value._value_ is Ellipsis,
+                comparator=condition,
+            ),
         )

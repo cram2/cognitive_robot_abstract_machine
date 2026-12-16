@@ -202,18 +202,9 @@ class ServerStateMonitor(EndedByOwner, StatechartNode):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class ResultObservingTask(
-    ActionServerTask[
-        JsonAction, JsonAction.Goal, JsonAction.Result, JsonAction.Feedback
-    ]
-):
+class ResultObservingTask(ActionServerTask[JsonAction]):
     """
     Sends an empty goal and takes any result to report it reached, or not reached.
-    """
-
-    message_type: type[JsonAction] = field(default=JsonAction, kw_only=True)
-    """
-    The action the task sends its goal through.
     """
 
     any_result_reports_goal_reached: bool = True
@@ -693,7 +684,6 @@ def test_a_navigation_task_observes_unknown_until_its_goal_is_answered(
     """
     task = NavigateActionServerTask(
         action_topic=GoalTopic.NAVIGATION,
-        message_type=NavigateToPose,
         target_pose=Pose3Dimensional.from_xyz_rpy(
             x=1.0, reference_frame=prismatic_bot.root
         ),

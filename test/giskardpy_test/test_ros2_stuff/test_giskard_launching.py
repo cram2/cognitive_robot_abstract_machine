@@ -68,6 +68,8 @@ class GiskardBuiltOnItsNode:
             world_source=WorldWithMinimalRobot(world=self.world),
             robot_interface_config=InterruptedWhileIdleInterface(),
             server_config=GiskardServerConfig(),
+            publishes_visualization_markers=False,
+            existing_tf_waiting_time=0,
             qp_controller_config=QPControllerConfig(target_frequency=50),
         )
 

@@ -43,9 +43,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.ga
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
-    SymbolicEncoding,
-)
 
 from .test_region_graph import continuous_variables, target
 
@@ -229,11 +226,10 @@ class SeparatedCategories:
             per category.
         """
         predicted_column = self.circuit.variables.index(self.predicted_variable)
-        hashes = SymbolicEncoding(variable=self.predicted_variable).hashes
         joint = []
-        for label in range(len(hashes)):
+        for label in range(len(self.predicted_variable.domain.all_elements)):
             candidate = self.data.copy()
-            candidate[:, predicted_column] = hashes[label]
+            candidate[:, predicted_column] = label
             joint.append(np.asarray(self.circuit.log_likelihood(events=candidate)))
         return np.stack(joint, axis=1)
 
@@ -256,8 +252,6 @@ def separated_categories(target) -> SeparatedCategories:
     rows = generator.normal(size=(400, 4)) * 0.3 + (2.0 * labels - 1.0)[:, None]
     predicted_column = circuit.variables.index(target)
     data = np.insert(rows, predicted_column, labels, axis=1)
-    # hashes do not survive single precision, so the rows stay numpy until encoded
-    data[:, predicted_column] = SymbolicEncoding(variable=target).hashes[labels]
     return SeparatedCategories(
         circuit=circuit, data=data, labels=labels, predicted_variable=target
     )
@@ -284,7 +278,7 @@ def test_cross_entropy_is_the_negative_log_probability_of_the_category_given_the
     assert float(
         loss.evaluate(
             layer=circuit.root,
-            arguments=(circuit.encoded(events=separated_categories.data),),
+            arguments=(separated_categories.data,),
         )
     ) == pytest.approx(float(expected), rel=1e-5)
 
@@ -301,12 +295,12 @@ def test_the_cross_entropy_of_a_torch_circuit_is_the_one_of_its_jax_circuit(
         predicted_variable=separated_categories.predicted_variable,
         variables=circuit.variables,
     )
-    encoded = circuit.encoded(events=separated_categories.data)
+    data = separated_categories.data
     torch_circuit = circuit.to_namespace(namespace=array_namespace(torch.zeros(0)))
     assert float(
-        loss.evaluate(layer=torch_circuit.root, arguments=(torch.asarray(encoded),))
+        loss.evaluate(layer=torch_circuit.root, arguments=(torch.asarray(data),))
     ) == pytest.approx(
-        float(loss.evaluate(layer=circuit.root, arguments=(encoded,))), rel=1e-5
+        float(loss.evaluate(layer=circuit.root, arguments=(data,))), rel=1e-5
     )
 
 
