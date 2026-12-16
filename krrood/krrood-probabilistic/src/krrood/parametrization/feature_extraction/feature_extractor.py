@@ -293,7 +293,9 @@ class FeatureExtractor:
 
             symbolic_attribute = getattr(symbolic_root, column.name)
             symbolic_attribute._type_ = FeatureExtractor._type_of_column_value(
-                column=column, value=value, owner=type(instance)
+                column=column,
+                value=value,
+                owner=get_alternative_mapping(type(instance)) or type(instance),
             )
             result.append(symbolic_attribute)
         return result
@@ -447,7 +449,8 @@ class FeatureExtractor:
     ) -> None:
         """
         Make every column of a feature of an enumeration hold its members, also of an
-        enumeration whose members are numbers, which the frame would store as numbers.
+        enumeration whose members are numbers, which the frame would store as numbers; a
+        missing value stays missing.
 
         :param df: A dataframe of rows of the features.
         :param column_names: The column of every feature, in the order of
@@ -456,7 +459,10 @@ class FeatureExtractor:
         for feature, column in zip(self.features, column_names):
             if isinstance(feature._type_, enum.EnumType):
                 df[column] = pd.Series(
-                    [feature._type_(value) for value in df[column]],
+                    [
+                        value if pd.isna(value) else feature._type_(value)
+                        for value in df[column]
+                    ],
                     index=df.index,
                     dtype=object,
                 )

@@ -532,6 +532,44 @@ class PresetGripMapping(AlternativeMapping[PresetGrip]):
 
 
 @dataclass(kw_only=True, eq=False)
+class Search:
+    """
+    A search for an item, which holds a made up item of the class searched for.
+    """
+
+    target: InspectedItem
+    """
+    An item of the class searched for.
+    """
+
+    @property
+    def target_class(self) -> type[InspectedItem]:
+        """
+        The class of the item searched for.
+        """
+        return type(self.target)
+
+
+@dataclass(kw_only=True, eq=False)
+class SearchMapping(AlternativeMapping[Search]):
+    """
+    A stored search, by the class of its target alone.
+    """
+
+    target_class: type[InspectedItem]
+    """
+    The class of the item searched for.
+    """
+
+    @classmethod
+    def from_domain_object(cls, *, obj: Search) -> Self:
+        return cls(target_class=type(obj.target))
+
+    def to_domain_object(self) -> Search:
+        return Search(target=self.target_class())
+
+
+@dataclass(kw_only=True, eq=False)
 class GripStep(PlanStep):
     """
     Commands a gripper into a grip.

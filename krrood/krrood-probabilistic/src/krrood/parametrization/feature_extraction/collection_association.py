@@ -156,10 +156,12 @@ class CollectionAssociation(Association):
         """
         :param query: A query of the owner class that states the relation.
         :return: What the query states for the relation: its collection of parts, or,
-            for a relation of one part, a list of that part.
+            for a relation of one part, a list of that part; none if it states ``None``.
         """
         stated = query._kwargs_[self.wrapped_field.name]
-        return [stated] if self.holds_one_part else stated
+        if not self.holds_one_part:
+            return stated
+        return [] if stated is None else [stated]
 
     def part_classes_stated_in(self, *, query: Match) -> list[type]:
         """

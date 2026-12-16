@@ -8,6 +8,7 @@ step.
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from krrood.entity_query_language.factories import a
@@ -37,6 +38,12 @@ from krrood.random_events.variable import Continuous, Symbolic
 
 from ..dataset.plan_step_grippers import GripperFeatures, GripperRack, TwinGripperRack
 from ..dataset.plan_steps import (
+    Bowl,
+    Cup,
+    InspectedItem,
+    InspectionRound,
+    Search,
+    TurnPlanWriter,
     DriveStep,
     GraspStep,
     GripPlanWriter,
@@ -170,7 +177,50 @@ def test_the_part_of_a_relation_of_one_part_is_learned_by_its_template():
     } == {"pace"}
 
 
+def test_a_relation_of_one_part_stated_as_none_states_no_part():
+    patrols = [plan.steps[0] for plan in PatrolPlanWriter().plans(count=4, seed=0)]
+    (relation,) = CollectionAssociation.relations_holding_parts(
+        owner_class=PatrolStep, instances=patrols
+    )
+    assert relation.stated_parts_in(query=a(PatrolStep)(inspection_round=None)) == []
+
+
+def test_a_relation_of_one_part_states_its_part_as_a_list_of_it():
+    patrols = [plan.steps[0] for plan in PatrolPlanWriter().plans(count=4, seed=0)]
+    (relation,) = CollectionAssociation.relations_holding_parts(
+        owner_class=PatrolStep, instances=patrols
+    )
+    inspection_round = a(InspectionRound)()
+    assert relation.stated_parts_in(
+        query=a(PatrolStep)(inspection_round=inspection_round)
+    ) == [inspection_round]
+
+
+# %% enumeration features
+
+
+def test_a_missing_value_of_an_enumeration_feature_stays_missing():
+    turns = [plan.steps[0] for plan in TurnPlanWriter().plans(count=4, seed=0)]
+    extractor = FeatureExtractor.from_instances(instances=turns)
+    names = [
+        feature.get_clean_name_from_mapped_variable() for feature in extractor.features
+    ]
+    speed_column = names.index("speed")
+    rows = [extractor.apply_mapping(instance=turn) for turn in turns[:2]]
+    rows[1][speed_column] = None
+    dataframe = pd.DataFrame(columns=names, data=rows)
+    extractor.hold_enumeration_members(df=dataframe, column_names=names)
+    assert dataframe["speed"][0] is turns[0].speed
+    assert pd.isna(dataframe["speed"][1])
+
+
 # %% classes stored through an alternative mapping
+
+
+def test_a_column_of_classes_of_a_mapping_ranges_over_the_classes_its_hint_allows():
+    searches = [Search(target=Cup()), Search(target=Bowl())]
+    (feature,) = FeatureExtractor.from_instances(instances=searches).features
+    assert feature._type_ == type[InspectedItem]
 
 
 def test_a_class_stored_through_a_mapping_is_learned_by_the_fields_of_the_mapping():
