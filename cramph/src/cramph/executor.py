@@ -162,8 +162,9 @@ class SteppedSimulationPacer(Pacer):
 
     simulation: MujocoSim
     """
-    The simulation to step; it has to be started with :meth:`~semantic_digit
-    al_twin.adapters.multi_sim.MujocoSim.start_stepped_simulation` already.
+    The simulation to step; it has to be started with
+    :meth:`~semantic_digital_twin.adapters.multi_sim.MujocoSim.start_stepped_simulation`
+    already.
     """
 
     standstill_velocity: float = 0.01

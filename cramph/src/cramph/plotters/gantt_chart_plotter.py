@@ -267,7 +267,7 @@ class HistoryGanttChartPlotter:
         self, *, ordered_nodes: list[StatechartNode]
     ) -> tuple[plt.Axes, plt.Axes]:
         """
-        Builds a subplot layout with a main axis and a fixed-width final- state axis for
+        Builds a subplot layout with a main axis and a fixed-width final-state axis for
         the visualization of statechart nodes. Adaptively calculates layout dimensions,
         padding, and margins to ensure proper alignment and display of node labels.
 

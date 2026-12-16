@@ -596,8 +596,8 @@ class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
     simulation: MujocoSim = field(kw_only=True)
     """
     The physically simulated world the plan is performed in; it has to be started with
-    :meth:`~semantic_digital_twin.adapters.multi_sim.MujocoSim.sta
-    rt_stepped_simulation` already.
+    :meth:`~semantic_digital_twin.adapters.multi_sim.MujocoSim.start_stepped_simulation`
+    already.
     """
 
     pacer: SteppedSimulationPacer = field(init=False)

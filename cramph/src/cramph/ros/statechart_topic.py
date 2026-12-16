@@ -88,8 +88,8 @@ class StatechartSynchronizerOnTopic(StatechartSynchronizer):
 
     def record_divergence(self, *, divergence: DivergedFromPublisherError) -> None:
         """
-        Also logs `divergence` on the node of :attr:`topic`, see :meth:`~krr
-        ood_synchronization.stream_participants.StreamReceiver.record_divergenc e`.
+        Also logs `divergence` on the node of :attr:`topic`, see
+        :meth:`~krrood_synchronization.stream_participants.StreamReceiver.record_divergence`.
         """
         super().record_divergence(divergence=divergence)
         self.topic.log_divergence(divergence=divergence)
