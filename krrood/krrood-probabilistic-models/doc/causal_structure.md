@@ -103,9 +103,10 @@ supplies or checks that set. Estimation stays in the circuit; nothing in
   column whose edges point away from it, so an edge from the context marks a mechanism
   that changes. It assumes any hidden common cause is a function of the context;
   causal-learn does not implement phase 3, orientation by independent changes.
-  `learning.FastCausalInferenceStructureLearner` and
-  `learning.RepetitiveCausalDiscoveryStructureLearner` allow hidden confounders, see
-  {ref}`section:hidden-confounders`.
+  `learning.FastCausalInferenceStructureLearner`,
+  `learning.RepetitiveCausalDiscoveryStructureLearner` and
+  `learning.CausalAdditiveModelWithUnobservedVariablesStructureLearner` allow hidden
+  confounders, see {ref}`section:hidden-confounders`.
   `learning.RelationalCausalStructureLearner` does the same with any learner on a
   relational circuit's class table and part tables. A part attribute becomes one node for every
   part of its collection. The learned edges are kept as causal relations of the class
@@ -237,6 +238,19 @@ whose cause may be confounded is refused. The graph of the true graph that RCD a
 is `DirectedGraphWithHiddenNodes.latent_projection`. RCD takes no tiers and no required
 or forbidden edges; each raises `UnsupportedEdgeConstraints`. It refuses columns of at
 most ten distinct values, as DirectLiNGAM does.
+
+**Nonlinear additive data.**
+`learning.CausalAdditiveModelWithUnobservedVariablesStructureLearner` runs causal
+additive models with unobserved variables (CAM-UV) {cite:p}`maeda2021causal` on
+continuous columns where each variable is a sum of one nonlinear function per parent,
+recorded or hidden, plus independent noise. It regresses each variable on small sets of
+others with additive models and tests the residuals' independence; a pair neither of
+which is the other's parent but whose residuals stay dependent becomes a bidirected
+edge of the same `mixed_graph.AcyclicDirectedMixedGraph`. Such a pair may share a hidden
+common cause or be joined by a causal path through a hidden variable, which CAM-UV
+cannot tell apart; the member graphs of a bidirected edge hold either. It runs its own
+search, since causal-learn's needs pygam, and takes no tiers and no required or
+forbidden edges.
 
 **Relational circuits.** A union of PAGs learned from overlapping tables is no PAG, and a
 part table's rows are not independent. The relational learner therefore learns one
