@@ -218,3 +218,31 @@ def linear_uniform_chain(row_count: int = 2000, seed: int = 0) -> pd.DataFrame:
     b = 2 * a + random_state.uniform(-1, 1, row_count)
     c = -1.5 * b + random_state.uniform(-1, 1, row_count)
     return pd.DataFrame({"A": a, "B": b, "C": c})
+
+
+def hidden_confounder_of_a_child(row_count: int = 1000, seed: int = 0) -> pd.DataFrame:
+    """
+    :return: Rows of A → B, L → B, L → C without the column of L, each linear in its
+        parents with the cube of Gaussian noise, the noise of Maeda and Shimizu's
+        simulations.
+    """
+    random_state = np.random.default_rng(seed)
+
+    def noise() -> np.ndarray:
+        return random_state.normal(0.0, np.sqrt(0.5), row_count) ** 3
+
+    a, hidden = noise(), noise()
+    b = 0.8 * a + 0.8 * hidden + noise()
+    c = -0.8 * hidden + noise()
+    return pd.DataFrame({"A": a, "B": b, "C": c})
+
+
+def linear_uniform_collider(row_count: int = 1000, seed: int = 0) -> pd.DataFrame:
+    """
+    :return: Rows of A, B, C, D and E each causing F, each uniform and F their sum plus
+        uniform noise, so that F looks Gaussian to a test of normality.
+    """
+    random_state = np.random.default_rng(seed)
+    causes = {name: random_state.uniform(-1, 1, row_count) for name in "ABCDE"}
+    child = sum(causes.values()) + random_state.uniform(-1, 1, row_count)
+    return pd.DataFrame({**causes, "F": child})

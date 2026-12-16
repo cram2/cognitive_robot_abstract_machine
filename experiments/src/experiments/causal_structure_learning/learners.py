@@ -20,7 +20,9 @@ from krrood.probabilistic_models.causal_structure.learning import (
     GreedyEquivalenceSearchStructureLearner,
     GreedyRelaxationsOfTheSparsestPermutationStructureLearner,
     PeterClarkStructureLearner,
+    RepetitiveCausalDiscoveryStructureLearner,
 )
+from krrood.probabilistic_models.causal_structure.graph import CausalGraph
 
 from experiments.causal_structure_learning.datasets import (
     DatasetSpecification,
@@ -137,6 +139,18 @@ class BenchmarkLearner(StrEnum):
     graph itself under linear relations with non-Gaussian noise.
     """
 
+    REPETITIVE_CAUSAL_DISCOVERY = "RCD"
+    """
+    Repetitive causal discovery :cite:p:`maeda2020rcd` on numbers, which allows hidden
+    common causes under linear relations with non-Gaussian noise.
+    """
+
+    REPETITIVE_CAUSAL_DISCOVERY_WITHOUT_NORMALITY_TEST = "RCD, no normality test"
+    """
+    Repetitive causal discovery taking every variable as non-Gaussian, as its
+    assumptions say, rather than testing each for normality first.
+    """
+
     CHANGING_DISTRIBUTION_G_SQUARED = "CD-NOD phases 1–2 (G²)"
     """
     Phases 1 and 2 of CD-NOD :cite:p:`huang2020causal` with the G² test, the regime as
@@ -203,34 +217,25 @@ class BenchmarkLearner(StrEnum):
     @property
     def allows_hidden_causes(self) -> bool:
         """
-        :return: Whether the learner's graph allows hidden common causes.
+        :return: Whether the learner's graph allows hidden common causes, as every kind
+            of graph but :class:`CausalGraph` does.
         """
-        return self not in (
-            BenchmarkLearner.PETER_CLARK_G_SQUARED,
-            BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_BAYESIAN_DIRICHLET,
-            BenchmarkLearner.GREEDY_RELAXATIONS_BAYESIAN_DIRICHLET,
-            BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_BAYESIAN_DIRICHLET,
-            BenchmarkLearner.PETER_CLARK_FISHER_Z,
-            BenchmarkLearner.PETER_CLARK_KERNEL,
-            BenchmarkLearner.PETER_CLARK_RANDOMIZED_KERNEL,
-            BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_INFORMATION_CRITERION,
-            BenchmarkLearner.GREEDY_RELAXATIONS_INFORMATION_CRITERION,
-            BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_INFORMATION_CRITERION,
-            BenchmarkLearner.EXACT_SEARCH_INFORMATION_CRITERION,
-            BenchmarkLearner.CHANGING_DISTRIBUTION_G_SQUARED,
-            BenchmarkLearner.DIRECT_LINEAR_NON_GAUSSIAN,
-        )
+        return not issubclass(self.learner().graph_class, CausalGraph)
 
     @property
     def assumed_mechanisms(self) -> set[Mechanism]:
         """
         :return: The mechanisms the assumptions of the learner's test or score cover:
             linear Gaussian ones for Fisher's z and the information criterion, linear
-            non-Gaussian ones for DirectLiNGAM, every continuous one for the kernel
-            tests, the discrete ones otherwise.
+            non-Gaussian ones for DirectLiNGAM and RCD, every continuous one for the
+            kernel tests, the discrete ones otherwise.
         """
         match self:
-            case BenchmarkLearner.DIRECT_LINEAR_NON_GAUSSIAN:
+            case (
+                BenchmarkLearner.DIRECT_LINEAR_NON_GAUSSIAN
+                | BenchmarkLearner.REPETITIVE_CAUSAL_DISCOVERY
+                | BenchmarkLearner.REPETITIVE_CAUSAL_DISCOVERY_WITHOUT_NORMALITY_TEST
+            ):
                 return {Mechanism.LINEAR_NON_GAUSSIAN}
             case (
                 BenchmarkLearner.PETER_CLARK_FISHER_Z
@@ -276,6 +281,12 @@ class BenchmarkLearner(StrEnum):
                 return ExactScoreSearchStructureLearner()
             case BenchmarkLearner.DIRECT_LINEAR_NON_GAUSSIAN:
                 return DirectLinearNonGaussianStructureLearner()
+            case BenchmarkLearner.REPETITIVE_CAUSAL_DISCOVERY:
+                return RepetitiveCausalDiscoveryStructureLearner()
+            case BenchmarkLearner.REPETITIVE_CAUSAL_DISCOVERY_WITHOUT_NORMALITY_TEST:
+                return RepetitiveCausalDiscoveryStructureLearner(
+                    normality_significance_level=RepetitiveCausalDiscoveryStructureLearner.significance_level_taking_every_variable_as_non_gaussian
+                )
             case BenchmarkLearner.CHANGING_DISTRIBUTION_G_SQUARED:
                 return ChangingDistributionStructureLearner(
                     context_name=DatasetSpecification.context_name
