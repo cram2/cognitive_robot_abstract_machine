@@ -14,13 +14,21 @@ from datetime import timedelta
 
 from cramph.context import StatechartContext
 from cramph.data_types import ObservationStateValue
-from cramph.executor import NoPacing, RealTimePacer, StatechartExecutor
+from cramph.executor import (
+    ExecutorExtension,
+    NoPacing,
+    RealTimePacer,
+    StatechartExecutor,
+)
 from cramph.node import EndedByOwner, StatechartNode, SucceedsOnObservingTrue
 from cramph.statechart import Statechart
 from robokudo.cas import CAS
 from robokudo.statechart.analysis_engine import StatechartEngine
 from robokudo.statechart.executor import PerceptionExecutor
-from robokudo.statechart.executor_extensions import VisualizationExecutorExtension
+from robokudo.statechart.executor_extensions import (
+    ManualRestartExtension,
+    VisualizationExecutorExtension,
+)
 from robokudo.statechart.nodes import (
     AnnotatorNode,
     AnnotatorVisualizationBuffer,
@@ -285,6 +293,7 @@ def compile_perception_executor(
     visualization: PerceptionVisualizationContext,
     world: World | None = None,
     once: bool = False,
+    continuous: bool = True,
     stop_requested: Callable[[], bool] = lambda: False,
     tick_rate: float | None = None,
 ) -> PerceptionExecutor:
@@ -294,6 +303,7 @@ def compile_perception_executor(
 
     :param world: The world of the statechart, an empty one if not given.
     :param once: Whether the statechart ends after the first run of the pipeline.
+    :param continuous: Whether to restart automatically.
     :param stop_requested: Whether the host has asked to end the chart.
     :param tick_rate: The ticks per second of wall clock time the executor holds,
         ticking as fast as it can if not given.
@@ -303,15 +313,29 @@ def compile_perception_executor(
         tick_duration=None if tick_rate is None else 1 / tick_rate,
     )
     context.add_extension(extension=visualization)
+    extensions: list[ExecutorExtension] = [
+        VisualizationExecutorExtension(visualization=visualization)
+    ]
+    if not once and not continuous:
+        extensions.append(
+            ManualRestartExtension(
+                pipeline=engine.pipeline,
+                visualization=visualization,
+                stop_requested=stop_requested,
+            )
+        )
     executor = PerceptionExecutor(
         context=context,
         cameras=engine.cameras,
-        extensions=[VisualizationExecutorExtension(visualization=visualization)],
+        extensions=extensions,
         pacer=NoPacing() if tick_rate is None else RealTimePacer(),
     )
     executor.compile(
         statechart=engine.create_statechart(
-            context=executor.context, once=once, stop_requested=stop_requested
+            context=executor.context,
+            once=once,
+            continuous=continuous,
+            stop_requested=stop_requested,
         )
     )
     return executor

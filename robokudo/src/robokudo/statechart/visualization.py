@@ -255,6 +255,9 @@ class PerceptionVisualizationContext(ContextExtension):
     _inputs: deque[AnnotatorInput] = field(default_factory=deque, init=False)
     """Input queued for delivery before the next tick."""
 
+    _triggers: set[str] = field(default_factory=set, init=False)
+    """Pipelines the viewer asked to run again."""
+
     @property
     def snapshots(self) -> tuple[PipelineSnapshot, ...]:
         """Latest published output of each pipeline with a redraw."""
@@ -386,3 +389,12 @@ class PerceptionVisualizationContext(ContextExtension):
                 pipelines[addressed.pipeline_view_name].deliver_input(
                     addressed=addressed
                 )
+
+    def request_trigger(self, *, pipeline_view_name: str) -> None:
+        """Queue a request for the selected pipeline to run again."""
+        self._triggers.add(pipeline_view_name)
+
+    def take_triggers(self) -> set[str]:
+        """Consume trigger requests at the beginning of a tick."""
+        triggers, self._triggers = self._triggers, set()
+        return triggers

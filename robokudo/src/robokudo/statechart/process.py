@@ -31,6 +31,7 @@ from robokudo.statechart.exceptions import (
 )
 from robokudo.statechart.executor import PerceptionExecutor
 from robokudo.statechart.executor_extensions import (
+    ManualRestartExtension,
     ViewerExecutorExtension,
     VisualizationExecutorExtension,
 )
@@ -39,6 +40,7 @@ from robokudo.vis.statechart_viewers import RosImageOutputs, StatechartViewers
 
 if TYPE_CHECKING:
     from cramph.data_types import LifeCycleValue
+    from cramph.executor import ExecutorExtension
     from cramph.statechart import Statechart
     from rclpy.node import Node
 
@@ -89,6 +91,11 @@ class StatechartRoboKudo:
     enable_open3d: bool = True
     """
     Whether to open an Open3D view alongside the image view.
+    """
+
+    continuous: bool = True
+    """
+    Whether a completed pass starts another automatically.
     """
 
     once: bool = False
@@ -178,6 +185,7 @@ class StatechartRoboKudo:
                     visualization=visualization,
                     ros_images=RosImageOutputs(node=self.node),
                     enable_open3d=self.enable_open3d,
+                    manual=not self.once and not self.continuous,
                 )
                 cleanup.callback(viewers.close)
             viewer_extension = ViewerExecutorExtension(
@@ -188,19 +196,29 @@ class StatechartRoboKudo:
                 cleanup.callback(camera.close)
             context = StatechartContext(world=world, tick_duration=1 / self.tick_rate)
             context.add_extension(extension=visualization)
+            extensions: list[ExecutorExtension] = [
+                VisualizationExecutorExtension(visualization=visualization),
+                viewer_extension,
+            ]
+            if not self.once and not self.continuous:
+                extensions.append(
+                    ManualRestartExtension(
+                        pipeline=engine.pipeline,
+                        visualization=visualization,
+                        stop_requested=self._should_stop,
+                    )
+                )
             executor = PerceptionExecutor(
                 context=context,
                 cameras=engine.cameras,
-                extensions=[
-                    VisualizationExecutorExtension(visualization=visualization),
-                    viewer_extension,
-                ],
+                extensions=extensions,
                 pacer=RealTimePacer(),
             )
             executor.compile(
                 statechart=engine.create_statechart(
                     context=executor.context,
                     once=self.once,
+                    continuous=self.continuous,
                     stop_requested=self._should_stop,
                 )
             )

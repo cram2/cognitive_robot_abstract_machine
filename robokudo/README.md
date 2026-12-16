@@ -48,6 +48,7 @@ runs its pipeline on every new frame until you stop it with Escape or Ctrl+C.
 
 | Option                            | Effect                                                                     |
 |-----------------------------------|----------------------------------------------------------------------------|
+| `_manual`                         | Process one frame, then press Space for each new pass                     |
 | `_once`                           | Process one frame and exit, with exit code 0 if the pipeline succeeded     |
 | `_headless`                       | Open no windows and publish no annotator images                            |
 | `_no3d`                           | Open no Open3D window                                                      |

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 # %% Imports
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from cramph.executor import TickingExecutorExtension
 from typing_extensions import TYPE_CHECKING
@@ -15,6 +15,8 @@ from robokudo.statechart.nodes import AnnotatorNode, PerceptionPipeline
 from robokudo.statechart.visualization import PerceptionVisualizationContext
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from cramph.executor import Executor, StatechartExecutor
     from cramph.visualization import RvizVisualization
 
@@ -63,6 +65,47 @@ class VisualizationExecutorExtension(TickingExecutorExtension):
         :meth:`~cramph.executor.TickingExecutorExtension.after_tick`.
         """
         self.visualization.publish_pending()
+
+
+# %% Manual restart
+
+
+@dataclass(kw_only=True)
+class ManualRestartExtension(TickingExecutorExtension):
+    """
+    Restart the entry pipeline once it ends and the viewer requests another pass.
+    """
+
+    pipeline: PerceptionPipeline
+    """
+    Entry pipeline eligible for repetition.
+    """
+
+    visualization: PerceptionVisualizationContext
+    """
+    Source of requests to process another frame.
+    """
+
+    stop_requested: Callable[[], bool] | None = None
+    """
+    Whether the host has asked to shut down.
+    """
+
+    _restart_requested: bool = field(default=False, init=False)
+    """
+    Whether a trigger is waiting for the current pass to finish.
+    """
+
+    def before_tick(self, *, executor: StatechartExecutor) -> None:
+        """
+        Apply a pending manual restart at :meth:`TickingExecutorExtension.before_tick`.
+        """
+        if self.stop_requested is not None and self.stop_requested():
+            return
+        self._restart_requested |= bool(self.visualization.take_triggers())
+        if self._restart_requested and self.pipeline.life_cycle_state.is_terminal:
+            executor.statechart.request_reset(node=self.pipeline)
+            self._restart_requested = False
 
 
 # %% Viewer integration

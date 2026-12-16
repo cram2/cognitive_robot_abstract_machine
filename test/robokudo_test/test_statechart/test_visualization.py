@@ -156,10 +156,15 @@ def compile_chart(
     """Compile the configured test chart and register its executor cleanup."""
     with ExitStack() as cleanup:
 
-        def compile_executor(*, once: bool = False) -> StatechartExecutor:
+        def compile_executor(
+            *, once: bool = False, continuous: bool = True
+        ) -> StatechartExecutor:
             """Compile a chart running its pipeline once or after every run."""
             executor = compile_perception_executor(
-                engine=engine, visualization=visualization, once=once
+                engine=engine,
+                visualization=visualization,
+                once=once,
+                continuous=continuous,
             )
             cleanup.callback(executor.finish_run)
             return executor
@@ -313,6 +318,31 @@ def test_continuous_mode_remains_available_under_both_invocations(
 
     (snapshot,) = visualization.snapshots
     assert snapshot.run_number == 2
+
+
+def test_manual_mode_waits_for_a_trigger_after_the_first_pass(
+    compile_chart: Callable[..., StatechartExecutor],
+    engine: StatechartEngine,
+    visualization: PerceptionVisualizationContext,
+    desktop_viewers: StatechartViewers,
+) -> None:
+    """
+    Manual mode leaves the first result visible until the user reruns the entry.
+    """
+    executor = compile_chart(
+        continuous=parse_options(arguments=[MainOption.MANUAL]).continuous
+    )
+    tick_to_publication(executor=executor, visualization=visualization)
+    (first,) = visualization.snapshots
+
+    for _ in range(10):
+        executor.tick()
+
+    assert visualization.snapshots == (first,)
+    assert engine.pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
+    desktop_viewers.manual = True
+    desktop_viewers.handle_key(view=PipelineView(snapshot=first), key=ord(" "))
+    tick_to_publication(executor=executor, visualization=visualization, run_number=2)
 
 
 def test_a_successful_pipeline_publishes_detached_outputs(
