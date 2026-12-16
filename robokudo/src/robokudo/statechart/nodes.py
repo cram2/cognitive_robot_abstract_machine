@@ -77,6 +77,13 @@ class PerceptionPipeline(Sequence):
         """
         return self.context.require_extension(extension_type=PerceptionContext)
 
+    @property
+    def visualization_context(self) -> PerceptionVisualizationContext | None:
+        """
+        The context extension that tracks this pipeline's viewer output, when present.
+        """
+        return self.context.get_extension(extension_type=PerceptionVisualizationContext)
+
     def find_camera_interface(self) -> CameraInterface:
         """
         :return: The interface of the camera this pipeline reads.
@@ -112,9 +119,7 @@ class PerceptionPipeline(Sequence):
         """
         super().on_start()
         self.perception_context.drop_cas(pipeline=self)
-        visualization = self.context.get_extension(
-            extension_type=PerceptionVisualizationContext
-        )
+        visualization = self.visualization_context
         if visualization is not None:
             visualization.pipelines[self].start_run()
 
@@ -124,9 +129,7 @@ class PerceptionPipeline(Sequence):
         :meth:`~cramph.node.StatechartNode.on_end`.
         """
         super().on_end()
-        visualization = self.context.get_extension(
-            extension_type=PerceptionVisualizationContext
-        )
+        visualization = self.visualization_context
         if visualization is None:
             return
         output = visualization.pipelines[self]
@@ -143,9 +146,7 @@ class PerceptionPipeline(Sequence):
         :meth:`~cramph.node.StatechartNode.on_reset`.
         """
         super().on_reset()
-        visualization = self.context.get_extension(
-            extension_type=PerceptionVisualizationContext
-        )
+        visualization = self.visualization_context
         if visualization is not None:
             visualization.pipelines[self].accepts_input = False
 
@@ -315,12 +316,11 @@ class AnnotatorNode(
         output = visualization_buffer.output
         if output is None:
             return
-        visualization = self.context.get_extension(
-            extension_type=PerceptionVisualizationContext
-        )
+        pipeline = self.find_perception_pipeline()
+        visualization = pipeline.visualization_context
         if visualization is not None:
             visualization.store_annotator_visualization(
-                pipeline=self.find_perception_pipeline(), annotator=self, buffer=output
+                pipeline=pipeline, annotator=self, buffer=output
             )
 
     @abstractmethod
