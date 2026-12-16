@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import math
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pytest
-from typing_extensions import List, Optional, Sequence
+from typing_extensions import Dict, List, Optional, Sequence
 
 from cramera_bridge.exceptions import UnknownPerceptionImage
 from cramera_bridge.live.bundles import LiveBundleWriter, PlanTrees
@@ -20,9 +20,11 @@ from cramera_bridge.live.perception_images import (
     FARTHEST_SURFACE,
     PERCEIVED_OUTLINE,
     PerceptionCamera,
+    PerceptionImages,
     RawImage,
     SeenImage,
     WorldModelCamera,
+    bundle_file,
 )
 from cramera_bridge.performing import TaskContext
 from cramera_protocol.bundle.scene import PerceptionImageSource
@@ -260,6 +262,43 @@ class FixedCamera(PerceptionCamera):
         return [SeenImage("Annotator", PerceptionImageSource.ROBOKUDO, PNG_SIGNATURE)]
 
 
+@dataclass(kw_only=True)
+class LateCamera(PerceptionCamera):
+    """
+    Takes no image when a step ends, and hands one over later, as a camera does whose
+    images of a step arrive after it ended.
+    """
+
+    ended: Dict[str, PerceptionImages] = field(default_factory=dict)
+    """
+    Keeps the images of every step that ended, by the step's identity.
+    """
+
+    def images(
+        self, world: World, robot: object, perceived: Sequence[Body]
+    ) -> List[SeenImage]:
+        return []
+
+    def observe_ended(
+        self, *, identifier: str, perception_images: PerceptionImages
+    ) -> None:
+        self.ended[identifier] = perception_images
+
+    def hand_over(self, *, identifier: str) -> None:
+        """
+        Hand over an image of a step that ended.
+
+        :param identifier: The step's identity.
+        """
+        self.ended[identifier].observe_arrived(
+            identifier=identifier,
+            camera=self,
+            images=[
+                SeenImage("Annotator", PerceptionImageSource.ROBOKUDO, PNG_SIGNATURE)
+            ],
+        )
+
+
 @pytest.fixture
 def boxes() -> BoxWorld:
     """
@@ -448,6 +487,42 @@ def test_the_recording_keeps_the_images_as_files(
     assert image.file.startswith("perception/") and image.file.endswith(".png")
     assert (tmp_path / image.file).read_bytes() == PNG_SIGNATURE
     assert (root.images, action.images) == (None, None)
+
+
+@pytest.fixture
+def late_camera(publisher) -> LateCamera:
+    """
+    :return: The camera the publisher takes every perception step's images with, which
+        hands them over after the step ended.
+    """
+    late = LateCamera()
+    publisher.plan.images.cameras = [late]
+    return late
+
+
+def test_an_image_handed_over_after_the_plan_ended_shows_in_the_plan(
+    publisher, late_camera, detection
+):
+    step = ended(publisher, detection, LifeCycleValue.SUCCEEDED)
+    for node in (detection.action, detection.root):
+        detection.set(node, LifeCycleValue.SUCCEEDED)
+    publisher.refresh_plan()
+    publisher.end_plan(detection.executor)
+    late_camera.hand_over(identifier=step.identifier)
+    (image,) = publisher.current_plan().nodes[-1].images
+    assert (image.title, image.source) == ("Annotator", PerceptionImageSource.ROBOKUDO)
+    assert publisher.perception_image(image.file).image.png == PNG_SIGNATURE
+
+
+def test_the_recording_keeps_an_image_handed_over_after_its_step_ended(
+    publisher, late_camera, detection, tmp_path
+):
+    step = ended(publisher, detection, LifeCycleValue.SUCCEEDED)
+    late_camera.hand_over(identifier=step.identifier)
+    (plan,) = publisher.plan.performed_plans()
+    LiveBundleWriter.perception_images([plan], tmp_path)
+    (image,) = publisher.current_plan().nodes[-1].images
+    assert (tmp_path / bundle_file(image.file)).read_bytes() == PNG_SIGNATURE
 
 
 # %% images from ROS

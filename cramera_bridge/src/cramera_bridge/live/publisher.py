@@ -346,6 +346,7 @@ class LivePublisher:
         self.pacing = SnapshotPacing(clock=self.clock, interval=self.snapshot_interval)
         self.markers.change_listener = self.observe_state_change
         self.collision_checks.change_listener = self.observe_state_change
+        self.plan.images.change_listener = self.refresh_plan_images
 
     # %% simulation thread
 
@@ -530,6 +531,15 @@ class LivePublisher:
         """
         object_keys = set() if self.model is None else set(self.model.object_keys())
         return self.plan.refresh(object_keys, self.constraints.observations)
+
+    def refresh_plan_images(self) -> None:
+        """
+        Show the images a perception step was handed after it ended in the snapshot of
+        its plan, also once the plan ended; holds the world lock, so no snapshot taken
+        meanwhile replaces it.
+        """
+        with self.world_lock:
+            self.plan.refresh_images()
 
     def require_world(self) -> World:
         """
