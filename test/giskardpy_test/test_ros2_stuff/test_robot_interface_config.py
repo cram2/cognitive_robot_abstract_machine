@@ -94,6 +94,8 @@ def set_up_standalone(world_source: WorldSource) -> Giskard:
         world_source=world_source,
         robot_interface_config=StandAloneRobotInterfaceConfig(),
         server_config=GiskardServerConfig(),
+        publishes_visualization_markers=False,
+        existing_tf_waiting_time=0,
         qp_controller_config=QPControllerConfig(target_frequency=25),
     )
     giskard.setup()
@@ -202,6 +204,8 @@ def closed_loop_pr2(
         world_source=pr2_world_specification,
         robot_interface_config=interface,
         server_config=GiskardServerConfig(),
+        publishes_visualization_markers=False,
+        existing_tf_waiting_time=0,
         qp_controller_config=QPControllerConfig(target_frequency=25),
     )
 
@@ -279,6 +283,8 @@ def test_a_drive_command_without_a_drive_in_a_world_without_a_drive_raises(
         world_source=tracy_world_specification,
         robot_interface_config=DriveCommandingInterface(),
         server_config=GiskardServerConfig(),
+        publishes_visualization_markers=False,
+        existing_tf_waiting_time=0,
         qp_controller_config=QPControllerConfig(target_frequency=25),
     )
 
@@ -310,6 +316,8 @@ def pr2_reading_its_own_parts(init_background_node, pr2_world_specification) -> 
         world_source=pr2_world_specification,
         robot_interface_config=PartReadingInterface(joint_names=[PR2Joint.HEAD_PAN]),
         server_config=GiskardServerConfig(),
+        publishes_visualization_markers=False,
+        existing_tf_waiting_time=0,
         qp_controller_config=QPControllerConfig(target_frequency=25),
     )
     giskard.setup()
@@ -391,6 +399,8 @@ def pr2_reading_only_its_base(init_background_node, pr2_world_specification) -> 
         world_source=pr2_world_specification,
         robot_interface_config=BaseReadingInterface(joint_names=[PR2Joint.HEAD_PAN]),
         server_config=GiskardServerConfig(),
+        publishes_visualization_markers=False,
+        existing_tf_waiting_time=0,
         qp_controller_config=QPControllerConfig(target_frequency=25),
     )
     giskard.setup()

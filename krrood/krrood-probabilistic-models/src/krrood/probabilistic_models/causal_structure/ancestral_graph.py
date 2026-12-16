@@ -17,22 +17,11 @@ from krrood.probabilistic_models.causal_structure.graph import (
     EdgeMarkedGraph,
     GraphEdge,
     GraphNode,
+    HiddenCommonCause,
 )
 from krrood.probabilistic_models.graph import DirectedAcyclicGraph
 
 # %% the graph
-
-
-@dataclass(frozen=True, kw_only=True)
-class HiddenCommonCause:
-    """
-    A hidden variable that causes the two ends of a bidirected edge and nothing else.
-    """
-
-    edge: GraphEdge
-    """
-    The bidirected edge it stands for.
-    """
 
 
 @dataclass(eq=False, kw_only=True)
