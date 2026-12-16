@@ -213,6 +213,35 @@ def test_direct_lingams_assumptions_hold_only_for_linear_non_gaussian_columns():
     } == {Mechanism.LINEAR_NON_GAUSSIAN}
 
 
+@pytest.mark.parametrize(
+    "learner",
+    [
+        BenchmarkLearner.REPETITIVE_CAUSAL_DISCOVERY,
+        BenchmarkLearner.REPETITIVE_CAUSAL_DISCOVERY_WITHOUT_NORMALITY_TEST,
+    ],
+)
+def test_repetitive_causal_discoverys_assumptions_hold_with_hidden_causes_on_linear_non_gaussian_columns(
+    learner: BenchmarkLearner,
+):
+    specifications = [
+        DatasetSpecification(
+            mechanism=mechanism,
+            node_count=6,
+            hidden_count=hidden_count,
+            sample_count=1000,
+            seed_sequence=ComparableSeedSequence(entropy=(0,)),
+        )
+        for mechanism in Mechanism
+        for hidden_count in (0, 2)
+    ]
+
+    assert {
+        (specification.mechanism, specification.hidden_count)
+        for specification in specifications
+        if learner.assumptions_hold(specification=specification)
+    } == {(Mechanism.LINEAR_NON_GAUSSIAN, 0), (Mechanism.LINEAR_NON_GAUSSIAN, 2)}
+
+
 # %% paired tests
 
 
