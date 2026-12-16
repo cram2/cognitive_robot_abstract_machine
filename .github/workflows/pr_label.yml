@@ -2,27 +2,27 @@ name: Label pull requests
 
 # workflow_run gets a token that can label pull requests from forks, which pull_request does
 # not, and GitHub blocks pull_request_target on public repositories by default. This workflow
-# never checks out or runs the pull request's code: the labeler reads the changed files
-# through the API and .github/labeler.yml from the default branch. A fork runs its own copy
-# of the check workflow, so the pull request is looked up from the commit the check ran on,
-# and a fork can only ever label its own pull request.
+# never checks out or runs the pull request's code: it runs scripts/label_pull_request.py
+# and reads .github/framework_labels.toml from the default branch, and reads the changed
+# files through the API. A fork runs its own copy of pr_changed.yml, so the pull request is
+# looked up from the commit that workflow ran on, and a fork can only ever label its own
+# pull request.
 on:
   workflow_run:
-    workflows: ["Find API breaks in pull requests"]
+    workflows: ["Pull request changed"]
     types: [completed]
 
 permissions:
-  actions: read
   contents: read
   pull-requests: write
 
 jobs:
   label:
-    # a cancelled check was superseded by a newer commit, whose own run labels the pull request
-    if: contains(fromJSON('["success", "failure"]'), github.event.workflow_run.conclusion)
+    # a cancelled run was superseded by a newer commit, whose own run labels the pull request
+    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
-      - name: Find the pull request the check ran on
+      - name: Find the pull request the workflow ran on
         id: pull-request
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -35,24 +35,27 @@ jobs:
           fi
           echo "number=$pull_request_number" >> "$GITHUB_OUTPUT"
 
-      # sync-labels stays false, so labels set by hand are never removed
-      - uses: actions/labeler@v7
+      # the default branch, never the pull request's code
+      - uses: actions/checkout@v4
+        if: steps.pull-request.outputs.number != ''
+
+      - uses: actions/setup-python@v5
         if: steps.pull-request.outputs.number != ''
         with:
-          pr-number: ${{ steps.pull-request.outputs.number }}
+          python-version: '3.12'
 
-      - uses: actions/download-artifact@v4
-        if: steps.pull-request.outputs.number != '' && github.event.workflow_run.conclusion == 'success'
-        continue-on-error: true
-        with:
-          name: api-break
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install what the script imports
+        if: steps.pull-request.outputs.number != ''
+        run: pip install packaging typing_extensions
 
-      # like the labeler, this only adds the label, never removes it
-      - name: Add the api-break label
-        if: steps.pull-request.outputs.number != '' && hashFiles('api-break-found') != ''
+      # sets exactly the most relevant framework labels; labels that name no framework stay
+      - name: Set the framework labels
+        if: steps.pull-request.outputs.number != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PULL_REQUEST_NUMBER: ${{ steps.pull-request.outputs.number }}
-        run: gh pr edit "$PULL_REQUEST_NUMBER" --repo "${{ github.repository }}" --add-label api-break
+          # the script loads with krrood-core alone, so the job needs no install of the
+          # workspace
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/krrood/krrood-core/src
+        run: |
+          python scripts/label_pull_request.py --repository "${{ github.repository }}" \
+            --pull-request "${{ steps.pull-request.outputs.number }}"

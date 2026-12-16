@@ -1,0 +1,66 @@
+# The framework labels a pull request can carry, and the files that belong to each
+# framework. .github/workflows/pr_label.yml gives a pull request the labels of the
+# frameworks whose files it changes most lines in. A pattern matches a path the way
+# fnmatch.fnmatchcase does, so * also matches across directories. Every label must
+# exist in the repository: the workflow does not create labels.
+
+maximum_label_count = 3
+
+# %% packages
+
+[[frameworks]]
+label = "Giskard"
+path_patterns = ["giskardpy/*", "test/giskardpy_test/*"]
+
+[[frameworks]]
+label = "semDT"
+path_patterns = ["semantic_digital_twin/*", "test/semantic_digital_twin_test/*"]
+
+[[frameworks]]
+label = "KRROOD"
+path_patterns = ["krrood/*", "test/krrood_test/*"]
+
+[[frameworks]]
+label = "CoraPlex"
+path_patterns = ["coraplex/*", "test/coraplex_test/*"]
+
+[[frameworks]]
+label = "Robokudo"
+path_patterns = ["robokudo/*", "test/robokudo_test/*"]
+
+[[frameworks]]
+label = "Segmind"
+path_patterns = ["segmind/*", "test/segmind_test/*"]
+
+[[frameworks]]
+label = "Experiment"
+path_patterns = ["experiments/*", "test/experiments_test/*"]
+
+[[frameworks]]
+label = "Probabilistic_model"
+path_patterns = [
+    "krrood/krrood-probabilistic-models/*",
+    "test/krrood_probabilistic_models_test/*",
+]
+
+[[frameworks]]
+label = "cramera"
+path_patterns = ["cramera_bridge/*", "test/cramera_bridge_test/*"]
+
+[[frameworks]]
+label = "Cramph"
+path_patterns = ["cramph/*", "test/cramph_test/*"]
+
+[[frameworks]]
+label = "Multiverse"
+path_patterns = ["physics_simulators/*", "test/physics_simulators_test/*"]
+
+# %% topics across packages
+
+[[frameworks]]
+label = "mujoco"
+path_patterns = ["*mujoco*"]
+
+[[frameworks]]
+label = "Causal"
+path_patterns = ["*causal*"]
