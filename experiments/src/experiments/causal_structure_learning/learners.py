@@ -10,6 +10,7 @@ from enum import StrEnum
 from krrood.patterns.classproperty import classproperty
 from krrood.probabilistic_models.causal_structure.learning import (
     ChangingDistributionStructureLearner,
+    DeterminismAwareGreedyEquivalenceSearchStructureLearner,
     DirectLinearNonGaussianStructureLearner,
     ExactScoreSearchStructureLearner,
     ConditionalIndependenceTest,
@@ -106,6 +107,12 @@ class BenchmarkLearner(StrEnum):
     GREEDY_EQUIVALENCE_SEARCH_INFORMATION_CRITERION = "GES (BIC)"
     """
     Greedy equivalence search with the Bayesian information criterion on numbers.
+    """
+
+    DETERMINISM_AWARE_GREEDY_EQUIVALENCE_SEARCH = "DGES (BIC)"
+    """
+    Determinism-aware greedy equivalence search :cite:p:`li2024causal` on numbers,
+    which allows nodes that are functions of their parents without noise.
     """
 
     GREEDY_EQUIVALENCE_SEARCH_GENERALIZED_SCORE = "GES (generalized score)"
@@ -260,6 +267,7 @@ class BenchmarkLearner(StrEnum):
                 | BenchmarkLearner.GREEDY_RELAXATIONS_INFORMATION_CRITERION
                 | BenchmarkLearner.BEST_ORDER_SCORE_SEARCH_INFORMATION_CRITERION
                 | BenchmarkLearner.EXACT_SEARCH_INFORMATION_CRITERION
+                | BenchmarkLearner.DETERMINISM_AWARE_GREEDY_EQUIVALENCE_SEARCH
             ):
                 return {Mechanism.LINEAR_GAUSSIAN}
             case (
@@ -358,6 +366,8 @@ class BenchmarkLearner(StrEnum):
                 return GreedyEquivalenceSearchStructureLearner(
                     score=GraphScore.BAYESIAN_INFORMATION_CRITERION
                 )
+            case BenchmarkLearner.DETERMINISM_AWARE_GREEDY_EQUIVALENCE_SEARCH:
+                return DeterminismAwareGreedyEquivalenceSearchStructureLearner()
             case BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_GENERALIZED_SCORE:
                 return GreedyEquivalenceSearchStructureLearner(
                     score=GraphScore.GENERALIZED_CROSS_VALIDATED_LIKELIHOOD
@@ -378,6 +388,14 @@ class BenchmarkLearner(StrEnum):
             only its class.
         """
         return self is BenchmarkLearner.DIRECT_LINEAR_NON_GAUSSIAN
+
+    @property
+    def allows_deterministic_nodes(self) -> bool:
+        """
+        :return: Whether the learner's assumptions allow nodes that are functions of
+            their parents without noise, which break faithfulness.
+        """
+        return self is BenchmarkLearner.DETERMINISM_AWARE_GREEDY_EQUIVALENCE_SEARCH
 
     @property
     def takes_context(self) -> bool:
@@ -447,12 +465,17 @@ class BenchmarkLearner(StrEnum):
         :return: Whether every assumption of the learner's source paper holds for the
             dataset: a mechanism its test or score covers, discretizing continuous
             columns keeping no conditional independence, rows of one regime unless it
-            takes the regime as its context, and, unless its graph allows them, no hidden
-            common cause.
+            takes the regime as its context, no deterministic node unless it allows them,
+            and, unless its graph allows them, no hidden common cause.
         """
         if specification.mechanism not in self.assumed_mechanisms:
             return False
         if specification.regime_count > 1 and not self.takes_context:
+            return False
+        if (
+            specification.deterministic_count > 0
+            and not self.allows_deterministic_nodes
+        ):
             return False
         return self.allows_hidden_causes or specification.hidden_count == 0
 

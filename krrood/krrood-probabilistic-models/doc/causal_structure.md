@@ -93,7 +93,12 @@ supplies or checks that set. Estimation stays in the circuit; nothing in
   since causal-learn's centres its kernel matrices element by element instead of by
   matrix products. Greedy equivalence search runs its own forward and backward phases,
   which take any score and learn the graph causal-learn's search learns; the searches
-  over orders take only causal-learn's scores and raise `UnsupportedScore` for this one.
+  causal-learn runs itself take only its scores and raise `UnsupportedScore` for this one.
+  `learning.DeterminismAwareGreedyEquivalenceSearchStructureLearner` runs DGES (Li et
+  al., 2024) for columns some of which are functions of others without noise, which
+  breaks faithfulness: it finds the smallest sets of variables one of which the others
+  determine, and keeps every edge within such a set. Its score adds a small constant to each
+  residual variance, so that a determined variable scores finitely.
   `learning.ExactScoreSearchStructureLearner` finds the graph of the globally best
   Bayesian information criterion by A* (Yuan and Malone, 2013) or dynamic programming
   (Silander and Myllymäki, 2006) on continuous columns, among the graphs obeying the
