@@ -45,7 +45,7 @@ from krrood.entity_query_language.query.match import Match, AttributeMatch
 from krrood.entity_query_language.query.unstated_field_generation import (
     UnstatedFieldGeneration,
 )
-from krrood.entity_query_language.query.unstated_fields import FactoryParameter
+from krrood.class_diagrams.factory_parameter import FactoryParameter
 from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )
@@ -227,7 +227,7 @@ class RandomVariableGeneration(UnstatedFieldGeneration):
         A field of a type a random variable takes can be generated.
         """
         value_type = UnderspecifiedParameters._process_attribute_match_type(
-            type_=unstated_field.value_type
+            type_=unstated_field.type_endpoint
         )
         return not unstated_field.holds_collection and is_variable_type(value_type)
 

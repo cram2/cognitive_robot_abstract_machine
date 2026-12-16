@@ -12,10 +12,8 @@ from typing_extensions import Any
 from krrood.entity_query_language.exceptions import UnstatedFieldCannotBeGenerated
 from krrood.entity_query_language.core.base_expressions import HasExpression
 from krrood.entity_query_language.query.match import Match
-from krrood.entity_query_language.query.unstated_fields import (
-    FactoryParameter,
-    UnstatedFieldTreatment,
-)
+from krrood.class_diagrams.factory_parameter import FactoryParameter
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
 
 # %% generating unstated fields
 
@@ -69,7 +67,7 @@ class UnstatedFieldGeneration(ABC):
             return True
         if self.can_generate(unstated_field=unstated_field):
             return True
-        if unstated_field.is_optional:
+        if unstated_field.can_be_omitted:
             return False
         raise UnstatedFieldCannotBeGenerated(
             owner_type=unstated_field.owner_type, field_name=unstated_field.name

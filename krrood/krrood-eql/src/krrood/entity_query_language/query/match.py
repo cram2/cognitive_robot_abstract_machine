@@ -13,28 +13,20 @@ fields are reachable directly as symbolic attributes.
 
 from __future__ import annotations
 
-import collections.abc
-import uuid
-from abc import ABC, abstractmethod
-from collections import deque
 from dataclasses import dataclass, field
 from functools import cached_property, lru_cache
 from inspect import isclass
 from typing_extensions import (
     Callable,
-    Generic,
     TYPE_CHECKING,
     Self,
     Iterator,
     Iterable,
     Any,
-    Collection,
-    get_origin,
 )
 
 import rustworkx as rx
 
-from krrood.class_diagrams.collection_kind import CollectionKind
 from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.entity_query_language.core.base_expressions import (
     Bindings,
@@ -63,21 +55,15 @@ from krrood.entity_query_language.exceptions import (
     MatchTypeCannotBeDetermined,
     MisplacedEllipsis,
     PositionalArgumentsInMatchPattern,
-    SequencePatternForUnorderedCollection,
     RequiredFieldsFormACycle,
     NoAttributeWithAccessPathName,
-    StatedElementsBetweenEllipsesInPattern,
     UnboundPatternVariable,
-)
-from krrood.entity_query_language.operators.logical_quantifiers import (
-    ExistsDistinctElements,
-    QuantifiedElement,
 )
 from krrood.entity_query_language.operators.core_logical_operators import (
     AND,
     chained_logic,
 )
-from krrood.entity_query_language.predicate import HasType, Length
+from krrood.entity_query_language.predicate import HasType
 from krrood.entity_query_language.query.quantifiers import An, ResultQuantifier
 from krrood.entity_query_language.query.query import MatchedEntity
 from krrood.entity_query_language.query.query_modifiers import HasQueryModifiers
@@ -89,164 +75,22 @@ from krrood.entity_query_language.class_diagram_lookup import (
     get_field_type_endpoint,
     get_wrapped_field,
 )
-from krrood.entity_query_language.query.unstated_fields import (
-    AnnotatedParameter,
-    DataclassFieldParameter,
-    FactoryParameter,
-    UnstatedFieldTreatment,
+from krrood.entity_query_language.query.match_expression import (
+    AbstractMatchExpression,
 )
+from krrood.entity_query_language.query.stated_values import StatedValue
+from krrood.class_diagrams.factory_parameter import (
+    AnnotatedParameter,
+    FactoryParameter,
+)
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
 
 if TYPE_CHECKING:
-    from sortedcontainers import SortedSet
-
     from krrood.entity_query_language.factories import ConditionType
     from krrood.entity_query_language.query.unstated_field_generation import (
         UnstatedFieldGeneration,
     )
     from krrood.entity_query_language.query.query import Entity, Query
-
-
-@dataclass(kw_only=True)
-class AbstractMatchExpression(MatchAssignedValue, Generic[T], ABC):
-    """
-    Abstract base class for constructing and handling a match expression.
-
-    This class is intended to provide a framework for defining and managing match
-    expressions, which are used to structural pattern matching in the form of nested
-    match expressions with keyword arguments.
-    """
-
-    _declared_type_: type[T] | None = field(default=None, kw_only=True)
-    """
-    The matched type as explicitly given (or inferred from the factory); ``None`` until
-    known.
-    """
-
-    _variable_: Variable[T] | None = field(default=None, kw_only=True)
-    """
-    The created variable from the type and keyword arguments.
-    """
-
-    _conditions_: list[ConditionType] = field(init=False, default_factory=list)
-    """
-    The conditions that define the match.
-    """
-
-    _parent_: AbstractMatchExpression | None = field(init=False, default=None)
-    """
-    The parent match if this is a nested match.
-    """
-
-    _resolved_: bool = field(init=False, default=False)
-    """
-    Whether the match is resolved or not.
-    """
-
-    _id_: uuid.UUID = field(init=False, default_factory=uuid.uuid4)
-    """
-    The unique identifier of the match expression.
-    """
-
-    _children_: list[AttributeMatch] = field(init=False, default_factory=list)
-    """
-    The child matches of this match expression.
-    """
-
-    @property
-    @abstractmethod
-    def _symbolic_expression_(self) -> CanBehaveLikeAVariable[T] | T:
-        """
-        :return: The expression this match expression stands for, on which every symbolic
-            operation written on it is built.
-        """
-        ...
-
-    def _as_assigned_variable_(
-        self, *, attribute_type: type | None
-    ) -> Variable[T] | None:
-        """
-        :param attribute_type: The type of the attribute this match is assigned to.
-        :return: The variable this match creates, which the attribute's value is bound to.
-        """
-        return self._variable_
-
-    def resolve(self, **kwargs: Any) -> Self:
-        """
-        Resolve the match by creating the variable and conditions expressions.
-        """
-        if self._resolved_:
-            return self
-        self._resolve(**kwargs)
-        self._resolved_ = True
-        return self
-
-    @abstractmethod
-    def _resolve(self, **kwargs: Any) -> None:
-        """
-        This method serves as an abstract definition to be implemented by subclasses,
-        aimed at handling specific resolution logic for the derived class.
-
-        Subclasses take the arguments of :meth:`resolve` as keywords.
-        """
-        ...
-
-    @property
-    @abstractmethod
-    def _name_(self) -> str: ...
-
-    @property
-    def _type_(self) -> type[T] | None:
-        """
-        If the declared type is available return it, else if the variable is available
-        return its type, else return None.
-        """
-        if self._declared_type_ is not None:
-            return self._declared_type_
-        if self._variable_ is None:
-            return None
-        return self._variable_._type_
-
-    @property
-    def _root_(self) -> Match:
-        """
-        :return: The root match expression.
-        """
-        parent = self
-        while parent._parent_ is not None:
-            parent = parent._parent_
-        return parent
-
-    def __eq__(self, other):
-        return hash(self) == hash(other)
-
-    def __hash__(self):
-        return hash(self._id_)
-
-    @property
-    def _descendants_(self) -> Iterator[AbstractMatchExpression]:
-        """
-        :return: All descendants of this expression in breadth first order
-        """
-        queue = deque(self._children_)
-        while queue:
-            node = queue.popleft()
-            yield node
-            queue.extend(node._children_)
-
-    @property
-    def _matches_with_variables_(self) -> Iterator[AttributeMatch]:
-        """
-        :return: All attribute matches where the assigned variable is a variable, or
-            where the pattern assigns an expression derived from one, such as its
-            attribute or its flattened values. These matches are typically the leaves of
-            a match expression.
-        """
-        self.resolve()
-        for expression in self._descendants_:
-            if isinstance(expression.assigned_variable, Variable) or isinstance(
-                expression.assigned_value, CanBehaveLikeAVariable
-            ):
-                yield expression
 
 
 @dataclass(kw_only=True, eq=False)
@@ -438,19 +282,12 @@ class Match(
                 or parameter.name.startswith("_")
             ):
                 continue
-            wrapped_field = get_wrapped_field(self._type_, parameter.name)
-            parameters[parameter.name] = (
-                AnnotatedParameter(
-                    owner_type=self._type_,
-                    parameter=parameter,
-                    annotation=self._factory_annotations_.get(parameter.name),
-                )
-                if wrapped_field is None
-                else DataclassFieldParameter(
-                    owner_type=self._type_,
-                    parameter=parameter,
-                    wrapped_field=wrapped_field,
-                )
+            parameters[parameter.name] = get_wrapped_field(
+                self._type_, parameter.name
+            ) or AnnotatedParameter(
+                factory_type=self._type_,
+                parameter=parameter,
+                annotation=self._factory_annotations_.get(parameter.name),
             )
         return parameters
 
@@ -523,7 +360,7 @@ class Match(
             if (
                 is_generated
                 and refers_back_to_an_enclosing_pattern
-                and not unstated_field.is_optional
+                and not unstated_field.can_be_omitted
             ):
                 raise RequiredFieldsFormACycle(
                     owner_type=self._type_, field_name=unstated_field.name
@@ -534,7 +371,7 @@ class Match(
                     value=generation.value_to_generate(unstated_field=unstated_field),
                 )
                 self._generated_field_names_.add(unstated_field.name)
-            elif not unstated_field.has_default:
+            elif unstated_field.is_required:
                 self._state_generated_field_(name=unstated_field.name, value=None)
 
     def _state_generated_field_(self, *, name: str, value: Any) -> None:
@@ -556,7 +393,9 @@ class Match(
         one.
         """
         for value in self._kwargs_.values():
-            yield from StatedValue.from_value(value=value).nested_patterns
+            for stated in StatedValue.from_value(value=value).values:
+                if isinstance(stated, Match):
+                    yield stated
 
     @property
     def _matched_instances_are_callable_(self) -> bool:
@@ -634,6 +473,35 @@ class Match(
             self._resolve_stated_value_(
                 field_name=field_name, value=value, parent=parent
             )
+
+    def _match_attribute_(
+        self,
+        *,
+        parent: AbstractMatchExpression,
+        attribute_name: str,
+        assigned_value: Any,
+        index_access: Any | None = None,
+        ranges_over_elements: bool = False,
+    ) -> AttributeMatch:
+        """
+        :param parent: The match whose variable owns the attribute.
+        :param attribute_name: The name of the attribute.
+        :param assigned_value: The value this pattern states for the attribute, or for
+            the element of it.
+        :param index_access: The index of the element the value is stated for.
+        :param ranges_over_elements: Whether the value is stated for an element of the
+            collection the attribute holds rather than for the attribute.
+        :return: The resolved match of the attribute.
+        """
+        attribute_match = AttributeMatch(
+            _parent_=parent,
+            attribute_name=attribute_name,
+            assigned_value=assigned_value,
+            index_access=index_access,
+            ranges_over_elements=ranges_over_elements,
+        )
+        attribute_match.resolve()
+        return attribute_match
 
     def _resolve_stated_value_(
         self, *, field_name: str, value: Any, parent: Match
@@ -1098,7 +966,7 @@ class AttributeMatch(AbstractMatchExpression[T]):
                 _type_=self._type_,
                 _value_=self.assigned_value,
             )
-        return self.assigned_value._as_assigned_variable_(attribute_type=self._type_)
+        return self.assigned_value._assigned_variable_(attribute_type=self._type_)
 
     @cached_property
     def attribute(self) -> Attribute:
@@ -1195,7 +1063,7 @@ class AttributeMatch(AbstractMatchExpression[T]):
         return (
             self.attribute_name in self._stating_match_._generated_field_names_
             and not bound
-            and self._factory_parameter_.is_optional
+            and self._factory_parameter_.can_be_omitted
         )
 
     @property
@@ -1261,331 +1129,3 @@ def construct_graph_and_get_root(
         child_node = construct_graph_and_get_root(child, graph=graph)
         child_node.parent = node
     return node
-
-
-# %% values a pattern states for a field
-
-
-@dataclass(kw_only=True)
-class ResolvedStatedValue:
-    """
-    The attribute matches and conditions a value a pattern states for a field resolves
-    into.
-    """
-
-    attribute_matches: list[AttributeMatch]
-    """
-    The resolved attribute match of the field, or of every element stated for it.
-    """
-
-    conditions: list[ConditionType]
-    """
-    The conditions that the field has the stated value.
-    """
-
-
-@dataclass(kw_only=True)
-class StatedValue(ABC):
-    """
-    What a pattern states for a field: a single value, or the elements of a collection,
-    which are matched one by one.
-    """
-
-    @classmethod
-    def from_value(cls, *, value: Any) -> StatedValue:
-        """
-        :param value: The value a pattern states for a field.
-        :return: For a collection of
-            :attr:`~krrood.class_diagrams.collection_kind.CollectionKind.ELEMENT_SEQUENCE`
-            with a pattern, a variable or ``...`` among its elements, a
-            :class:`CollectionPattern` if it is a set and a :class:`SequencePattern`
-            otherwise; a :class:`SingleStatedValue` for any other value.
-        """
-        if not isinstance(value, CollectionKind.ELEMENT_SEQUENCE.value) or not any(
-            ElementwisePattern.is_matched_alone(element=element) for element in value
-        ):
-            return SingleStatedValue(value=value)
-        if isinstance(value, collections.abc.Set):
-            return CollectionPattern(elements=value)
-        return SequencePattern(elements=value)
-
-    @property
-    @abstractmethod
-    def nested_patterns(self) -> list[Match]:
-        """
-        The patterns stated as the value or as an element of it.
-        """
-
-    @abstractmethod
-    def resolve(
-        self, *, match: Match, field_name: str, parent: Match
-    ) -> ResolvedStatedValue:
-        """
-        :param match: The match whose pattern states the value.
-        :param field_name: The name of the field the value is stated for.
-        :param parent: The match whose variable owns the field.
-        :return: The attribute matches and conditions the value resolves into.
-        """
-
-    @abstractmethod
-    def construct_value(
-        self, *, attribute_matches: list[AttributeMatch], bindings: Bindings
-    ) -> Any:
-        """
-        :param attribute_matches: The attribute matches :meth:`resolve` gave.
-        :param bindings: The values of the pattern's variables, keyed by the identifier
-            of the variable assigned to each attribute.
-        :return: The value the field takes under the bindings.
-        """
-
-
-@dataclass(kw_only=True)
-class SingleStatedValue(StatedValue):
-    """
-    A value a pattern states for a field as a whole, such as a literal, a variable or a
-    nested pattern.
-    """
-
-    value: Any
-    """
-    The value the pattern states.
-    """
-
-    @property
-    def nested_patterns(self) -> list[Match]:
-        return [self.value] if isinstance(self.value, Match) else []
-
-    def resolve(
-        self, *, match: Match, field_name: str, parent: Match
-    ) -> ResolvedStatedValue:
-        attribute_match = AttributeMatch(
-            _parent_=parent, attribute_name=field_name, assigned_value=self.value
-        )
-        attribute_match.resolve()
-        return ResolvedStatedValue(
-            attribute_matches=[attribute_match],
-            conditions=list(attribute_match._conditions_),
-        )
-
-    def construct_value(
-        self, *, attribute_matches: list[AttributeMatch], bindings: Bindings
-    ) -> Any:
-        return attribute_matches[0].construct_value_from_bindings(bindings=bindings)
-
-
-@dataclass(kw_only=True)
-class ElementwisePattern(StatedValue, ABC):
-    """
-    The elements a pattern states for a collection, each matched on its own, where a
-    ``...`` stands for elements the pattern does not state.
-    """
-
-    elements: Collection[Any]
-    """
-    The collection the pattern states, of
-    :attr:`~krrood.class_diagrams.collection_kind.CollectionKind.ELEMENT_SEQUENCE`.
-    """
-
-    @staticmethod
-    def is_matched_alone(*, element: Any) -> bool:
-        """
-        :param element: An element a pattern states for a collection.
-        :return: Whether it is a pattern, a variable or ``...``, which make a collection
-            be matched element by element rather than as one value.
-        """
-        return element is ... or isinstance(
-            element, (AbstractMatchExpression, Variable)
-        )
-
-    @property
-    def leaves_elements_open(self) -> bool:
-        """
-        Whether the pattern contains a ``...``.
-        """
-        return any(element is ... for element in self.elements)
-
-    @property
-    def nested_patterns(self) -> list[Match]:
-        return [element for element in self.elements if isinstance(element, Match)]
-
-    def construct_value(
-        self, *, attribute_matches: list[AttributeMatch], bindings: Bindings
-    ) -> Any:
-        """
-        The collection is rebuilt, of the type the pattern states, from the value of
-        every attribute match.
-        """
-        return type(self.elements)(
-            attribute_match.construct_value_from_bindings(bindings=bindings)
-            for attribute_match in attribute_matches
-        )
-
-
-@dataclass(kw_only=True)
-class SequencePattern(ElementwisePattern):
-    """
-    The elements a pattern states for a list or tuple, in which every ``...`` stands for
-    any number of elements, none included, at its place.
-    """
-
-    elements: list | tuple
-    """
-    The list or tuple the pattern states.
-    """
-
-    @cached_property
-    def stated_elements_by_position(self) -> dict[int, Any]:
-        """
-        Every element other than ``...``, keyed by its position in a list the pattern
-        matches: counted from the start before the first ``...``, and from the end, as a
-        negative index, after the last one.
-
-        :raises StatedElementsBetweenEllipsesInPattern: If an element lies between two
-            ``...``.
-        """
-        ellipses = [
-            index for index, element in enumerate(self.elements) if element is ...
-        ]
-        if not ellipses:
-            return dict(enumerate(self.elements))
-        if any(
-            element is not ... for element in self.elements[ellipses[0] : ellipses[-1]]
-        ):
-            raise StatedElementsBetweenEllipsesInPattern(elements=self.elements)
-        after_the_last_ellipsis = self.elements[ellipses[-1] + 1 :]
-        return {
-            **dict(enumerate(self.elements[: ellipses[0]])),
-            **{
-                index - len(after_the_last_ellipsis): element
-                for index, element in enumerate(after_the_last_ellipsis)
-            },
-        }
-
-    def resolve(
-        self, *, match: Match, field_name: str, parent: Match
-    ) -> ResolvedStatedValue:
-        """
-        Every stated element is matched by the element at its position; a ``...`` states
-        no element.
-
-        :raises SequencePatternForUnorderedCollection: If the field holds a collection
-            without order.
-        """
-        parameter = match._factory_parameters_.get(field_name)
-        collection_class = (
-            None if parameter is None else get_origin(parameter.type_hint)
-        )
-        if isclass(collection_class) and issubclass(
-            collection_class, collections.abc.Set
-        ):
-            raise SequencePatternForUnorderedCollection(
-                match=match, field_name=field_name
-            )
-        attribute_matches = [
-            AttributeMatch(
-                _parent_=parent,
-                attribute_name=field_name,
-                index_access=position,
-                assigned_value=element,
-            )
-            for position, element in self.stated_elements_by_position.items()
-        ]
-        for attribute_match in attribute_matches:
-            attribute_match.resolve()
-        conditions = [
-            condition
-            for attribute_match in attribute_matches
-            for condition in attribute_match._conditions_
-        ]
-        if self.leaves_elements_open:
-            conditions.append(
-                Length(iterable=getattr(parent._variable_, field_name))
-                >= len(self.stated_elements_by_position)
-            )
-        return ResolvedStatedValue(
-            attribute_matches=attribute_matches, conditions=conditions
-        )
-
-
-@dataclass(kw_only=True)
-class CollectionPattern(ElementwisePattern):
-    """
-    The elements a pattern states for a collection without order, each matched by a
-    distinct element of it, where a ``...`` allows further elements besides them.
-    """
-
-    elements: set | frozenset | SortedSet
-    """
-    The set the pattern states.
-    """
-
-    def resolve(
-        self, *, match: Match, field_name: str, parent: Match
-    ) -> ResolvedStatedValue:
-        """
-        Every stated element is matched by an element of its own; the collection holds
-        as many elements as stated, or at least as many with ``...``.
-        """
-        element_matches = [
-            AttributeMatch(
-                _parent_=parent,
-                attribute_name=field_name,
-                assigned_value=element,
-                ranges_over_elements=True,
-            )
-            for element in self.elements
-            if element is not ...
-        ]
-        for element_match in element_matches:
-            element_match.resolve()
-        return ResolvedStatedValue(
-            attribute_matches=element_matches,
-            conditions=self._conditions(
-                collection=getattr(parent._variable_, field_name),
-                element_matches=element_matches,
-            ),
-        )
-
-    def _conditions(
-        self,
-        *,
-        collection: CanBehaveLikeAVariable,
-        element_matches: list[AttributeMatch],
-    ) -> list[ConditionType]:
-        """
-        :param collection: The collection the pattern constrains.
-        :param element_matches: The resolved match of every stated element, each
-            standing for an element of the collection.
-        :return: The conditions that the collection holds as many elements as stated,
-            or at least as many with ``...``, and that distinct elements of it match the
-            stated ones; a stated element that states nothing needs only its place.
-        """
-        number_stated = len(element_matches)
-        length = Length(iterable=collection)
-        length_condition = (
-            length >= number_stated
-            if self.leaves_elements_open
-            else length == number_stated
-        )
-        elements = [
-            QuantifiedElement(
-                variable=element_match.attribute,
-                condition=(
-                    chained_logic(AND, *element_match._conditions_)
-                    if element_match._conditions_
-                    else None
-                ),
-            )
-            for element_match in element_matches
-        ]
-        conditions = [element.condition for element in elements if element.condition]
-        if not conditions:
-            return [length_condition]
-        return [
-            length_condition,
-            ExistsDistinctElements(
-                left=collection,
-                right=chained_logic(AND, *conditions),
-                elements=elements,
-            ),
-        ]

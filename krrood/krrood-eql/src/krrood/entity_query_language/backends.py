@@ -33,10 +33,8 @@ from krrood.entity_query_language.query.match import Match, AttributeMatch
 from krrood.entity_query_language.query.unstated_field_generation import (
     UnstatedFieldGeneration,
 )
-from krrood.entity_query_language.query.unstated_fields import (
-    FactoryParameter,
-    UnstatedFieldTreatment,
-)
+from krrood.class_diagrams.factory_parameter import FactoryParameter
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
 from krrood.patterns.classproperty import classproperty
 
 logger = logging.getLogger(__name__)
@@ -219,8 +217,8 @@ class EntityQueryLanguageGenerativeBackend(GenerativeBackend):
         """
         return (
             not unstated_field.holds_collection
-            and isclass(unstated_field.value_type)
-            and issubclass(unstated_field.value_type, enum.Enum)
+            and isclass(unstated_field.type_endpoint)
+            and issubclass(unstated_field.type_endpoint, enum.Enum)
         )
 
     def _evaluate(self, *, expression: Match[T]) -> Iterable[T]:
