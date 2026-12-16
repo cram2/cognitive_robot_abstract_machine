@@ -62,13 +62,10 @@ krrood = [
     "test/krrood_test/test_namespace_package.py",
 ]
 
-# coraplex, experiments, giskardpy and semantic_digital_twin run a test worker per logical
-# processor of the 4-vCPU runners instead of one per core: their tests mostly wait on ROS
-# or simulators, while tests that compute got slower with it.
+# coraplex, giskardpy and semantic_digital_twin run a test worker per logical processor of
+# the 4-vCPU runners instead of one per core: their tests mostly wait on ROS or simulators,
+# while tests that compute got slower with it.
 [test_environments.coraplex]
-PYTEST_XDIST_AUTO_NUM_WORKERS = "4"
-
-[test_environments.experiments]
 PYTEST_XDIST_AUTO_NUM_WORKERS = "4"
 
 [test_environments.giskardpy]
