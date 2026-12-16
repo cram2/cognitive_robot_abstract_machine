@@ -22,11 +22,13 @@ from krrood.entity_query_language.operators.logical_quantifiers import (
 from krrood.entity_query_language.verbalization.pipeline import verbalize_expression
 
 from ..dataset.set_patterns import (
+    FrozenLightRack,
     Light,
     LightColour,
     LightRack,
     LightRow,
     LightShelf,
+    SortedLightRack,
 )
 
 # %% racks to select from
@@ -104,14 +106,16 @@ def test_a_set_pattern_matches_a_list_in_any_order():
     assert list(query.evaluate()) == rows[:1]
 
 
-def test_a_list_pattern_for_a_set_raises():
+@pytest.mark.parametrize(
+    "holder_of_a_set",
+    [LightRack, FrozenLightRack, SortedLightRack, LightShelf],
+    ids=["set", "frozenset", "SortedSet", "collections.abc.Set"],
+)
+def test_a_list_pattern_for_a_field_declared_as_any_kind_of_set_raises(
+    holder_of_a_set: type,
+):
     with pytest.raises(SequencePatternForUnorderedCollection):
-        a(LightRack)(lights=[a(Light)(colour=LightColour.RED)]).resolve()
-
-
-def test_a_list_pattern_for_a_field_declared_as_any_set_raises():
-    with pytest.raises(SequencePatternForUnorderedCollection):
-        a(LightShelf)(lights=[a(Light)(colour=LightColour.RED)]).resolve()
+        a(holder_of_a_set)(lights=[a(Light)(colour=LightColour.RED)]).resolve()
 
 
 def test_ellipsis_for_a_field_names_every_kind_of_collection():
