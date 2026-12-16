@@ -23,7 +23,10 @@ from giskardpy.motion_statechart.mixins import (
     HasGoalStateParameter,
 )
 from semantic_digital_twin.datastructures.joint_state import JointState
-from semantic_digital_twin.datastructures.joint_trajectory import JointTrajectory
+from semantic_digital_twin.datastructures.joint_trajectory import (
+    JointTrajectory,
+    JointTrajectoryPoint,
+)
 from semantic_digital_twin.world_description.connections import (
     ScrewAxisConnection,
     ActiveConnection1DOF,
@@ -81,8 +84,16 @@ class JointPositionList(
                 task_expression=current,
             )
             errors.append(sm.abs(error))
-        artifacts.error = sm.max(sm.Vector(errors))
+        artifacts.error = self.combined_error(absolute_errors=sm.Vector(errors))
         return artifacts
+
+    def combined_error(self, *, absolute_errors: sm.Vector) -> sm.Scalar:
+        """
+        :param absolute_errors: The absolute position error of each connection of
+            :attr:`goal_state`, in its order.
+        :return: The error of this task: the largest of `absolute_errors`, in rad or m.
+        """
+        return sm.max(absolute_errors)
 
     def apply_limits_to_target(
         self, *, target: float, connection: ActiveConnection1DOF
@@ -147,16 +158,50 @@ class JointVelocityLimit(Task, HasMaxJointVelocityParameter, HasConnectionsParam
 class JointWaypointPath(JointPositionList, HasConnectionsParameter, ABC):
     """
     Moves a group of connections through waypoints planned once the task starts, from
-    wherever they are then; its error is the distance still to cover along them.
+    wherever they are then.
 
-    .. warning:: The distances add rad and m when :attr:`connections` mix revolute and
-        prismatic ones, as the error of :class:`JointPositionList` does.
+    Its error is the distance still to cover along them, each connection measured in
+    multiples of its goal threshold, so rad and m never add up.
     """
 
-    waypoint_threshold: float = 0.05
+    goal_angle_threshold: float = 0.01
     """
-    Largest position error at which a waypoint before the last one counts as passed;
-    waypoints closer than this to the one before are skipped.
+    Position error in rad at or below which a revolute or helical connection has reached
+    the last waypoint.
+    """
+
+    goal_distance_threshold: float = 0.01
+    """
+    Position error in m at or below which a prismatic connection has reached the last
+    waypoint.
+    """
+
+    waypoint_angle_threshold: float = 0.05
+    """
+    Position error in rad at or below which a revolute or helical connection has passed
+    a waypoint before the last one.
+    """
+
+    waypoint_distance_threshold: float = 0.05
+    """
+    Position error in m at or below which a prismatic connection has passed a waypoint
+    before the last one.
+    """
+
+    threshold: float = field(init=False, default=1.0)
+    """
+    The error is in multiples of each connection's goal threshold, so the last waypoint
+    is reached once it is at most 1.
+    """
+
+    _goal_thresholds: np.ndarray = field(init=False, repr=False)
+    """
+    The goal threshold of each of :attr:`connections`, in its order.
+    """
+
+    _waypoint_thresholds: np.ndarray = field(init=False, repr=False)
+    """
+    The waypoint threshold of each of :attr:`connections`, in its order.
     """
 
     goal_state: JointState = field(init=False)
@@ -171,8 +216,8 @@ class JointWaypointPath(JointPositionList, HasConnectionsParameter, ABC):
 
     _remaining_path_length: sm.FloatVariable = field(init=False, repr=False)
     """
-    The length of the path behind the waypoint currently aimed at, in the metric of the
-    error.
+    The length of the path behind the waypoint currently aimed at, in multiples of the
+    goal thresholds.
     """
 
     _waypoints: JointTrajectory = field(init=False, repr=False)
@@ -184,8 +229,8 @@ class JointWaypointPath(JointPositionList, HasConnectionsParameter, ABC):
         init=False, default_factory=lambda: np.zeros(0), repr=False
     )
     """
-    For each of :attr:`_waypoints`, the length of the path behind it, in the metric of
-    the error.
+    For each of :attr:`_waypoints`, the length of the path behind it, in multiples of
+    the goal thresholds.
     """
 
     _aimed_waypoint_index: int = field(init=False, default=0, repr=False)
@@ -203,10 +248,17 @@ class JointWaypointPath(JointPositionList, HasConnectionsParameter, ABC):
 
     def set_up(self) -> None:
         """
-        Differs from :meth:`~cramph.node.StatechartNode.set_up` in creating and
-        registering the variables of the waypoint aimed at and of the remaining path
-        length.
+        Differs from :meth:`~cramph.node.StatechartNode.set_up` in taking the threshold
+        of each connection and in creating and registering the variables of the waypoint
+        aimed at and of the remaining path length.
         """
+        self._goal_thresholds = self._thresholds_per_connection(
+            angle=self.goal_angle_threshold, distance=self.goal_distance_threshold
+        )
+        self._waypoint_thresholds = self._thresholds_per_connection(
+            angle=self.waypoint_angle_threshold,
+            distance=self.waypoint_distance_threshold,
+        )
         self._goal = sm.Vector(
             [
                 sm.FloatVariable(name=f"{self._node_id}/goal/{connection.name}")
@@ -220,6 +272,32 @@ class JointWaypointPath(JointPositionList, HasConnectionsParameter, ABC):
         self.context.float_variable_data.register_expression(
             expression=self._remaining_path_length
         )
+
+    def _thresholds_per_connection(
+        self, *, angle: float, distance: float
+    ) -> np.ndarray:
+        """
+        :return: For each of :attr:`connections`, in its order, `distance` if it is
+            prismatic and `angle` otherwise.
+        """
+        return np.array(
+            [
+                (
+                    distance
+                    if isinstance(connection, ScrewAxisConnection)
+                    and connection.behaves_like_a_prismatic_connection
+                    else angle
+                )
+                for connection in self.connections
+            ]
+        )
+
+    def combined_error(self, *, absolute_errors: sm.Vector) -> sm.Scalar:
+        """
+        Differs from :meth:`JointPositionList.combined_error` in measuring each error in
+        multiples of the goal threshold of its connection.
+        """
+        return sm.max(absolute_errors / self._goal_thresholds)
 
     def build_artifacts(self) -> MotionNodeArtifacts:
         """
@@ -241,7 +319,9 @@ class JointWaypointPath(JointPositionList, HasConnectionsParameter, ABC):
         """
         self._waypoints = self._spaced_waypoints(waypoints=self.plan_waypoints())
         positions = self._waypoints.positions
-        segment_lengths = np.max(np.abs(np.diff(positions, axis=0)), axis=1)
+        segment_lengths = np.max(
+            np.abs(np.diff(positions, axis=0)) / self._goal_thresholds, axis=1
+        )
         self._remaining_path_lengths = np.append(
             np.cumsum(segment_lengths[::-1])[::-1], 0.0
         )
@@ -250,16 +330,13 @@ class JointWaypointPath(JointPositionList, HasConnectionsParameter, ABC):
 
     def _spaced_waypoints(self, *, waypoints: JointTrajectory) -> JointTrajectory:
         """
-        :return: `waypoints` without each one before the last that lies within
-            :attr:`waypoint_threshold` of the waypoint kept before it, so the waypoints
-            passed in one control cycle are rarely more than one.
+        :return: `waypoints` without each one before the last that is passed at the
+            waypoint kept before it, so rarely more than one is passed per control
+            cycle.
         """
         kept = deque([waypoints.points[0]])
         for point in list(waypoints.points)[1:-1]:
-            if (
-                np.max(np.abs(point.positions - kept[-1].positions))
-                > self.waypoint_threshold
-            ):
+            if not self._passes(positions=kept[-1].positions, waypoint=point):
                 kept.append(point)
         if len(waypoints.points) > 1:
             kept.append(waypoints.points[-1])
@@ -272,14 +349,22 @@ class JointWaypointPath(JointPositionList, HasConnectionsParameter, ABC):
         """
         if self._aimed_waypoint_index == len(self._waypoints.points) - 1:
             return
-        aimed_positions = self._waypoints.points[self._aimed_waypoint_index].positions
-        if (
-            np.max(np.abs(self.connection_positions - aimed_positions))
-            > self.waypoint_threshold
+        if not self._passes(
+            positions=self.connection_positions,
+            waypoint=self._waypoints.points[self._aimed_waypoint_index],
         ):
             return
         self._aimed_waypoint_index += 1
         self._aim_at_waypoint()
+
+    def _passes(self, *, positions: np.ndarray, waypoint: JointTrajectoryPoint) -> bool:
+        """
+        :return: Whether every connection at `positions` is within its waypoint
+            threshold of `waypoint`.
+        """
+        return bool(
+            np.all(np.abs(positions - waypoint.positions) <= self._waypoint_thresholds)
+        )
 
     def _aim_at_waypoint(self) -> None:
         """
