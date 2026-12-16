@@ -1506,7 +1506,8 @@ class MixtureOfCutsetNetworksByExpectationMaximization(
     """
     A mixture of cutset networks :cite:`rahman2014cutset` whose structures are learned
     once and whose parameters are then trained by expectation maximization, with the
-    number of components of the best :class:`ValidationScore` among those tried.
+    number of components of the best :class:`ValidationScore` among those tried; once
+    the training time is spent, no further number of components is tried.
     """
 
     numbers_of_components: tuple[int, ...] = (5, 10, 20, 40)
@@ -1566,8 +1567,18 @@ class MixtureOfCutsetNetworksByExpectationMaximization(
             ),
             number_of_components=len(self.numbers_of_components),
         )
-        candidates = (
-            self.learned_by_phases(
+        best: LearnedCircuit | None = None
+        best_score: ValidationScore | None = None
+        for number_of_components, seed_sequence in zip(
+            self.numbers_of_components,
+            self.structure_seed_sequence.children(
+                number=len(self.numbers_of_components)
+            ),
+        ):
+            candidate_context = training_times.next_context()
+            if best is not None and self.is_out_of_time(context=candidate_context):
+                break
+            learned = self.learned_by_phases(
                 host=self.initial_circuit(
                     dataset=dataset,
                     number_of_components=number_of_components,
@@ -1575,23 +1586,25 @@ class MixtureOfCutsetNetworksByExpectationMaximization(
                 ),
                 rows=rows,
                 setting=setting,
-                context=training_times.next_context(),
+                context=candidate_context,
             )
-            for number_of_components, seed_sequence in zip(
-                self.numbers_of_components,
-                self.structure_seed_sequence.children(
-                    number=len(self.numbers_of_components)
-                ),
-            )
-        )
-        return max(
-            candidates,
-            key=lambda learned: ValidationScore.from_log_likelihoods(
+            score = ValidationScore.from_log_likelihoods(
                 log_likelihoods=ChunkedLogLikelihoodEvaluation(
                     circuit=learned.circuit
                 ).compute_log_likelihoods(rows=validation_rows)
-            ),
-        )
+            )
+            if best_score is None or score > best_score:
+                best, best_score = learned, score
+        return best
+
+    @staticmethod
+    def is_out_of_time(*, context: TrainingContext) -> bool:
+        """
+        :param context: The limits of a candidate's training.
+        :return: Whether the candidate has no training time left.
+        """
+        maximum_duration = context.convergence.maximum_duration
+        return maximum_duration is not None and maximum_duration <= timedelta()
 
     def initial_circuit(
         self,

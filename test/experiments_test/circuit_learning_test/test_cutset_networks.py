@@ -7,6 +7,7 @@ from __future__ import annotations
 
 # %% imports
 import dataclasses
+from datetime import timedelta
 
 import jax
 import numpy as np
@@ -254,3 +255,45 @@ def test_mixture_keeps_the_number_of_components_of_the_best_validation_score(
         )
 
     assert kept == pytest.approx(best)
+
+
+def test_mixture_tries_no_further_number_of_components_once_out_of_time(
+    symbolic_dataset, context, jax_on_central_processor
+):
+    """
+    Without training time, only the first number of components is learned and kept.
+    """
+    method = MixtureOfCutsetNetworksByExpectationMaximization(
+        numbers_of_components=(1, 3), most_epochs=2
+    )
+    out_of_time = dataclasses.replace(
+        context,
+        convergence=dataclasses.replace(
+            context.convergence,
+            maximum_epochs=method.most_epochs,
+            maximum_duration=timedelta(),
+        ),
+    )
+    validation_rows = symbolic_dataset.encoded(frame=symbolic_dataset.validation)
+    [first_seed_sequence, _] = method.structure_seed_sequence.children(number=2)
+
+    with jax.enable_x64(True):
+        learned = method.learn(
+            dataset=symbolic_dataset,
+            setting=jax_on_central_processor,
+            context=out_of_time,
+        )
+        first = method.learned_by_phases(
+            host=method.initial_circuit(
+                dataset=symbolic_dataset,
+                number_of_components=method.numbers_of_components[0],
+                seed_sequence=first_seed_sequence,
+            ),
+            rows=symbolic_dataset.encoded(frame=symbolic_dataset.train),
+            setting=jax_on_central_processor,
+            context=out_of_time,
+        )
+        kept = mean_log_likelihood(circuit=learned.circuit, rows=validation_rows)
+        expected = mean_log_likelihood(circuit=first.circuit, rows=validation_rows)
+
+    assert kept == pytest.approx(expected)

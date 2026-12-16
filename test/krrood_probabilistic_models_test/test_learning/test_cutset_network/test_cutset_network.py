@@ -88,6 +88,27 @@ def test_information_gain_prefers_the_variable_that_determines_the_others():
     )
 
 
+def test_joint_weights_do_not_depend_on_the_chunks(bits):
+    """
+    Summing the joint weights of the rows in chunks of a single row gives the same
+    weights as summing them at once.
+    """
+    rows = bits.rows().astype(np.int64)
+    weights = np.random.default_rng(0).random(len(rows))
+    columns = np.arange(bits.number_of_variables)
+    whole = weighted_states(bits=bits, rows=rows, weights=weights)
+    chunked = WeightedStates(
+        states=whole.states,
+        number_of_states=whole.number_of_states,
+        weights=whole.weights,
+        most_chunk_bytes=1,
+    )
+
+    assert chunked.joint_weights(columns=columns) == pytest.approx(
+        whole.joint_weights(columns=columns), rel=1e-5
+    )
+
+
 # %% learning
 
 

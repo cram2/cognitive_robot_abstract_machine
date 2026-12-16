@@ -66,10 +66,10 @@ class WeightedStates:
     The weight of every row.
     """
 
-    rows_per_chunk: int = 65536
+    most_chunk_bytes: int = 2**27
     """
-    The number of rows whose joint counts are summed at once, which bounds the memory of
-    the count to eight bytes per row of a chunk and state of every variable.
+    The most memory the indicators of one chunk of rows take while their joint weights
+    are summed.
     """
 
     @classmethod
@@ -112,7 +112,7 @@ class WeightedStates:
             states=self.states[rows],
             number_of_states=self.number_of_states,
             weights=self.weights[rows],
-            rows_per_chunk=self.rows_per_chunk,
+            most_chunk_bytes=self.most_chunk_bytes,
         )
 
     def rows_by_state(self, *, column: int) -> list[npt.NDArray[np.int64]]:
@@ -176,11 +176,15 @@ class WeightedStates:
         offsets = np.concatenate([[0], np.cumsum(number_of_states)[:-1]])
         total_states = int(number_of_states.sum())
         result = np.zeros((total_states, total_states))
-        for start in range(0, len(self.states), self.rows_per_chunk):
-            chunk = self.states[start : start + self.rows_per_chunk][:, columns]
-            indicators = np.zeros((len(chunk), total_states))
+        # two float32 arrays of a chunk's indicators, plain and weighted, are alive at once
+        rows_per_chunk = max(1, self.most_chunk_bytes // (8 * total_states))
+        for start in range(0, len(self.states), rows_per_chunk):
+            chunk = self.states[start : start + rows_per_chunk][:, columns]
+            indicators = np.zeros((len(chunk), total_states), dtype=np.float32)
             indicators[np.arange(len(chunk))[:, None], chunk + offsets] = 1.0
-            weighted = indicators * self.weights[start : start + len(chunk), None]
+            weighted = indicators * self.weights[
+                start : start + len(chunk), None
+            ].astype(np.float32)
             result += weighted.T @ indicators
         return result
 
