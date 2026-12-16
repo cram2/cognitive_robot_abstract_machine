@@ -341,6 +341,31 @@ def test_only_the_selected_links_can_be_shown(interface_with_spheres):
     } == {selected_body}
 
 
+def test_the_bodies_of_a_clicked_cell_are_highlighted_in_rviz(interface_with_spheres):
+    """
+    A color change modifies nothing in the world, so the mesh publisher must be told
+    of it, or RViz keeps the old colors.
+    """
+    highlighted_bodies = (
+        interface_with_spheres.world.get_body_by_name(name="r_forearm_link"),
+        interface_with_spheres.world.get_body_by_name(name="base_link"),
+    )
+    with patch.object(
+        interface_with_spheres.mesh_publisher, "notify_model_change"
+    ) as notify_model_change:
+        interface_with_spheres.dye_all_bodies_white_transparent(
+            highlighted_bodies=highlighted_bodies
+        )
+
+    notify_model_change.assert_called_once()
+    assert {
+        body
+        for body in interface_with_spheres.bodies
+        for shape in body.collision.shapes
+        if shape.color.opacity == 1.0
+    } == set(highlighted_bodies)
+
+
 def choose_file(
     *, settings_file: Path, file: RobotFile, purpose: FilePurpose, answer: str
 ) -> str:

@@ -264,22 +264,42 @@ class SelfCollisionMatrixInterface:
         self.sphere_publisher.show_shapes(shapes_of_bodies={})
         self.dye_all_bodies_white_transparent()
 
-    def dye_all_bodies_white_transparent(self):
+    def dye_all_bodies_white_transparent(
+        self, *, highlighted_bodies: tuple[Body, ...] = ()
+    ) -> None:
         """
-        Dye the collision shapes of every body translucent white, and those of bodies
-        whose collisions are allowed translucent red.
+        Dye the collision shapes translucent white, red where collisions are allowed
+        and opaque for the highlighted bodies, then tell the mesh publisher directly:
+        a color change is no modification of the world, so nothing else does.
+
+        :param highlighted_bodies: The bodies to show opaque, such as the two bodies
+            of a clicked cell of the matrix.
         """
-        with self.world.modify_world():
-            for body in self.world.bodies_with_collision:
-                for shape in body.collision.shapes:
-                    if body in self.self_collision_matrix_rule.allowed_collision_bodies:
-                        shape.color = Color.from_red_green_blue(
-                            red=1.0, green=0.0, blue=0.0, opacity=0.25
-                        )
-                        continue
-                    shape.color = Color.from_red_green_blue(
-                        red=1.0, green=1.0, blue=1.0, opacity=0.5
+        for body in self.world.bodies_with_collision:
+            if body in highlighted_bodies:
+                color = reason_color_map[DisableCollisionReason.Unknown]
+                body.collision.dye_shapes(
+                    color=Color.from_red_green_blue(
+                        red=color[0] / 255.0,
+                        green=color[1] / 255.0,
+                        blue=color[2] / 255.0,
+                        opacity=1.0,
                     )
+                )
+                continue
+            if body in self.self_collision_matrix_rule.allowed_collision_bodies:
+                body.collision.dye_shapes(
+                    color=Color.from_red_green_blue(
+                        red=1.0, green=0.0, blue=0.0, opacity=0.25
+                    )
+                )
+                continue
+            body.collision.dye_shapes(
+                color=Color.from_red_green_blue(
+                    red=1.0, green=1.0, blue=1.0, opacity=0.5
+                )
+            )
+        self.mesh_publisher.notify_model_change()
 
     @property
     def bodies(self) -> list[Body]:
@@ -527,24 +547,14 @@ class CollisionMatrixTable(QTableWidget):
     @called_positionally
     def _table_item_callback(self, row: int, column: int) -> None:
         """
-        Highlight the collision shapes of the two bodies of the clicked cell, after
-        resetting every body as
-        :meth:`SelfCollisionMatrixInterface.dye_all_bodies_white_transparent` does.
+        Highlight the collision shapes of the two bodies of the clicked cell in RViz.
         """
-        body_a = self.table_id_to_body(index=row)
-        body_b = self.table_id_to_body(index=column)
-        color = reason_color_map[DisableCollisionReason.Unknown]
-        color_msg = Color.from_red_green_blue(
-            red=color[0] / 255.0,
-            green=color[1] / 255.0,
-            blue=color[2] / 255.0,
-            opacity=1.0,
+        self.self_collision_matrix_interface.dye_all_bodies_white_transparent(
+            highlighted_bodies=(
+                self.table_id_to_body(index=row),
+                self.table_id_to_body(index=column),
+            )
         )
-
-        with self.self_collision_matrix_interface.world.modify_world():
-            self.self_collision_matrix_interface.dye_all_bodies_white_transparent()
-            body_a.collision.dye_shapes(color=color_msg)
-            body_b.collision.dye_shapes(color=color_msg)
 
     def add_table_item(self, *, row, column):
         checkbox = ReasonCheckBox(
