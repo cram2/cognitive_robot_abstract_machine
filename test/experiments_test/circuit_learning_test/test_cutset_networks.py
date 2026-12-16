@@ -7,6 +7,8 @@ from __future__ import annotations
 
 # %% imports
 import dataclasses
+import time
+from dataclasses import dataclass, field
 from datetime import timedelta
 
 import jax
@@ -20,6 +22,7 @@ from experiments.circuit_learning.methods import (
     BenchmarkMethods,
     CutsetNetworkByReducedErrorPruning,
     CutsetNetworkByStoppedSplitting,
+    LearnedCircuit,
     LearningMethod,
     MixtureOfCutsetNetworksByExpectationMaximization,
     TrainingContext,
@@ -32,6 +35,7 @@ from krrood_compute_resources.devices import Device
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     Convergence,
 )
+from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
@@ -297,3 +301,83 @@ def test_mixture_tries_no_further_number_of_components_once_out_of_time(
         expected = mean_log_likelihood(circuit=first.circuit, rows=validation_rows)
 
     assert kept == pytest.approx(expected)
+
+
+@dataclass(kw_only=True)
+class MixtureWhoseStructureOutlastsItsTime(
+    MixtureOfCutsetNetworksByExpectationMaximization
+):
+    """
+    A mixture of cutset networks whose structure takes longer to learn than its whole
+    training time, and which records the limits its parameters are trained within.
+    """
+
+    structure_duration: timedelta = timedelta(milliseconds=300)
+    """
+    How long learning the structure of a mixture takes.
+    """
+
+    training_contexts: list[TrainingContext] = field(default_factory=list)
+    """
+    The limits of every training of parameters, in order.
+    """
+
+    def initial_circuit(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        number_of_components: int,
+        seed_sequence: ComparableSeedSequence,
+    ) -> LayeredProbabilisticCircuit:
+        """
+        :meth:`MixtureOfCutsetNetworksByExpectationMaximization.initial_circuit`, after
+        :attr:`structure_duration` has passed.
+        """
+        time.sleep(self.structure_duration.total_seconds())
+        return super().initial_circuit(
+            dataset=dataset,
+            number_of_components=number_of_components,
+            seed_sequence=seed_sequence,
+        )
+
+    def learned_by_phases(
+        self,
+        *,
+        host: LayeredProbabilisticCircuit,
+        rows: np.ndarray,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        """
+        :meth:`MixtureOfCutsetNetworksByExpectationMaximization.learned_by_phases`,
+        recording the context in :attr:`training_contexts`.
+        """
+        self.training_contexts.append(context)
+        return super().learned_by_phases(
+            host=host, rows=rows, setting=setting, context=context
+        )
+
+
+def test_learning_the_structure_of_the_mixture_takes_from_its_training_time(
+    symbolic_dataset, context, jax_on_central_processor
+):
+    """
+    The time the structure of a mixture takes is no longer left to train its parameters.
+    """
+    method = MixtureWhoseStructureOutlastsItsTime(
+        numbers_of_components=(1,), most_epochs=1
+    )
+    short = dataclasses.replace(
+        context,
+        convergence=dataclasses.replace(
+            context.convergence, maximum_duration=method.structure_duration / 3
+        ),
+    )
+
+    with jax.enable_x64(True):
+        method.learn(
+            dataset=symbolic_dataset, setting=jax_on_central_processor, context=short
+        )
+
+    [training_context] = method.training_contexts
+    assert training_context.is_out_of_time()

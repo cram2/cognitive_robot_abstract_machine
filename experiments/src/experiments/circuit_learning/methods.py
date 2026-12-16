@@ -262,6 +262,12 @@ class TrainingContext:
         )
         return BudgetedMemory(memory=memory, budget_bytes=self.memory_budget_bytes)
 
+    def is_out_of_time(self) -> bool:
+        """
+        :return: Whether no training time is left within the limits.
+        """
+        return self.convergence.is_out_of_time(elapsed=timedelta())
+
     def rows_per_step(
         self,
         *,
@@ -1575,18 +1581,16 @@ class MixtureOfCutsetNetworksByExpectationMaximization(
                 number=len(self.numbers_of_components)
             ),
         ):
+            mixture = self.initial_circuit(
+                dataset=dataset,
+                number_of_components=number_of_components,
+                seed_sequence=seed_sequence,
+            )
             candidate_context = training_times.next_context()
-            if best is not None and self.is_out_of_time(context=candidate_context):
+            if best is not None and candidate_context.is_out_of_time():
                 break
             learned = self.learned_by_phases(
-                host=self.initial_circuit(
-                    dataset=dataset,
-                    number_of_components=number_of_components,
-                    seed_sequence=seed_sequence,
-                ),
-                rows=rows,
-                setting=setting,
-                context=candidate_context,
+                host=mixture, rows=rows, setting=setting, context=candidate_context
             )
             score = ValidationScore.from_log_likelihoods(
                 log_likelihoods=ChunkedLogLikelihoodEvaluation(
@@ -1596,15 +1600,6 @@ class MixtureOfCutsetNetworksByExpectationMaximization(
             if best_score is None or score > best_score:
                 best, best_score = learned, score
         return best
-
-    @staticmethod
-    def is_out_of_time(*, context: TrainingContext) -> bool:
-        """
-        :param context: The limits of a candidate's training.
-        :return: Whether the candidate has no training time left.
-        """
-        maximum_duration = context.convergence.maximum_duration
-        return maximum_duration is not None and maximum_duration <= timedelta()
 
     def initial_circuit(
         self,

@@ -13,7 +13,7 @@ from collections import deque
 from dataclasses import dataclass, field
 
 import numpy as np
-import numpy.typing as npt
+from scipy.stats import entropy
 from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.adapters.circuit_representations import (
@@ -37,11 +37,12 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
     leaf,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    ComponentValues,
     ConditionalStateValues,
+    HostSampleArray,
     HostSampleValues,
     SampleRows,
     SampleStateIndices,
-    StatePairValues,
     StateValues,
     VariableIndices,
     VariableValues,
@@ -74,12 +75,6 @@ class WeightedStates:
     weights: HostSampleValues
     """
     The weight of every row.
-    """
-
-    most_chunk_bytes: int = 2**27
-    """
-    The most memory the indicators of one chunk of rows take while their joint weights
-    are summed.
     """
 
     @classmethod
@@ -122,7 +117,6 @@ class WeightedStates:
             states=self.states[rows],
             number_of_states=self.number_of_states,
             weights=self.weights[rows],
-            most_chunk_bytes=self.most_chunk_bytes,
         )
 
     def rows_by_state(self, *, column: int) -> list[SampleRows]:
@@ -154,15 +148,10 @@ class WeightedStates:
         :return: The entropy in nats of the weighted frequencies of the states of every
             one of the variables, zero without weight.
         """
-        total = self.total_weight
-        if total <= 0:
+        if self.total_weight <= 0:
             return np.zeros(len(columns))
         return np.array(
-            [
-                total_entropy_of_counts(counts=self.state_weights(column=column))
-                / total
-                for column in columns.tolist()
-            ]
+            [entropy(self.state_weights(column=column)) for column in columns.tolist()]
         )
 
     def mean_entropy(self, *, columns: VariableIndices) -> float:
@@ -173,76 +162,28 @@ class WeightedStates:
         """
         return float(self.entropies(columns=columns).mean())
 
-    def joint_weights(self, *, columns: VariableIndices) -> StatePairValues:
-        """
-        :param columns: The columns of some variables.
-        :return: The summed weight of the rows in every pair of states of the variables,
-            the states of all variables numbered one after the other; the diagonal holds
-            the weight of every state.
-        """
-        number_of_states = self.number_of_states[columns]
-        offsets = np.concatenate([[0], np.cumsum(number_of_states)[:-1]])
-        total_states = int(number_of_states.sum())
-        result = np.zeros((total_states, total_states))
-        # two float32 arrays of a chunk's indicators, plain and weighted, are alive at once
-        rows_per_chunk = max(1, self.most_chunk_bytes // (8 * total_states))
-        for start in range(0, len(self.states), rows_per_chunk):
-            chunk = self.states[start : start + rows_per_chunk][:, columns]
-            indicators = np.zeros((len(chunk), total_states), dtype=np.float32)
-            indicators[np.arange(len(chunk))[:, None], chunk + offsets] = 1.0
-            weighted = indicators * self.weights[
-                start : start + len(chunk), None
-            ].astype(np.float32)
-            result += weighted.T @ indicators
-        return result
-
-    def information_gains(self, *, columns: VariableIndices) -> VariableValues:
+    def information_gains(
+        self,
+        *,
+        columns: VariableIndices,
+        mutual_information: BinnedMutualInformation,
+    ) -> VariableValues:
         """
         :param columns: The columns of the variables of the rows.
+        :param mutual_information: The estimator of the mutual information of the
+            states.
         :return: The information gain of conditioning on every one of the variables: the
             mean entropy of the rows minus the expected mean entropy of the rows in one
-            state of the variable (section 4.1 of :cite:`rahman2014cutset`).
+            state of the variable (section 4.1 of :cite:`rahman2014cutset`), which is
+            the mean mutual information of the variable with every variable.
         """
-        total = self.total_weight
-        if total <= 0:
+        if self.total_weight <= 0:
             return np.zeros(len(columns))
-        joint = self.joint_weights(columns=columns)
-        state_weights = np.diag(joint)
-        # the mean entropy of the rows in state r is log n_r - S_r / (n_r |V|), where
-        # S_r sums c log c over the weights c of state r and every state of every variable
-        summed_terms = entropy_terms(counts=joint).sum(axis=1)
-        expected_entropy_terms = (
-            entropy_terms(counts=state_weights) - summed_terms / len(columns)
-        ) / total
-        variable_of_states = np.repeat(
-            np.arange(len(columns)), self.number_of_states[columns]
+        pairwise = mutual_information.estimate_from_levels(
+            levels=self.states[:, columns], row_counts=self.weights
         )
-        expected_entropies = np.bincount(
-            variable_of_states, weights=expected_entropy_terms, minlength=len(columns)
-        )
-        return self.mean_entropy(columns=columns) - expected_entropies
-
-
-def entropy_terms(
-    *, counts: StateValues | StatePairValues
-) -> StateValues | StatePairValues:
-    """
-    :param counts: Non-negative counts.
-    :return: Every count times its logarithm, zero for a count of zero.
-    """
-    positive = counts > 0
-    return np.where(positive, counts * np.log(np.where(positive, counts, 1.0)), 0.0)
-
-
-def total_entropy_of_counts(*, counts: StateValues) -> float:
-    """
-    :param counts: The non-negative counts of the states of a variable.
-    :return: The entropy in nats of the frequencies of the states times the total count.
-    """
-    total = float(counts.sum())
-    if total <= 0:
-        return 0.0
-    return total * np.log(total) - float(entropy_terms(counts=counts).sum())
+        # the mutual information of a variable with itself is its entropy
+        return (pairwise.sum(axis=1) + self.entropies(columns=columns)) / len(columns)
 
 
 # %% assembly of the circuit
@@ -561,7 +502,7 @@ class CutsetNetwork:
                 result[child] = rows[values == state]
         return result
 
-    def states_of_rows(self, *, data: npt.NDArray[np.float64]) -> SampleStateIndices:
+    def states_of_rows(self, *, data: HostSampleArray) -> SampleStateIndices:
         """
         :param data: Rows encoded as the circuits read them.
         :return: The state of every value.
@@ -571,9 +512,7 @@ class CutsetNetwork:
             variable_states=self.variable_states, data=data
         )
 
-    def state_log_probabilities(
-        self, *, data: npt.NDArray[np.float64]
-    ) -> HostSampleValues:
+    def state_log_probabilities(self, *, data: HostSampleArray) -> HostSampleValues:
         """
         :param data: Rows encoded as the circuits read them.
         :return: The log-probability of the states of every row; the density of a
@@ -709,7 +648,7 @@ class CutsetNetworkLearning(StateDiscretization):
         self,
         *,
         variables: SortedSet,
-        data: npt.NDArray[np.float64],
+        data: HostSampleArray,
         row_weights: HostSampleValues | None = None,
     ) -> CutsetNetwork:
         """
@@ -759,7 +698,16 @@ class CutsetNetworkLearning(StateDiscretization):
         """
         if self.is_leaf(states=states, columns=columns):
             return self.leaf_fitting.fit(states=states, columns=columns)
-        column = int(columns[np.argmax(states.information_gains(columns=columns))])
+        column = int(
+            columns[
+                np.argmax(
+                    states.information_gains(
+                        columns=columns,
+                        mutual_information=self.leaf_fitting.mutual_information,
+                    )
+                )
+            ]
+        )
         counts = states.state_weights(column=column) + self.pseudocount
         return OrNode(
             columns=columns,
@@ -800,8 +748,8 @@ class ReducedErrorPruning:
         self,
         *,
         network: CutsetNetwork,
-        data: npt.NDArray[np.float64],
-        validation_data: npt.NDArray[np.float64],
+        data: HostSampleArray,
+        validation_data: HostSampleArray,
         row_weights: HostSampleValues | None = None,
     ) -> CutsetNetwork:
         """
@@ -871,7 +819,7 @@ class WeightedCutsetNetworks:
     The components.
     """
 
-    log_weights: npt.NDArray[np.float64]
+    log_weights: ComponentValues
     """
     The logarithm of the weight of every component.
     """
@@ -897,7 +845,7 @@ class MixtureOfCutsetNetworks(DependsOnSeedSequence):
     """
 
     def learn_components(
-        self, *, variables: SortedSet, data: npt.NDArray[np.float64]
+        self, *, variables: SortedSet, data: HostSampleArray
     ) -> WeightedCutsetNetworks:
         """
         :param variables: The variables, one per column.
@@ -919,7 +867,7 @@ class MixtureOfCutsetNetworks(DependsOnSeedSequence):
         )
 
     def build_circuit(
-        self, *, variables: SortedSet, data: npt.NDArray[np.float64]
+        self, *, variables: SortedSet, data: HostSampleArray
     ) -> LayeredProbabilisticCircuit:
         """
         :param variables: The variables, one per column.

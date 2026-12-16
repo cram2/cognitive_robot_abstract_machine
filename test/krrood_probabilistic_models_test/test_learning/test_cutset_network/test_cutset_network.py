@@ -21,6 +21,9 @@ from krrood.probabilistic_models.learning.structure.cutset_network.cutset_networ
     ReducedErrorPruning,
     WeightedStates,
 )
+from krrood.probabilistic_models.learning.structure.mutual_information import (
+    BinnedMutualInformation,
+)
 from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedStructureVariableError,
 )
@@ -80,32 +83,13 @@ def test_information_gain_prefers_the_variable_that_determines_the_others():
     states = WeightedStates.from_states(states=rows, number_of_states=np.full(4, 2))
     columns = np.arange(4)
 
-    gains = states.information_gains(columns=columns)
+    gains = states.information_gains(
+        columns=columns, mutual_information=BinnedMutualInformation()
+    )
 
     assert int(np.argmax(gains)) in {1, 2, 3}
     assert gains[1] == pytest.approx(
         states.mean_entropy(columns=columns) - states.entropies(columns=columns)[0] / 4
-    )
-
-
-def test_joint_weights_do_not_depend_on_the_chunks(bits):
-    """
-    Summing the joint weights of the rows in chunks of a single row gives the same
-    weights as summing them at once.
-    """
-    rows = bits.rows().astype(np.int64)
-    weights = np.random.default_rng(0).random(len(rows))
-    columns = np.arange(bits.number_of_variables)
-    whole = weighted_states(bits=bits, rows=rows, weights=weights)
-    chunked = WeightedStates(
-        states=whole.states,
-        number_of_states=whole.number_of_states,
-        weights=whole.weights,
-        most_chunk_bytes=1,
-    )
-
-    assert chunked.joint_weights(columns=columns) == pytest.approx(
-        whole.joint_weights(columns=columns), rel=1e-5
     )
 
 
