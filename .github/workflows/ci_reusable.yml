@@ -139,6 +139,9 @@ jobs:
           source /opt/ros/cram-env/bin/activate
           source /opt/ros/overlay_ws/install/setup.bash
           echo "PYTHONPATH: $PYTHONPATH"
+          # One test worker per logical processor instead of per core: much of the tests'
+          # time is spent waiting on ROS, and every worker claims a ROS domain of its own.
+          export PYTEST_XDIST_AUTO_NUM_WORKERS=$(nproc)
           # Every library runs in a pytest process of its own, even after another one failed.
           python cognitive_robot_abstract_machine/scripts/run_library_tests.py --test-paths "$TEST_PATHS"
 
