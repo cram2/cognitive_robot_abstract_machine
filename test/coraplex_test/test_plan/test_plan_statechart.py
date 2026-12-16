@@ -6,6 +6,8 @@ Tests for running a plan as one statechart, see
 import pytest
 import json
 import threading
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -39,11 +41,15 @@ from cramph.composites import (
     PausedUntilTrue,
     Sequence,
 )
-from cramph.context import StatechartContext
+from cramph.context import ContextExtension, StatechartContext
 from cramph.data_types import Framework, LifeCycleValue, ObservationStateValue
 from cramph.exceptions import DuplicateContextExtensionError
 from cramph.executor import StatechartExecutor
-from cramph.nodes_for_testing import ConstTrueNode, NodeFailingOnObservingFalse
+from cramph.nodes_for_testing import (
+    ConstTrueNode,
+    NodeFailingOnObservingFalse,
+    NodeObservingAFixedValue,
+)
 from cramph.statechart import Statechart
 from cramph.statechart_run import (
     FrameworkRunOptions,
@@ -59,8 +65,11 @@ from krrood_synchronization.messages import Sender
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
 )
+from semantic_digital_twin.collision_checking.collision_rules import (
+    AllowCollisionForEndEffector,
+)
 from semantic_digital_twin.datastructures.definitions import GripperState, TorsoState
-from semantic_digital_twin.robots.robot_parts import AbstractRobot
+from semantic_digital_twin.robots.robot_parts import AbstractRobot, EndEffector
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
 from krrood_spatial_math.spatial_types import Pose3Dimensional
 from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
@@ -84,6 +93,8 @@ from ...cramph_test.dataset.statechart_run_mimics import (
 from ...cramph_test.dataset.statechart_stream_mimics import (
     TickedSynchronizerPublishingIntoList,
 )
+from ...krrood_synchronization_test.dataset.waiting import wait_until
+from ..test_actions.test_action_as_statechart_node import ActionLettingAGripperTouch
 
 # %% helpers
 
@@ -641,6 +652,108 @@ def giskard_on_a_bus(pr2_apartment_context) -> Iterator[GiskardOnABus]:
     giskard = GiskardOnABus(world=world)
     yield giskard
     giskard.stopped.set()
+
+
+@pytest.fixture
+def giskard_in_a_world_of_its_own(pr2_apartment_context) -> Iterator[GiskardOnABus]:
+    """
+    :return: Giskard taking part in the runs of the plans in the apartment in a copy of
+        its world, as Giskard does in a process of its own, stopped after the test.
+    """
+    world, robot, extensions = pr2_apartment_context
+    giskard = GiskardOnABus(world=deepcopy(world))
+    yield giskard
+    giskard.stopped.set()
+
+
+def _allows_only(*, world: World, end_effector: EndEffector) -> bool:
+    """
+    :return: Whether the only temporary collision rule in force in `world` lets the end
+        effector of the same name as `end_effector` touch its surroundings.
+    """
+    return [
+        (type(rule), rule.end_effector.name)
+        for rule in world.collision_manager.temporary_rules
+    ] == [(AllowCollisionForEndEffector, end_effector.name)]
+
+
+def _start_an_action_letting_a_gripper_touch(
+    *,
+    extensions: list[ContextExtension],
+    giskard: GiskardOnABus,
+    end_effector: EndEffector,
+    pool: ThreadPoolExecutor,
+) -> RealRobotPlanExecutor:
+    """
+    Start running, on the robot with `giskard`, an action letting `end_effector` touch
+    its surroundings whose step never arrives, so it runs until it is cancelled.
+
+    :return: The executor running it.
+    """
+    action = ActionLettingAGripperTouch(
+        steps=[
+            NodeObservingAFixedValue(
+                name="step", observation=ObservationStateValue.FALSE
+            )
+        ],
+        end_effector=end_effector,
+    )
+    executor = robot_executor(extensions, initiator=giskard.initiator())
+    executor.compile(statechart=statechart_of(executor, action))
+    pool.submit(executor.execute)
+    return executor
+
+
+def test_giskard_keeps_the_collision_allowances_of_a_running_action_in_force(
+    pr2_apartment_context, giskard_in_a_world_of_its_own: GiskardOnABus
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+    end_effector = robot.left_arm.end_effector
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        executor = _start_an_action_letting_a_gripper_touch(
+            extensions=extensions,
+            giskard=giskard_in_a_world_of_its_own,
+            end_effector=end_effector,
+            pool=pool,
+        )
+
+        allowed = wait_until(
+            condition=lambda: _allows_only(
+                world=giskard_in_a_world_of_its_own.world, end_effector=end_effector
+            ),
+            timeout=timedelta(seconds=20),
+        )
+        executor.initiator.cancel()
+
+    assert allowed
+
+
+def test_giskard_takes_the_collision_allowances_of_a_cancelled_action_out(
+    pr2_apartment_context, giskard_in_a_world_of_its_own: GiskardOnABus
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+    end_effector = robot.left_arm.end_effector
+    giskard_world = giskard_in_a_world_of_its_own.world
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        executor = _start_an_action_letting_a_gripper_touch(
+            extensions=extensions,
+            giskard=giskard_in_a_world_of_its_own,
+            end_effector=end_effector,
+            pool=pool,
+        )
+        allowed = wait_until(
+            condition=lambda: _allows_only(
+                world=giskard_world, end_effector=end_effector
+            ),
+            timeout=timedelta(seconds=20),
+        )
+
+        executor.initiator.cancel()
+
+    assert allowed
+    assert wait_until(
+        condition=lambda: giskard_world.collision_manager.temporary_rules == []
+    )
 
 
 def test_a_plan_that_fails_on_the_robot_raises_motion_did_not_finish(
