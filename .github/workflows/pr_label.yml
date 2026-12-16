@@ -4,12 +4,12 @@ name: Label pull requests
 # not, and GitHub blocks pull_request_target on public repositories by default. This workflow
 # never checks out or runs the pull request's code: it runs scripts/label_pull_request.py
 # and reads .github/framework_labels.toml from the default branch, and reads the changed
-# files through the API. A fork runs its own copy of pr_changed.yml, so the pull request is
-# looked up from the commit that workflow ran on, and a fork can only ever label its own
-# pull request.
+# files through the API. A fork runs its own copy of pr_api_break_check.yml, so the pull
+# request is looked up from the commit that check ran on, and a fork can only ever label its
+# own pull request.
 on:
   workflow_run:
-    workflows: ["Pull request changed"]
+    workflows: ["Find API breaks in pull requests"]
     types: [completed]
 
 permissions:
@@ -18,11 +18,11 @@ permissions:
 
 jobs:
   label:
-    # a cancelled run was superseded by a newer commit, whose own run labels the pull request
-    if: github.event.workflow_run.conclusion == 'success'
+    # a cancelled check was superseded by a newer commit, whose own run labels the pull request
+    if: contains(fromJSON('["success", "failure"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
     steps:
-      - name: Find the pull request the workflow ran on
+      - name: Find the pull request the check ran on
         id: pull-request
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
