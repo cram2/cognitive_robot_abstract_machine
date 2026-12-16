@@ -614,8 +614,21 @@ class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
     robot's two-finger grippers.
     """
 
+    watches_grasps: bool = field(default=True, kw_only=True)
+    """
+    Whether every grasp of the plan is watched for holding its object, as
+    :class:`~coraplex.robot_plans.plan_transformations.WatchThatTheGraspHoldsItsObject`
+    adapts it to be.
+    """
+
     def __post_init__(self) -> None:
         self.pacer = SteppedSimulationPacer(simulation=self.simulation)
+        if not self.watches_grasps:
+            self.plan_adaptations = [
+                adaptation
+                for adaptation in self.plan_adaptations
+                if not isinstance(adaptation, WatchThatTheGraspHoldsItsObject)
+            ]
         if not any(
             isinstance(adaptation, CloseFingersToObjectWidth)
             for adaptation in self.plan_adaptations

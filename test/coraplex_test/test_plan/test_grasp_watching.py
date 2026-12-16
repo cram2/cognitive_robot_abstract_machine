@@ -5,6 +5,7 @@ diagnosing a grasp that does not.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field, fields
 
 import numpy as np
@@ -31,11 +32,15 @@ from coraplex.plans.failures import ObjectNotHeld
 from coraplex.plans.plan_transformation import PlanTransformation
 from coraplex.robot_plans.actions.core.navigation import NavigateAction
 from coraplex.robot_plans.actions.core.pick_up import GraspingAction
-from coraplex.robot_plans.actions.core.robot_body import MoveFingersToWidthAction
+from coraplex.robot_plans.actions.core.robot_body import (
+    MoveFingersToWidthAction,
+    ParkArmsAction,
+)
 from coraplex.robot_plans.plan_transformations import (
     CloseFingersToObjectWidth,
     WatchThatTheGraspHoldsItsObject,
 )
+from cramph.composites import Sequence
 from cramph.context import StatechartContext
 from cramph.node import StatechartNode
 from cramph.nodes_for_testing import ConstTrueNode
@@ -52,6 +57,7 @@ from krrood_spatial_math.spatial_types import (
     Pose3Dimensional,
     RotationMatrix,
 )
+from semantic_digital_twin.adapters.multi_sim import MujocoSim
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.datastructures.robots.gripper_configuration import (
     GripperConfiguration,
@@ -67,6 +73,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
 )
 from semantic_digital_twin.specifications.connections import (
     Connection6DoFSpecification,
+    FixedConnectionSpecification,
 )
 from semantic_digital_twin.specifications.kinematic_structure_entities import (
     BodySpecification,
@@ -80,7 +87,9 @@ from semantic_digital_twin.world_description.shape_collection import ShapeCollec
 from semantic_digital_twin.world_description.geometry import Scale
 from semantic_digital_twin.world_description.world_entity import Body
 
-from ...plan_running import robot_extensions
+from ...plan_running import perform_in_physics, robot_extensions
+from ..conftest import physically_simulated_executor
+from ...pytest_environment import runs_in_continuous_integration
 
 # %% a plan grasping a carton
 
@@ -283,6 +292,19 @@ def test_an_executor_whose_fingers_stop_at_objects_watches_grasps(
         for adaptation in plan_adaptations
         if isinstance(adaptation, WatchThatTheGraspHoldsItsObject)
     ] == [WatchThatTheGraspHoldsItsObject()]
+
+
+def test_an_executor_in_physics_told_not_to_watch_grasps_watches_none(
+    grasp_of_a_carton,
+) -> None:
+    grasp, extensions = grasp_of_a_carton
+    executor = physically_simulated_executor(extensions, watches_grasps=False)
+    statechart = Statechart(context=executor.context)
+    statechart.add_node(node=grasp)
+
+    executor.prepare(statechart=statechart)
+
+    assert not any(isinstance(node, StillGrasping) for node in statechart.nodes)
 
 
 def test_the_watch_of_a_grasp_is_not_part_of_the_plan(grasp_of_a_carton) -> None:
@@ -592,3 +614,79 @@ def test_a_cause_acting_through_another_is_listed_under_it(grasp_of_a_carton) ->
     )
 
     assert lines[lines.index(f"- {mass}") + 1] == f"    - {mass_density}"
+
+
+# %% watching a grasp in physics
+
+
+@pytest.fixture
+def hsrb_before_a_box_on_a_table() -> Iterator[tuple[HSRB, Milk, MujocoSim]]:
+    """
+    :return: An HSRB in a stepped MuJoCo simulation, before a table with a box 6 cm
+        across standing on it, and the simulation, stopped once the test ends.
+    """
+    world = World()
+    with world.modify_world():
+        world.add_kinematic_structure_entity(
+            kinematic_structure_entity=Body(name=PrefixedName(name="floor"))
+        )
+    hsrb = RobotSpecification(semantic_annotation_type=HSRB).spawn(world=world)
+    BodySpecification.box(
+        name="table",
+        scale=Scale(x=0.4, y=0.6, z=0.6),
+        parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=0.75, z=0.3
+        ),
+        connection_specification=FixedConnectionSpecification(),
+    ).spawn(world=world)
+    box = SemanticAnnotationWithRootSpecification(
+        name="box",
+        semantic_annotation_type=Milk,
+        root_specification=BodySpecification.box(
+            name="box",
+            scale=Scale(x=0.06, y=0.06, z=0.15),
+            parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=0.6, z=0.676
+            ),
+            connection_specification=Connection6DoFSpecification(),
+        ),
+    ).spawn(world=world)
+    simulation = MujocoSim(world=world, headless=True)
+    simulation.start_stepped_simulation()
+    yield hsrb, box, simulation
+    simulation.stop_simulation()
+
+
+@pytest.mark.skipif(
+    not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
+)
+def test_in_physics_the_hsrbs_fingertips_closed_on_a_box_stand_as_far_apart_as_it_is_wide(
+    hsrb_before_a_box_on_a_table,
+) -> None:
+    """
+    In MuJoCo, once the HSRB has closed its fingers on a box from the front, the gap the
+    watch of the grasp reads between its fingertips is the box's width, less the few
+    millimetres MuJoCo lets two touching bodies sink into each other.
+    """
+    hsrb, box, simulation = hsrb_before_a_box_on_a_table
+    [arm] = hsrb.all_arms
+    grasp = GraspingAction(
+        grasp_candidate=GraspCandidate(
+            graspable=box,
+            grasp_pose=Pose3Dimensional(
+                orientation=RotationMatrix.from_rpy(pitch=np.pi / 2).quaternion,
+                reference_frame=box.root,
+            ),
+        ),
+        arm=arm,
+    )
+
+    perform_in_physics(
+        Sequence(nodes=[ParkArmsAction(arms=hsrb.all_arms), grasp]),
+        robot_extensions(hsrb),
+        simulation,
+    )
+
+    assert arm.end_effector.fingertips.separation == pytest.approx(
+        box.root.collision.shapes[0].scale.y, abs=0.006
+    )
