@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from signal import Signals
 from threading import Event
 from unittest.mock import Mock
 
@@ -21,6 +22,7 @@ from std_srvs.srv import Trigger
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.descriptors.analysis_engines.statechart_rgbd_demo import AnalysisEngine
+from robokudo.scripts.statechart_main import ShutdownSignalHandler
 from robokudo.statechart.analysis_engine import (
     StatechartAnalysisEngine,
     StatechartEngine,
@@ -66,6 +68,29 @@ class EngineReportingAnOutcome(StatechartAnalysisEngine):
             ),
             cameras={CameraName.CAMERA_OF_THE_TEST: CameraDeliveringFramesOfTheTest()},
         )
+
+
+# %% CLI signal handling
+
+
+@pytest.mark.parametrize("signal_number", [Signals.SIGINT, Signals.SIGTERM])
+@pytest.mark.parametrize("before_binding", [True, False], ids=["early", "bound"])
+def test_shutdown_signal_reaches_the_process(
+    *, signal_number: Signals, before_binding: bool
+) -> None:
+    """
+    A shutdown signal reaches the process even if ROS setup is still in progress.
+    """
+    handler = ShutdownSignalHandler()
+    process = Mock(spec=StatechartRoboKudo)
+    if before_binding:
+        handler(signal_number, None)
+    handler.bind_process(process=process)
+    if not before_binding:
+        process.request_stop.assert_not_called()
+        handler(signal_number, None)
+
+    process.request_stop.assert_called_once_with()
 
 
 # %% Public process lifecycle

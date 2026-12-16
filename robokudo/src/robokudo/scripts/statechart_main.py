@@ -11,6 +11,7 @@ import logging
 import signal
 import sys
 from contextlib import ExitStack, suppress
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 import rclpy
@@ -92,6 +93,41 @@ def parse_options(*, arguments: list[str]) -> argparse.Namespace:
 # %% ROS and executor lifecycle
 
 
+@dataclass(kw_only=True)
+class ShutdownSignalHandler:
+    """
+    Forward shutdown signals and remember requests received during ROS setup.
+    """
+
+    _process: StatechartRoboKudo | None = field(default=None, init=False)
+    """
+    The process that receives stop requests once it has been constructed.
+    """
+
+    _pending_stop: bool = field(default=False, init=False)
+    """
+    Whether a signal arrived before a process was available.
+    """
+
+    def __call__(self, signal_number: int, frame: FrameType | None) -> None:
+        """
+        Record a shutdown signal or forward it to the process.
+        """
+        if self._process is None:
+            self._pending_stop = True
+            return
+        self._process.request_stop()
+
+    def bind_process(self, *, process: StatechartRoboKudo) -> None:
+        """
+        Forward any outstanding stop request and route subsequent signals.
+        """
+        self._process = process
+        if self._pending_stop:
+            process.request_stop()
+            self._pending_stop = False
+
+
 def main() -> int:
     """
     Run the selected engine until shutdown or a requested single run ends.
@@ -102,22 +138,11 @@ def main() -> int:
         logging_config_file_name=str(settings_path / "logging_levels.yaml")
     )
     logger = logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE)
-    robokudo: StatechartRoboKudo | None = None
-    stop_before_startup = False
-
-    def request_stop(signal_number: int, frame: FrameType | None) -> None:
-        """
-        Forward process signals, retaining a request received during ROS setup.
-        """
-        nonlocal stop_before_startup
-        if robokudo is None:
-            stop_before_startup = True
-            return
-        robokudo.request_stop()
+    shutdown_handler = ShutdownSignalHandler()
 
     with suppress(WorldFetchCancelled), ExitStack() as cleanup:
         for signal_number in (signal.SIGINT, signal.SIGTERM):
-            previous_handler = signal.signal(signal_number, request_stop)
+            previous_handler = signal.signal(signal_number, shutdown_handler)
             cleanup.callback(signal.signal, signal_number, previous_handler)
         rclpy.init(args=sys.argv, signal_handler_options=SignalHandlerOptions.NO)
         cleanup.callback(rclpy.try_shutdown)
@@ -143,8 +168,7 @@ def main() -> int:
         )
 
         cleanup.callback(robokudo.close)
-        if stop_before_startup:
-            robokudo.request_stop()
+        shutdown_handler.bind_process(process=robokudo)
 
         statechart = robokudo.start()
         if options.graph:
