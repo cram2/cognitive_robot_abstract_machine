@@ -7,12 +7,19 @@ from __future__ import annotations
 
 import pytest
 
-from krrood.entity_query_language.backends import EntityQueryLanguageGenerativeBackend
+from krrood.entity_query_language.backends import (
+    EntityQueryLanguageBackend,
+    EntityQueryLanguageGenerativeBackend,
+)
 from krrood.entity_query_language.exceptions import (
     MisplacedEllipsis,
     SequencePatternForUnorderedCollection,
 )
 from krrood.entity_query_language.factories import a
+from krrood.entity_query_language.operators.logical_quantifiers import (
+    DistinctElementAssignment,
+)
+from krrood.entity_query_language.verbalization.pipeline import verbalize_expression
 
 from ..dataset.set_patterns import (
     Light,
@@ -110,6 +117,25 @@ def test_a_list_pattern_for_a_field_declared_as_any_set_raises():
 def test_ellipsis_for_a_field_names_every_kind_of_collection():
     with pytest.raises(MisplacedEllipsis):
         a(LightRack)(lights=...)
+
+
+def test_a_stated_element_moves_aside_for_one_only_its_element_matches():
+    assignment = DistinctElementAssignment(candidate_positions=[{0, 1}, {0}])
+    assert assignment.exists()
+    assert assignment.looked_for_by_position == {0: 1, 1: 0}
+
+
+def test_two_stated_elements_matched_by_one_element_alone_have_no_assignment():
+    assert not DistinctElementAssignment(candidate_positions=[{0}, {0}]).exists()
+
+
+def test_a_set_pattern_is_said_as_distinct_elements_of_the_collection():
+    query = a(LightRack)(lights={a(Light)(colour=LightColour.RED), ...})
+    assert verbalize_expression(query, backend=EntityQueryLanguageBackend()) == (
+        "Find a LightRack given that the length of its lights is at least 1, and there "
+        "exist distinct elements of the lights of the LightRack such that the colour of "
+        "the lights of the lights of the LightRack is RED"
+    )
 
 
 # %% generating

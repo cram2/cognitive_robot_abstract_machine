@@ -69,7 +69,10 @@ from krrood.entity_query_language.exceptions import (
     StatedElementsBetweenEllipsesInPattern,
     UnboundPatternVariable,
 )
-from krrood.entity_query_language.operators.logical_quantifiers import Exists
+from krrood.entity_query_language.operators.logical_quantifiers import (
+    ExistsDistinctElements,
+    QuantifiedElement,
+)
 from krrood.entity_query_language.operators.core_logical_operators import (
     AND,
     chained_logic,
@@ -1554,7 +1557,7 @@ class CollectionPattern(ElementwisePattern):
         :param element_matches: The resolved match of every stated element, each
             standing for an element of the collection.
         :return: The conditions that the collection holds as many elements as stated,
-            or at least as many with ``...``, and some distinct elements of it match the
+            or at least as many with ``...``, and that distinct elements of it match the
             stated ones; a stated element that states nothing needs only its place.
         """
         number_stated = len(element_matches)
@@ -1564,23 +1567,25 @@ class CollectionPattern(ElementwisePattern):
             if self.leaves_elements_open
             else length == number_stated
         )
-        element_conditions = [
-            condition
+        elements = [
+            QuantifiedElement(
+                variable=element_match.attribute,
+                condition=(
+                    chained_logic(AND, *element_match._conditions_)
+                    if element_match._conditions_
+                    else None
+                ),
+            )
             for element_match in element_matches
-            for condition in element_match._conditions_
         ]
-        if not element_conditions:
+        conditions = [element.condition for element in elements if element.condition]
+        if not conditions:
             return [length_condition]
-        elements = [element_match.attribute for element_match in element_matches]
-        matched = chained_logic(
-            AND,
-            *element_conditions,
-            *(
-                first != second
-                for index, first in enumerate(elements)
-                for second in elements[index + 1 :]
+        return [
+            length_condition,
+            ExistsDistinctElements(
+                left=collection,
+                right=chained_logic(AND, *conditions),
+                elements=elements,
             ),
-        )
-        for element in reversed(elements):
-            matched = Exists(left=element, right=matched)
-        return [length_condition, matched]
+        ]
