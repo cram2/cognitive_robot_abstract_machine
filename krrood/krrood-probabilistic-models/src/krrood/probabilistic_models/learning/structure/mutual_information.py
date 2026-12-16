@@ -119,7 +119,7 @@ class BinnedMutualInformation(MutualInformationEstimator):
         self,
         *,
         levels: npt.NDArray[np.int64],
-        row_counts: npt.NDArray[np.int64] | None = None,
+        row_counts: npt.NDArray[np.float64] | None = None,
     ) -> npt.NDArray[np.float64]:
         """
         :param levels: The level of every value, counted from zero per column, as
@@ -127,6 +127,27 @@ class BinnedMutualInformation(MutualInformationEstimator):
         :param row_counts: How often every row occurs, once each if ``None``.
         :return: The symmetric matrix of the mutual information of the empirical
             distribution of the levels, zero on the diagonal.
+        """
+        counts = self.joint_level_counts(levels=levels, row_counts=row_counts)
+        joint = counts.counts / counts.total
+        marginal = np.diag(joint)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            terms = np.where(
+                joint > 0, joint * np.log(joint / np.outer(marginal, marginal)), 0.0
+            )
+        return counts.summed_per_pair_of_variables(terms=terms)
+
+    def joint_level_counts(
+        self,
+        *,
+        levels: npt.NDArray[np.int64],
+        row_counts: npt.NDArray[np.float64] | None = None,
+    ) -> JointLevelCounts:
+        """
+        :param levels: The level of every value, counted from zero per column, as
+            :meth:`discretize_rows` gives them.
+        :param row_counts: How often every row occurs, once each if ``None``.
+        :return: How often every pair of levels of every pair of columns occurs together.
         """
         number_of_variables = levels.shape[1]
         if row_counts is None:
@@ -146,16 +167,50 @@ class BinnedMutualInformation(MutualInformationEstimator):
             joint_counts += (
                 one_hot * counts_of_chunk[:, None].astype(np.float32)
             ).T @ one_hot
-        joint = joint_counts / row_counts.sum()
-        marginal = np.diag(joint)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            terms = np.where(
-                joint > 0, joint * np.log(joint / np.outer(marginal, marginal)), 0.0
-            )
+        return JointLevelCounts(
+            counts=joint_counts,
+            number_of_levels=number_of_levels,
+            total=float(row_counts.sum()),
+        )
+
+
+@dataclass(kw_only=True)
+class JointLevelCounts:
+    """
+    How often every pair of levels of every pair of columns of discretized rows occurs
+    together.
+    """
+
+    counts: npt.NDArray[np.float64]
+    """
+    The count of every pair of levels, the levels of all columns one after another along
+    both axes; the diagonal holds the count of every level.
+    """
+
+    number_of_levels: npt.NDArray[np.int64]
+    """
+    The number of levels of every column.
+    """
+
+    total: float
+    """
+    The number of rows.
+    """
+
+    def summed_per_pair_of_variables(
+        self, *, terms: npt.NDArray[np.float64]
+    ) -> npt.NDArray[np.float64]:
+        """
+        :param terms: A number for every pair of levels, shaped as :attr:`counts`.
+        :return: The sum of the terms over the levels of every pair of columns, zero on
+            the diagonal.
+        """
+        number_of_variables = len(self.number_of_levels)
+        total_levels = int(self.number_of_levels.sum())
         level_of_variable = np.zeros((total_levels, number_of_variables))
         level_of_variable[
             np.arange(total_levels),
-            np.repeat(np.arange(number_of_variables), number_of_levels),
+            np.repeat(np.arange(number_of_variables), self.number_of_levels),
         ] = 1.0
         result = level_of_variable.T @ terms @ level_of_variable
         np.fill_diagonal(result, 0.0)

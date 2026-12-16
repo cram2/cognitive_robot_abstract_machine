@@ -76,6 +76,16 @@ from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabil
 from krrood.probabilistic_models.learning.structure.learn_sum_product_network.learn_sum_product_network import (
     HardIncrementalExpectationMaximization,
     LearnSumProductNetwork,
+    SumProductNetworkLearning,
+)
+from krrood.probabilistic_models.learning.structure.soft_learn_sum_product_network.soft_learn_sum_product_network import (
+    SoftLearnSumProductNetwork,
+    SoftRowClustering,
+    WeightedExpectationMaximization,
+    WeightedKMeans,
+)
+from krrood.probabilistic_models.learning.structure.discrete_leaf_fitting import (
+    DiscreteLeafFitting,
 )
 from krrood.probabilistic_models.learning.structure.latent_variable_distillation.latent_variable_distillation import (
     LatentVariableDistillation,
@@ -166,6 +176,7 @@ class LearningMethod(StrEnum):
     HIDDEN_CHOW_LIU_TREE = "hidden Chow-Liu tree"
     LATENT_VARIABLE_DISTILLATION = "latent variable distillation"
     LEARN_SUM_PRODUCT_NETWORK = "LearnSPN"
+    SOFT_LEARN_SUM_PRODUCT_NETWORK = "SoftLearn"
     PRUNING_AND_GROWING = "pruning and growing"
     REGULARIZED_HIDDEN_CHOW_LIU_TREE = "regularized hidden Chow-Liu tree"
     RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_PROBABILISTIC_DROPOUT = (
@@ -1192,51 +1203,24 @@ class ValidationScore:
 
 
 @dataclass(kw_only=True)
-class LearnSumProductNetworkByValidation(BenchmarkMethod):
+class SumProductNetworkByValidation(BenchmarkMethod, ABC):
     """
-    The sum product network learning of :cite:`gens2013learning` with the cluster
-    penalty and the significance level of the G-test chosen from a grid by their
-    :class:`ValidationScore`.
+    A sum product network learned top down by every learner of a grid, of which the
+    circuit with the best :class:`ValidationScore` is kept.
     """
-
-    cluster_penalties: tuple[float, ...] = (0.2, 0.4)
-    """
-    The penalties per cluster and free parameter the grid search tries.
-    """
-
-    significance_levels: tuple[float, ...] = (0.0015,)
-    """
-    The p-values of the G-test the grid search tries.
-    """
-
-    most_rows_clustered: int | None = 10000
-    """
-    The most rows a clustering visits, see
-    :attr:`HardIncrementalExpectationMaximization.most_rows_clustered`.
-    """
-
-    @property
-    def name(self) -> LearningMethod:
-        return LearningMethod.LEARN_SUM_PRODUCT_NETWORK
 
     def settings(self) -> list[ComputationSetting]:
         return [ComputationSetting.host()]
 
-    def candidates(self, *, dataset: BenchmarkDataset) -> list[LearnSumProductNetwork]:
+    @abstractmethod
+    def candidates(
+        self, *, dataset: BenchmarkDataset
+    ) -> list[SumProductNetworkLearning]:
         """
         :param dataset: The dataset.
         :return: One learner per point of the grid.
         """
-        learners = a(LearnSumProductNetwork)(
-            variables=dataset.variables,
-            significance_level=variable_from(self.significance_levels),
-            clustering=a(HardIncrementalExpectationMaximization)(
-                cluster_penalty=variable_from(self.cluster_penalties),
-                most_rows_clustered=self.most_rows_clustered,
-            ),
-            seed_sequence=self.structure_seed_sequence,
-        )
-        return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
+        raise NotImplementedError
 
     def learn(
         self,
@@ -1260,6 +1244,87 @@ class LearnSumProductNetworkByValidation(BenchmarkMethod):
             ),
         )
         return LearnedCircuit(circuit=setting.placed(circuit=best), history=None)
+
+
+@dataclass(kw_only=True)
+class LearnSumProductNetworkByValidation(SumProductNetworkByValidation):
+    """
+    The sum product network learning of :cite:`gens2013learning` with the cluster
+    penalty and the significance level of the G-test chosen from a grid.
+    """
+
+    cluster_penalties: tuple[float, ...] = (0.2, 0.4)
+    """
+    The penalties per cluster and free parameter the grid search tries.
+    """
+
+    significance_levels: tuple[float, ...] = (0.0015,)
+    """
+    The p-values of the G-test the grid search tries.
+    """
+
+    most_rows_clustered: int | None = 10000
+    """
+    The most rows a clustering visits, see
+    :attr:`HardIncrementalExpectationMaximization.most_rows_clustered`.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.LEARN_SUM_PRODUCT_NETWORK
+
+    def candidates(self, *, dataset: BenchmarkDataset) -> list[LearnSumProductNetwork]:
+        learners = a(LearnSumProductNetwork)(
+            variables=dataset.variables,
+            significance_level=variable_from(self.significance_levels),
+            clustering=a(HardIncrementalExpectationMaximization)(
+                cluster_penalty=variable_from(self.cluster_penalties),
+                most_rows_clustered=self.most_rows_clustered,
+            ),
+            seed_sequence=self.structure_seed_sequence,
+        )
+        return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
+
+
+@dataclass(kw_only=True)
+class SoftLearnSumProductNetworkByValidation(SumProductNetworkByValidation):
+    """
+    SoftLearn of :cite:`ghandi2024soft` with the soft clustering and the significance
+    level of the chi-square test chosen from a grid.
+    """
+
+    clusterings: tuple[SoftRowClustering, ...] = field(
+        default_factory=lambda: (WeightedExpectationMaximization(), WeightedKMeans())
+    )
+    """
+    The soft clusterings of rows the grid search tries.
+    """
+
+    significance_levels: tuple[float, ...] = (0.001,)
+    """
+    The p-values of the chi-square test the grid search tries.
+    """
+
+    pseudocount: float = 0.1
+    """
+    The count added to every state of a discrete leaf.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.SOFT_LEARN_SUM_PRODUCT_NETWORK
+
+    def candidates(
+        self, *, dataset: BenchmarkDataset
+    ) -> list[SoftLearnSumProductNetwork]:
+        learners = a(SoftLearnSumProductNetwork)(
+            variables=dataset.variables,
+            significance_level=variable_from(self.significance_levels),
+            clustering=variable_from(self.clusterings),
+            discrete_leaf_fitting=DiscreteLeafFitting(pseudocount=self.pseudocount),
+            seed_sequence=self.structure_seed_sequence,
+        )
+        return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
 
 
 # %% pruning and growing
@@ -2030,6 +2095,7 @@ class BenchmarkMethods:
             HiddenChowLiuTreeByExpectationMaximization(),
             LatentVariableDistillationByExpectationMaximization(),
             LearnSumProductNetworkByValidation(),
+            SoftLearnSumProductNetworkByValidation(),
             PruningAndGrowingFromHiddenChowLiuTree(),
             RegularizedHiddenChowLiuTree(),
             RandomTensorizedSumProductNetworkByProbabilisticDropout(),
