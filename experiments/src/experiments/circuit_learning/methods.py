@@ -262,6 +262,24 @@ class TrainingContext:
         )
         return BudgetedMemory(memory=memory, budget_bytes=self.memory_budget_bytes)
 
+    def log_likelihood_evaluation(
+        self,
+        *,
+        circuit: LayeredProbabilisticCircuit,
+        setting: ComputationSetting,
+        rows: npt.NDArray[np.float64],
+    ) -> ChunkedLogLikelihoodEvaluation:
+        """
+        :param circuit: The circuit, placed as the setting says.
+        :param setting: The setting it computes in.
+        :param rows: Encoded rows like those it will evaluate.
+        :return: The evaluation of its log-likelihood in chunks that fit in the memory
+            of the setting's device within :attr:`memory_budget_bytes`.
+        """
+        return ChunkedLogLikelihoodEvaluation.fitting_in_memory(
+            circuit=circuit, memory=self.device_memory(setting=setting), rows=rows
+        )
+
     def is_out_of_time(self) -> bool:
         """
         :return: Whether no training time is left within the limits.
@@ -1236,8 +1254,8 @@ class LearnSumProductNetworkByValidation(BenchmarkMethod):
         best = max(
             circuits,
             key=lambda circuit: ValidationScore.from_log_likelihoods(
-                log_likelihoods=ChunkedLogLikelihoodEvaluation(
-                    circuit=circuit
+                log_likelihoods=context.log_likelihood_evaluation(
+                    circuit=circuit, setting=setting, rows=validation_rows
                 ).compute_log_likelihoods(rows=validation_rows)
             ),
         )
@@ -1315,7 +1333,9 @@ class BenchmarkRelearning(CircuitRelearning):
         self, *, circuit: LayeredProbabilisticCircuit
     ) -> float:
         return float(
-            ChunkedLogLikelihoodEvaluation(circuit=circuit)
+            self.context.log_likelihood_evaluation(
+                circuit=circuit, setting=self.setting, rows=self.validation_rows
+            )
             .compute_log_likelihoods(rows=self.validation_rows)
             .mean()
         )
@@ -1593,8 +1613,8 @@ class MixtureOfCutsetNetworksByExpectationMaximization(
                 host=mixture, rows=rows, setting=setting, context=candidate_context
             )
             score = ValidationScore.from_log_likelihoods(
-                log_likelihoods=ChunkedLogLikelihoodEvaluation(
-                    circuit=learned.circuit
+                log_likelihoods=candidate_context.log_likelihood_evaluation(
+                    circuit=learned.circuit, setting=setting, rows=validation_rows
                 ).compute_log_likelihoods(rows=validation_rows)
             )
             if best_score is None or score > best_score:
@@ -1898,8 +1918,8 @@ class BoostedEnsemble(EnsembleOfLearnedCircuits):
             )
         ]
         log_weights = np.zeros(1)
-        ensemble_log_likelihoods = ChunkedLogLikelihoodEvaluation(
-            circuit=components[0]
+        ensemble_log_likelihoods = context.log_likelihood_evaluation(
+            circuit=components[0], setting=setting, rows=rows
         ).compute_log_likelihoods(rows=rows)
         for seed_sequences in rest:
             component = self.learn_component(
@@ -1913,8 +1933,8 @@ class BoostedEnsemble(EnsembleOfLearnedCircuits):
                 setting=setting,
                 training_times=training_times,
             )
-            component_log_likelihoods = ChunkedLogLikelihoodEvaluation(
-                circuit=component
+            component_log_likelihoods = context.log_likelihood_evaluation(
+                circuit=component, setting=setting, rows=rows
             ).compute_log_likelihoods(rows=rows)
             weight = self.component_weight(
                 ensemble_log_likelihoods=ensemble_log_likelihoods,
