@@ -187,6 +187,23 @@ def test_k_means_shares_are_the_softmax_of_the_relative_distances():
     )
 
 
+def test_k_means_starts_from_centroids_of_distinct_rows():
+    """
+    Rows that mostly repeat one row still get a centroid each for the repeated row and
+    the other, so the other row is not shared equally.
+    """
+    levels = np.vstack([np.zeros((99, 4), dtype=np.int64), np.ones((1, 4), np.int64)])
+
+    shares = WeightedKMeans().memberships(
+        levels=levels,
+        weights=np.ones(len(levels)),
+        random_number_generator=np.random.default_rng(0),
+    )
+
+    assert shares[-1].max() > 0.9
+    assert shares[-1].argmax() != shares[0].argmax()
+
+
 def test_soft_clustering_without_clusters_is_refused():
     """
     A clustering without clusters could share no row.
@@ -233,6 +250,21 @@ def test_pearson_statistic_counts_a_row_of_weight_two_twice(bits):
     )
 
     np.testing.assert_allclose(weighted, duplicated, rtol=1e-5)
+
+
+def test_pearson_statistic_of_fractional_weights_is_that_of_the_weighted_table(bits):
+    """
+    Rows of large fractional weights that are nearly independent give the small
+    statistic of the contingency table of their weights.
+    """
+    learner = SoftLearnSumProductNetwork(variables=bits.variables)
+    levels = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+    weights = np.array([250000.3, 250040.7, 250040.1, 250000.9])
+
+    statistics = learner.pairwise_dependence_statistics(levels=levels, weights=weights)
+
+    expected, *_ = chi2_contingency(weights.reshape(2, 2), correction=False)
+    assert statistics[0, 1] == pytest.approx(expected, rel=1e-2)
 
 
 def test_independent_groups_are_the_pairs_that_copy_each_other(independent_pairs):

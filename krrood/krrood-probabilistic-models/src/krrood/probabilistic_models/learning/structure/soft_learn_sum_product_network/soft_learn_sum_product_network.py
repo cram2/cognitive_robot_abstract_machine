@@ -155,7 +155,8 @@ class WeightedKMeans(SoftRowClustering):
     :math:`C_i` is the mean of the rows weighted by their weights times their shares.
 
     The tolerance bounds the largest move of a centroid's coordinate. The initial
-    centroids are distinct rows drawn with probabilities proportional to their weights.
+    centroids are rows of distinct levels, drawn with probabilities proportional to the
+    summed weight of the rows of those levels.
     """
 
     sharpness: float = 10.0
@@ -173,14 +174,21 @@ class WeightedKMeans(SoftRowClustering):
         indicators = NaiveBayesMixture.from_levels(
             levels=levels, pseudocount=0.0
         ).indicators
-        number_of_clusters = min(self.number_of_clusters, len(levels))
+        _, first_rows, distinct_row_of_rows = np.unique(
+            levels, axis=0, return_index=True, return_inverse=True
+        )
+        distinct_row_weights = np.bincount(
+            distinct_row_of_rows.ravel(), weights=weights, minlength=len(first_rows)
+        )
         centroids = indicators[
-            random_number_generator.choice(
-                len(levels),
-                size=number_of_clusters,
-                replace=False,
-                p=weights / weights.sum(),
-            )
+            first_rows[
+                random_number_generator.choice(
+                    len(first_rows),
+                    size=min(self.number_of_clusters, len(first_rows)),
+                    replace=False,
+                    p=distinct_row_weights / distinct_row_weights.sum(),
+                )
+            ]
         ].toarray()
         for _ in range(self.maximum_iterations):
             routed_weights = (
@@ -260,17 +268,12 @@ class SoftLearnSumProductNetwork(SumProductNetworkLearning):
             levels=levels, row_counts=weights
         )
         marginal = np.diag(counts.counts)
-        products_of_marginals = np.outer(marginal, marginal)
+        expected = np.outer(marginal, marginal) / counts.total
         with np.errstate(divide="ignore", invalid="ignore"):
             terms = np.where(
-                products_of_marginals > 0,
-                counts.counts**2 / products_of_marginals,
-                0.0,
+                expected > 0, (counts.counts - expected) ** 2 / expected, 0.0
             )
-        # sum (observed - expected)^2 / expected, with expected = product of marginals / total
-        result = counts.total * (counts.summed_per_pair_of_variables(terms=terms) - 1.0)
-        np.fill_diagonal(result, 0.0)
-        return result
+        return counts.summed_per_pair_of_variables(terms=terms)
 
     def row_memberships(
         self, *, levels: npt.NDArray[np.int64], weights: npt.NDArray[np.float64]
