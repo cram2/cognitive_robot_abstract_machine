@@ -9,6 +9,7 @@ from collections.abc import Iterator
 import pytest
 from py_trees.blackboard import Blackboard
 from rclpy.publisher import Publisher
+from rclpy.time import Time
 from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap, AnnotatorOutputs
 from robokudo.annotators.testing import EmptyAnnotator
 from robokudo.pipeline import Pipeline
@@ -68,3 +69,12 @@ def test_a_tick_publishes_the_annotator_image_labelled_in_opencv_color_order(
 
     (image,) = published_images
     assert image.encoding == "bgr8"
+
+
+def test_a_published_image_is_stamped_with_the_time_of_the_analysis_it_shows(
+    visualizer: Visualizer, pipeline: Pipeline, published_images: list[Image]
+) -> None:
+    visualizer.tick()
+
+    (image,) = published_images
+    assert Time.from_msg(image.header.stamp).nanoseconds == pipeline.get_cas().timestamp
