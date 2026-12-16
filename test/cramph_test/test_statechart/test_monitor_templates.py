@@ -346,6 +346,26 @@ def test_a_monitor_may_read_the_composite_node_it_monitors(
     assert monitored_node.parent_node is goal
 
 
+@pytest.mark.parametrize(
+    "goal_type", [PausedWhileTrue, PausedUntilTrue, StartedWhenTrue, StoppedWhenTrue]
+)
+def test_a_template_lists_its_monitor_before_its_monitored_node(
+    goal_type: type[MonitoredCompositeNode],
+) -> None:
+    """
+    The monitor comes first among the children, even though the monitored node joins the
+    statechart first.
+    """
+    monitored_node = Sequence(nodes=[ConstTrueNode(name="step")])
+    monitor = MonitorReadingItsMonitoredNode(watched_node=monitored_node)
+    goal = goal_type(monitor=monitor, monitored_node=monitored_node)
+    statechart = Statechart(context=StatechartContext(world=World()))
+
+    statechart.add_node(node=goal)
+
+    assert goal.nodes == [monitor, monitored_node]
+
+
 # %% pausing from the start
 
 

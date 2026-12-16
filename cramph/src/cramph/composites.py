@@ -791,11 +791,19 @@ class MonitoredCompositeNode(EndedByOwner, CompositeNode, ABC):
 
     def expand(self) -> None:
         """
-        Add the monitored node, then the monitor, which may read it while it expands,
-        and wire the monitor.
+        List the monitor before the monitored node, and wire the monitor.
+
+        The monitored node joins the statechart first, so a monitor may read it while it
+        expands.
         """
         self._add_child_to_statechart(node=self.monitored_node)
-        self._add_child_to_statechart(node=self.monitor)
+        self._add_node_sanity_check(node=self.monitor)
+        self._check_accepts_children()
+        if self.monitor not in self.nodes:
+            self.insert_child(
+                position=self.nodes.index(self.monitored_node), node=self.monitor
+            )
+        self._add_listed_child_to_statechart(node=self.monitor)
         self.wire_monitor()
 
     @property
