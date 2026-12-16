@@ -35,7 +35,6 @@ from causallearn.search.PermutationBased.GRaSP import (
     grasp as greedy_relaxations_of_the_sparsest_permutation,
 )
 from causallearn.search.ScoreBased.ExactSearch import bic_exact_search
-from causallearn.search.ScoreBased.GES import ges as greedy_equivalence_search
 from causallearn.score.LocalScoreFunction import (
     local_score_BDeu,
     local_score_BIC_from_cov,
@@ -47,6 +46,9 @@ from causallearn.utils.GESUtils import (
     check_clique_fast,
     delete,
     delete_changed_score_fast,
+    insert,
+    insert_changed_score_fast,
+    insert_vc2_fast,
     precompute_graph_info,
 )
 from causallearn.utils.PDAG2DAG import pdag2dag
@@ -102,6 +104,10 @@ from krrood.probabilistic_models.causal_structure.exceptions import (
     UnsupportedEdgeConstraints,
     UnsupportedKnowledgeUnderLatentConfounding,
     UnsupportedRequiredOrForbiddenEdges,
+    UnsupportedScore,
+)
+from krrood.probabilistic_models.causal_structure.generalized_score import (
+    GeneralizedScore,
 )
 from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
     DirectedGraphWithHiddenNodes,
@@ -183,7 +189,7 @@ class ConditionalIndependenceTest(StrEnum):
 class GraphScore(StrEnum):
     """
     The scores a score-based search rates a graph by, by the name causal-learn gives
-    them.
+    those it computes.
     """
 
     BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM = "local_score_BDeu"
@@ -197,6 +203,12 @@ class GraphScore(StrEnum):
     Gaussian model, consistent for such columns :cite:p:`chickering2002optimal`.
     """
 
+    GENERALIZED_CROSS_VALIDATED_LIKELIHOOD = "generalized_cross_validated_likelihood"
+    """
+    The generalized score :cite:p:`huang2018generalized` of :class:`GeneralizedScore`,
+    which assumes no form of the relations.
+    """
+
     @property
     def needs_levels(self) -> bool:
         """
@@ -206,15 +218,25 @@ class GraphScore(StrEnum):
         return self is GraphScore.BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM
 
     @property
+    def is_computed_by_causal_learn(self) -> bool:
+        """
+        :return: Whether causal-learn's own searches compute the score, given its name.
+        """
+        return self is not GraphScore.GENERALIZED_CROSS_VALIDATED_LIKELIHOOD
+
+    @property
     def local_score_function(self) -> Callable[..., float]:
         """
-        :return: causal-learn's function scoring one node given its parents.
+        :return: The function scoring one node given its parents, as causal-learn's
+            local scores do.
         """
         match self:
             case GraphScore.BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM:
                 return local_score_BDeu
             case GraphScore.BAYESIAN_INFORMATION_CRITERION:
                 return local_score_BIC_from_cov
+            case GraphScore.GENERALIZED_CROSS_VALIDATED_LIKELIHOOD:
+                return GeneralizedScore().local_score
 
     def parameters(self, *, penalty_coefficient: float) -> dict[str, float] | None:
         """
@@ -827,9 +849,18 @@ class GreedyEquivalenceSearchStructureLearner(ScoreBasedStructureLearner):
     """
 
     def search(self, *, levels: npt.NDArray, names: list[str]) -> GeneralGraph:
-        return greedy_equivalence_search(
-            levels, self.score, node_names=names, parameters=self.score_parameters
-        )["G"]
+        forward = ForwardEquivalenceSearch(
+            levels=levels, score=self.score, score_parameters=self.score_parameters
+        )
+        grown = forward.improve(
+            equivalence_class=GeneralGraph([CausalLearnNode(name) for name in names])
+        )
+        return BackwardEquivalenceSearch(
+            levels=levels,
+            score=self.score,
+            score_parameters=self.score_parameters,
+            cached_local_scores=forward.cached_local_scores,
+        ).improve(equivalence_class=grown)
 
 
 @dataclass(kw_only=True)
@@ -846,6 +877,14 @@ class PermutationBasedStructureLearner(ScoreBasedStructureLearner, ABC):
     """
     The seed Python's :mod:`random` is set to before each search.
     """
+
+    def __post_init__(self) -> None:
+        """
+        :raises UnsupportedScore: If causal-learn's own searches do not compute the
+            score.
+        """
+        if not self.score.is_computed_by_causal_learn:
+            raise UnsupportedScore(score=self.score)
 
     def search(self, *, levels: npt.NDArray, names: list[str]) -> GeneralGraph:
         random.seed(self.seed)
@@ -894,12 +933,11 @@ class GreedyRelaxationsOfTheSparsestPermutationStructureLearner(
 
 
 @dataclass(kw_only=True)
-class BackwardEquivalenceSearch:
+class EquivalenceSearchPhase(ABC):
     """
-    The backward phase of greedy equivalence search :cite:p:`chickering2002optimal`:
-
-    removes from an equivalence class, one edge at a time, the edge whose removal raises
-    the score most, while one does.
+    A phase of greedy equivalence search :cite:p:`chickering2002optimal`, which changes
+    an equivalence class one edge at a time, by the change that raises the score most,
+    while one does.
     """
 
     levels: npt.NDArray
@@ -918,7 +956,7 @@ class BackwardEquivalenceSearch:
     The parameters causal-learn's score takes, see :meth:`GraphScore.parameters`.
     """
 
-    cached_local_scores: dict[Any, float] = field(default_factory=dict, init=False)
+    cached_local_scores: dict[Any, float] = field(default_factory=dict)
     """
     The score of each node given each set of parents computed so far, keyed as
     causal-learn keys them.
@@ -927,7 +965,8 @@ class BackwardEquivalenceSearch:
     @cached_property
     def local_score(self) -> LocalScoreClass:
         """
-        :return: causal-learn's score of one node given its parents on :attr:`levels`.
+        :return: The score of one node given its parents on :attr:`levels`, as
+            causal-learn takes it.
         """
         return LocalScoreClass(
             data=self.levels,
@@ -939,20 +978,88 @@ class BackwardEquivalenceSearch:
         """
         :param equivalence_class: A completed partially directed graph over the
             columns, as causal-learn holds it.
-        :return: The completed partially directed graph the backward phase ends at,
-            which has no edge the given one lacks and scores at least as well.
+        :return: The completed partially directed graph the phase ends at, which scores
+            at least as well.
         """
         graph = equivalence_class
-        while (deletion := self.best_deletion(graph=graph)) is not None:
-            graph = dag2cpdag(pdag2dag(delete(graph, *deletion)))
+        while (change := self.best_change(graph=graph)) is not None:
+            graph = dag2cpdag(pdag2dag(self.apply(graph=graph, change=change)))
         return graph
 
-    def best_deletion(self, *, graph: GeneralGraph) -> list[Any] | None:
+    @abstractmethod
+    def best_change(self, *, graph: GeneralGraph) -> list[Any] | None:
         """
         :param graph: A completed partially directed graph over the columns.
+        :return: The change of one edge that raises the score most, as causal-learn's
+            operator takes it; ``None`` if no change raises the score.
+        """
+
+    @abstractmethod
+    def apply(self, *, graph: GeneralGraph, change: list[Any]) -> GeneralGraph:
+        """
+        :param graph: A completed partially directed graph over the columns.
+        :param change: A change of one of its edges, as :meth:`best_change` gives it.
+        :return: The graph with the change made.
+        """
+
+
+@dataclass(kw_only=True)
+class ForwardEquivalenceSearch(EquivalenceSearchPhase):
+    """
+    The forward phase of greedy equivalence search :cite:p:`chickering2002optimal`,
+    which only adds edges.
+    """
+
+    def best_change(self, *, graph: GeneralGraph) -> list[Any] | None:
+        """
+        :return: The insertion of an edge, with the neighbours of its second node it
+            directs into that node, as causal-learn's ``insert`` takes it.
+        """
+        node_count = self.levels.shape[1]
+        neighbours, adjacent, parents, successors = precompute_graph_info(
+            graph, node_count
+        )
+        best_change, best_insertion = 0.0, None
+        for first, second in itertools.permutations(range(node_count), 2):
+            if second in adjacent[first]:
+                continue
+            common = neighbours[second] & adjacent[first]
+            for directed in Combinatorial(sorted(neighbours[second] - adjacent[first])):
+                joined = common | set(directed)
+                if not check_clique_fast(graph, joined) or not insert_vc2_fast(
+                    second, first, joined, successors
+                ):
+                    continue
+                change, insertion, self.cached_local_scores = insert_changed_score_fast(
+                    Data=self.levels,
+                    i=first,
+                    j=second,
+                    T=directed,
+                    NA_set=common,
+                    Paj_set=parents[second],
+                    record_local_score=self.cached_local_scores,
+                    score_func=self.local_score,
+                    parameters=self.score_parameters,
+                )
+                if change > best_change:
+                    best_change, best_insertion = change, insertion
+        return best_insertion
+
+    def apply(self, *, graph: GeneralGraph, change: list[Any]) -> GeneralGraph:
+        return insert(graph, *change)
+
+
+@dataclass(kw_only=True)
+class BackwardEquivalenceSearch(EquivalenceSearchPhase):
+    """
+    The backward phase of greedy equivalence search :cite:p:`chickering2002optimal`,
+    which only removes edges.
+    """
+
+    def best_change(self, *, graph: GeneralGraph) -> list[Any] | None:
+        """
         :return: The deletion of an edge, with the neighbours it leaves pointing into
-            its second node, that raises the score most, as causal-learn's ``delete``
-            takes it; ``None`` if no deletion raises the score.
+            its second node, as causal-learn's ``delete`` takes it.
         """
         node_count = self.levels.shape[1]
         neighbours, adjacent, parents, _ = precompute_graph_info(graph, node_count)
@@ -978,6 +1085,9 @@ class BackwardEquivalenceSearch:
                 if change > best_change:
                     best_change, best_deletion = change, deletion
         return best_deletion
+
+    def apply(self, *, graph: GeneralGraph, change: list[Any]) -> GeneralGraph:
+        return delete(graph, *change)
 
 
 @dataclass(kw_only=True)
