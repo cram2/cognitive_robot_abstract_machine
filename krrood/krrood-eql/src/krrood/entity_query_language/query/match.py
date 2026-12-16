@@ -68,7 +68,6 @@ from krrood.entity_query_language.query.query import MatchedEntity
 from krrood.entity_query_language.query.query_modifiers import HasQueryModifiers
 from krrood.entity_query_language.utils import T
 from krrood.patterns.factory_and_kwargs import HasFactoryAndKwargs
-from krrood.class_diagrams.call_signature import CallSignature
 from krrood.rustworkx_utils.rxnode import RWXNode
 from krrood.entity_query_language.class_diagram_lookup import (
     get_field_type_endpoint,
@@ -655,8 +654,9 @@ class Match(
         A keyword marked with a causal role names an aggregation statistic of the
         matched class, which grounding computes.
         """
+        if self._is_factory_parameter_(keyword=keyword):
+            return False
         return self._is_pattern_keyword_kept_out_of_construction_(
-            factory=self._factory_,
             matched_type=self._type_,
             keyword=keyword,
             value_type=value_type,
@@ -666,21 +666,17 @@ class Match(
     @lru_cache(maxsize=None)
     def _is_pattern_keyword_kept_out_of_construction_(
         *,
-        factory: Callable[..., Any],
         matched_type: type,
         keyword: str,
         value_type: type,
     ) -> bool:
         """
-        :param factory: The factory constructing the matched instance.
         :param matched_type: The matched class.
-        :param keyword: A keyword of the pattern.
+        :param keyword: A keyword of the pattern the factory does not take.
         :param value_type: The type of the value the pattern gives for that keyword.
         :return: Whether that keyword is left out of construction, decided once per
-            factory, matched class, keyword and value type.
+            matched class, keyword and value type.
         """
-        if CallSignature.from_callable(callee=factory).accepts_keyword(keyword=keyword):
-            return False
         return keyword in dir(matched_type) or issubclass(value_type, CausalRoleMarker)
 
     @property

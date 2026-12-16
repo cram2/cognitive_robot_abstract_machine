@@ -24,7 +24,7 @@ class CallSignature:
     The parameters a call to one callee passes its arguments to, as its caller writes
     them: a class is called without ``self``, a method read from its class with it.
 
-    >>> CallSignature.from_callable(callee=divmod).accepts_keyword(keyword="x")
+    >>> CallSignature.from_callable(callee=divmod).takes_arbitrary_keywords
     False
     """
 
@@ -129,14 +129,4 @@ class CallSignature:
         return any(
             parameter.kind is inspect.Parameter.VAR_KEYWORD
             for parameter in self.parameters.parameters.values()
-        )
-
-    def accepts_keyword(self, *, keyword: str) -> bool:
-        """
-        :param keyword: The name of a keyword argument.
-        :return: Whether the callee takes *keyword*, as a parameter of that name or
-            through arbitrary keywords (a ``**kwargs`` parameter).
-        """
-        return self.takes_arbitrary_keywords or any(
-            parameter.name == keyword for parameter in self.parameters_passed_by_name
         )
