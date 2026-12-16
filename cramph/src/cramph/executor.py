@@ -435,6 +435,12 @@ class Executor(ABC):
         for extension in self.extensions:
             extension.after_run(executor=self)
 
+    def close(self) -> None:
+        """
+        Release what this executor acquired to run its statecharts, once no further
+        statechart is run with it.
+        """
+
 
 @dataclass(kw_only=True)
 class StatechartExecutor(Executor, RecompileCallback):

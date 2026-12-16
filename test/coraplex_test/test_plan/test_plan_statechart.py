@@ -11,10 +11,10 @@ from datetime import timedelta
 
 from typing_extensions import Any, Iterator
 
+from cramph.exceptions import MissingRunInitiatorError
 from coraplex.exceptions import (
     MotionDidNotFinish,
     PlanContextOfAnotherFrameworkError,
-    PlanExecutorWithoutPeersError,
 )
 from coraplex.locations.base import Location
 from coraplex.plans.executors import RealRobotPlanExecutor
@@ -45,7 +45,11 @@ from cramph.exceptions import DuplicateContextExtensionError
 from cramph.executor import StatechartExecutor
 from cramph.nodes_for_testing import ConstTrueNode, NodeFailingOnObservingFalse
 from cramph.statechart import Statechart
-from cramph.statechart_run import StatechartRunInitiator, TickingParticipant
+from cramph.statechart_run import (
+    FrameworkRunOptions,
+    StatechartRunInitiator,
+    TickingParticipant,
+)
 from cramph.world_modification_nodes import MoveBranch
 from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.graph_node import EndMotion
@@ -320,7 +324,12 @@ class InitiatorRecordingTheRun(StatechartRunInitiator):
     Whether the initiator was closed.
     """
 
-    def run(self, *, executor: StatechartExecutor) -> None:
+    def run(
+        self,
+        *,
+        executor: StatechartExecutor,
+        run_options: list[FrameworkRunOptions] | None = None,
+    ) -> None:
         self.runs.append(executor.statechart)
         self.child_choosers.extend(
             executor.statechart.context.require_extension(
@@ -477,7 +486,7 @@ def test_an_executor_without_peers_to_run_a_plan_with_says_so(
         statechart=statechart_of(executor, MoveTorsoAction(torso_state=TorsoState.HIGH))
     )
 
-    with pytest.raises(PlanExecutorWithoutPeersError):
+    with pytest.raises(MissingRunInitiatorError):
         executor.execute()
 
 

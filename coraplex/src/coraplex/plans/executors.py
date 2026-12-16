@@ -16,7 +16,6 @@ from coraplex.exceptions import (
     DebuggingWithoutRosNode,
     MotionDidNotFinish,
     PlanContextOfAnotherFrameworkError,
-    PlanExecutorWithoutPeersError,
     PlanNotCompiled,
 )
 from coraplex.plans.context_extensions import RobotAccess, StatementGrounding
@@ -65,7 +64,7 @@ from cramph.node import StatechartNode, TerminalNode
 from cramph.run_start_positions import RunStartPositionRecording
 from cramph.ros.statechart_runs import StatechartRunInitiatorOnTopics
 from cramph.statechart import Statechart
-from cramph.statechart_run import StatechartRunInitiator
+from cramph.statechart_run import InitiatingStatechartExecutor, StatechartRunInitiator
 from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.exceptions import (
     CollisionViolatedError,
@@ -395,12 +394,6 @@ class PlanExecutor(Executor, ABC):
         it ended in.
         """
 
-    def close(self) -> None:
-        """
-        Release what this executor acquired to run its plans, once no further plan is
-        run with it.
-        """
-
     def _plan_failed(self) -> bool:
         """
         :return: Whether a plan node ended without succeeding, so the plan no longer
@@ -658,7 +651,7 @@ class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
 
 
 @dataclass(kw_only=True)
-class RealRobotPlanExecutor(PlanExecutor, StatechartExecutor):
+class RealRobotPlanExecutor(PlanExecutor, InitiatingStatechartExecutor):
     """
     Runs the plan's statechart with one peer of every other framework it needs, such as
     Giskard ticking the motion nodes, while it ticks the nodes of coraplex, grounding
@@ -680,7 +673,8 @@ class RealRobotPlanExecutor(PlanExecutor, StatechartExecutor):
     initiator: StatechartRunInitiator | None = field(default=None, kw_only=True)
     """
     Offers every plan to the peers and runs it with them; built on the topics of
-    :attr:`ros_node` unless given, and ``None`` if there is neither.
+    :attr:`ros_node` unless given, and ``None`` if there is neither, see
+    :attr:`~cramph.statechart_run.InitiatingStatechartExecutor.initiator`.
     """
 
     plan_adaptations: list[PlanTransformation] = field(
@@ -733,29 +727,16 @@ class RealRobotPlanExecutor(PlanExecutor, StatechartExecutor):
             :attr:`initiator`, if there is one, which keeps the plan in step with its
             peers' copies.
         """
-        if self.initiator is None:
-            return [RosNodeAccess(ros_node=self.ros_node)]
-        return [RosNodeAccess(ros_node=self.ros_node), self.initiator.synchronizer]
+        return [
+            RosNodeAccess(ros_node=self.ros_node),
+            *InitiatingStatechartExecutor.default_executor_extensions(self),
+        ]
 
     def _run(self) -> None:
         """
-        Run the statechart with its peers until it ended, see
-        :meth:`~cramph.statechart_run.StatechartRunInitiator.run`, then tell every
-        extension that the run stopped.
+        Run the statechart with its peers, see
+        :meth:`~cramph.statechart_run.InitiatingStatechartExecutor.run_with_peers`.
 
-        :raises PlanExecutorWithoutPeersError: If there is no :attr:`initiator`.
+        :raises MissingRunInitiatorError: If there is no :attr:`initiator`.
         """
-        if self.initiator is None:
-            raise PlanExecutorWithoutPeersError()
-        try:
-            self.initiator.run(executor=self)
-        finally:
-            self.finish_run()
-
-    def close(self) -> None:
-        """
-        Also closes :attr:`initiator`, see :meth:`PlanExecutor.close`.
-        """
-        if self.initiator is None:
-            return
-        self.initiator.close()
+        self.run_with_peers()

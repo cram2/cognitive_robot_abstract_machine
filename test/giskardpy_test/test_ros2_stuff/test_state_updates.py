@@ -1,10 +1,9 @@
 """
-Tests of applying the states Giskard publishes to the statechart of a client.
+Tests of applying the states Giskard publishes to the statechart of the peer that
+offered it.
 """
 
-import json
 from dataclasses import dataclass, field
-
 
 from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue
@@ -13,9 +12,7 @@ from cramph.node import StatechartNode
 from cramph.state_history import StateHistory, StateHistoryObserver
 from cramph.statechart import Statechart
 from cramph.statechart_stream import StatechartSynchronizer
-from giskardpy.middleware.ros2.motion_goal import MotionGoal
 from giskardpy.motion_statechart.graph_node import EndMotion
-from krrood_synchronization.messages import Sender
 from semantic_digital_twin.input_synchronization import InputSynchronizer
 from semantic_digital_twin.world import World
 
@@ -58,10 +55,10 @@ class ObserverRecordingLifeCycles(StateHistoryObserver):
 
 
 @dataclass(kw_only=True)
-class ClientFollowingTheUpdates(InputSynchronizer):
+class InitiatorFollowingTheUpdates(InputSynchronizer):
     """
-    Stands in for a client that follows the updates Giskard publishes of the running
-    goal, from inside the control loop.
+    Stands in for the initiator of a run, which follows the updates Giskard publishes of
+    the running statechart, from inside the control loop.
     """
 
     publisher: TickedSynchronizerPublishingIntoList
@@ -71,7 +68,7 @@ class ClientFollowingTheUpdates(InputSynchronizer):
 
     follower: StatechartSynchronizer
     """
-    Keeps the client's copy of the statechart sent as the goal in step.
+    Keeps the initiator's copy of the offered statechart in step.
     """
 
     def apply(self) -> bool:
@@ -79,14 +76,14 @@ class ClientFollowingTheUpdates(InputSynchronizer):
         return False
 
 
-# %% following a running goal
+# %% following a running statechart
 
 
-def test_the_client_sees_a_node_run_before_the_goal_ends(
+def test_the_initiator_sees_a_node_run_before_the_run_ends(
     motion_server: MotionServerFixture,
 ) -> None:
     """
-    A client following a goal sees a node running while the statechart has not ended
+    The initiator following a run sees a node running while the statechart has not ended
     yet, and ended at last.
     """
     statechart = Statechart(context=StatechartContext(world=World()))
@@ -94,24 +91,16 @@ def test_the_client_sees_a_node_run_before_the_goal_ends(
     statechart.add_node(node=EndMotion.when_true(node=counter))
     observer = ObserverRecordingLifeCycles(node=counter)
     statechart.state_history.add_observer(observer=observer)
-    follower = StatechartSynchronizer(
-        sender=Sender(node_name="unwatched_client", process_id=0)
-    )
+    follower = StatechartSynchronizer(sender=motion_server.plan_side.sender)
     follower.start_synchronizing(statechart=statechart)
-    following = ClientFollowingTheUpdates(
+    following = InitiatorFollowingTheUpdates(
         world=motion_server.executor.context.world,
         publisher=motion_server.statechart_synchronizer,
         follower=follower,
     )
     motion_server.control_loop.inputs.synchronizers.append(following)
-    motion_server.action_server.goal_json = json.dumps(
-        MotionGoal.from_motion_statechart(
-            motion_statechart=statechart,
-            client=Sender(node_name="unwatched_client", process_id=0),
-        ).to_json()
-    )
 
-    motion_server.motion_server.run_idle_cycle()
+    motion_server.run_offered(statechart=statechart)
     following.apply()
 
     assert (LifeCycleValue.RUNNING, False) in zip(

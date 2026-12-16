@@ -5,6 +5,7 @@ to Cartesian poses.
 
 from __future__ import annotations
 
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from threading import Thread
 
@@ -14,10 +15,11 @@ from rclpy import Parameter
 from visualization_msgs.msg import InteractiveMarker, InteractiveMarkerControl, Marker
 from visualization_msgs.msg import InteractiveMarkerFeedback
 
+from cramph.exceptions import StatechartRunCancelledError
 from cramph.monitors import CountSeconds
 from cramph.statechart import Statechart
 from giskardpy.exceptions import UnpairedKinematicChainParametersError
-from giskardpy.middleware.ros2.giskard_client_executor import GiskardClientExecutor
+from giskardpy.middleware.ros2.giskard_peer_executor import GiskardPeerExecutor
 from giskardpy.motion_statechart.graph_node import EndMotion
 from giskardpy.motion_statechart.tasks.cartesian_tasks import CartesianPose
 from krrood.patterns.called_positionally import called_positionally
@@ -80,8 +82,8 @@ class InteractiveMarkerNode:
     ROS 2 node that manages interactive markers for Cartesian pose control.
 
     This node creates interactive markers for specified kinematic chains and allows
-    users to manipulate them via RViz. When a marker is moved, it generates motion
-    goals that are sent to Giskard for execution.
+    users to manipulate them via RViz. When a marker is moved, it runs a motion towards
+    it with Giskard, cancelling the motion that still runs.
 
     The chains to control may be supplied directly as a constructor argument. When
     omitted, they are read from the ``root_links`` and ``tip_links`` ROS 2 node
@@ -121,9 +123,19 @@ class InteractiveMarkerNode:
     When ``None``, read from the ``root_links`` and ``tip_links`` ROS 2 parameters.
     """
 
-    giskard: GiskardClientExecutor = field(init=False)
+    giskard: GiskardPeerExecutor = field(init=False)
     """
-    Sends the motions to Giskard.
+    Runs the motions with Giskard.
+    """
+
+    motion_runner: ThreadPoolExecutor = field(init=False)
+    """
+    Runs one motion at a time, so that the marker server stays responsive meanwhile.
+    """
+
+    running_motion: Future | None = field(init=False, default=None)
+    """
+    The motion run last, ``None`` before the first one.
     """
 
     markers: dict[str, KinematicChainMarker] = field(init=False)
@@ -149,9 +161,8 @@ class InteractiveMarkerNode:
         :raises WorldEntityNotFoundError: If kinematic structure entities cannot be
             found.
         """
-        self.giskard = GiskardClientExecutor(
-            node_handle=background_node.get_node(), giskard_node_name="giskard"
-        )
+        self.giskard = GiskardPeerExecutor.from_node(node=background_node.get_node())
+        self.motion_runner = ThreadPoolExecutor(max_workers=1)
         self.markers = {}
         self.server = None
 
@@ -170,7 +181,7 @@ class InteractiveMarkerNode:
             length.
         :return: The endpoints of every declared chain.
         """
-        self.giskard.node_handle.declare_parameters(
+        background_node.get_node().declare_parameters(
             namespace="",
             parameters=[
                 ("root_links", Parameter.Type.STRING_ARRAY),
@@ -178,8 +189,8 @@ class InteractiveMarkerNode:
             ],
         )
         return RootTipPair.pair_up(
-            root_links=self.giskard.node_handle.get_parameter("root_links").value,
-            tip_links=self.giskard.node_handle.get_parameter("tip_links").value,
+            root_links=background_node.get_node().get_parameter("root_links").value,
+            tip_links=background_node.get_node().get_parameter("tip_links").value,
         )
 
     @classmethod
@@ -238,14 +249,35 @@ class InteractiveMarkerNode:
 
         self.server.applyChanges()
 
+    def cancel_running_motion(self) -> None:
+        """
+        Cancel the motion that still runs and wait until it ended.
+        """
+        if self.running_motion is None or self.running_motion.done():
+            return
+        self.giskard.initiator.cancel()
+        self.running_motion.exception()
+
+    @called_positionally
+    def log_motion_failure(self, motion: Future) -> None:
+        """
+        Log the error a motion failed with, unless it was cancelled.
+
+        :param motion: The motion that ended.
+        """
+        error = motion.exception()
+        if error is None or isinstance(error, StatechartRunCancelledError):
+            return
+        background_node.get_node().get_logger().error(f"The motion failed: {error}")
+
     @called_positionally
     def process_feedback(self, feedback: InteractiveMarkerFeedback) -> None:
         """
         Process feedback from interactive markers when user interactions occur.
 
-        When a marker is released (MOUSE_UP event), this method extracts the new pose,
-        creates a motion goal with a timeout, and sends it to Giskard for execution. The
-        marker is then reset to its default pose.
+        When a marker is released (MOUSE_UP event), this method cancels the motion that
+        still runs, and runs a motion with a timeout towards the new pose with Giskard.
+        The marker is then reset to its default pose.
 
         :param feedback: The interactive marker feedback containing pose and event
             information.
@@ -253,9 +285,10 @@ class InteractiveMarkerNode:
         if feedback.event_type != InteractiveMarkerFeedback.MOUSE_UP:
             return
 
-        self.giskard.node_handle.get_logger().info(
+        background_node.get_node().get_logger().info(
             f"Marker feedback received: {feedback.event_type}"
         )
+        self.cancel_running_motion()
 
         kinematic_chain_marker = self.markers[feedback.marker_name]
 
@@ -289,7 +322,8 @@ class InteractiveMarkerNode:
             node=EndMotion.when_any_true(nodes=[goal_transformation, motion_timeout])
         )
         self.giskard.compile(statechart=motion_statechart)
-        self.giskard.execute_async()
+        self.running_motion = self.motion_runner.submit(self.giskard.execute)
+        self.running_motion.add_done_callback(self.log_motion_failure)
 
         # Reset marker pose
         kinematic_chain_marker.reset_pose()
@@ -520,7 +554,7 @@ def main(args: None = None) -> None:
     """
     background_node.init_node("interactive_marker")
     node = InteractiveMarkerNode()
-    node.giskard.node_handle.get_logger().info("interactive marker server running")
+    background_node.get_node().get_logger().info("interactive marker server running")
     background_node.spinner_thread.join()
     rclpy.shutdown()
 

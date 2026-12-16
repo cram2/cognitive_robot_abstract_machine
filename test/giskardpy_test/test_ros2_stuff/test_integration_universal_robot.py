@@ -207,7 +207,7 @@ def test_a_joint_goal_moves_the_mock_robot(robot: ControllerManagerRobotTester) 
             joint_goal := JointPositionList(
                 goal_state=JointState.from_str_dict(
                     mapping={UniversalRobotJoint.SHOULDER_PAN: shoulder_pan_goal},
-                    world=robot.api.world,
+                    world=robot.client_world,
                 )
             )
         )

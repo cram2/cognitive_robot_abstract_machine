@@ -44,10 +44,10 @@ class HSRTester(GiskardTester):
 
     def __post_init__(self):
         super().__post_init__()
-        self.base_footprint = self.api.world.get_kinematic_structure_entity_by_name(
+        self.base_footprint = self.client_world.get_kinematic_structure_entity_by_name(
             name="base_footprint"
         )
-        self.map = self.api.world.root
+        self.map = self.client_world.root
 
     def setup_giskard(self) -> Giskard:
         return Giskard(

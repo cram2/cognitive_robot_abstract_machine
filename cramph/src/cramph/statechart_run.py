@@ -23,6 +23,7 @@ from typing_extensions import Any, TypeVar
 from cramph.data_types import Framework
 from cramph.exceptions import (
     MissingPeersError,
+    MissingRunInitiatorError,
     ParticipantBusyError,
     PeerFailedError,
     PeerLeftStatechartError,
@@ -32,7 +33,8 @@ from cramph.exceptions import (
     StatechartRunEndsMissingError,
     StatechartRunNotStartedError,
 )
-from cramph.executor import StatechartExecutor
+from cramph.context import StatechartContext
+from cramph.executor import ExecutorExtension, StatechartExecutor
 from cramph.node import ReadingFramework
 from cramph.statechart import Statechart
 from cramph.statechart_stream import TickedStatechartSynchronizer
@@ -153,6 +155,25 @@ class StatechartRunMessage(ABC):
 
 
 @dataclass(kw_only=True)
+class FrameworkRunOptions:
+    """
+    How the peer of one framework runs its share of a statechart, such as what it
+    produces to debug the run.
+    """
+
+    framework: Framework
+    """
+    The framework whose peer reads :attr:`document`.
+    """
+
+    document: str
+    """
+    The options as JSON text, which only the peer of :attr:`framework` reads, so that a
+    peer need not import the classes of another framework to read an offer.
+    """
+
+
+@dataclass(kw_only=True)
 class StatechartRunOffer(StatechartRunMessage):
     """
     Asks the peer of every framework a statechart needs to take part in running it.
@@ -179,6 +200,34 @@ class StatechartRunOffer(StatechartRunMessage):
     """
     The changes of other models, such as the world, the statechart builds on.
     """
+
+    run_options: list[FrameworkRunOptions] = field(default_factory=list)
+    """
+    How the peers of the frameworks they name run their share.
+    """
+
+    def run_options_document(self, *, framework: Framework) -> str | None:
+        """
+        :return: The document of the run options for `framework`, ``None`` if this
+            offer gives it none.
+        """
+        for options in self.run_options:
+            if options.framework == framework:
+                return options.document
+        return None
+
+    def read_statechart(
+        self, *, context: StatechartContext, **kwargs: Any
+    ) -> Statechart:
+        """
+        :param context: The context the copy is built in.
+        :param kwargs: Handed to :meth:`~cramph.statechart.Statechart.from_json`, such
+            as the entities of the world and the framework reading it.
+        :return: The copy of the offered statechart.
+        """
+        return Statechart.from_json(
+            data=json.loads(self.statechart_document), context=context, **kwargs
+        )
 
 
 @dataclass(kw_only=True)
@@ -598,6 +647,13 @@ class StatechartRunInitiator:
     The peers that took part in the current run.
     """
 
+    _cancel_requested: threading.Event = field(
+        init=False, default_factory=threading.Event
+    )
+    """
+    Set by :meth:`cancel` to stop the current run.
+    """
+
     @property
     def statechart(self) -> Statechart:
         """
@@ -605,25 +661,41 @@ class StatechartRunInitiator:
         """
         return self.synchronizer.statechart
 
+    def cancel(self) -> None:
+        """
+        Stop the current run from another thread: :meth:`run` raises
+        :class:`~cramph.exceptions.StatechartRunCancelledError` once it notices, and
+        every peer is told to stop.
+        """
+        self._cancel_requested.set()
+
     def close(self) -> None:
         """
         Release the connections of this initiator to its peers, once it runs no further
         statechart.
         """
 
-    def run(self, *, executor: StatechartExecutor) -> None:
+    def run(
+        self,
+        *,
+        executor: StatechartExecutor,
+        run_options: list[FrameworkRunOptions] | None = None,
+    ) -> None:
         """
         Offer the statechart `executor` compiled, start it once every peer it needs took
         part, and tick it until it ended; cancel the run if anything fails meanwhile.
 
+        :param run_options: How the peers of the frameworks they name run their share.
         :raises MissingPeersError: If no peer of a framework the statechart needs took
             part in time.
         :raises SeveralPeersOfOneFrameworkError: If several peers of one framework took
             part.
         :raises PeerLeftStatechartError: If a peer stopped announcing the statechart
             before its run ended.
+        :raises StatechartRunCancelledError: If :meth:`cancel` stopped the run.
         :raises Exception: The error a peer refused the offer or failed its run with.
         """
+        self._cancel_requested.clear()
         self._mailbox = self.channel.follow_run(
             statechart_id=self.statechart.statechart_id, receiver=self.sender
         )
@@ -631,7 +703,9 @@ class StatechartRunInitiator:
         required_frameworks = self._required_frameworks()
         has_finished = False
         try:
-            self._offer(required_frameworks=required_frameworks)
+            self._offer(
+                required_frameworks=required_frameworks, run_options=run_options or []
+            )
             self.channel.send(
                 message=StatechartRunStart(
                     statechart_id=self.statechart.statechart_id,
@@ -641,6 +715,7 @@ class StatechartRunInitiator:
             )
             while not self.statechart.is_ended():
                 self._accepting_peers(required_frameworks=required_frameworks)
+                self._raise_if_cancel_requested()
                 self._raise_if_a_peer_failed()
                 self._mailbox.raise_if_peers_left(presence=self.presence)
                 executor.tick()
@@ -669,9 +744,14 @@ class StatechartRunInitiator:
             and framework != self.statechart.context.framework
         ]
 
-    def _offer(self, *, required_frameworks: list[Framework]) -> None:
+    def _offer(
+        self,
+        *,
+        required_frameworks: list[Framework],
+        run_options: list[FrameworkRunOptions],
+    ) -> None:
         """
-        Offer the statechart and wait until the peer of each of
+        Offer the statechart with `run_options` and wait until the peer of each of
         `required_frameworks` took part.
 
         :raises MissingPeersError: If no peer of a framework answered in
@@ -687,6 +767,7 @@ class StatechartRunInitiator:
             required_frameworks=required_frameworks,
             statechart_position=self.synchronizer.mark_handed_over(),
             required_positions=self.synchronizer.required_participant_positions,
+            run_options=run_options,
         )
         deadline = time.monotonic() + self.answer_timeout.total_seconds()
         offered_at = -math.inf
@@ -698,6 +779,7 @@ class StatechartRunInitiator:
             ):
                 self.channel.send(message=offer)
                 offered_at = time.monotonic()
+            self._raise_if_cancel_requested()
             self._raise_if_refused()
             accepting_peers = self._accepting_peers(
                 required_frameworks=required_frameworks
@@ -723,6 +805,16 @@ class StatechartRunInitiator:
                     timedelta(seconds=deadline - time.monotonic()),
                     self.offer_repeat_period,
                 ),
+            )
+
+    def _raise_if_cancel_requested(self) -> None:
+        """
+        :raises StatechartRunCancelledError: If :meth:`cancel` was called during the
+            current run.
+        """
+        if self._cancel_requested.is_set():
+            raise StatechartRunCancelledError(
+                statechart_id=self.statechart.statechart_id, initiator=self.sender
             )
 
     def _raise_if_refused(self) -> None:
@@ -838,6 +930,68 @@ class StatechartRunInitiator:
                 seen_messages=seen_messages,
                 timeout=timedelta(seconds=deadline - time.monotonic()),
             )
+
+
+# %% an executor running its statecharts with its peers
+
+
+@dataclass(kw_only=True)
+class InitiatingStatechartExecutor(StatechartExecutor):
+    """
+    Runs every statechart it compiled with the peers of the other frameworks the
+    statechart needs, ticking the nodes of the framework of its context, see
+    :class:`StatechartRunInitiator`.
+    """
+
+    initiator: StatechartRunInitiator | None = None
+    """
+    Offers the statecharts to the peers and runs them together; ``None`` while this
+    executor is not connected to any.
+    """
+
+    run_options: list[FrameworkRunOptions] = field(default_factory=list)
+    """
+    How the peers of the frameworks they name run their share of the next statechart.
+    """
+
+    def default_executor_extensions(self) -> list[ExecutorExtension]:
+        """
+        :return: The synchronizer of :attr:`initiator`, if there is one, which keeps the
+            statechart in step with the copies of the peers.
+        """
+        if self.initiator is None:
+            return []
+        return [self.initiator.synchronizer]
+
+    def execute(self) -> None:
+        """
+        Runs the compiled statechart with the peers, see :meth:`run_with_peers`.
+        """
+        self.run_with_peers()
+
+    def run_with_peers(self) -> None:
+        """
+        Run the compiled statechart with the peers until it ended, see
+        :meth:`StatechartRunInitiator.run`, then tell every extension that the run
+        stopped.
+
+        :raises MissingRunInitiatorError: If there is no :attr:`initiator`.
+        """
+        if self.initiator is None:
+            raise MissingRunInitiatorError()
+        try:
+            self.initiator.run(executor=self, run_options=self.run_options)
+        finally:
+            self.finish_run()
+
+    def close(self) -> None:
+        """
+        Also releases the connections of :attr:`initiator` to the peers, see
+        :meth:`~cramph.executor.Executor.close`.
+        """
+        if self.initiator is None:
+            return
+        self.initiator.close()
 
 
 # %% taking part in running a statechart another peer offered
@@ -1197,10 +1351,8 @@ class TickingParticipant(StatechartRunParticipant):
                 positions=offer.required_positions,
                 timeout=self.required_changes_timeout,
             )
-        statechart = Statechart.from_json(
-            data=json.loads(offer.statechart_document),
-            context=self.executor.context,
-            **self._reading_kwargs(),
+        statechart = offer.read_statechart(
+            context=self.executor.context, **self._reading_kwargs()
         )
         self.executor.compile(statechart=statechart)
         self.synchronizer.record_applied(position=offer.statechart_position)

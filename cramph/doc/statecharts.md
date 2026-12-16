@@ -751,8 +751,7 @@ Several frameworks can hold copies of one statechart. Every node names the frame
 ticks it (`ticking_framework`): a node class of a framework names it, such as giskardpy's
 motion nodes, and a node whose class names none takes the framework of its parent when it
 joins. A node on the top layer takes the framework of the executor that ticks the statechart
-(`Executor.ticking_framework`, the `framework` of its context, or Giskard for a
-`GiskardClientExecutor`), which `Executor.compile` names on the statechart. Terminal nodes are
+(`Executor.ticking_framework`, the `framework` of its context), which `Executor.compile` names on the statechart. Terminal nodes are
 the exception: every framework ticks them. A node whose class does not
 `inherits_ticking_framework`, such as a `MoveBranch`, which any framework can carry out, takes
 no framework from its parent: whoever adds it names the one that ticks it, and a framework

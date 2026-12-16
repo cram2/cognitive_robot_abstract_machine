@@ -1378,6 +1378,20 @@ class StatechartRunCancelledError(StatechartRunError):
 
 
 @dataclass(kw_only=True)
+class MissingRunInitiatorError(DataclassException):
+    """
+    Raised when an executor that runs its statecharts with peers is asked to run one but
+    holds no initiator to offer it.
+    """
+
+    def error_message(self) -> str:
+        return "The executor has no initiator to run its statechart with its peers."
+
+    def suggest_correction(self) -> str:
+        return "Give the executor an initiator connected to the peers."
+
+
+@dataclass(kw_only=True)
 class StatechartRunNotStartedError(StatechartRunError):
     """
     Raised when a peer that took part in running a statechart was neither told to start

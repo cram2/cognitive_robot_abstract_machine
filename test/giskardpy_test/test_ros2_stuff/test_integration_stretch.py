@@ -48,7 +48,7 @@ class StretchTester(GiskardTester):
 
     def __post_init__(self):
         super().__post_init__()
-        self.tool_frame = self.api.world.get_kinematic_structure_entity_by_name(
+        self.tool_frame = self.client_world.get_kinematic_structure_entity_by_name(
             name="link_grasp_center"
         )
 
@@ -120,7 +120,7 @@ def test_standalone_interface_controls_the_base_drive(giskard: StretchTester):
     The base drive is controlled in standalone, so the controller can actually move the
     base rather than silently holding it.
     """
-    drive = giskard.api.world.get_connections_by_type(
+    drive = giskard.client_world.get_connections_by_type(
         connection_type=DifferentialDrive
     )[0]
 
@@ -153,7 +153,7 @@ def test_lift_goal_moves_the_tool_frame(giskard: StretchTester):
         node=(
             lift_goal := JointPositionList(
                 goal_state=JointState.from_str_dict(
-                    mapping={"joint_lift": LIFT_GOAL_HEIGHT}, world=giskard.api.world
+                    mapping={"joint_lift": LIFT_GOAL_HEIGHT}, world=giskard.client_world
                 )
             )
         )
@@ -180,7 +180,7 @@ def test_local_minimum_ends_a_motion(giskard: StretchTester):
     motion_statechart.add_node(
         node=JointPositionList(
             goal_state=JointState.from_str_dict(
-                mapping={"joint_lift": LIFT_GOAL_HEIGHT}, world=giskard.api.world
+                mapping={"joint_lift": LIFT_GOAL_HEIGHT}, world=giskard.client_world
             )
         )
     )

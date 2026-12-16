@@ -51,20 +51,6 @@ class DebuggingWithoutRosNode(DataclassException):
 
 
 @dataclass(kw_only=True)
-class PlanExecutorWithoutPeersError(DataclassException):
-    """
-    A plan executor for the real robot runs a plan, but has neither a ROS node nor an
-    initiator through which to reach the peers that run the plan with it.
-    """
-
-    def error_message(self) -> str:
-        return "The plan executor has no way to offer the plan to its peers."
-
-    def suggest_correction(self) -> str:
-        return "Pass a ROS node or an initiator to the executor."
-
-
-@dataclass(kw_only=True)
 class CannotMatchOnType(DataclassException):
     """
     Raised when a plan transformation is bound to a type that is neither a plan node nor

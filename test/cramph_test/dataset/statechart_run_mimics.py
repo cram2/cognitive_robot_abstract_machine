@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from typing_extensions import Any
 
+from cramph.data_types import Framework
 from cramph.node import NodeArtifacts, StatechartNode, SucceedsOnObservingTrue
 from cramph.statechart_run import (
     PeerPresence,
@@ -33,6 +34,26 @@ from krrood_synchronization.messages import (
 )
 
 from .statechart_stream_mimics import FloatVariableTrackerOfAnotherProcess
+
+# %% offers of a run
+
+
+def offer_of(*, sender: Sender) -> StatechartRunOffer:
+    """
+    :return: An offer of `sender` needing RoboKudo, of a statechart of its own.
+    """
+    statechart_id = uuid4()
+    return StatechartRunOffer(
+        statechart_id=statechart_id,
+        sender=sender,
+        statechart_document="{}",
+        required_frameworks=[Framework.ROBOKUDO],
+        statechart_position=StreamPosition(
+            origin=MessageOrigin(sender=sender, model_id=statechart_id)
+        ),
+        required_positions=[],
+    )
+
 
 # %% carrying the messages of a run
 
@@ -173,6 +194,24 @@ class TickingParticipantOfAnotherProcess(TickingParticipant):
             **super()._reading_kwargs(),
             **FloatVariableTrackerOfAnotherProcess().create_kwargs(),
         }
+
+
+@dataclass(kw_only=True)
+class ParticipantRecordingItsRunOptions(TickingParticipantOfAnotherProcess):
+    """
+    Keeps the document of the run options the last offer it prepared gave its
+    framework.
+    """
+
+    run_options_document: str | None = field(init=False, default=None)
+    """
+    The document of the run options of the last prepared offer for this participant's
+    framework; ``None`` if it gave none.
+    """
+
+    def prepare(self, *, offer: StatechartRunOffer) -> None:
+        self.run_options_document = offer.run_options_document(framework=self.framework)
+        super().prepare(offer=offer)
 
 
 @dataclass(kw_only=True)

@@ -7,6 +7,7 @@ and all of them start, end, fail and cancel together.
 from __future__ import annotations
 
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import timedelta
 from uuid import uuid4
@@ -18,6 +19,7 @@ from cramph.context import StatechartContext
 from cramph.data_types import Framework, LifeCycleValue, ObservationStateValue
 from cramph.exceptions import (
     MissingPeersError,
+    MissingRunInitiatorError,
     ParticipantBusyError,
     PeerFailedError,
     PeerLeftStatechartError,
@@ -33,16 +35,17 @@ from cramph.nodes_for_testing import NodeSucceedingOnObservingTrue
 from cramph.statechart import Statechart
 from cramph.statechart_run import (
     ErrorReport,
+    FrameworkRunOptions,
+    InitiatingStatechartExecutor,
     StatechartRunCancellation,
     StatechartRunEnd,
     StatechartRunInitiator,
     StatechartRunMailbox,
-    StatechartRunOffer,
     StatechartRunParticipant,
     StatechartRunRefusal,
 )
 from krrood.utils import get_full_class_name
-from krrood_synchronization.messages import MessageOrigin, Sender, StreamPosition
+from krrood_synchronization.messages import Sender
 from semantic_digital_twin.world import World
 
 from ..dataset.statechart_run_mimics import (
@@ -55,6 +58,7 @@ from ..dataset.statechart_run_mimics import (
     ParticipantNotSayingItsRunEnded,
     ParticipantPreparingNothing,
     ParticipantPublishingBeyondWhatArrives,
+    ParticipantRecordingItsRunOptions,
     PreparationFailure,
     ReleaseFailure,
     PresenceNamingDepartedPeers,
@@ -63,6 +67,7 @@ from ..dataset.statechart_run_mimics import (
     StatechartUpdateBus,
     TickedSynchronizerOnBus,
     TickingParticipantOfAnotherProcess,
+    offer_of,
 )
 from ...krrood_synchronization_test.dataset.waiting import wait_until
 
@@ -586,6 +591,118 @@ def test_a_participant_waiting_for_the_start_stops_when_the_run_is_cancelled(
     )
 
 
+# %% options a run gives the peer of each framework
+
+
+def test_an_offer_gives_each_framework_only_its_own_run_options() -> None:
+    sender = Sender(node_name="plan", process_id=1)
+    options = FrameworkRunOptions(framework=Framework.ROBOKUDO, document='{"a": 1}')
+    offer = offer_of(sender=sender)
+    offer.run_options = [options]
+
+    assert [
+        offer.run_options_document(framework=framework)
+        for framework in (Framework.ROBOKUDO, Framework.SEGMIND)
+    ] == [options.document, None]
+
+
+def test_the_run_options_of_a_framework_reach_its_peer(processes: Processes) -> None:
+    _, perception = processes.serve(
+        framework=Framework.ROBOKUDO,
+        process_id=2,
+        participant_type=ParticipantRecordingItsRunOptions,
+    )
+    _, segmentation = processes.serve(
+        framework=Framework.SEGMIND,
+        process_id=3,
+        participant_type=ParticipantRecordingItsRunOptions,
+    )
+    plan = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    compile_steps(executor=plan.executor)
+    options = FrameworkRunOptions(framework=Framework.ROBOKUDO, document='{"a": 1}')
+
+    initiator_of(process=plan).run(executor=plan.executor, run_options=[options])
+
+    assert perception.run_options_document == options.document
+    assert segmentation.run_options_document is None
+
+
+# %% cancelling a run
+
+
+def test_cancelling_a_run_stops_it_on_every_peer(processes: Processes) -> None:
+    _, perception = processes.serve(framework=Framework.ROBOKUDO, process_id=2)
+    plan = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    compile_steps(executor=plan.executor, steps=[endless_perception_step()])
+    initiator = initiator_of(process=plan)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        run = pool.submit(initiator.run, executor=plan.executor)
+        assert wait_until(condition=lambda: perception.is_busy)
+
+        initiator.cancel()
+
+        assert type(run.exception(timeout=5)) is StatechartRunCancelledError
+    assert wait_until(condition=lambda: not perception.is_busy)
+
+
+# %% an executor running its statechart through an initiator
+
+
+def test_an_initiating_executor_runs_its_statechart_with_its_peers(
+    processes: Processes,
+) -> None:
+    processes.serve(framework=Framework.ROBOKUDO, process_id=2)
+    processes.serve(framework=Framework.SEGMIND, process_id=3)
+    plan = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    executor = InitiatingStatechartExecutor(
+        context=plan.executor.context,
+        initiator=initiator_of(process=plan),
+        pacer=RealTimePacer(),
+    )
+    statechart = compile_steps(executor=executor)
+
+    executor.execute()
+
+    assert statechart.is_ended()
+    assert [
+        node.life_cycle_state
+        for node in statechart.nodes
+        if node.name in ("perception step", "segmentation step", "plan step")
+    ] == [LifeCycleValue.SUCCEEDED] * 3
+
+
+def test_an_initiating_executor_offers_its_run_options(processes: Processes) -> None:
+    _, perception = processes.serve(
+        framework=Framework.ROBOKUDO,
+        process_id=2,
+        participant_type=ParticipantRecordingItsRunOptions,
+    )
+    processes.serve(framework=Framework.SEGMIND, process_id=3)
+    plan = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    options = FrameworkRunOptions(framework=Framework.ROBOKUDO, document='{"a": 1}')
+    executor = InitiatingStatechartExecutor(
+        context=plan.executor.context,
+        initiator=initiator_of(process=plan),
+        pacer=RealTimePacer(),
+        run_options=[options],
+    )
+    compile_steps(executor=executor)
+
+    executor.execute()
+
+    assert perception.run_options_document == options.document
+
+
+def test_an_executor_without_an_initiator_cannot_run_with_peers() -> None:
+    executor = InitiatingStatechartExecutor(
+        context=StatechartContext(world=World(), framework=Framework.CORAPLEX)
+    )
+    compile_steps(executor=executor)
+
+    with pytest.raises(MissingRunInitiatorError):
+        executor.execute()
+
+
 # %% errors travelling between peers
 
 
@@ -730,21 +847,4 @@ def endless_perception_step() -> NodeSucceedingOnObservingTrue:
         name="endless perception step",
         observation=ObservationStateValue.FALSE,
         ticking_framework=Framework.ROBOKUDO,
-    )
-
-
-def offer_of(*, sender: Sender) -> StatechartRunOffer:
-    """
-    :return: An offer of `sender` needing RoboKudo, of a statechart of its own.
-    """
-    statechart_id = uuid4()
-    return StatechartRunOffer(
-        statechart_id=statechart_id,
-        sender=sender,
-        statechart_document="{}",
-        required_frameworks=[Framework.ROBOKUDO],
-        statechart_position=StreamPosition(
-            origin=MessageOrigin(sender=sender, model_id=statechart_id)
-        ),
-        required_positions=[],
     )

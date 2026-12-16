@@ -11,23 +11,19 @@ from dataclasses import dataclass, field
 from typing_extensions import Callable, Self
 
 import rclpy
-from json_msgs.action import JsonAction
 from rclpy.node import Node
 from sqlalchemy.orm import sessionmaker
 
 from giskardpy.exceptions import NoControlledJointsError
 from semantic_digital_twin.adapters.ros import background_node
-from giskardpy.middleware.ros2.action_server import ActionServerHandler
 from cramph.ros.statechart_fetching import StatechartFetchServer
 from cramph.ros.statechart_presence import StatechartPresence
 from cramph.ros.statechart_runs import StatechartRunTopic
-from giskardpy.middleware.ros2.client_presence import ClientWatchdog
 from giskardpy.middleware.ros2.control_loop import ControlLoop
 from cramph.ros.statechart_topic import (
     StatechartTopic,
     TickedStatechartSynchronizerOnTopic,
 )
-from giskardpy.middleware.ros2.feedback_publisher import ActionFeedbackPublisher
 from giskardpy.middleware.ros2.graceful_shutdown import GracefulShutdownSignals
 from giskardpy.middleware.ros2.cycle_counter import CycleCounter
 from semantic_digital_twin.input_synchronization import WorldStateInputs
@@ -87,7 +83,7 @@ class Giskard:
 
     server_config: GiskardServerConfig
     """
-    The goal lifecycle and the debug output of the motion server.
+    How fast the motion server waits for runs while idle.
     """
 
     robot_interface_config: RobotInterfaceConfig
@@ -108,22 +104,22 @@ class Giskard:
 
     executor: StatechartExecutor = field(init=False)
     """
-    Runs the motion statecharts of the goals.
+    Runs the motion statecharts of the runs Giskard takes part in.
     """
 
     debug_expression_publishing: DebugExpressionPublishing = field(init=False)
     """
-    Publishes the debug expressions of the goals that ask for them.
+    Publishes the debug expressions of the runs whose offers ask for them.
     """
 
     trajectory_recording: WorldStateTrajectoryRecording = field(init=False)
     """
-    Records the trajectories of the goals that ask for their plot.
+    Records the trajectories of the runs whose offers ask for their plot.
     """
 
     motion_server: MotionServer | None = field(init=False, default=None)
     """
-    Accepts goals and executes them.
+    Takes part in the runs the peers of Giskard offer.
     """
 
     world_synchronizer: WorldSynchronizer | None = field(init=False, default=None)
@@ -167,6 +163,11 @@ class Giskard:
     answers.
     """
 
+    statechart_presence: StatechartPresence | None = field(init=False, default=None)
+    """
+    Announces the statecharts Giskard runs and tells which of its peers left.
+    """
+
     statechart_topic: StatechartTopic | None = field(init=False, default=None)
     """
     Carries the updates of the statechart Giskard runs to its peers and theirs to it.
@@ -176,7 +177,7 @@ class Giskard:
         init=False, default=None
     )
     """
-    Serves the snapshot of the motion statechart of the running goal to the processes
+    Serves the snapshot of the motion statechart of the current run to the processes
     that join it, such as an inspector.
     """
 
@@ -254,18 +255,15 @@ class Giskard:
 
     def create_motion_server(self) -> MotionServer:
         """
-        Build the motion lifecycle around the executor: the goals of the action and the
-        statecharts the peers of Giskard offer on the topics of its namespace.
+        Build the motion lifecycle around the executor: the statecharts the peers of
+        Giskard offer on the topics of its namespace.
         """
         world = self.world
-        action_server = ActionServerHandler(
-            action_name=f"{background_node.get_node().get_name()}/command",
-            action_type=JsonAction,
-        )
         sender = self.world_synchronizer.origin.sender
         self.statechart_run_topic = StatechartRunTopic(node=background_node.get_node())
-        presence = StatechartPresence(node=background_node.get_node(), peer=sender)
-        client_watchdog = ClientWatchdog(presence=presence)
+        self.statechart_presence = StatechartPresence(
+            node=background_node.get_node(), peer=sender
+        )
         outgoing_world_updates = OutgoingWorldUpdates(
             world_synchronizer=self.world_synchronizer
         )
@@ -276,12 +274,6 @@ class Giskard:
             required_participants=[self.world_synchronizer],
         )
         self.executor.extensions.append(statechart_synchronizer)
-        feedback_publisher = ActionFeedbackPublisher(
-            executor=self.executor,
-            action_server=action_server,
-            outgoing_world_updates=outgoing_world_updates,
-            statechart_synchronizer=statechart_synchronizer,
-        )
         cycle_counter = CycleCounter()
         world_updates = IncomingWorldUpdates(
             world_synchronizer=self.world_synchronizer,
@@ -289,7 +281,6 @@ class Giskard:
         )
         control_loop = ControlLoop(
             executor=self.executor,
-            feedback_publisher=feedback_publisher,
             inputs=WorldStateInputs(world=world, reapplies_inputs=True),
             cycle_counter=cycle_counter,
             world_updates=world_updates,
@@ -298,14 +289,11 @@ class Giskard:
             sender=sender,
             framework=Framework.GISKARDPY,
             channel=self.statechart_run_topic,
-            presence=presence,
+            presence=self.statechart_presence,
             executor=self.executor,
-            action_server=action_server,
             control_loop=control_loop,
-            client_watchdog=client_watchdog,
             world_updates=world_updates,
             outgoing_world_updates=outgoing_world_updates,
-            feedback_publisher=feedback_publisher,
             inputs=WorldStateInputs(world=world),
             cycle_counter=cycle_counter,
             idle_frequency=self.server_config.idle_frequency,
@@ -388,9 +376,8 @@ class Giskard:
             self.world_fetcher.close()
         if self.statechart_fetch_server is not None:
             self.statechart_fetch_server.close()
-        if self.motion_server is not None:
-            self.motion_server.client_watchdog.presence.stop()
-            self.motion_server.action_server.close()
+        if self.statechart_presence is not None:
+            self.statechart_presence.stop()
         if self.statechart_run_topic is not None:
             self.statechart_run_topic.close()
         if self.statechart_topic is not None:
@@ -438,7 +425,7 @@ class Giskard:
 
     def live(self):
         """
-        Start Giskard and wait for goals until ROS shuts down.
+        Start Giskard and take part in runs until ROS shuts down.
 
         An error is raised after Giskard has cleaned up, so that a robot that could not
         be set up makes the process fail.

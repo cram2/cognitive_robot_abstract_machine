@@ -25,7 +25,7 @@ from experiments.control_loop_experiments.scenarios import (
     ScenarioRunner,
 )
 from experiments.experiment_definitions import MeanAndStandardDeviation, Unit
-from giskardpy.middleware.ros2.motion_goal import DebugOutput
+from giskardpy.middleware.ros2.debug_output import DebugOutput
 from experiments.control_loop_experiments.control_loop_profiler import (
     CallTreeProfile,
     PhaseSamples,

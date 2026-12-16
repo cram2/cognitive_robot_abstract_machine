@@ -6,8 +6,11 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from time import sleep
 
+from rclpy.node import Node
+
 from giskardpy.middleware.ros2.giskard import Giskard
-from giskardpy.middleware.ros2.giskard_client_executor import GiskardClientExecutorNode
+from giskardpy.middleware.ros2.giskard_peer_executor import GiskardPeerExecutor
+from semantic_digital_twin.adapters.ros import background_node
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
@@ -35,12 +38,23 @@ from semantic_digital_twin.world_description.world_entity import (
 class GiskardTester(ABC):
     """
     A standalone Giskard with a motion server running in the background and a client
-    talking to it, for tests that go through the action server.
+    peer running statecharts with it, as a plan would.
     """
 
-    api: GiskardClientExecutorNode = field(init=False)
+    client_node_name: str = "tests"
     """
-    The client that sends goals to :attr:`giskard` and keeps its own copy of the world.
+    The name of the ROS node of the client.
+    """
+
+    client_node: Node = field(init=False)
+    """
+    The ROS node the client talks to :attr:`giskard` through.
+    """
+
+    api: GiskardPeerExecutor = field(init=False)
+    """
+    The client, which runs its statecharts with :attr:`giskard` and keeps its own copy
+    of the world.
     """
 
     giskard: Giskard = field(init=False)
@@ -54,7 +68,9 @@ class GiskardTester(ABC):
         self.default_root = self.world.root
         self.giskard.motion_server.start_in_background()
         self.wait_for_cycles(number_of_cycles=1)
-        self.api = GiskardClientExecutorNode(node_name="tests")
+        self.client_node = Node(self.client_node_name)
+        background_node.executor.add_node(self.client_node)
+        self.api = GiskardPeerExecutor.from_node(node=self.client_node)
 
     @abstractmethod
     def setup_giskard(self) -> Giskard:
@@ -69,6 +85,22 @@ class GiskardTester(ABC):
         :attr:`api`.
         """
         return self.giskard.executor.context.world
+
+    @property
+    def client_world(self) -> World:
+        """
+        The client's copy of the world of :attr:`giskard`.
+        """
+        return self.api.context.world
+
+    @property
+    def client_robot(self) -> AbstractRobot:
+        """
+        The robot in the client's copy of the world.
+        """
+        return self.client_world.get_semantic_annotations_by_type(
+            semantic_annotation_type=AbstractRobot
+        )[0]
 
     def has_odometry_joint(self) -> bool:
         """
@@ -107,6 +139,8 @@ class GiskardTester(ABC):
         self.giskard.motion_server.stop()
         self.giskard.close_world_model_ros_interface()
         self.api.close()
+        background_node.executor.remove_node(self.client_node)
+        self.client_node.destroy_node()
 
     # %% world modification through the client
 
@@ -126,13 +160,13 @@ class GiskardTester(ABC):
         :param parent_link: The entity the box is fixed to, the world's root if
             ``None``.
         """
-        parent_link = parent_link or self.api.world.root
+        parent_link = parent_link or self.client_world.root
 
-        parent_T_pose = self.api.world.transform(
+        parent_T_pose = self.client_world.transform(
             spatial_object=pose,
             target_frame=parent_link,
         )
-        with self.api.world.modify_world():
+        with self.client_world.modify_world():
             box = Body(name=PrefixedName(name=name))
             box_shape = Box(scale=Scale(x=size[0], y=size[1], z=size[2]))
             box.collision.append(shape=box_shape)
@@ -143,7 +177,7 @@ class GiskardTester(ABC):
                 child=box,
                 parent_T_connection_expression=parent_T_pose,
             )
-            self.api.world.add_connection(connection=connection)
+            self.client_world.add_connection(connection=connection)
         self.wait_for_cycles()
 
     def add_urdf_to_world(
@@ -165,20 +199,20 @@ class GiskardTester(ABC):
             root if ``None``.
         """
         if parent_link is None:
-            parent_link = self.api.world.root
+            parent_link = self.client_world.root
         else:
-            parent_link = self.api.world.get_kinematic_structure_entity_by_name(
+            parent_link = self.client_world.get_kinematic_structure_entity_by_name(
                 name=parent_link
             )
         urdf_parser = URDFParser.from_file(file_path=file_path, prefix=name)
         world_from_urdf = urdf_parser.create_world()
-        with self.api.world.modify_world():
+        with self.client_world.modify_world():
             parent_C_urdf_root = FixedConnection(
                 parent=parent_link,
                 child=world_from_urdf.root,
                 parent_T_connection_expression=pose,
             )
-            self.api.world.merge_world(
+            self.client_world.merge_world(
                 other=world_from_urdf, root_connection=parent_C_urdf_root
             )
 

@@ -107,24 +107,28 @@ are called in the order they are listed, so list the recording after `MotionCont
 
 ## Running a motion statechart on a Giskard server
 
-A `GiskardClientExecutor` hands its statechart to a Giskard server over the
-`/giskard/command` action instead of ticking it. Giskard reads the nodes of giskardpy and
-keeps a stand-in for every other node, ticks only its own nodes, and publishes their states
-and its changes on the statechart topic, see the
+Giskard runs the statecharts its peers in the same ROS namespace offer, such as coraplex's
+real-robot executor or a `GiskardPeerExecutor`
+(`giskardpy.middleware.ros2.giskard_peer_executor`). The peer ticks the nodes of its own
+framework while Giskard ticks the motion nodes, see "Running one statechart in several
+processes" in the
 [cramph documentation](https://cram2.github.io/cognitive_robot_abstract_machine/cramph/statecharts.html).
-The client follows them there. The action's feedback and result only say how far Giskard
-published its world and statechart changes, so the client knows what to wait for before it
-returns.
+Giskard keeps a stand-in for every node it does not tick, and publishes the states of its
+own nodes and its changes on the statechart topic, where the peer follows them.
 
-Giskard also runs a statechart that its peers in the same ROS namespace offer, such as
-coraplex's real-robot executor, which ticks the nodes of its own framework while Giskard runs
-the motion nodes, see "Running one statechart in several processes" in the cramph
-documentation. Its motion server takes part in such a run as a `StatechartRunParticipant`:
-it waits for the world the statechart was built on, compiles it, runs its control loop until
-its copy ended, and reports its end. It refuses an offer while a goal of its action runs or
-waits, and rejects goals while it runs an offered statechart (`GoalRejectedError` on the
-client). Each peer announces that it runs the statechart; one that stops announcing ends the
-run on the others.
+Giskard's motion server takes part in such a run as a `StatechartRunParticipant`: it waits
+for the world the statechart was built on, compiles it, runs its control loop until its copy
+ended, and reports its end. It takes part in one run at a time. Each peer announces that it
+runs the statechart; one that stops announcing ends the run on the others, and the peer that
+offered it can cancel it with `StatechartRunInitiator.cancel`:
+
+```python
+from giskardpy.middleware.ros2.giskard_peer_executor import GiskardPeerExecutor
+
+giskard = GiskardPeerExecutor.from_node(node=node)
+giskard.compile(statechart=motion_statechart)
+giskard.execute()
+```
 
 ## Benefits
 

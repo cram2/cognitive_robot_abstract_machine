@@ -1,6 +1,5 @@
 """
-The control loop of Giskard, which runs a compiled motion statechart until it ends, and
-what interrupts the run of an action goal.
+The control loop of Giskard, which runs a compiled motion statechart until it ends.
 """
 
 from __future__ import annotations
@@ -9,71 +8,13 @@ from dataclasses import dataclass, field
 
 from cramph.executor import StatechartExecutor
 from cramph.statechart_run import RunInterruption
-from giskardpy.middleware.ros2.action_server import ActionServerHandler
-from giskardpy.middleware.ros2.client_presence import ClientWatchdog
 from giskardpy.middleware.ros2.command_publishing import CommandPublisher
-from giskardpy.middleware.ros2.exceptions import (
-    ClientDisconnectedError,
-    ExecutionCanceledException,
-    WorldModelModifiedDuringMotionError,
-)
-from giskardpy.middleware.ros2.feedback_publisher import ActionFeedbackPublisher
+from giskardpy.middleware.ros2.exceptions import WorldModelModifiedDuringMotionError
 from giskardpy.middleware.ros2.cycle_counter import CycleCounter
 from semantic_digital_twin.input_synchronization import WorldStateInputs
 from giskardpy.middleware.ros2.world_updates import IncomingWorldUpdates
 from giskardpy.motion_control import MotionControl
 from semantic_digital_twin.world import World
-
-
-# %% interrupting an action goal
-
-
-@dataclass(kw_only=True)
-class ActionGoalInterruption(RunInterruption):
-    """
-    Interrupts the run of an action goal that its client canceled, that a new goal
-    superseded, or whose client is gone.
-    """
-
-    action_server: ActionServerHandler
-    """
-    The action server the running goal belongs to; polled for cancel requests.
-    """
-
-    client_watchdog: ClientWatchdog
-    """
-    Watches the client of the running goal; polled for its disconnect.
-    """
-
-    def raise_if_interrupted(self) -> None:
-        """
-        :raises ExecutionCanceledException: If the goal was canceled.
-        :raises ClientDisconnectedError: If the client of the goal disconnected.
-        """
-        self.raise_if_canceled()
-        self.raise_if_client_disconnected()
-
-    def raise_if_canceled(self) -> None:
-        """
-        :raises ExecutionCanceledException: If the client canceled the goal or a new
-            goal superseded it.
-        """
-        if not self.action_server.is_cancel_requested():
-            return
-        self.action_server.loginfo(message="canceled")
-        raise ExecutionCanceledException(
-            action_server_name=self.action_server.action_name,
-            goal_id=self.action_server.goal_id,
-        )
-
-    def raise_if_client_disconnected(self) -> None:
-        """
-        :raises ClientDisconnectedError: If the client that sent the goal is gone.
-        """
-        if not self.client_watchdog.is_client_gone():
-            return
-        self.action_server.loginfo(message="client disconnected")
-        raise ClientDisconnectedError(client=self.client_watchdog.client)
 
 
 # %% running a motion
@@ -91,11 +32,6 @@ class ControlLoop:
     executor: StatechartExecutor
     """
     Computes the next command from the motion statechart.
-    """
-
-    feedback_publisher: ActionFeedbackPublisher
-    """
-    Reports the state of the motion statechart to the action client.
     """
 
     inputs: WorldStateInputs
@@ -151,7 +87,6 @@ class ControlLoop:
         interruption.raise_if_interrupted()
         self.executor.tick()
         self.publish_commands()
-        self.feedback_publisher.publish_if_changed()
         self.cycle_counter.tick()
 
     def apply_world_updates(self) -> None:
