@@ -919,6 +919,32 @@ class ClassDiagram:
         except ClassIsUnMappedInClassDiagram:
             return WrappedClass(clazz=clazz)
 
+    def find_field(self, *, clazz: type | None, name: str) -> WrappedField | None:
+        """
+        :param clazz: A class.
+        :param name: The public name of one of its fields.
+        :return: That field, as this diagram's introspector finds it on *clazz*, which
+            need not be mapped in the diagram; ``None`` if *clazz* is no dataclass or
+            has no field of that name.
+        """
+        if clazz is None or not is_dataclass(clazz):
+            return None
+        wrapped_class = self._cls_wrapped_cls_map.get(clazz)
+        if wrapped_class is None:
+            wrapped_class = WrappedClass(clazz=clazz)
+            wrapped_class._class_diagram = self
+        try:
+            _ = wrapped_class.fields
+            return wrapped_class._wrapped_field_name_map_.get(name)
+        except ParseError:
+            dataclass_field = next(
+                (field_ for field_ in dataclasses.fields(clazz) if field_.name == name),
+                None,
+            )
+            if dataclass_field is None:
+                return None
+            return WrappedField(clazz=wrapped_class, field=dataclass_field)
+
     def get_wrapped_class(self, *, clazz: type) -> WrappedClass:
         """
         Gets the wrapped class corresponding to the provided class type.

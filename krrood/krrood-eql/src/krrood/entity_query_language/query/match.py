@@ -13,15 +13,11 @@ fields are reachable directly as symbolic attributes.
 
 from __future__ import annotations
 
-import uuid
-from abc import ABC, abstractmethod
-from collections import deque
 from dataclasses import dataclass, field
 from functools import cached_property, lru_cache
 from inspect import isclass
 from typing_extensions import (
     Callable,
-    Generic,
     TYPE_CHECKING,
     Self,
     Iterator,
@@ -31,7 +27,6 @@ from typing_extensions import (
 
 import rustworkx as rx
 
-from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.entity_query_language.core.base_expressions import (
     Bindings,
     HasExpression,
@@ -57,7 +52,9 @@ from krrood.entity_query_language.exceptions import (
     CalledMatchAfterResolution,
     CalledMatchMultipleTimes,
     MatchTypeCannotBeDetermined,
+    MisplacedEllipsis,
     PositionalArgumentsInMatchPattern,
+    RequiredFieldsFormACycle,
     NoAttributeWithAccessPathName,
     UnboundPatternVariable,
 )
@@ -71,156 +68,26 @@ from krrood.entity_query_language.query.query import MatchedEntity
 from krrood.entity_query_language.query.query_modifiers import HasQueryModifiers
 from krrood.entity_query_language.utils import T
 from krrood.patterns.factory_and_kwargs import HasFactoryAndKwargs
-from krrood.class_diagrams.call_signature import CallSignature
 from krrood.rustworkx_utils.rxnode import RWXNode
-from krrood.entity_query_language.class_diagram_lookup import get_field_type_endpoint
+from krrood.entity_query_language.class_diagram_lookup import (
+    get_field_type_endpoint,
+)
+from krrood.entity_query_language.query.match_expression import (
+    AbstractMatchExpression,
+)
+from krrood.entity_query_language.query.stated_values import StatedValue
+from krrood.class_diagrams.utils import get_type_hints_of_object
+from krrood.class_diagrams.factory_parameter import (
+    FactoryParameter,
+)
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.factories import ConditionType
+    from krrood.entity_query_language.query.unstated_field_generation import (
+        UnstatedFieldGeneration,
+    )
     from krrood.entity_query_language.query.query import Entity, Query
-
-
-@dataclass(kw_only=True)
-class AbstractMatchExpression(MatchAssignedValue, Generic[T], ABC):
-    """
-    Abstract base class for constructing and handling a match expression.
-
-    This class is intended to provide a framework for defining and managing match
-    expressions, which are used to structural pattern matching in the form of nested
-    match expressions with keyword arguments.
-    """
-
-    _declared_type_: type[T] | None = field(default=None, kw_only=True)
-    """
-    The matched type as explicitly given (or inferred from the factory); ``None`` until
-    known.
-    """
-
-    _variable_: Variable[T] | None = field(default=None, kw_only=True)
-    """
-    The created variable from the type and keyword arguments.
-    """
-
-    _conditions_: list[ConditionType] = field(init=False, default_factory=list)
-    """
-    The conditions that define the match.
-    """
-
-    _parent_: AbstractMatchExpression | None = field(init=False, default=None)
-    """
-    The parent match if this is a nested match.
-    """
-
-    _resolved_: bool = field(init=False, default=False)
-    """
-    Whether the match is resolved or not.
-    """
-
-    _id_: uuid.UUID = field(init=False, default_factory=uuid.uuid4)
-    """
-    The unique identifier of the match expression.
-    """
-
-    _children_: list[AttributeMatch] = field(init=False, default_factory=list)
-    """
-    The child matches of this match expression.
-    """
-
-    @property
-    @abstractmethod
-    def _symbolic_expression_(self) -> CanBehaveLikeAVariable[T] | T:
-        """
-        :return: The expression this match expression stands for, on which every symbolic
-            operation written on it is built.
-        """
-        ...
-
-    def _as_assigned_variable_(
-        self, *, attribute_type: type | None
-    ) -> Variable[T] | None:
-        """
-        :param attribute_type: The type of the attribute this match is assigned to.
-        :return: The variable this match creates, which the attribute's value is bound to.
-        """
-        return self._variable_
-
-    def resolve(self, **kwargs: Any) -> Self:
-        """
-        Resolve the match by creating the variable and conditions expressions.
-        """
-        if self._resolved_:
-            return self
-        self._resolve(**kwargs)
-        self._resolved_ = True
-        return self
-
-    @abstractmethod
-    def _resolve(self, **kwargs: Any) -> None:
-        """
-        This method serves as an abstract definition to be implemented by subclasses,
-        aimed at handling specific resolution logic for the derived class.
-
-        Subclasses take the arguments of :meth:`resolve` as keywords.
-        """
-        ...
-
-    @property
-    @abstractmethod
-    def _name_(self) -> str: ...
-
-    @property
-    def _type_(self) -> type[T] | None:
-        """
-        If the declared type is available return it, else if the variable is available
-        return its type, else return None.
-        """
-        if self._declared_type_ is not None:
-            return self._declared_type_
-        if self._variable_ is None:
-            return None
-        return self._variable_._type_
-
-    @property
-    def _root_(self) -> Match:
-        """
-        :return: The root match expression.
-        """
-        parent = self
-        while parent._parent_ is not None:
-            parent = parent._parent_
-        return parent
-
-    def __eq__(self, other):
-        return hash(self) == hash(other)
-
-    def __hash__(self):
-        return hash(self._id_)
-
-    @property
-    def _descendants_(self) -> Iterator[AbstractMatchExpression]:
-        """
-        :return: All descendants of this expression in breadth first order
-        """
-        queue = deque(self._children_)
-        while queue:
-            node = queue.popleft()
-            yield node
-            queue.extend(node._children_)
-
-    @property
-    def _matches_with_variables_(self) -> Iterator[AttributeMatch]:
-        """
-        :return: All attribute matches where the assigned variable is a variable, or
-            where the pattern assigns an expression derived from one, such as its
-            attribute or its flattened values. These matches are typically the leaves of
-            a match expression.
-        """
-        self.resolve()
-        for expression in self._descendants_:
-            if isinstance(expression.assigned_variable, Variable) or isinstance(
-                expression.assigned_value, CanBehaveLikeAVariable
-            ):
-                yield expression
 
 
 @dataclass(kw_only=True, eq=False)
@@ -273,6 +140,25 @@ class Match(
     Flag indicating whether the match instance has been called with keyword arguments.
     """
 
+    _unstated_field_treatment_: UnstatedFieldTreatment | None = field(
+        init=False, default=None
+    )
+    """
+    The treatment of unstated fields the pattern's fields were generated under; ``None``
+    while they were not generated.
+    """
+
+    _generated_field_names_: set[str] = field(init=False, default_factory=set)
+    """
+    The names of the fields stated for the pattern to be generated.
+    """
+
+    _fields_asked_for_: set[str] = field(init=False, default_factory=set)
+    """
+    The names of the optional fields the pattern states as ``...``: any value for a
+    selective backend, always generated by a generative one.
+    """
+
     _quantifier_type_: type[ResultQuantifier] = field(init=False, default=An)
     """
     The result quantifier applied when this match is materialized into a runnable query.
@@ -291,42 +177,37 @@ class Match(
 
     def __post_init__(self):
         """
-        Take the matched type from :attr:`_factory_` when none was declared.
+        Take the matched type from :attr:`_factory_` when none was declared, and create
+        the variable the match describes, so a match reads the same whether its pattern
+        is stated or not.
 
         :raises MatchTypeCannotBeDetermined: If :attr:`_factory_` names no type it
             builds.
         """
-        if self._declared_type_ is not None:
-            return
-        self._declared_type_ = self._type_built_by_(factory=self._factory_)
+        if self._declared_type_ is None:
+            self._declared_type_ = self._type_built_by_(factory=self._factory_)
         if self._declared_type_ is None:
             raise MatchTypeCannotBeDetermined(match=self)
+        self._create_or_update_variable_()
 
     def __call__(self, *args: Any, **kwargs: Any) -> T | Self:
         """
-        Set the pattern the match looks for, the first time; call the matched instance
-        symbolically, every time after that.
+        State the pattern the first time, as in ``a(Drawer)(handle=a(Handle))``; every
+        later call calls the matched instance symbolically. An unstated field is any
+        value for a selective backend and generated by a generative one, a field stated
+        as ``...`` even where the generative backend would leave it unset.
 
-        The first parentheses after ``a(Drawer)`` state the pattern, so a matched class
-        that is itself callable is called through a second pair - ``an(Adder)(offset=1)(2)``,
-        or ``an(Adder)()(2)`` where the pattern is empty. The pattern parentheses take
-        keyword arguments only, since a pattern names fields.
-
-        A matched class whose instances are not callable has nothing a second call could
-        mean, so it still raises: writing the pattern twice is
-        :class:`~krrood.entity_query_language.exceptions.CalledMatchMultipleTimes`, and
-        writing it after the match was lowered is
-        :class:`~krrood.entity_query_language.exceptions.CalledMatchAfterResolution`.
-
-        Setting the pattern eagerly creates the match's subject variable so it can be
-        referenced in ``where`` conditions immediately (lowering the pattern into
-        conditions stays lazy, tracked by ``_resolved_``). If this match is later nested
-        under a parent, the parent overwrites the subject with its own attribute during
-        resolution.
-
-        :param args: The positional arguments of a symbolic call; never part of a pattern.
+        :param args: The positional arguments of a symbolic call.
         :param kwargs: The pattern's keyword arguments, or a symbolic call's.
         :return: This match when the pattern was set, otherwise the symbolic call.
+        :raises MisplacedEllipsis: If the pattern states ``...`` for a field the factory
+            does not take or one holding a collection, or as a positional argument.
+        :raises PositionalArgumentsInMatchPattern: If the pattern is given any other
+            positional argument.
+        :raises CalledMatchMultipleTimes: If the pattern of a match whose instances are
+            not callable is stated twice.
+        :raises CalledMatchAfterResolution: If the pattern of such a match is stated
+            after the match was lowered into conditions.
         """
         if self._has_been_called or self._resolved_:
             if not self._matched_instances_are_callable_:
@@ -336,13 +217,148 @@ class Match(
                     else CalledMatchMultipleTimes(match=self)
                 )
             return HasSymbolicOperations.__call__(self, *args, **kwargs)
+        if args == (...,):
+            raise MisplacedEllipsis(match=self, field_name=None)
         if args:
             raise PositionalArgumentsInMatchPattern(match=self, arguments=args)
+        self._state_pattern_(
+            kwargs={name: value for name, value in kwargs.items() if value is not ...}
+        )
+        self._fields_asked_for_ = {
+            name for name, value in kwargs.items() if value is ...
+        }
+        misplaced_ellipsis = next(
+            (
+                name
+                for name in self._fields_asked_for_
+                if name not in self._factory_parameters_
+                or not self._factory_parameters_[name].is_public
+                or self._factory_parameters_[name].holds_collection
+            ),
+            None,
+        )
+        if misplaced_ellipsis is not None:
+            raise MisplacedEllipsis(match=self, field_name=misplaced_ellipsis)
+        return self
+
+    def _state_pattern_(self, *, kwargs: dict[str, Any]) -> Self:
+        """
+        :param kwargs: The values of the fields the pattern states; a field left to be
+            generated is assigned ``...``.
+        :return: This match, with the pattern stated.
+        """
         self._kwargs_ = kwargs
         self._has_been_called = True
-        if self._variable_ is None:
-            self._create_or_update_variable_()
         return self
+
+    @property
+    def _unstated_fields_(self) -> list[FactoryParameter]:
+        """
+        The public parameters the factory of this match takes by name and its pattern
+        does not state.
+        """
+        return [
+            parameter
+            for name, parameter in self._factory_parameters_.items()
+            if parameter.is_public and name not in self._kwargs_
+        ]
+
+    def _state_fields_to_generate_(
+        self,
+        *,
+        generation: UnstatedFieldGeneration,
+        enclosing_treatment: UnstatedFieldTreatment | None = None,
+        enclosing_types: tuple[type, ...] = (),
+    ) -> None:
+        """
+        Leave every field this pattern and the patterns nested in it do not state, and
+        that the generation generates, to be generated; a pattern whose fields were
+        generated before is left as it is.
+
+        :param generation: What generates the fields.
+        :param enclosing_treatment: The treatment the pattern this one is nested in was
+            generated under, which then holds for this one too.
+        :param enclosing_types: The classes the patterns enclosing this one build.
+        """
+        built_types = enclosing_types + (self._type_,)
+        if self._unstated_field_treatment_ is None:
+            self._unstated_field_treatment_ = (
+                enclosing_treatment or generation.unstated_field_treatment
+            )
+            self._state_generated_fields_(
+                generation=generation, built_types=built_types
+            )
+        for nested_pattern in self._nested_patterns_:
+            nested_pattern._state_fields_to_generate_(
+                generation=generation,
+                enclosing_treatment=self._unstated_field_treatment_,
+                enclosing_types=built_types,
+            )
+
+    def _state_generated_fields_(
+        self, *, generation: UnstatedFieldGeneration, built_types: tuple[type, ...]
+    ) -> None:
+        """
+        State every field this pattern does not state and that the generation generates
+        as the generation's :meth:`~UnstatedFieldGeneration.value_to_generate`, and an
+        optional field without a default that is not generated as ``None``.
+
+        :param generation: What generates the fields.
+        :param built_types: The classes this pattern and the patterns enclosing it
+            build.
+        :raises RequiredFieldsFormACycle: If a field without a default would be
+            generated as a pattern of one of those classes.
+        """
+        for unstated_field in self._unstated_fields_:
+            is_generated = (
+                unstated_field.name in self._fields_asked_for_
+                or generation.generates(
+                    unstated_field=unstated_field,
+                    treatment=self._unstated_field_treatment_,
+                )
+            )
+            refers_back_to_an_enclosing_pattern = (
+                unstated_field.dataclass_type in built_types
+            )
+            if (
+                is_generated
+                and refers_back_to_an_enclosing_pattern
+                and not unstated_field.can_be_omitted
+            ):
+                raise RequiredFieldsFormACycle(
+                    owner_type=self._type_, field_name=unstated_field.name
+                )
+            if is_generated and not refers_back_to_an_enclosing_pattern:
+                self._state_generated_field_(
+                    name=unstated_field.name,
+                    value=generation.value_to_generate(unstated_field=unstated_field),
+                )
+                self._generated_field_names_.add(unstated_field.name)
+            elif unstated_field.is_required:
+                self._state_generated_field_(name=unstated_field.name, value=None)
+
+    def _state_generated_field_(self, *, name: str, value: Any) -> None:
+        """
+        :param name: The name of a field the pattern does not state.
+        :param value: What is stated for the field to be generated, or ``None``, which is then
+            stated for the field, in the conditions too if they were already built.
+        """
+        self._kwargs_[name] = value
+        if self._resolved_:
+            self._resolve_stated_value_(
+                field_name=name, value=value, parent=self._parent_
+            )
+
+    @property
+    def _nested_patterns_(self) -> Iterator[Match]:
+        """
+        The patterns this pattern states as the value of a field or as an element of
+        one.
+        """
+        for value in self._kwargs_.values():
+            for stated in StatedValue.from_value(value=value).values:
+                if isinstance(stated, Match):
+                    yield stated
 
     @property
     def _matched_instances_are_callable_(self) -> bool:
@@ -406,7 +422,7 @@ class Match(
         *,
         variable: Selectable | None = None,
         parent: Match | None = None,
-    ):
+    ) -> None:
         """
         Resolve the match by creating the variable and conditions expressions in-place.
 
@@ -416,66 +432,56 @@ class Match(
         """
         parent = parent or self
         self._update_fields_(variable=variable, parent=parent)
-        for attr_name, attr_assigned_value in self._kwargs_.items():
-            if isinstance(attr_assigned_value, (list, tuple)) and any(
-                isinstance(element, AbstractMatchExpression)
-                for element in attr_assigned_value
-            ):
-                self._resolve_list_like_value(
-                    key=attr_name, value=attr_assigned_value, parent=parent
-                )
-                continue
-            self._create_attribute_match_and_resolve(
-                parent=parent,
-                attribute_name=attr_name,
-                assigned_value=attr_assigned_value,
+        for field_name, value in self._kwargs_.items():
+            self._resolve_stated_value_(
+                field_name=field_name, value=value, parent=parent
             )
 
-    def _create_attribute_match_and_resolve(
+    def _match_attribute_(
         self,
         *,
-        parent: Match,
+        parent: AbstractMatchExpression,
         attribute_name: str,
         assigned_value: Any,
         index_access: Any | None = None,
+        ranges_over_elements: bool = False,
     ) -> AttributeMatch:
         """
-        Create an attribute match and resolve it recursively.
-
-        :param parent: The parent match instance.
-        :param attribute_name: The name of the attribute to create.
-        :param assigned_value: The value assigned to the attribute.
-        :param index_access: The index access to the attribute.
-        :return: The created instance after every child has been resolved.
+        :param parent: The match whose variable owns the attribute.
+        :param attribute_name: The name of the attribute.
+        :param assigned_value: The value this pattern states for the attribute, or for
+            the element of it.
+        :param index_access: The index of the element the value is stated for.
+        :param ranges_over_elements: Whether the value is stated for an element of the
+            collection the attribute holds rather than for the attribute.
+        :return: The resolved match of the attribute.
         """
-        attr_match = AttributeMatch(
+        attribute_match = AttributeMatch(
             _parent_=parent,
             attribute_name=attribute_name,
-            index_access=index_access,
             assigned_value=assigned_value,
+            index_access=index_access,
+            ranges_over_elements=ranges_over_elements,
         )
-        attr_match.resolve()
-        self._children_.append(attr_match)
-        self._conditions_.extend(attr_match._conditions_)
-        return attr_match
+        attribute_match.resolve()
+        return attribute_match
 
-    def _resolve_list_like_value(self, *, key: str, value: list | tuple, parent: Match):
+    def _resolve_stated_value_(
+        self, *, field_name: str, value: Any, parent: Match
+    ) -> None:
         """
-        Resolves list-like values by iterating over their elements and creating
-        attribute matches for the parent match variable.
+        Resolve what the pattern states for a field into attribute matches of this match
+        and their conditions.
 
-        :param key: The attribute name being processed.
-        :param value: The list or tuple containing elements to be resolved.
-        :param parent: The parent match variable associated with the provided key.
+        :param field_name: The name of the field.
+        :param value: The value the pattern states for the field.
+        :param parent: The match whose variable owns the field.
         """
-        # handle list like classes by wrapping the index access
-        for index, element in enumerate(value):
-            self._create_attribute_match_and_resolve(
-                parent=parent,
-                attribute_name=key,
-                assigned_value=element,
-                index_access=index,
-            )
+        resolved = StatedValue.from_value(value=value).resolve(
+            match=self, field_name=field_name, parent=parent
+        )
+        self._children_.extend(resolved.attribute_matches)
+        self._conditions_.extend(resolved.conditions)
 
     def _update_fields_(
         self,
@@ -499,13 +505,9 @@ class Match(
 
     def _create_or_update_variable_(self):
         """
-        Create the subject variable from this match's current type and domain.
-
-        If a subject variable already exists (``from_`` re-scoping the domain after
-        ``__call__`` eagerly created one), its domain is updated in place instead of
-        replacing the variable outright: conditions built earlier against ``self._variable_``
-        (for example from an already-recorded ``where``) reference that same object, so
-        replacing it would silently orphan them from the re-scoped domain.
+        Create the subject variable from this match's current type and domain, or, once
+        it exists, update its domain in place: conditions built earlier, such as a
+        recorded ``where``, reference that variable and keep it.
         """
         if self._variable_ is None:
             from krrood.entity_query_language.factories import variable
@@ -609,11 +611,8 @@ class Match(
             for attribute_match in self._children_
             if attribute_match.attribute_name == keyword
         ]
-        if attribute_matches[0].index_access is None:
-            return attribute_matches[0].construct_value_from_bindings(bindings=bindings)
-        return type(self._kwargs_[keyword])(
-            attribute_match.construct_value_from_bindings(bindings=bindings)
-            for attribute_match in attribute_matches
+        return StatedValue.from_value(value=self._kwargs_[keyword]).construct_value(
+            attribute_matches=attribute_matches, bindings=bindings
         )
 
     @property
@@ -622,48 +621,18 @@ class Match(
         :return: The conditions requiring an attribute to have the plain value the
             pattern states for it, anywhere in the pattern, where the factory building
             the attribute's owner does not take it. A value the factory takes is its
-            to keep under any name, and an attribute left open with ``...`` or given a
+            to keep under any name, and an attribute left to be generated or given a
             symbolic value states no single value.
         """
         for attribute_match in self._matches_with_variables_:
             value = attribute_match.assigned_value
-            if isinstance(value, MatchAssignedValue) or self._is_or_contains_ellipsis(
-                value=value
-            ):
+            if isinstance(value, MatchAssignedValue) or value is ...:
                 continue
             if attribute_match._stating_match_._is_factory_parameter_(
                 keyword=attribute_match.attribute_name
             ):
                 continue
             yield from attribute_match._conditions_
-
-    @property
-    def _has_ellipsis_attributes_(self) -> bool:
-        """
-        :return: Whether any attribute anywhere in this match's pattern (including nested
-            matches, and ``...`` elements inside an otherwise-concrete list/tuple attribute)
-            is left fully unspecified via ``...``, requiring construction rather than search
-            to resolve.
-        """
-        return any(
-            self._is_or_contains_ellipsis(value=attribute_match.assigned_value)
-            for attribute_match in self._matches_with_variables_
-        )
-
-    @staticmethod
-    def _is_or_contains_ellipsis(*, value: Any) -> bool:
-        """
-        :param value: An attribute match's assigned value.
-        :return: Whether ``value`` is ``...`` itself, or a list/tuple/set containing ``...`` as
-            one of its elements (such a collection with no nested :class:`Match` element is
-            resolved as a single literal attribute match, so its elements are never visited
-            individually). Deliberately not any ``Iterable``: a generator would be exhausted by
-            this check, and a plain iterable is not a container kind the rest of this class
-            resolves or is tested against.
-        """
-        if isinstance(value, (list, tuple, set)):
-            return any(isinstance(element, type(Ellipsis)) for element in value)
-        return isinstance(value, type(Ellipsis))
 
     @property
     def _has_cause_attributes_(self) -> bool:
@@ -686,8 +655,9 @@ class Match(
         A keyword marked with a causal role names an aggregation statistic of the
         matched class, which grounding computes.
         """
+        if self._is_factory_parameter_(keyword=keyword):
+            return False
         return self._is_pattern_keyword_kept_out_of_construction_(
-            factory=self._factory_,
             matched_type=self._type_,
             keyword=keyword,
             value_type=value_type,
@@ -697,21 +667,17 @@ class Match(
     @lru_cache(maxsize=None)
     def _is_pattern_keyword_kept_out_of_construction_(
         *,
-        factory: Callable[..., Any],
         matched_type: type,
         keyword: str,
         value_type: type,
     ) -> bool:
         """
-        :param factory: The factory constructing the matched instance.
         :param matched_type: The matched class.
-        :param keyword: A keyword of the pattern.
+        :param keyword: A keyword of the pattern the factory does not take.
         :param value_type: The type of the value the pattern gives for that keyword.
         :return: Whether that keyword is left out of construction, decided once per
-            factory, matched class, keyword and value type.
+            matched class, keyword and value type.
         """
-        if CallSignature.from_callable(callee=factory).accepts_keyword(keyword=keyword):
-            return False
         return keyword in dir(matched_type) or issubclass(value_type, CausalRoleMarker)
 
     @property
@@ -889,6 +855,12 @@ class AttributeMatch(AbstractMatchExpression[T]):
     Is not None if the attribute is an indexable object.
     """
 
+    ranges_over_elements: bool = False
+    """
+    Whether this match stands for an element of the collection the attribute holds,
+    rather than for the attribute itself.
+    """
+
     assigned_value: Literal | Match | None = None
     """
     The value to assign to the attribute, which can be a Match instance or a Literal.
@@ -920,6 +892,9 @@ class AttributeMatch(AbstractMatchExpression[T]):
 
         A pattern evaluated before it was nested still restricts the attribute.
         """
+        if self.assigned_value is ...:
+            return
+
         if not isinstance(self.assigned_value, AbstractMatchExpression):
             self._conditions_.append(self.attribute == self.assigned_variable)
             return
@@ -947,11 +922,11 @@ class AttributeMatch(AbstractMatchExpression[T]):
         """
         if not isinstance(self.assigned_value, MatchAssignedValue):
             return Literal(
-                _name__=self._variable_._name_,
+                _name__=self.attribute._name_,
                 _type_=self._type_,
                 _value_=self.assigned_value,
             )
-        return self.assigned_value._as_assigned_variable_(attribute_type=self._type_)
+        return self.assigned_value._assigned_variable_(attribute_type=self._type_)
 
     @cached_property
     def attribute(self) -> Attribute:
@@ -965,6 +940,8 @@ class AttributeMatch(AbstractMatchExpression[T]):
         attr: Attribute = getattr(self._parent_._variable_, self.attribute_name)
         if self.index_access is not None:
             attr = attr[self.index_access]
+        if self.ranges_over_elements:
+            attr = Variable(_domain_=attr)
         self._variable_ = attr
         return attr
 
@@ -1001,16 +978,29 @@ class AttributeMatch(AbstractMatchExpression[T]):
         """
         :param bindings: The values of the pattern's variables, keyed by the identifier
             of the variable assigned to each attribute.
-        :return: The value this attribute takes under the bindings: an instance
-            constructed from them for a nested match, otherwise the value of the
-            assigned variable evaluated under them.
+        :return: The value this attribute takes under the bindings: the
+            :attr:`~FactoryParameter.unset_value` of a generated field that they do not bind, in no
+            field of its pattern either; else an instance constructed from them for a
+            nested match, otherwise the value of the assigned variable evaluated under
+            them.
         :raises UnboundPatternVariable: If the bindings do not bind the assigned
             variable and it states no value of its own.
         """
         if isinstance(self.assigned_value, Match):
+            if self._is_generated_field_the_bindings_leave_unbound(
+                bound=any(
+                    match.assigned_variable._id_ in bindings
+                    for match in self.assigned_value._matches_with_variables_
+                )
+            ):
+                return self._factory_parameter_.unset_value
             return self.assigned_value._construct_instance_from_bindings_(
                 bindings=bindings
             )
+        if self._is_generated_field_the_bindings_leave_unbound(
+            bound=self.assigned_variable._id_ in bindings
+        ):
+            return self._factory_parameter_.unset_value
         if (
             not isinstance(self.assigned_variable, Literal)
             and self.assigned_variable._id_ not in bindings
@@ -1021,6 +1011,27 @@ class AttributeMatch(AbstractMatchExpression[T]):
                 sources=OperationResult(bindings=bindings)
             )
         ).value
+
+    def _is_generated_field_the_bindings_leave_unbound(self, *, bound: bool) -> bool:
+        """
+        :param bound: Whether the bindings give the field, or any field of the pattern
+            assigned to it, a value.
+        :return: Whether the field was generated, the bindings give it no value, and it has
+            a value of its own to keep: :attr:`~FactoryParameter.unset_value`, which
+            needs the field to be optional.
+        """
+        return (
+            self.attribute_name in self._stating_match_._generated_field_names_
+            and not bound
+            and self._factory_parameter_.can_be_omitted
+        )
+
+    @property
+    def _factory_parameter_(self) -> FactoryParameter:
+        """
+        The parameter of the stating match's factory that this attribute is.
+        """
+        return self._stating_match_._factory_parameters_[self.attribute_name]
 
     @property
     def _stating_match_(self) -> Match:
@@ -1042,6 +1053,11 @@ class AttributeMatch(AbstractMatchExpression[T]):
 
     @property
     def _type_(self) -> type[T] | None:
+        """
+        Like :attr:`Match._type_`, but without a declared type or variable, the type of
+        the field this attribute is, as the class of the enclosing pattern's fields
+        declares it.
+        """
         result = super()._type_
         if result is not None:
             return result
@@ -1049,14 +1065,14 @@ class AttributeMatch(AbstractMatchExpression[T]):
         if not isinstance(self._parent_, AttributeMatch):
             return None
 
-        if isclass(self._parent_.assigned_value._factory_):
+        stating_match = self._parent_.assigned_value
+        if isclass(stating_match._factory_):
             return get_field_type_endpoint(
-                self._parent_.assigned_value._type_, self._variable_._attribute_name_
+                stating_match._type_, self._variable_._attribute_name_
             )
-        else:
-            return get_type_hints_of_object(self._parent_.assigned_value._factory_)[
-                self._variable_._attribute_name_
-            ]
+        return get_type_hints_of_object(stating_match._factory_)[
+            self._variable_._attribute_name_
+        ]
 
 
 def construct_graph_and_get_root(

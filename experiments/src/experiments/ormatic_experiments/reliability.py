@@ -100,9 +100,7 @@ def _random_navigate_action(world: World):
     Return an underspecified :class:`NavigateAction` with randomised pose.
     """
     action = a(NavigateAction)(
-        planar_goal_pose=a(Pose2Dimensional.from_xy_yaw)(
-            x=..., y=..., yaw=..., reference_frame=world.root
-        ),
+        planar_goal_pose=a(Pose2Dimensional.from_xy_yaw)(reference_frame=world.root),
     )
     action.limit(n=10)
     return action

@@ -83,9 +83,9 @@ def cause_query() -> Match[SceneRoom]:
         declares the type of the first object as the effect.
     """
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=cause, y=cause, z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(3)],
+        position=a(KRROODPosition)(x=cause, y=cause),
+        orientation=a(KRROODOrientation),
+        objects=[a(SceneObject) for _ in range(3)],
     )
     query.causes_effect(query.objects[0].type == SceneObjectType.CHAIR)
     return query

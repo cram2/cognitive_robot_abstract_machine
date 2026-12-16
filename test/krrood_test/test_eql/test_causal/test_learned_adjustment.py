@@ -223,13 +223,8 @@ def ice_cream_query(declares_the_season: bool):
     :param declares_the_season: Whether the season is marked ``confounder``.
     :return: Does ice cream cause drowning?
     """
-    query = a(SummerDay)(
-        season=confounder if declares_the_season else ...,
-        ice_cream=cause,
-        sunscreen=...,
-        heat=...,
-        drowning=...,
-    )
+    declared = {"season": confounder} if declares_the_season else {}
+    query = a(SummerDay)(ice_cream=cause, **declared)
     query.causes_effect(query.drowning == 1)
     return query
 
@@ -264,9 +259,7 @@ def test_backend_without_a_structure_for_the_class_chooses_nothing():
 
 
 def test_each_cause_candidate_gets_its_own_adjustment_set():
-    query = a(SummerDay)(
-        season=..., ice_cream=cause, sunscreen=cause, heat=..., drowning=...
-    )
+    query = a(SummerDay)(ice_cream=cause, sunscreen=cause)
     query.causes_effect(query.drowning == 1)
     parameters = UnderspecifiedParameters(statement=query)
     backend = ProbabilisticBackend(
@@ -346,9 +339,7 @@ def test_repair_drops_a_declared_mediator():
 
 
 def test_repair_keeps_a_declared_bystander_and_adds_the_confounder():
-    query = a(SummerDay)(
-        season=..., ice_cream=cause, sunscreen=confounder, heat=..., drowning=...
-    )
+    query = a(SummerDay)(ice_cream=cause, sunscreen=confounder)
     query.causes_effect(query.drowning == 1)
 
     assert repaired_adjustment_names(summer_structures(true_summer_edges()), query) == [
@@ -413,9 +404,9 @@ def room_query():
         objects?
     """
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=cause, y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(4)],
+        position=a(KRROODPosition)(x=cause),
+        orientation=a(KRROODOrientation),
+        objects=[a(SceneObject) for _ in range(4)],
     )
     query.causes_effect(query.position.y == 1.0)
     return query
@@ -537,9 +528,7 @@ def drowning_query(**causes: Any) -> Match[SummerDay]:
     :param causes: The fields to mark, by name.
     :return: What causes drowning, with the given fields marked.
     """
-    fields = dict(season=..., ice_cream=..., sunscreen=..., heat=..., drowning=...)
-    fields.update(causes)
-    query = a(SummerDay)(**fields)
+    query = a(SummerDay)(**causes)
     query.causes_effect(query.drowning == 1)
     return query
 
