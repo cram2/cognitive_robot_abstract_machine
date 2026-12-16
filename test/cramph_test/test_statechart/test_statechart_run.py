@@ -58,6 +58,7 @@ from ..dataset.statechart_run_mimics import (
     ParticipantNotSayingItsRunEnded,
     ParticipantPreparingNothing,
     ParticipantPublishingBeyondWhatArrives,
+    ParticipantRecordingItsCopyWhenPrepared,
     ParticipantRecordingItsRunOptions,
     PreparationFailure,
     ReleaseFailure,
@@ -326,6 +327,38 @@ def test_the_initiator_holds_the_last_states_every_peer_published(
         assert plan.synchronizer.has_caught_up_with(
             position=peer.synchronizer.latest_published_position
         )
+
+
+# %% before the run starts
+
+
+def test_a_peer_starts_none_of_its_nodes_before_the_run_starts(
+    processes: Processes,
+) -> None:
+    _, perception = processes.serve(
+        framework=Framework.ROBOKUDO,
+        process_id=2,
+        participant_type=ParticipantRecordingItsCopyWhenPrepared,
+    )
+    plan = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    statechart = Statechart(context=plan.executor.context)
+    step = NodeSucceedingOnObservingTrue(
+        name="perception step",
+        observation=ObservationStateValue.TRUE,
+        ticking_framework=Framework.ROBOKUDO,
+    )
+    statechart.add_node(node=step)
+    end = EndStatechart()
+    statechart.add_node(node=end)
+    end.start_condition = step.is_succeeded
+    plan.executor.compile(statechart=statechart)
+
+    initiator_of(process=plan).run(executor=plan.executor)
+
+    assert (
+        perception.life_cycle_states_when_prepared["perception step"]
+        == LifeCycleValue.NOT_STARTED
+    )
 
 
 # %% peers that do not take part
@@ -693,6 +726,18 @@ def test_an_initiating_executor_offers_its_run_options(processes: Processes) -> 
     assert perception.run_options_document == options.document
 
 
+def test_an_initiating_executor_starts_none_of_its_nodes_when_it_compiles() -> None:
+    executor = InitiatingStatechartExecutor(
+        context=StatechartContext(world=World(), framework=Framework.CORAPLEX)
+    )
+
+    statechart = compile_steps(executor=executor)
+
+    assert {node.life_cycle_state for node in statechart.nodes} == {
+        LifeCycleValue.NOT_STARTED
+    }
+
+
 def test_an_executor_without_an_initiator_cannot_run_with_peers() -> None:
     executor = InitiatingStatechartExecutor(
         context=StatechartContext(world=World(), framework=Framework.CORAPLEX)
@@ -834,6 +879,39 @@ def test_an_offer_made_again_is_answered_once(processes: Processes) -> None:
     assert answers.received(message_type=StatechartRunRefusal) == []
     assert participant.take_next_offered_run(timeout=timedelta(0)).offer == offer
     assert participant.take_next_offered_run(timeout=timedelta(0)) is None
+
+
+def test_a_statechart_a_busy_peer_refused_runs_when_offered_again(
+    processes: Processes,
+) -> None:
+    _, perception = processes.serve(framework=Framework.ROBOKUDO, process_id=2)
+    endless_plan = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    compile_steps(executor=endless_plan.executor, steps=[endless_perception_step()])
+    endless_initiator = initiator_of(process=endless_plan)
+    plan = processes.start_process(framework=Framework.CORAPLEX, process_id=4)
+    statechart = compile_steps(
+        executor=plan.executor,
+        steps=[
+            NodeSucceedingOnObservingTrue(
+                name="perception step",
+                observation=ObservationStateValue.TRUE,
+                ticking_framework=Framework.ROBOKUDO,
+            )
+        ],
+    )
+    initiator = initiator_of(process=plan)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        endless_run = pool.submit(endless_initiator.run, executor=endless_plan.executor)
+        assert wait_until(condition=lambda: perception.is_busy)
+        with pytest.raises(ParticipantBusyError):
+            initiator.run(executor=plan.executor)
+        endless_initiator.cancel()
+        assert type(endless_run.exception(timeout=5)) is StatechartRunCancelledError
+    assert wait_until(condition=lambda: not perception.is_busy)
+
+    initiator.run(executor=plan.executor)
+
+    assert statechart.is_ended()
 
 
 # %% helpers

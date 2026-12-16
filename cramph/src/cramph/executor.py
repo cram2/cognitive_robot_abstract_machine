@@ -510,15 +510,17 @@ class StatechartExecutor(Executor, RecompileCallback):
             expression=self.context.tick_variable, value=value
         )
 
-    def compile(self, *, statechart: Statechart) -> None:
+    def compile(self, *, statechart: Statechart, starts_nodes: bool = True) -> None:
         """
-        Compiles `statechart` and ticks it once, so that nodes whose start condition is
-        constant true start immediately.
+        Compiles `statechart` and, if `starts_nodes`, ticks it once, so that nodes whose
+        start condition is constant true start immediately.
 
         A run that raises while it starts is finished, see :meth:`finish_run`, before
         the exception propagates.
 
         :param statechart: The statechart to execute.
+        :param starts_nodes: Whether nodes start now; otherwise they start with the
+            first tick, so that a statechart waiting for its run to start runs nothing.
         :raises StatechartOfDifferentContextError: If `statechart` was not built in
             :attr:`context`.
         """
@@ -528,7 +530,8 @@ class StatechartExecutor(Executor, RecompileCallback):
         self.statechart.compiler.add_recompile_callback(callback=self)
         try:
             self._notify_compiled()
-            self.statechart.tick()
+            if starts_nodes:
+                self.statechart.tick()
         except BaseException:
             self.finish_run()
             raise

@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 
 from typing_extensions import Any
 
-from cramph.data_types import Framework
+from cramph.data_types import Framework, LifeCycleValue
 from cramph.node import NodeArtifacts, StatechartNode, SucceedsOnObservingTrue
 from cramph.statechart_run import (
     PeerPresence,
@@ -212,6 +212,28 @@ class ParticipantRecordingItsRunOptions(TickingParticipantOfAnotherProcess):
     def prepare(self, *, offer: StatechartRunOffer) -> None:
         self.run_options_document = offer.run_options_document(framework=self.framework)
         super().prepare(offer=offer)
+
+
+@dataclass(kw_only=True)
+class ParticipantRecordingItsCopyWhenPrepared(TickingParticipantOfAnotherProcess):
+    """
+    Keeps the life cycle state of every node of its copy as it was once prepared,
+    before the run started.
+    """
+
+    life_cycle_states_when_prepared: dict[str, LifeCycleValue] = field(
+        init=False, default_factory=dict
+    )
+    """
+    The life cycle state of each node of the last prepared copy, by node name.
+    """
+
+    def prepare(self, *, offer: StatechartRunOffer) -> None:
+        super().prepare(offer=offer)
+        self.life_cycle_states_when_prepared = {
+            node.name: node.life_cycle_state
+            for node in self.synchronizer.statechart.nodes
+        }
 
 
 @dataclass(kw_only=True)

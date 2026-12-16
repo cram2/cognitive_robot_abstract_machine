@@ -246,7 +246,8 @@ class MotionServer(StatechartRunParticipant):
         self.executor.compile(
             statechart=offer.read_statechart(
                 context=self.executor.context, **self.reading_kwargs()
-            )
+            ),
+            starts_nodes=False,
         )
         self.statechart_synchronizer.record_applied(position=offer.statechart_position)
 

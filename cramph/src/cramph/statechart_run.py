@@ -16,7 +16,7 @@ import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from typing_extensions import Any, TypeVar
 
@@ -204,6 +204,12 @@ class StatechartRunOffer(StatechartRunMessage):
     run_options: list[FrameworkRunOptions] = field(default_factory=list)
     """
     How the peers of the frameworks they name run their share.
+    """
+
+    offer_id: UUID = field(default_factory=uuid4)
+    """
+    Identifies this offer, which its initiator repeats until every peer answered, so a
+    peer answers it once and still answers a later offer of the same statechart.
     """
 
     def run_options_document(self, *, framework: Framework) -> str | None:
@@ -963,6 +969,13 @@ class InitiatingStatechartExecutor(StatechartExecutor):
             return []
         return [self.initiator.synchronizer]
 
+    def compile(self, *, statechart: Statechart, starts_nodes: bool = False) -> None:
+        """
+        Differs from :meth:`~cramph.executor.StatechartExecutor.compile` in starting no
+        node by default: they start once every peer took part in the run.
+        """
+        super().compile(statechart=statechart, starts_nodes=starts_nodes)
+
     def execute(self) -> None:
         """
         Runs the compiled statechart with the peers, see :meth:`run_with_peers`.
@@ -1072,11 +1085,9 @@ class StatechartRunParticipant(ABC):
     The statechart this participant takes part in running; ``None`` while it runs none.
     """
 
-    _offered_statechart_ids: set[UUID] = field(
-        default_factory=set, init=False, repr=False
-    )
+    _answered_offer_ids: set[UUID] = field(default_factory=set, init=False, repr=False)
     """
-    The statecharts this participant was offered, so that an offer made again is
+    The offers this participant answered, so that an offer its initiator repeats is
     answered only once.
     """
 
@@ -1098,12 +1109,12 @@ class StatechartRunParticipant(ABC):
         Keep `offer` until it is taken, following its run from now on so that nothing
         sent about it meanwhile is lost, or refuse it if this participant is busy.
 
-        An offer of a statechart offered before is ignored.
+        An offer answered before is ignored.
         """
         with self._offer_condition:
-            if offer.statechart_id in self._offered_statechart_ids:
+            if offer.offer_id in self._answered_offer_ids:
                 return
-            self._offered_statechart_ids.add(offer.statechart_id)
+            self._answered_offer_ids.add(offer.offer_id)
             is_busy = self.is_busy
             if not is_busy:
                 self._offered_runs.append(
@@ -1354,7 +1365,7 @@ class TickingParticipant(StatechartRunParticipant):
         statechart = offer.read_statechart(
             context=self.executor.context, **self._reading_kwargs()
         )
-        self.executor.compile(statechart=statechart)
+        self.executor.compile(statechart=statechart, starts_nodes=False)
         self.synchronizer.record_applied(position=offer.statechart_position)
         self._statechart = statechart
 
