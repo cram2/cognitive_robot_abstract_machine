@@ -76,6 +76,7 @@ from krrood.entity_query_language.query.match_expression import (
     AbstractMatchExpression,
 )
 from krrood.entity_query_language.query.stated_values import StatedValue
+from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.class_diagrams.factory_parameter import (
     FactoryParameter,
 )
@@ -1069,7 +1070,9 @@ class AttributeMatch(AbstractMatchExpression[T]):
             return get_field_type_endpoint(
                 stating_match._type_, self._variable_._attribute_name_
             )
-        return stating_match._factory_annotations_[self._variable_._attribute_name_]
+        return get_type_hints_of_object(stating_match._factory_)[
+            self._variable_._attribute_name_
+        ]
 
 
 def construct_graph_and_get_root(

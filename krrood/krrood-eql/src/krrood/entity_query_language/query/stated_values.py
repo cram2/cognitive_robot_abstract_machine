@@ -11,7 +11,14 @@ from dataclasses import dataclass
 from functools import cached_property
 from inspect import isclass
 
-from typing_extensions import TYPE_CHECKING, Any, Collection, get_origin
+from typing_extensions import (
+    TYPE_CHECKING,
+    AbstractSet,
+    Any,
+    Collection,
+    Sequence,
+    get_origin,
+)
 
 from krrood.class_diagrams.collection_kind import CollectionKind
 from krrood.entity_query_language.core.base_expressions import Bindings
@@ -35,8 +42,6 @@ from krrood.entity_query_language.query.match_expression import (
 )
 
 if TYPE_CHECKING:
-    from sortedcontainers import SortedSet
-
     from krrood.entity_query_language.factories import ConditionType
     from krrood.entity_query_language.query.match import AttributeMatch, Match
 
@@ -205,7 +210,7 @@ class SequencePattern(ElementwisePattern):
     any number of elements, none included, at its place.
     """
 
-    elements: list | tuple
+    elements: Sequence[Any]
     """
     The list or tuple the pattern states.
     """
@@ -289,7 +294,7 @@ class CollectionPattern(ElementwisePattern):
     distinct element of it, where a ``...`` allows further elements besides them.
     """
 
-    elements: set | frozenset | SortedSet
+    elements: AbstractSet[Any]
     """
     The set the pattern states.
     """

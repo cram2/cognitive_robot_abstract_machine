@@ -156,23 +156,12 @@ class HasFactoryAndKwargs(Generic[T]):
                 clazz=built_type, name=parameter.name
             )
             or AnnotatedParameter(
-                factory_type=built_type,
-                parameter=parameter,
-                annotation=self._factory_annotations_.get(parameter.name),
+                factory=self._factory_, factory_type=built_type, parameter=parameter
             )
             for parameter in CallSignature.from_callable(
                 callee=self._factory_
             ).parameters_passed_by_name
         }
-
-    @cached_property
-    def _factory_annotations_(self) -> dict[str, Any]:
-        """
-        The type hints of the parameters :attr:`_factory_` takes.
-        """
-        return get_type_hints_of_object(
-            self._factory_.__init__ if isclass(self._factory_) else self._factory_
-        )
 
     def _is_kept_out_of_construction_(self, *, keyword: str, value_type: type) -> bool:
         """

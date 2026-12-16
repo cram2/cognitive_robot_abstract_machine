@@ -11,6 +11,7 @@ from krrood.patterns.factory_and_kwargs import HasFactoryAndKwargs
 
 from ..dataset.derived_attributes import Rectangle
 from ..dataset.example_classes import KRROODPosition
+from ..dataset.inherited_field_with_private_parameter import ObjectWithInheritedField
 
 
 def record_keywords(**keywords: float) -> dict[str, float]:
@@ -123,10 +124,25 @@ def test_a_factory_of_no_dataclass_describes_its_parameters_by_their_annotations
     parameters = HasFactoryAndKwargs(_factory_=rectangle_area)._factory_parameters_
     assert parameters == {
         name: AnnotatedParameter(
+            factory=rectangle_area,
             factory_type=float,
             parameter=inspect.signature(rectangle_area).parameters[name],
-            annotation=float,
         )
         for name in ("width", "height")
     }
+    assert parameters["width"].annotation is float
     assert parameters["height"].unset_value == 1.0
+
+
+def test_a_private_parameter_is_described_without_reading_the_constructor_annotations():
+    """
+    The annotations of the constructor do not resolve in the module of the class, since
+    it does not import the type of the field it inherits.
+    """
+    parameters = HasFactoryAndKwargs(
+        _factory_=ObjectWithInheritedField
+    )._factory_parameters_
+    assert set(parameters) == set(
+        inspect.signature(ObjectWithInheritedField).parameters
+    )
+    assert parameters["_is_tracked_"].unset_value is True

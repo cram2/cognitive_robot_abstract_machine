@@ -8,9 +8,13 @@ from __future__ import annotations
 import inspect
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from functools import cached_property
+from inspect import isclass
 from types import NoneType
 
-from typing_extensions import Any, get_args
+from typing_extensions import Any, Callable, get_args
+
+from krrood.class_diagrams.utils import get_type_hints_of_object
 
 # %% parameters of a factory
 
@@ -108,6 +112,11 @@ class AnnotatedParameter(FactoryParameter):
     annotation of it, which never declares a collection or a dataclass.
     """
 
+    factory: Callable
+    """
+    The factory that takes the parameter.
+    """
+
     factory_type: type | None
     """
     The class the factory builds; ``None`` if it is not known.
@@ -118,10 +127,14 @@ class AnnotatedParameter(FactoryParameter):
     The parameter of the factory's signature.
     """
 
-    annotation: Any
-    """
-    The factory's annotation of the parameter; ``None`` if it gives none.
-    """
+    @cached_property
+    def annotation(self) -> Any:
+        """
+        The factory's annotation of the parameter; ``None`` if it gives none.
+        """
+        return get_type_hints_of_object(
+            self.factory.__init__ if isclass(self.factory) else self.factory
+        ).get(self.name)
 
     @property
     def name(self) -> str:
