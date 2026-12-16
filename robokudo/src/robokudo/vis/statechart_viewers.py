@@ -128,33 +128,6 @@ class PipelineView:
         return f"RoboKudo/{self.pipeline_view_name}"
 
 
-def focused_window_title() -> str | None:
-    """
-    Read the X11 window title when the desktop exposes that information.
-    """
-    executable = shutil.which("xprop")
-    if executable is None or not os.environ.get("DISPLAY"):
-        return None
-    active_window = subprocess.run(
-        [executable, "-root", "_NET_ACTIVE_WINDOW"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    identifier = re.search(r"0x[0-9a-fA-F]+$", active_window.stdout.strip())
-    if active_window.returncode or identifier is None or int(identifier[0], 16) == 0:
-        return None
-    properties = subprocess.run(
-        [executable, "-id", identifier[0], "_NET_WM_NAME", "WM_NAME"],
-        capture_output=True,
-        text=True,
-        errors="replace",
-        check=False,
-    )
-    title = re.search(r'= "(.*)"', properties.stdout)
-    return title[1] if title is not None else None
-
-
 # %% ROS image topics
 
 
@@ -244,7 +217,9 @@ class StatechartViewers:
     Whether Space requests another pipeline pass.
     """
 
-    window_focus: Callable[[], str | None] = focused_window_title
+    window_focus: Callable[[], str | None] = field(
+        default_factory=lambda: StatechartViewers.focused_window_title
+    )
     """
     Looks up the focused window for keyboard navigation.
     """
@@ -431,6 +406,37 @@ class StatechartViewers:
                 ]
             )
         viewer.main_vis.post_redraw()
+
+    @staticmethod
+    def focused_window_title() -> str | None:
+        """
+        Read the X11 window title when the desktop exposes that information.
+        """
+        executable = shutil.which("xprop")
+        if executable is None or not os.environ.get("DISPLAY"):
+            return None
+        active_window = subprocess.run(
+            [executable, "-root", "_NET_ACTIVE_WINDOW"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        identifier = re.search(r"0x[0-9a-fA-F]+$", active_window.stdout.strip())
+        if (
+            active_window.returncode
+            or identifier is None
+            or int(identifier[0], 16) == 0
+        ):
+            return None
+        properties = subprocess.run(
+            [executable, "-id", identifier[0], "_NET_WM_NAME", "WM_NAME"],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
+        )
+        title = re.search(r'= "(.*)"', properties.stdout)
+        return title[1] if title is not None else None
 
     def _poll_keyboard(self) -> None:
         """
