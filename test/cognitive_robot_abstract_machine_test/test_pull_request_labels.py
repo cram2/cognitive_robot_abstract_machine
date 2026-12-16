@@ -26,14 +26,16 @@ from cognitive_robot_abstract_machine.repository_files import RepositoryFile
 @pytest.fixture
 def framework_labels() -> FrameworkLabels:
     """
-    Three frameworks, of which a pull request carries at most two labels.
+    Three packages, one nested in another, and a topic, of which a pull request carries
+    at most two labels.
     """
     return FrameworkLabels(
-        frameworks=(
+        packages=(
             Framework(label="Planner", path_patterns=("planner/*",)),
             Framework(label="World", path_patterns=("world/*", "test/world_test/*")),
-            Framework(label="Physics", path_patterns=("*physics*",)),
+            Framework(label="Kinematics", path_patterns=("world/kinematics/*",)),
         ),
+        topics=(Framework(label="Physics", path_patterns=("*physics*",)),),
         maximum_label_count=2,
     )
 
@@ -86,6 +88,40 @@ def test_earlier_framework_wins_a_tie(framework_labels):
         "Planner",
         "World",
     ]
+
+
+# %% nested packages
+
+
+def test_file_counts_only_for_the_most_specific_package(framework_labels):
+    changed_files = [
+        ChangedFile(path="world/kinematics/chain.py", changed_line_count=5),
+        ChangedFile(path="planner/a.py", changed_line_count=1),
+    ]
+    assert framework_labels.most_relevant_labels(changed_files=changed_files) == [
+        "Kinematics",
+        "Planner",
+    ]
+
+
+def test_file_counts_for_its_package_and_its_topic(framework_labels):
+    changed_files = [ChangedFile(path="world/physics.py", changed_line_count=1)]
+    assert framework_labels.most_relevant_labels(changed_files=changed_files) == [
+        "World",
+        "Physics",
+    ]
+
+
+def test_probabilistic_models_are_not_labelled_krrood(repository_framework_labels):
+    changed_files = [
+        ChangedFile(
+            path="krrood/krrood-probabilistic-models/src/model.py",
+            changed_line_count=1,
+        )
+    ]
+    assert repository_framework_labels.most_relevant_labels(
+        changed_files=changed_files
+    ) == ["Probabilistic_model"]
 
 
 # %% label changes

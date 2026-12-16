@@ -27,9 +27,14 @@ class FrameworkLabelsKey(StrEnum):
     The most framework labels a pull request carries.
     """
 
-    FRAMEWORKS = "frameworks"
+    PACKAGES = "packages"
     """
-    The table of every framework that has a label.
+    The table of every package that has a label.
+    """
+
+    TOPICS = "topics"
+    """
+    The table of every topic across packages that has a label.
     """
 
     LABEL = "label"
@@ -110,21 +115,19 @@ class Framework:
     The :func:`fnmatch.fnmatchcase` patterns of the paths that belong to the framework.
     """
 
-    def contains(self, *, path: str) -> bool:
+    def longest_matching_pattern_length(self, *, path: str) -> int:
         """
-        :return: Whether the file at the path belongs to this framework.
+        :return: The length of the longest of the patterns that match the path, which
+            grows with how specifically the framework claims it; zero when the path does
+            not belong to the framework.
         """
-        return any(fnmatchcase(path, pattern) for pattern in self.path_patterns)
-
-    def changed_line_count(self, *, changed_files: list[ChangedFile]) -> int:
-        """
-        :return: How much of this framework the files change; a file of it that changes
-            no line, such as a binary file, still counts as one line.
-        """
-        return sum(
-            max(changed_file.changed_line_count, 1)
-            for changed_file in changed_files
-            if self.contains(path=changed_file.path)
+        return max(
+            (
+                len(pattern)
+                for pattern in self.path_patterns
+                if fnmatchcase(path, pattern)
+            ),
+            default=0,
         )
 
 
@@ -135,9 +138,17 @@ class FrameworkLabels:
     carries at most.
     """
 
-    frameworks: tuple[Framework, ...]
+    packages: tuple[Framework, ...]
     """
-    Every framework that has a label; the earlier one wins a tie.
+    Every package that has a label. A file belongs to at most one of them, the one
+    whose pattern matches it most specifically, so a package nested in another claims
+    its own files.
+    """
+
+    topics: tuple[Framework, ...]
+    """
+    Every topic across packages that has a label. A file belongs to every topic that
+    matches it, besides its package.
     """
 
     maximum_label_count: int
@@ -152,16 +163,28 @@ class FrameworkLabels:
         :return: The framework labels it declares.
         """
         declaration = tomllib.loads(text)
-        return cls(
-            frameworks=tuple(
+        frameworks = {
+            key: tuple(
                 Framework(
                     label=framework[FrameworkLabelsKey.LABEL],
                     path_patterns=tuple(framework[FrameworkLabelsKey.PATH_PATTERNS]),
                 )
-                for framework in declaration[FrameworkLabelsKey.FRAMEWORKS]
-            ),
+                for framework in declaration[key]
+            )
+            for key in (FrameworkLabelsKey.PACKAGES, FrameworkLabelsKey.TOPICS)
+        }
+        return cls(
+            packages=frameworks[FrameworkLabelsKey.PACKAGES],
+            topics=frameworks[FrameworkLabelsKey.TOPICS],
             maximum_label_count=declaration[FrameworkLabelsKey.MAXIMUM_LABEL_COUNT],
         )
+
+    @property
+    def frameworks(self) -> tuple[Framework, ...]:
+        """
+        Every package, then every topic; the earlier one wins a tie in relevance.
+        """
+        return self.packages + self.topics
 
     @property
     def labels(self) -> set[str]:
@@ -170,15 +193,42 @@ class FrameworkLabels:
         """
         return {framework.label for framework in self.frameworks}
 
+    def frameworks_containing(self, *, path: str) -> list[Framework]:
+        """
+        :return: The package the file at the path belongs to, if any, followed by every
+            topic it belongs to.
+        """
+        pattern_lengths = {
+            package.label: package.longest_matching_pattern_length(path=path)
+            for package in self.packages
+        }
+        matching_packages = [
+            package for package in self.packages if pattern_lengths[package.label] > 0
+        ]
+        matching_topics = [
+            topic
+            for topic in self.topics
+            if topic.longest_matching_pattern_length(path=path) > 0
+        ]
+        if not matching_packages:
+            return matching_topics
+        owner = max(
+            matching_packages, key=lambda package: pattern_lengths[package.label]
+        )
+        return [owner, *matching_topics]
+
     def most_relevant_labels(self, *, changed_files: list[ChangedFile]) -> list[str]:
         """
         :return: The labels of the frameworks the files change the most lines in, at
-            most :attr:`maximum_label_count` of them, the most changed first.
+            most :attr:`maximum_label_count` of them, the most changed first. A file that
+            changes no line, such as a binary file, still counts as one line.
         """
-        changed_line_counts = {
-            framework.label: framework.changed_line_count(changed_files=changed_files)
-            for framework in self.frameworks
-        }
+        changed_line_counts = {framework.label: 0 for framework in self.frameworks}
+        for changed_file in changed_files:
+            for framework in self.frameworks_containing(path=changed_file.path):
+                changed_line_counts[framework.label] += max(
+                    changed_file.changed_line_count, 1
+                )
         changed_labels = [
             label for label, line_count in changed_line_counts.items() if line_count > 0
         ]
