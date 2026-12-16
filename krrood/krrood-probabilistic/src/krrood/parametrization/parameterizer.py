@@ -1542,19 +1542,22 @@ class UnderspecifiedParameters(ModelQueryParameters):
         return None
 
     @staticmethod
-    def _process_attribute_match_type(*, type_):
+    def _process_attribute_match_type(*, type_: Any) -> Any:
         """
         Process the type of an attribute matches assigned variable such that there are
-        no unions.
+        no unions: a union holding one ``type[X]``, such as ``type[X] | None``, is
+        ``type[X]``.
 
         :param type_: The type to process
         :return: The processed type.
         """
-        if isinstance(type_, UnionType):
-            types = get_args(type_)
-            return most_appropriate_variable_type(types)
-        else:
+        if not isinstance(type_, UnionType):
             return type_
+        types = get_args(type_)
+        class_types = [member for member in types if get_origin(member) is type]
+        if len(class_types) == 1:
+            return class_types[0]
+        return most_appropriate_variable_type(types)
 
 
 @dataclass(kw_only=True)

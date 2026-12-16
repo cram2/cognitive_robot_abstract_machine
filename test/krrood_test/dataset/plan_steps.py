@@ -307,6 +307,18 @@ class InspectStep(PlanStep):
 
 
 @dataclass(kw_only=True, eq=False)
+class RecheckStep(PlanStep):
+    """
+    Looks again, for an item of a class or for anything.
+    """
+
+    looked_for: type[InspectedItem] | None = None
+    """
+    The class of the item looked for; ``None`` to look for anything.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
 class GraspStep(PlanStep, HasGripperParameter):
     """
     Grasps with a gripper.

@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from krrood.entity_query_language.factories import a
+from krrood.entity_query_language.factories import a, distribution_of
 from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
 )
@@ -38,6 +38,7 @@ from krrood.random_events.variable import Continuous, Symbolic
 
 from ..dataset.plan_step_grippers import GripperFeatures, GripperRack, TwinGripperRack
 from ..dataset.plan_steps import (
+    RecheckStep,
     Bowl,
     Cup,
     InspectedItem,
@@ -217,6 +218,26 @@ def test_a_missing_value_of_an_enumeration_feature_stays_missing():
 # %% classes stored through an alternative mapping
 
 
+def test_an_optional_field_holding_a_class_ranges_over_the_classes_it_allows():
+    rechecks = [RecheckStep(looked_for=Cup), RecheckStep(looked_for=Bowl)]
+    (feature,) = FeatureExtractor.from_instances(instances=rechecks).features
+    assert feature._type_ == type[InspectedItem]
+
+
+def test_a_generated_optional_field_holding_a_class_holds_a_learned_class():
+    rechecks = [RecheckStep(looked_for=Cup), RecheckStep(looked_for=Bowl)] * 5
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
+            instances=rechecks
+        )
+    )
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=registry)
+    drawn = list(a(RecheckStep)(looked_for=...).limit(n=10).evaluate(backend=backend))
+    assert {recheck.looked_for for recheck in drawn} <= {Cup, Bowl}
+    assert len(drawn) == 10
+
+
 def test_a_column_of_classes_of_a_mapping_ranges_over_the_classes_its_hint_allows():
     searches = [Search(target=Cup()), Search(target=Bowl())]
     (feature,) = FeatureExtractor.from_instances(instances=searches).features
@@ -254,6 +275,20 @@ def test_entities_their_features_cannot_tell_apart_resolve_to_the_first(
     )
     drawn = list(a(GraspStep)().limit(n=5).evaluate(backend=backend))
     assert all(grasp.gripper is rack.first_gripper for grasp in drawn)
+
+
+def test_a_distribution_reads_a_stated_entity_by_its_learned_features(
+    grasp_registry,
+):
+    rack = GripperRack()
+    backend = ProbabilisticBackend(model_registry=grasp_registry)
+    distribution = distribution_of(a(GraspStep)(gripper=rack.high_gripper)).first(
+        backend=backend
+    )
+    assert {variable.name for variable in distribution.variables} == {
+        variable.name
+        for variable in grasp_registry.relational_probabilistic_circuit.class_probabilistic_circuit.variables
+    }
 
 
 # %% candidates the model gives no density

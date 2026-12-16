@@ -11,7 +11,7 @@ from dataclasses import dataclass, fields
 
 import pandas as pd
 import sqlalchemy
-from typing_extensions import Any, get_origin
+from typing_extensions import Any, get_args, get_origin
 
 from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.entity_query_language.core.mapped_variable import MappedVariable
@@ -341,7 +341,11 @@ class FeatureExtractor:
         if column_type is enum.Enum:
             return type(value)
         if column_type is type:
-            return get_type_hints_of_object(owner)[column.key]
+            hint = get_type_hints_of_object(owner)[column.key]
+            class_hints = [
+                member for member in get_args(hint) if get_origin(member) is type
+            ]
+            return class_hints[0] if len(class_hints) == 1 else hint
         return column_type
 
     @staticmethod
