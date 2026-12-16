@@ -13,7 +13,7 @@ from __future__ import annotations
 import threading
 import time
 from contextlib import ExitStack
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import rclpy
 from rclpy.constants import S_TO_NS
@@ -23,7 +23,7 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile
 from rclpy.subscription import Subscription
 from sensor_msgs.msg import Image
-from typing_extensions import Callable, Dict, List, Optional, Sequence
+from typing_extensions import Callable, Collection, Dict, List, Optional, Sequence
 
 from cramera_bridge.live.perception_images import (
     PerceptionCamera,
@@ -81,6 +81,19 @@ def image_title(topic: str) -> str:
     return topic.removesuffix(OUTPUT_IMAGE_SUFFIX).rsplit("/", 1)[-1] or topic
 
 
+def is_pipeline_topic(topic: str, topics: Collection[str]) -> bool:
+    """
+    :param topic: A topic a RoboKudo visualizer publishes on.
+    :param topics: The topics RoboKudo's visualizers publish on.
+    :return: Whether the topic is a pipeline's, which shows the image of one of the
+        annotators publishing below it.
+    """
+    pipeline = topic.removesuffix(OUTPUT_IMAGE_SUFFIX) + "/"
+    return any(
+        other.removesuffix(OUTPUT_IMAGE_SUFFIX).startswith(pipeline) for other in topics
+    )
+
+
 @dataclass(kw_only=True)
 class ListenedStep:
     """
@@ -113,6 +126,11 @@ class ListenedStep:
     The newest image of each topic that is one of the step's images, by topic.
     """
 
+    published: Dict[str, int] = field(default_factory=dict)
+    """
+    When the newest image of each topic was published, in nanoseconds, by topic.
+    """
+
     def seconds_outside(self, *, moment: float) -> float:
         """
         :param moment: A time on the listener's clock.
@@ -125,11 +143,34 @@ class ListenedStep:
             return moment - self.ended
         return 0.0
 
-    def ordered_images(self) -> List[SeenImage]:
+    def select_input_and_result(self, *, input_annotator: str) -> List[SeenImage]:
         """
-        :return: The step's images, in the order of their topics.
+        :param input_annotator: The annotator whose image is the step's input.
+        :return: The step's input, and its result: the image an annotator published
+            last after the input.
         """
-        return [self.images[topic] for topic in sorted(self.images)]
+        annotator_topics = [
+            topic for topic in self.images if not is_pipeline_topic(topic, self.images)
+        ]
+        input_topic = next(
+            (
+                topic
+                for topic in annotator_topics
+                if image_title(topic) == input_annotator
+            ),
+            None,
+        )
+        after = -1 if input_topic is None else self.published[input_topic]
+        result_topic = max(
+            (topic for topic in annotator_topics if self.published[topic] > after),
+            key=self.published.__getitem__,
+            default=None,
+        )
+        return [
+            replace(self.images[topic], title=f"{role}: {self.images[topic].title}")
+            for role, topic in (("Input", input_topic), ("Result", result_topic))
+            if topic is not None
+        ]
 
 
 @dataclass
@@ -137,7 +178,8 @@ class RoboKudoImageListener(PerceptionCamera):
     """
     Subscribes to every image topic of RoboKudo's visualizers and keeps the newest image
     of each topic for the perception step it shows: the one that ran when its stamp says,
-    else the one that started last, while it runs and shortly after.
+    else the one that started last, while it runs and shortly after. A step shows its
+    input and its result.
     """
 
     clock: Callable[[], float] = time.time
@@ -162,6 +204,11 @@ class RoboKudoImageListener(PerceptionCamera):
     """
     How long after a perception step ended, in seconds, the listener keeps it for the
     images stamped while it ran.
+    """
+
+    input_annotator: str = "ImagePreprocessor"
+    """
+    The annotator whose image is a perception step's input.
     """
 
     context: Context = field(default_factory=Context, init=False)
@@ -259,14 +306,15 @@ class RoboKudoImageListener(PerceptionCamera):
                     Image, topic, self.delivery(topic), QoSProfile(depth=QUEUE_DEPTH)
                 )
 
-    def delivery(self, topic: str) -> Callable[[Image], None]:
+    def delivery(self, topic: str) -> Callable[[Image, Dict[str, int]], None]:
         """
         :param topic: A topic.
-        :return: The callback keeping each of the topic's images as the newest of the
-            topic for the step it shows, handed over when that step already ended.
+        :return: The callback keeping each of the topic's images that is not black as
+            the newest of the topic for the step it shows, handed over when that step
+            already ended.
         """
 
-        def deliver(message: Image) -> None:
+        def deliver(message: Image, info: Dict[str, int]) -> None:
             stamp = message.header.stamp
             with self.lock:
                 step = self.find_shown_step(
@@ -282,7 +330,7 @@ class RoboKudoImageListener(PerceptionCamera):
                 step=message.step,
                 data=bytes(message.data),
             ).rgb()
-            if pixels is None:
+            if pixels is None or not pixels.any():
                 return
             image = SeenImage(
                 image_title(topic),
@@ -291,8 +339,11 @@ class RoboKudoImageListener(PerceptionCamera):
             )
             with self.lock:
                 step.images[topic] = image
+                step.published[topic] = info["source_timestamp"]
                 taken, identifier = step.perception_images, step.identifier
-                images = step.ordered_images()
+                images = step.select_input_and_result(
+                    input_annotator=self.input_annotator
+                )
             if taken is not None:
                 taken.observe_arrived(identifier=identifier, camera=self, images=images)
 
@@ -363,7 +414,11 @@ class RoboKudoImageListener(PerceptionCamera):
         self, world: World, robot: AbstractRobot, perceived: Sequence[Body]
     ) -> List[SeenImage]:
         with self.lock:
-            return self.steps[-1].ordered_images() if self.steps else []
+            if not self.steps:
+                return []
+            return self.steps[-1].select_input_and_result(
+                input_annotator=self.input_annotator
+            )
 
     def stop(self) -> None:
         """

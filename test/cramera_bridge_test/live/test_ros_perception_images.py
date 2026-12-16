@@ -9,10 +9,11 @@ import time
 from dataclasses import dataclass, field
 
 import pytest
-from typing_extensions import List, Sequence
+from typing_extensions import List, Optional, Sequence
 
 rclpy = pytest.importorskip("rclpy")
 
+from rclpy.constants import S_TO_NS
 from rclpy.context import Context
 from rclpy.time import Time
 from sensor_msgs.msg import Image
@@ -88,7 +89,7 @@ def test_an_image_published_while_a_step_ran_is_one_of_its_images(encoding):
     assert before == []
     (image,) = seen
     assert (image.title, image.source) == (
-        "ClusterColorAnnotator",
+        "Result: ClusterColorAnnotator",
         PerceptionImageSource.ROBOKUDO,
     )
     assert image.png.startswith(b"\x89PNG")
@@ -202,13 +203,25 @@ class ListenedSteps:
         self.clock.now = at
         self.perception_images.observe_ended(identifier, None, PERCEIVING_ROBOT, [])
 
-    def receive(self, *, image: Image, at: float) -> None:
+    def receive(
+        self,
+        *,
+        image: Image,
+        at: float,
+        topic: str = TOPIC,
+        published: Optional[float] = None,
+    ) -> None:
         """
-        :param image: An image published on the test's topic.
+        :param image: An image.
         :param at: When it arrives.
+        :param topic: The topic it is published on.
+        :param published: When it was published; when it arrives if not given.
         """
         self.clock.now = at
-        self.listener.delivery(TOPIC)(image)
+        info = {
+            "source_timestamp": int((at if published is None else published) * S_TO_NS)
+        }
+        self.listener.delivery(topic)(image, info)
 
     def images(self, *, identifier: str) -> List[bytes]:
         """
@@ -216,6 +229,15 @@ class ListenedSteps:
         :return: The PNG files of its images.
         """
         return [taken.image.png for taken in self.perception_images.of_step(identifier)]
+
+    def titles(self, *, identifier: str) -> List[str]:
+        """
+        :param identifier: A step's identity.
+        :return: The titles of its images.
+        """
+        return [
+            taken.image.title for taken in self.perception_images.of_step(identifier)
+        ]
 
 
 @pytest.fixture
@@ -345,3 +367,85 @@ def test_an_image_arriving_after_its_step_s_images_could_not_be_taken_is_dropped
         steps.end(identifier="step", at=11.0)
     steps.receive(image=stamped(red_pixel("bgr8"), 10.5), at=12.0)
     assert steps.images(identifier="step") == []
+
+
+# %% the images a step shows
+
+
+PIPELINE_TOPIC = "/cramera_test_pipeline/output_image"
+"""
+The topic the test's pipeline shows the image of its active annotator on.
+"""
+
+
+def annotator_topic(annotator: str) -> str:
+    """
+    :param annotator: An annotator of the test's pipeline.
+    :return: The topic its images are published on.
+    """
+    return f"/cramera_test_pipeline/{annotator}/output_image"
+
+
+def black_pixel() -> Image:
+    """
+    :return: An image of one black pixel, as an annotator that drew nothing publishes.
+    """
+    return Image(height=1, width=1, encoding="bgr8", step=3, data=bytes(3))
+
+
+def test_a_step_shows_its_input_and_the_last_image_drawn_after_it(steps):
+    steps.start(at=10.0)
+    for at, annotator, image in (
+        (10.1, "QueryAnnotator", red_pixel("bgr8")),
+        (10.2, "ImagePreprocessor", red_pixel("bgr8")),
+        (10.3, "ClusterColorAnnotator", dark_red_pixel()),
+        (10.4, "GenerateQueryResult", black_pixel()),
+    ):
+        steps.receive(image=image, at=at, topic=annotator_topic(annotator))
+    steps.end(identifier="step", at=11.0)
+    assert steps.titles(identifier="step") == [
+        "Input: ImagePreprocessor",
+        "Result: ClusterColorAnnotator",
+    ]
+
+
+def test_the_result_is_the_image_published_last_not_the_one_arriving_last(steps):
+    steps.start(at=10.0)
+    steps.receive(
+        image=red_pixel("bgr8"), at=10.1, topic=annotator_topic("ImagePreprocessor")
+    )
+    steps.receive(
+        image=dark_red_pixel(),
+        at=10.2,
+        topic=annotator_topic("ClusterColorAnnotator"),
+        published=10.15,
+    )
+    steps.receive(
+        image=dark_red_pixel(),
+        at=10.3,
+        topic=annotator_topic("ImageClusterExtractor"),
+        published=10.12,
+    )
+    steps.end(identifier="step", at=11.0)
+    assert steps.titles(identifier="step") == [
+        "Input: ImagePreprocessor",
+        "Result: ClusterColorAnnotator",
+    ]
+
+
+def test_the_image_a_pipeline_shows_of_one_of_its_annotators_is_never_the_result(
+    steps,
+):
+    steps.start(at=10.0)
+    steps.receive(
+        image=red_pixel("bgr8"), at=10.1, topic=annotator_topic("ImagePreprocessor")
+    )
+    steps.receive(
+        image=dark_red_pixel(), at=10.2, topic=annotator_topic("ClusterColorAnnotator")
+    )
+    steps.receive(image=red_pixel("bgr8"), at=10.3, topic=PIPELINE_TOPIC)
+    steps.end(identifier="step", at=11.0)
+    assert steps.titles(identifier="step") == [
+        "Input: ImagePreprocessor",
+        "Result: ClusterColorAnnotator",
+    ]
