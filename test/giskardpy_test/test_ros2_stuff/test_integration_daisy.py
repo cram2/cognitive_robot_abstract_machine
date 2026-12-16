@@ -80,6 +80,7 @@ class DAiSyTester(GiskardTester):
             robot_interface_config=StandAloneRobotInterfaceConfig(),
             server_config=GiskardServerConfig(),
             publishes_visualization_markers=False,
+            existing_tf_waiting_time=0,
             qp_controller_config=QPControllerConfig.create_with_simulation_defaults(),
         )
 

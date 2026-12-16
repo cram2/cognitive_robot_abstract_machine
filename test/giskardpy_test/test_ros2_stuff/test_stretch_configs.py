@@ -54,6 +54,7 @@ def test_velocity_interface_sets_up_against_the_robot_description(
         robot_interface_config=StretchVelocityInterface(),
         server_config=GiskardServerConfig(),
         publishes_visualization_markers=False,
+        existing_tf_waiting_time=0,
         qp_controller_config=QPControllerConfig(
             target_frequency=25, braking_time=timedelta(seconds=1.15)
         ),
@@ -81,6 +82,7 @@ def test_velocity_interface_reads_the_localization_relative_to_the_odometry_fram
         robot_interface_config=interface,
         server_config=GiskardServerConfig(),
         publishes_visualization_markers=False,
+        existing_tf_waiting_time=0,
         qp_controller_config=QPControllerConfig(
             target_frequency=25, braking_time=timedelta(seconds=1.15)
         ),

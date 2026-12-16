@@ -110,6 +110,12 @@ class Giskard:
     as visualization markers.
     """
 
+    existing_tf_waiting_time: int = 5
+    """
+    Seconds :meth:`setup` waits for frames that others already publish on tf, which
+    Giskard then leaves to them instead of publishing them itself.
+    """
+
     world: World = field(init=False)
     """
     The world Giskard controls, created from :attr:`world_source` during :meth:`setup`.
@@ -367,7 +373,9 @@ class Giskard:
             "Listening for frames that are already published on tf."
         )
         self.tf_publisher = TFPublisher.create_with_ignore_existing_tf(
-            node=background_node.get_node(), world=self.world
+            node=background_node.get_node(),
+            world=self.world,
+            wait_for_existing_tf=self.existing_tf_waiting_time,
         )
         if not self.publishes_visualization_markers:
             return
