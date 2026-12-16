@@ -9,7 +9,13 @@ from datetime import timedelta
 
 import numpy as np
 import pytest
-from cramph.composites import Parallel, Sequence, StoppedWhenTrue, TryInOrder
+from cramph.composites import (
+    Parallel,
+    PausedUntilTrue,
+    Sequence,
+    StoppedWhenTrue,
+    TryInOrder,
+)
 from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue
 from cramph.executor import StatechartExecutor
@@ -24,6 +30,10 @@ from giskardpy.motion_statechart.tasks.joint_tasks import (
     JointPositionList,
     JointState,
     RetraceRecentJointStates,
+)
+from semantic_digital_twin.datastructures.joint_trajectory import (
+    JointTrajectory,
+    JointTrajectoryPoint,
 )
 from semantic_digital_twin.world import World
 
@@ -111,9 +121,11 @@ def test_recent_joint_states_keep_the_positions_of_the_last_control_cycles(
     visited = _positions_per_control_cycle(_compile(prismatic_bot2, motion), path)
 
     cycles = recorder.remembered_control_cycles
-    assert len(recorder.states) == cycles
+    assert len(recorder.trajectory.points) == cycles
     assert any(
-        np.array_equal(np.array(recorder.states), np.array(visited[end - cycles : end]))
+        np.array_equal(
+            recorder.trajectory.positions, np.array(visited[end - cycles : end])
+        )
         for end in range(cycles, len(visited) + 1)
     )
 
@@ -137,7 +149,7 @@ def test_retrace_follows_the_recent_joint_states_back(prismatic_bot2: World) -> 
             break
         executor.tick()
     assert retrace.life_cycle_state == LifeCycleValue.RUNNING
-    recorded = np.array(retrace.plan_waypoints())
+    recorded = retrace.plan_waypoints().positions
     retraced = np.array(_positions_per_control_cycle(executor, path))
 
     distance_to_recorded_path = [
@@ -147,7 +159,51 @@ def test_retrace_follows_the_recent_joint_states_back(prismatic_bot2: World) -> 
     assert np.min(distances_to_corner) <= path.waypoint_threshold
     assert distances_to_corner[0] > path.waypoint_threshold
     assert max(distance_to_recorded_path) <= retrace.waypoint_threshold
-    assert retraced[-1] == pytest.approx(recorder.states[0], abs=retrace.threshold)
+    assert retraced[-1] == pytest.approx(
+        recorder.trajectory.points[0].positions, abs=retrace.threshold
+    )
+
+
+def test_recent_joint_states_time_their_positions_across_a_pause(
+    prismatic_bot2: World,
+) -> None:
+    """
+    A recorder paused after it started records nothing while paused, and the time of
+    each recorded point still is the time its positions were held.
+    """
+    recorder = RecentJointStates(connections=list(prismatic_bot2.connections))
+    hold = CountTicks(ticks=5, name="hold")
+    executor = _compile(
+        prismatic_bot2, PausedUntilTrue(monitor=hold, monitored_node=recorder)
+    )
+    for _ in range(hold.ticks + 3):
+        executor.tick()
+
+    tick_duration = executor.context.require_tick_duration()
+    gaps = np.diff(recorder.trajectory.times)
+    assert recorder.trajectory.times[-1] == pytest.approx(executor.time)
+    assert gaps[0] > tick_duration
+    assert gaps[1:] == pytest.approx(tick_duration)
+
+
+def test_recent_trajectory_drops_positions_held_before_the_remembered_duration(
+    prismatic_bot2: World,
+) -> None:
+    """
+    Only the positions held within the remembered duration before the latest ones are
+    recent, however many control cycles the recorder holds.
+    """
+    recorder = RecentJointStates(
+        connections=list(prismatic_bot2.connections),
+        remembered_duration=timedelta(seconds=1),
+    )
+    recorder.trajectory = JointTrajectory(connections=recorder.connections)
+    for time in [0.0, 0.5, 5.0, 5.5]:
+        recorder.trajectory.append(
+            point=JointTrajectoryPoint(time=time, positions=np.zeros(2))
+        )
+
+    assert np.array_equal(recorder.recent_trajectory.times, [5.0, 5.5])
 
 
 def test_recent_joint_states_remember_the_control_cycles_of_their_duration(

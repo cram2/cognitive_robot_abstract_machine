@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 import krrood.symbolic_math.symbolic_math as sm
-import numpy as np
 from semantic_digital_twin.world_description.connections import (
     ScrewAxisConnection,
     ActiveConnection1DOF,
@@ -22,6 +21,10 @@ from giskardpy.motion_statechart.mixins import (
     HasThresholdParameter,
 )
 from cramph.node import NodeArtifacts
+from semantic_digital_twin.datastructures.joint_trajectory import (
+    JointTrajectory,
+    JointTrajectoryPoint,
+)
 
 # %% joint monitors
 
@@ -63,31 +66,33 @@ class JointPositionReached(MotionStatechartNode, EndedByOwner, HasThresholdParam
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class RecentJointStates(EndedByOwner, MotionStatechartNode, HasConnectionsParameter):
+class RecentJointStates(MotionStatechartNode, EndedByOwner, HasConnectionsParameter):
     """
-    Remembers the positions the connections held during the last
-    :attr:`remembered_duration` while it runs; observes False throughout.
+    Records the positions the connections hold in every control cycle it runs in, timed
+    by the tick, so a pause shows as a gap in time; observes False throughout.
     """
 
     remembered_duration: timedelta = timedelta(seconds=10)
     """
-    How far back the positions are remembered.
+    How far back before the latest recorded positions they are remembered.
     """
 
-    states: deque[np.ndarray] = field(init=False, default_factory=deque)
+    trajectory: JointTrajectory = field(init=False)
     """
-    The remembered positions of :attr:`connections`, one per control cycle, the earliest
-    first.
+    The positions recorded since the last start, at most
+    :attr:`remembered_control_cycles` of them.
     """
 
     def on_start(self) -> None:
         """
-        Differs from :meth:`~cramph.node.StatechartNode.on_start` in remembering only
-        the positions the connections start at.
+        Differs from :meth:`~cramph.node.StatechartNode.on_start` in dropping what was
+        recorded before and recording the positions the connections start at.
         """
-        self.states = deque(
-            [self.connection_positions], maxlen=self.remembered_control_cycles
+        self.trajectory = JointTrajectory(
+            connections=self.connections,
+            points=deque(maxlen=self.remembered_control_cycles),
         )
+        self.trajectory.append(point=self._current_point)
 
     @property
     def remembered_control_cycles(self) -> int:
@@ -103,10 +108,33 @@ class RecentJointStates(EndedByOwner, MotionStatechartNode, HasConnectionsParame
             ),
         )
 
+    @property
+    def _current_point(self) -> JointTrajectoryPoint:
+        """
+        The positions the connections hold now, timed by the current tick.
+        """
+        return JointTrajectoryPoint(
+            time=self.context.tick_count * self.context.require_tick_duration(),
+            positions=self.connection_positions,
+        )
+
+    @property
+    def recent_trajectory(self) -> JointTrajectory:
+        """
+        The recorded positions held within :attr:`remembered_duration` before the latest
+        ones.
+        """
+        return self.trajectory.cropped(
+            start_time=self.trajectory.points[-1].time
+            - self.remembered_duration.total_seconds()
+        )
+
     def on_tick(self) -> ObservationStateValue:
         """
-        Differs from :meth:`~cramph.node.StatechartNode.on_tick` in remembering the
-        positions of this control cycle.
+        Differs from :meth:`~cramph.node.StatechartNode.on_tick` in recording the
+        positions of this control cycle, unless :meth:`on_start` already did.
         """
-        self.states.append(self.connection_positions)
+        point = self._current_point
+        if point.time > self.trajectory.points[-1].time:
+            self.trajectory.append(point=point)
         return ObservationStateValue.FALSE

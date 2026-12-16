@@ -1,0 +1,80 @@
+"""
+Tests of joint trajectories: recording timed positions, cropping and reversing them.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from semantic_digital_twin.datastructures.joint_trajectory import (
+    JointTrajectory,
+    JointTrajectoryPoint,
+)
+from semantic_digital_twin.exceptions import NonMonotonicTimeError
+from semantic_digital_twin.world import World
+
+# %% helpers
+
+
+def _trajectory(world: World, times: list[float]) -> JointTrajectory:
+    """
+    :return: A trajectory of the connection of `world` that holds the position `time`
+        at each of `times`.
+    """
+    trajectory = JointTrajectory(connections=list(world.connections))
+    for time in times:
+        trajectory.append(
+            point=JointTrajectoryPoint(time=time, positions=np.array([time]))
+        )
+    return trajectory
+
+
+# %% recording
+
+
+def test_a_point_not_later_than_the_latest_is_rejected(mini_world: World) -> None:
+    """
+    Points are recorded in strictly increasing time.
+    """
+    trajectory = _trajectory(mini_world, [0.0, 1.0])
+
+    with pytest.raises(NonMonotonicTimeError):
+        trajectory.append(
+            point=JointTrajectoryPoint(time=1.0, positions=np.array([0.0]))
+        )
+
+
+def test_positions_hold_one_row_per_point(mini_world: World) -> None:
+    """
+    The positions are a matrix of points by connections.
+    """
+    trajectory = _trajectory(mini_world, [0.0, 0.5, 2.0])
+
+    assert np.array_equal(trajectory.positions, np.array([[0.0], [0.5], [2.0]]))
+
+
+# %% cropping and reversing
+
+
+def test_cropping_keeps_the_points_from_the_start_time_on(mini_world: World) -> None:
+    """
+    Cropping drops exactly the points held before the start time.
+    """
+    trajectory = _trajectory(mini_world, [0.0, 0.5, 2.0, 3.0])
+
+    assert np.array_equal(trajectory.cropped(start_time=0.5).times, [0.5, 2.0, 3.0])
+
+
+def test_reversing_times_each_point_by_how_long_before_the_latest_it_was_held(
+    mini_world: World,
+) -> None:
+    """
+    Reversing runs from the latest to the earliest point with increasing times.
+    """
+    trajectory = _trajectory(mini_world, [0.0, 0.5, 2.0])
+
+    reversed_trajectory = trajectory.time_reversed()
+
+    assert np.array_equal(reversed_trajectory.times, [0.0, 1.5, 2.0])
+    assert np.array_equal(reversed_trajectory.positions, [[2.0], [0.5], [0.0]])

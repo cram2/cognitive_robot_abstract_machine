@@ -8,6 +8,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from giskardpy.motion_statechart.tasks.joint_tasks import JointWaypointPath
+from semantic_digital_twin.datastructures.joint_trajectory import (
+    JointTrajectory,
+    JointTrajectoryPoint,
+)
 
 # %% mimic of a runtime planner
 
@@ -29,6 +33,11 @@ class FixedWaypointPath(JointWaypointPath):
     The positions of the connections when the path was planned.
     """
 
-    def plan_waypoints(self) -> list[np.ndarray]:
+    def plan_waypoints(self) -> JointTrajectory:
         self.planned_from = self.connection_positions
-        return self.waypoints
+        waypoints = JointTrajectory(connections=self.connections)
+        for index, positions in enumerate(self.waypoints):
+            waypoints.append(
+                point=JointTrajectoryPoint(time=float(index), positions=positions)
+            )
+        return waypoints

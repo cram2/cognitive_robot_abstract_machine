@@ -138,7 +138,7 @@ def test_pause_monitor_pauses_the_children_goal(
 
     monitored_goal = plan
     assert type(monitored_goal) is PausedWhileTrue
-    assert monitored_goal.nodes == [monitor, monitored_goal.monitored_node]
+    assert monitored_goal.nodes == [monitored_goal.monitored_node, monitor]
     assert monitored_goal.monitored_node.pause_condition.free_variables() == [
         monitor.observes_true
     ]
@@ -162,7 +162,7 @@ def test_pause_until_monitor_pauses_the_children_goal(
 
     monitored_goal = plan
     assert type(monitored_goal) is PausedUntilTrue
-    assert monitored_goal.nodes == [monitor, monitored_goal.monitored_node]
+    assert monitored_goal.nodes == [monitored_goal.monitored_node, monitor]
     assert monitored_goal.monitored_node.pause_condition.free_variables() == [
         monitor.observes_true
     ]
@@ -183,7 +183,7 @@ def test_cancel_monitor_ends_the_children_goal(
 
     monitored_goal = plan
     assert type(monitored_goal) is CancelledWhenTrue
-    assert monitored_goal.nodes[:2] == [monitor, monitored_goal.monitored_node]
+    assert monitored_goal.nodes[:2] == [monitored_goal.monitored_node, monitor]
     # The children's goal already ends itself once it succeeds, so the monitor firing is
     # a reason to interrupt it on top of that. It is read through its last observation,
     # which outlasts a monitor that ends itself on firing.
