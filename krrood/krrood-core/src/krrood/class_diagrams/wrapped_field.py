@@ -12,7 +12,7 @@ import re
 import sys
 from collections.abc import Sequence
 from copy import copy
-from dataclasses import dataclass, Field, MISSING
+from dataclasses import dataclass, Field, MISSING, is_dataclass
 from datetime import datetime
 from functools import cached_property, lru_cache
 from inspect import isclass
@@ -36,6 +36,7 @@ from typing_extensions import (
 
 
 from krrood.class_diagrams.exceptions import MissingContainedTypeOfContainer
+from krrood.class_diagrams.factory_parameter import FactoryParameter
 from krrood.class_diagrams.utils import (
     behaves_like_a_built_in_type,
     common_base_class,
@@ -70,9 +71,10 @@ FieldValue = TypeVar("FieldValue")
 
 
 @dataclass(kw_only=True)
-class WrappedField(Generic[FieldValue], SubClassSafeGeneric):
+class WrappedField(FactoryParameter, Generic[FieldValue], SubClassSafeGeneric):
     """
-    A class that wraps a field of dataclass and provides some utility functions.
+    A class that wraps a field of dataclass and provides some utility functions; as a
+    parameter of the dataclass's constructor, it is the parameter that sets the field.
 
     Its parameter is the type of the values the field holds.
     """
@@ -245,6 +247,21 @@ class WrappedField(Generic[FieldValue], SubClassSafeGeneric):
         if DeclaredValueKind.COLLECTION in kinds:
             return DeclaredValueKind.COLLECTION
         return DeclaredValueKind.SINGLE_VALUE
+
+    @cached_property
+    def dataclass_type(self) -> type | None:
+        """
+        The dataclass the field's annotation names, alone or together with ``None``;
+        ``None`` for any other annotation.
+        """
+        members = [
+            annotation
+            for annotation in self._union_members_
+            if annotation is not NoneType
+        ]
+        if len(members) != 1 or not isclass(members[0]) or not is_dataclass(members[0]):
+            return None
+        return members[0]
 
     @cached_property
     def _union_members_(self) -> tuple[Any, ...]:
@@ -511,6 +528,18 @@ class WrappedField(Generic[FieldValue], SubClassSafeGeneric):
         Check if the field is required (has no default or default_factory).
         """
         return self.field.default is MISSING and self.field.default_factory is MISSING
+
+    @property
+    def owner_type(self) -> type:
+        return self.clazz.clazz
+
+    @property
+    def unset_value(self) -> Any:
+        if self.field.default is not MISSING:
+            return self.field.default
+        if self.field.default_factory is not MISSING:
+            return self.field.default_factory()
+        return None
 
     @cached_property
     def is_instantiation_of_generic_class(self) -> bool:
