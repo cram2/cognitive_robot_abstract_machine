@@ -7,6 +7,8 @@ drawn step.
 
 from __future__ import annotations
 
+from dataclasses import fields
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -20,6 +22,7 @@ from krrood.entity_query_language.factories import (
     variable_from,
 )
 from krrood.entity_query_language.predicate import HasType
+from krrood.ormatic.exceptions import NoDAOFoundForTypeError
 from krrood.parametrization.exceptions import (
     WhereExpressionHasNoRandomEventRepresentation,
 )
@@ -33,6 +36,7 @@ from krrood.parametrization.feature_extraction.feature_extractor import (
     FeatureExtractor,
     ReachedObject,
 )
+from krrood.parametrization.feature_extraction.learned_fields import LearnedFields
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
 from krrood.parametrization.parameterizer import DomainObjectPoints
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
@@ -168,12 +172,7 @@ def test_an_object_with_a_definition_is_learned_at_every_reference_to_it():
 
 def test_an_object_that_leads_back_to_itself_is_visited_once():
     gripper = GripperRack().low_gripper
-    root = ReachedObject(
-        instance=gripper,
-        symbolic=variable(Gripper),
-        objects_above={},
-        visited_objects={},
-    )
+    root = ReachedObject(instance=gripper, symbolic=variable(Gripper))
     assert root.enter(starts_own_visit=True)
     same_object_below = root.object_below(instance=gripper, field_name="mount_height")
     assert not same_object_below.enter(starts_own_visit=True)
@@ -436,3 +435,44 @@ def test_a_candidate_whose_density_underflows_is_kept_in_the_truncation():
         )
         == event
     )
+
+
+# %% the learned fields of a class
+
+
+def learned_field_names(
+    domain_class: type, field_names_learned_elsewhere: frozenset[str] = frozenset()
+) -> set[str]:
+    """
+    :return: The names of the fields of the class that are learned.
+    """
+    learned = LearnedFields.from_domain_class(
+        domain_class=domain_class,
+        field_names_learned_elsewhere=field_names_learned_elsewhere,
+    )
+    return {column.name for column in learned.columns} | {
+        relationship.key
+        for relationship in (
+            *learned.single_relationships,
+            *learned.collection_relationships,
+        )
+    }
+
+
+def test_the_learned_fields_of_a_class_leave_out_those_its_definition_excludes():
+    stored = {field_.name for field_ in fields(Gripper)}
+    assert (
+        learned_field_names(Gripper) == stored - GripperFeatures.excluded_field_names()
+    )
+
+
+def test_fields_learned_elsewhere_are_not_learned_fields():
+    assert "gripper" in learned_field_names(GraspStep)
+    assert "gripper" not in learned_field_names(
+        GraspStep, field_names_learned_elsewhere=frozenset({"gripper"})
+    )
+
+
+def test_a_class_without_a_table_has_no_learned_fields():
+    with pytest.raises(NoDAOFoundForTypeError):
+        LearnedFields.from_domain_class(domain_class=GripperRack)
