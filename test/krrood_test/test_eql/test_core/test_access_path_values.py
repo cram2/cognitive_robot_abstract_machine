@@ -8,6 +8,7 @@ step maps it to none, and when it meets a pattern standing for an instance.
 
 import pytest
 
+from krrood.entity_query_language.core.mapped_variable import Attribute, Conversion
 from krrood.entity_query_language.exceptions import (
     MultipleValuesAlongAccessPath,
     NoValueAlongAccessPath,
@@ -15,7 +16,9 @@ from krrood.entity_query_language.exceptions import (
 )
 from krrood.entity_query_language.factories import a, flat_variable, variable
 
+from ...dataset.converted_values import RectangleOutline
 from ...dataset.counted_readings import CountedInstrument
+from ...dataset.derived_attributes import Rectangle
 from ...dataset.semantic_world_like_classes import Cabinet, Container, Drawer, Handle
 
 # %% following a chain of one-to-one mappings
@@ -68,6 +71,43 @@ def test_chains_sharing_a_prefix_reach_it_once_with_the_values_reached():
     ]
     assert values == [1.0, 2.0]
     assert instrument.times_read == alone.times_read
+
+
+# %% a step that converts the value
+
+
+def outline_perimeter_chain(*, rectangle: Rectangle) -> Attribute:
+    """
+    :param rectangle: The rectangle the chain's root ranges over.
+    :return: The perimeter of the outline the rectangle converts to.
+    """
+    root = variable(Rectangle, domain=[rectangle])
+    return root._get_mapped_variable_(
+        type_=Conversion, _conversion_=RectangleOutline.from_instance
+    ).perimeter
+
+
+def test_chain_through_a_conversion_reaches_an_attribute_of_the_converted_value():
+    rectangle = Rectangle(width=2.0, height=3.0)
+    chain = outline_perimeter_chain(rectangle=rectangle)
+    assert (
+        chain.apply_mapping_on_external_root(instance=rectangle)
+        == RectangleOutline.from_instance(instance=rectangle).perimeter
+    )
+
+
+def test_a_conversion_ranges_over_the_class_its_alternative_constructor_returns():
+    rectangle = Rectangle(width=2.0, height=3.0)
+    chain = outline_perimeter_chain(rectangle=rectangle)
+    assert chain._child_._type_ is RectangleOutline
+    assert chain._type_ is float
+
+
+def test_a_conversion_adds_nothing_to_the_names_along_the_chain():
+    rectangle = Rectangle(width=2.0, height=3.0)
+    chain = outline_perimeter_chain(rectangle=rectangle)
+    assert chain._name_ == f"{chain._child_._child_._name_}.perimeter"
+    assert chain.get_clean_name_from_mapped_variable() == "perimeter"
 
 
 # %% a step that maps one value to several

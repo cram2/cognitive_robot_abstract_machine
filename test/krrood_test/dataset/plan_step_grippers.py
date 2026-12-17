@@ -7,14 +7,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from typing_extensions import Any
+from typing_extensions import Any, Self
 
 from krrood.parametrization.entity_candidates import EntityCandidates
-from krrood.parametrization.feature_extraction.entity_features import (
-    EntityFeature,
-    EntityFeatures,
-)
-from krrood.patterns.classproperty import classproperty
+from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 
 from .plan_steps import Gripper
 
@@ -27,9 +23,14 @@ class GripperFeatures(EntityFeatures[Gripper]):
     A gripper is told apart by how high it is mounted.
     """
 
-    @classproperty
-    def features(cls) -> tuple[EntityFeature, ...]:
-        return (EntityFeature(attribute_names=("mount_height",), value_type=float),)
+    mount_height: float
+    """
+    The height the gripper is mounted at.
+    """
+
+    @classmethod
+    def from_instance(cls, *, instance: Gripper) -> Self:
+        return cls(mount_height=instance.mount_height)
 
 
 @dataclass(kw_only=True)

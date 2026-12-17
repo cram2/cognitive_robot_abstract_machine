@@ -1178,6 +1178,59 @@ class CallWithExpressionArguments(Call[T], GroundTermExpression[CallTerm, T]):
         )
 
 
+@dataclass(kw_only=True, eq=False, repr=False)
+class Conversion(SingleValueMapping[T, CallTerm]):
+    """
+    A variable whose value is its child's value converted by a function, such as an
+    alternative constructor that derives an object of another class from it.
+    """
+
+    _conversion_: Callable[..., T]
+    """
+    The function applied to the child's value, which it takes as its one parameter.
+    """
+
+    @property
+    def _name_(self) -> str:
+        """
+        The name of the child, so the attributes of the converted value are named as if
+        they were read off the child itself.
+        """
+        return self._child_._name_
+
+    def _update_type_(self) -> None:
+        """
+        Read the type the conversion returns; a ``Self`` returned by a method bound to a
+        class is that class.
+        """
+        return_type = get_type_hints_of_object(self._conversion_).get("return")
+        if return_type is Self and isclass(self._conversion_.__self__):
+            return_type = self._conversion_.__self__
+        self._type_ = return_type
+
+    @cached_property
+    def _parameter_name_(self) -> str:
+        """
+        The name of the one parameter of the conversion.
+        """
+        (parameter_name,) = CallSignature.from_callable(
+            callee=self._conversion_
+        ).parameters.parameters
+        return parameter_name
+
+    def _ground_term_(self, *, operand_values: tuple[Any, ...]) -> CallTerm:
+        (value,) = operand_values
+        return CallTerm.from_call(
+            callee=self._conversion_,
+            arguments=CallArguments(keyword={self._parameter_name_: value}),
+        )
+
+    def _rebuild_on_(self, *, child: CanBehaveLikeAVariable) -> MappedVariable:
+        return child._get_mapped_variable_(
+            type_=Conversion, _conversion_=self._conversion_
+        )
+
+
 @dataclass(kw_only=True, frozen=True)
 class MappedVariableCacheItem:
     """

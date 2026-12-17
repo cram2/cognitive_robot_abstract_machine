@@ -6,15 +6,16 @@ the objects of the current world instead of constructed.
 
 from __future__ import annotations
 
-import functools
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
-from typing_extensions import Generic, TypeVar
+from typing_extensions import Generic, Self, TypeVar
 
-from krrood.entity_query_language.core.mapped_variable import MappedVariable
+from krrood.entity_query_language.core.mapped_variable import (
+    Conversion,
+    MappedVariable,
+)
 from krrood.entity_query_language.core.variable import Variable
-from krrood.patterns.classproperty import classproperty
 from krrood.patterns.specificity_ranking import concrete_subclasses
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 
@@ -26,38 +27,20 @@ The class whose objects an :class:`EntityFeatures` describes.
 # %% features of entities
 
 
-@dataclass(kw_only=True, frozen=True)
-class EntityFeature:
-    """
-    An attribute a model learns of the objects of an entity class.
-    """
-
-    attribute_names: tuple[str, ...]
-    """
-    The names of the attributes that lead from an entity to the feature.
-    """
-
-    value_type: type
-    """
-    The type a variable of the feature ranges over.
-    """
-
-
 @dataclass(kw_only=True)
 class EntityFeatures(Generic[TEntity], SubClassSafeGeneric, ABC):
     """
-    The attributes a model learns of the objects of an entity class, in place of the
-    objects they lead to, which a model never learns as parts of what it builds.
-
-    A subclass binds ``TEntity`` and declares :attr:`features`; it describes the
-    subclasses of its entity class too, wherever a model is given it.
+    The data a model learns of an object of an entity class in place of the object:
+    each feature is a field, whose value :meth:`from_instance` derives from the object.
+    A subclass binds ``TEntity`` and describes the subclasses of its entity class too.
     """
 
-    @classproperty
+    @classmethod
     @abstractmethod
-    def features(cls) -> tuple[EntityFeature, ...]:
+    def from_instance(cls, *, instance: TEntity) -> Self:
         """
-        The features of an entity.
+        :param instance: An object of the entity class.
+        :return: The features of the object.
         """
 
     @staticmethod
@@ -114,11 +97,7 @@ class EntityFeatures(Generic[TEntity], SubClassSafeGeneric, ABC):
         :param symbolic_entity: The symbolic variable that stands for an entity.
         :return: A symbolic variable for every feature of the entity.
         """
-        result = []
-        for feature in cls.features:
-            symbolic_feature = functools.reduce(
-                getattr, feature.attribute_names, symbolic_entity
-            )
-            symbolic_feature._type_ = feature.value_type
-            result.append(symbolic_feature)
-        return result
+        symbolic_features = symbolic_entity._get_mapped_variable_(
+            type_=Conversion, _conversion_=cls.from_instance
+        )
+        return [getattr(symbolic_features, field_.name) for field_ in fields(cls)]
