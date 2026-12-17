@@ -1,0 +1,11 @@
+@prefix : <http://example.org/pizza#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+
+<http://example.org/pizza> a owl:Ontology .
+
+# A property with several values, a functional one, a data property, and one whose
+# name holds an acronym.
+:hasTopping a owl:ObjectProperty .
+:hasBase a owl:ObjectProperty, owl:FunctionalProperty .
+:hasCalories a owl:DatatypeProperty .
+:hasURL a owl:ObjectProperty .

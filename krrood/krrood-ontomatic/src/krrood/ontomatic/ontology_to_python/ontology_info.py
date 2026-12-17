@@ -290,6 +290,40 @@ class PropertyInfo(HasOntologyInfo, HashedByIdentity):
     The names of the descriptor classes of every property chain implying the property.
     """
 
+    @property
+    def superproperties_from_most_general(self) -> list[str]:
+        """
+        The superproperties of the property the ontology declares, directly or not,
+        each after the superproperties it has itself; superproperties in a cycle come
+        last, in alphabetical order.
+        """
+        if self.ontology is None:
+            return []
+        properties = self.ontology.properties
+        ancestors: set[str] = set()
+        unvisited = list(self.superproperties)
+        while unvisited:
+            superproperty = unvisited.pop()
+            if superproperty in ancestors or superproperty not in properties:
+                continue
+            ancestors.add(superproperty)
+            unvisited.extend(properties[superproperty].superproperties)
+        unordered = {
+            superproperty: set(properties[superproperty].superproperties) & ancestors
+            for superproperty in ancestors
+        }
+        ordered: list[str] = []
+        while unordered:
+            ready = sorted(name for name, pending in unordered.items() if not pending)
+            if not ready:
+                return ordered + sorted(unordered)
+            ordered.extend(ready)
+            for name in ready:
+                del unordered[name]
+            for pending in unordered.values():
+                pending.difference_update(ready)
+        return ordered
+
 
 @dataclass(kw_only=True, eq=False)
 class OntologyInfo(HashedByIdentity):
