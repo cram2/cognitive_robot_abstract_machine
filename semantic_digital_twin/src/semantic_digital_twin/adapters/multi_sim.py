@@ -2319,7 +2319,9 @@ class MujocoWheeledDriveJoints(MujocoConnectionJoints[DriveType], ABC):
             :attr:`~semantic_digital_twin.robots.robot_parts.MobileBase.walking_controller_type`;
             ``None`` if it does not walk.
         """
-        for robot in self.world.get_semantic_annotations_by_type(semantic_annotation_type=HasMobileBase):
+        for robot in self.world.get_semantic_annotations_by_type(
+            semantic_annotation_type=HasMobileBase
+        ):
             if robot.root is self.connection.child and robot.mobile_base is not None:
                 return robot.mobile_base.walking_controller_type
         return None
@@ -2704,8 +2706,10 @@ class MujocoFloatingBase:
         :param builder: The builder whose model they are added to.
         """
         child_body_spec = builder.body_spec_of(entity=self.drive.child)
-        child_T_connection = HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
-            f1_T_f2=self.drive.connection_T_child_expression.to_np()
+        child_T_connection = (
+            HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
+                f1_T_f2=self.drive.connection_T_child_expression.to_np()
+            )
         )
         position = child_T_connection[:3, 3].tolist()
         for joint, direction in (
@@ -2952,7 +2956,9 @@ class MujocoWalking:
         world = self.drive.world
         names = {}
         for joint_name in self.controller.driven_joint_names:
-            [degree_of_freedom] = world.get_connection_by_name(name=joint_name).active_dofs
+            [degree_of_freedom] = world.get_connection_by_name(
+                name=joint_name
+            ).active_dofs
             [actuator] = [
                 actuator
                 for actuator in world.actuators
@@ -2995,8 +3001,8 @@ class MujocoWalking:
         joint_id = mujoco.mj_name2id(
             model,
             mujoco.mjtObj.mjOBJ_JOINT,
-            self.drive.element_names.element_name(entity=
-                self.drive.world.get_connection_by_name(name=joint_name)
+            self.drive.element_names.element_name(
+                entity=self.drive.world.get_connection_by_name(name=joint_name)
             ),
         )
         return int(model.jnt_qposadr[joint_id]), int(model.jnt_dofadr[joint_id])
