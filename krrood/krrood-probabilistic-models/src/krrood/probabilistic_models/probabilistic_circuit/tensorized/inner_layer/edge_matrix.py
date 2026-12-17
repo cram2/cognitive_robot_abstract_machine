@@ -32,10 +32,15 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.scatter_additi
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structure_array_copies import (
     StructureArrayCopies,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.table_column_products import (
+    ProductsOfTableColumns,
+    TableColumnLayout,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
     EdgeValues,
     NodeColumnMask,
+    NodeIndices,
     NodeValues,
 )
 
@@ -592,6 +597,39 @@ class EdgeMatrix(ABC):
             they are used with.
         """
         return StructureArrayCopies()
+
+    @functools.cached_property
+    def table_column_products(
+        self,
+    ) -> dict[TableColumnLayout, ProductsOfTableColumns | None]:
+        """
+        :return: The results of :meth:`products_of_table_columns` so far.
+        """
+        return {}
+
+    def products_of_table_columns(
+        self, *, node_positions: NodeIndices, number_of_columns: int
+    ) -> ProductsOfTableColumns | None:
+        """
+        :param node_positions: The position of the variable of every column among the
+            variables of the columns, the columns nodes of a table.
+        :param number_of_columns: The number of columns of the table.
+        :return: The rows of this matrix as products of the columns, ``None`` if a row
+            has two columns over one variable.
+        """
+        layout = TableColumnLayout(
+            node_positions_identity=id(node_positions),
+            number_of_columns=number_of_columns,
+        )
+        if layout not in self.table_column_products:
+            self.table_column_products[layout] = ProductsOfTableColumns.from_factors(
+                products=self.rows,
+                factors=self.columns,
+                number_of_products=self.shape.number_of_rows,
+                node_positions=node_positions,
+                number_of_columns=number_of_columns,
+            )
+        return self.table_column_products[layout]
 
     @functools.cached_property
     def child_column_selections(self) -> dict[tuple[int, ...], ChildColumnSelection]:

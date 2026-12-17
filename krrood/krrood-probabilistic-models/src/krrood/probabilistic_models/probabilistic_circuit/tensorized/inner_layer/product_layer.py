@@ -328,9 +328,8 @@ class ProductLayer(InnerLayer):
             return super().log_likelihood_of_read_nodes(
                 read_nodes=read_nodes, events=events, cache=cache
             )
-        return edges_of_read_nodes.reduce_child_values_by_row(
-            values=self.log_factors_of_nodes(events=events, cache=cache),
-            reduction=RowReduction.SUM,
+        return self.sums_of_log_factors(
+            edges=edges_of_read_nodes, events=events, cache=cache
         )
 
     def combine_factors(
@@ -352,13 +351,37 @@ class ProductLayer(InnerLayer):
             reduction=reduction,
         )
 
+    def sums_of_log_factors(
+        self, *, edges: EdgeMatrix, events: SampleArray, cache: QueryCache
+    ) -> SampleNodeValues:
+        """
+        :param edges: Edges of :attr:`child_column_selection`, some of its rows or all.
+        :param events: The events, as :meth:`log_likelihood_of_nodes` takes them.
+        :param cache: The results of the pass.
+        :return: The log-likelihood of every row of the edges, from the only child layer
+            where it computes them, from :meth:`log_factors_of_nodes` otherwise.
+        """
+        if (
+            len(self.child_layers) == 1
+            and edges.shape.number_of_columns == self.child_layers[0].number_of_nodes
+        ):
+            [child_layer] = self.child_layers
+            log_likelihoods = child_layer.log_likelihood_of_products(
+                products=edges, events=events, cache=cache
+            )
+            if log_likelihoods is not None:
+                return log_likelihoods
+        return edges.reduce_child_values_by_row(
+            values=self.log_factors_of_nodes(events=events, cache=cache),
+            reduction=RowReduction.SUM,
+        )
+
     @memoized
     def log_likelihood_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
-        return self.child_column_selection.edges.reduce_child_values_by_row(
-            values=self.log_factors_of_nodes(events=events, cache=cache),
-            reduction=RowReduction.SUM,
+        return self.sums_of_log_factors(
+            edges=self.child_column_selection.edges, events=events, cache=cache
         )
 
     @memoized

@@ -307,6 +307,19 @@ class Layer(DataclassDeepcopyMixin, Interface):
             values=self.log_likelihood_of_nodes(events=events, cache=cache)
         )
 
+    def log_likelihood_of_products(
+        self, *, products: EdgeMatrix, events: SampleArray, cache: QueryCache
+    ) -> SampleNodeValues | None:
+        """
+        :param products: The edges from products into their factors, the nodes of this
+            layer, which are the columns.
+        :param events: The events, as :meth:`log_likelihood_of_nodes` takes them.
+        :param cache: The results of the pass.
+        :return: The log-likelihood of every product, ``None`` if this layer computes
+            it only from :meth:`log_likelihood_of_nodes`.
+        """
+        return None
+
     @property
     def log_normalization_constants(self) -> NodeValues:
         """

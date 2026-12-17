@@ -46,6 +46,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.exceptions imp
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     Layer,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+    EdgeMatrix,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.base import (
     UnivariateInputLayer,
 )
@@ -55,6 +58,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.pr
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
     QueryCache,
+    QueryCacheKey,
     memoized,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
@@ -207,6 +211,45 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
             self.namespace.where(indices >= 0, indices, self.table.no_state_column),
         )
 
+    def table_columns_of_variables(self, *, events: SampleArray) -> LeafStateIndices:
+        """
+        :param events: The events with shape (#events, #variables of the circuit).
+        :return: The column of the :attr:`table` that the value of every distinct
+            variable of the nodes reads, shape (#events, #distinct variables).
+        """
+        return self.namespace.reshape(
+            self.table_columns_of(values=self.values_of_variables(events=events)),
+            (-1, len(self.node_variable_groups.variables)),
+        )
+
+    def log_likelihood_of_products(
+        self, *, products: EdgeMatrix, events: SampleArray, cache: QueryCache
+    ) -> SampleNodeValues | None:
+        """
+        :meth:`Layer.log_likelihood_of_products` as one matrix product of indicators of
+        the columns of the table that the values read, unless the table does not hold
+        every log-probability as one array or the pass reads or changes the log-
+        likelihoods of the nodes.
+        """
+        key = QueryCacheKey.from_query(
+            query=type(self).log_likelihood_of_nodes, layer=self
+        )
+        if cache.reads_known_rows or cache.changes_result(key=key):
+            return None
+        log_probabilities = self.table.log_probabilities_of_all_columns()
+        if log_probabilities is None:
+            return None
+        products_of_columns = products.products_of_table_columns(
+            node_positions=self.node_variable_groups.node_positions,
+            number_of_columns=log_probabilities.shape[1],
+        )
+        if products_of_columns is None:
+            return None
+        return products_of_columns.log_likelihoods(
+            columns=self.table_columns_of_variables(events=events),
+            log_probabilities=log_probabilities,
+        )
+
     @memoized
     def log_likelihood_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
@@ -216,10 +259,7 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         variable rather than once per node.
         """
         groups = self.node_variable_groups
-        columns = self.namespace.reshape(
-            self.table_columns_of(values=self.values_of_variables(events=events)),
-            (-1, len(groups.variables)),
-        )
+        columns = self.table_columns_of_variables(events=events)
         if cache.reads_known_rows:
             cache.record_known_rows(
                 layer=self,

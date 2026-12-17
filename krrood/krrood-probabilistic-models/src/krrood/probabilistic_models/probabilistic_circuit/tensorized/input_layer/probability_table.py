@@ -198,6 +198,14 @@ class ProbabilityTable(HasParameterArrays, Generic[StoredLogProbabilities], ABC)
             )
         )
 
+    def log_probabilities_of_all_columns(self) -> NodeStateValues | None:
+        """
+        :return: The log-probability of every column under every node, those of
+            :attr:`no_state_column` and :attr:`unknown_value_column` last, ``None`` if
+            this table does not hold them as one array.
+        """
+        return None
+
     @abstractmethod
     def probability_of_states(self, *, selected: StateMask) -> NodeValues:
         """
