@@ -199,14 +199,11 @@ class CollectionAssociation(Association):
         *,
         owner_class: type,
         instances: list[Any],
-        entity_features: tuple[type[EntityFeatures], ...] = (),
         classes_being_checked: frozenset[type] = frozenset(),
     ) -> list[CollectionAssociation]:
         """
         :param owner_class: The class of the instances.
         :param instances: Objects of the class.
-        :param entity_features: The entities learned by their declared features alone,
-            whose fields hold no relation.
         :param classes_being_checked: The classes whose relations are being looked for
             already, which a cycle reaches again and whose single fields are not
             followed into them.
@@ -216,12 +213,7 @@ class CollectionAssociation(Association):
             own, as a relation of one part; none for an entity class, which is learned
             by its features alone. A relation that is ``None`` holds none.
         """
-        if (
-            EntityFeatures.find_declaration(
-                entity_class=owner_class, declarations=entity_features
-            )
-            is not None
-        ):
+        if EntityFeatures.class_for(domain_class=owner_class) is not None:
             return []
         described_class = get_alternative_mapping(owner_class) or owner_class
         class_diagram = cls.class_diagram_of_collections(described_class)
@@ -234,13 +226,11 @@ class CollectionAssociation(Association):
                 or cls.holds_objects_with_relations(
                     field_name=association.wrapped_field.name,
                     instances=instances,
-                    entity_features=entity_features,
                     classes_being_checked=classes_being_checked | {owner_class},
                 )
                 or cls.holds_objects_more_specific_than_declared(
                     wrapped_field=association.wrapped_field,
                     instances=instances,
-                    entity_features=entity_features,
                 )
             ):
                 continue
@@ -281,12 +271,10 @@ class CollectionAssociation(Association):
         *,
         wrapped_field: WrappedField,
         instances: list[Any],
-        entity_features: tuple[type[EntityFeatures], ...],
     ) -> bool:
         """
         :param wrapped_field: A single field of the instances.
         :param instances: Objects of a class.
-        :param entity_features: The entities learned by their declared features alone.
         :return: Whether the field holds, in any of the instances, an object of a strict
             subclass of the dataclass it declares, stored through an alternative mapping
             and no entity, whose class is then drawn as the class of a part.
@@ -301,10 +289,7 @@ class CollectionAssociation(Association):
                 and type(value) is not declared_class
                 and isinstance(value, declared_class)
                 and get_alternative_mapping(type(value)) is not None
-                and EntityFeatures.find_declaration(
-                    entity_class=type(value), declarations=entity_features
-                )
-                is None
+                and EntityFeatures.class_for(domain_class=type(value)) is None
             ):
                 return True
         return False
@@ -315,13 +300,11 @@ class CollectionAssociation(Association):
         *,
         field_name: str,
         instances: list[Any],
-        entity_features: tuple[type[EntityFeatures], ...],
         classes_being_checked: frozenset[type],
     ) -> bool:
         """
         :param field_name: A single field of the instances.
         :param instances: Objects of a class.
-        :param entity_features: The entities learned by their declared features alone.
         :param classes_being_checked: The classes whose relations are being looked for
             already.
         :return: Whether an object the field holds in any of the instances, which is a
@@ -341,7 +324,6 @@ class CollectionAssociation(Association):
             and cls.relations_holding_parts(
                 owner_class=value_class,
                 instances=class_values,
-                entity_features=entity_features,
                 classes_being_checked=classes_being_checked,
             )
             for value_class, class_values in values_by_class.items()

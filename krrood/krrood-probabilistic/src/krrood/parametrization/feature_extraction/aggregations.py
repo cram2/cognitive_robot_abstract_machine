@@ -19,10 +19,11 @@ from krrood.parametrization.feature_extraction.exceptions import (
     MissingFieldNameError,
     OutOfDomainValueError,
 )
+from krrood.patterns.one_class_per_domain_class import OneClassPerDomainClass
 from krrood.patterns.role import Role
 from krrood.random_events.variable import Variable, Symbolic
 from krrood.entity_query_language.factories import variable
-from krrood.utils import recursive_subclasses, get_generic_type_parameters
+from krrood.utils import get_generic_type_parameters
 
 logger = logging.getLogger(__name__)
 
@@ -104,17 +105,11 @@ def get_aggregation_class(owner: type) -> type[AggregationStatistic] | None:
     :param owner: The domain class to look up.
     :return: The most specific matching subclass, or ``None`` if none has been defined.
     """
-    subclasses = list(recursive_subclasses(AggregationStatistic))
-    for ancestor in owner.__mro__:
-        for subclass in subclasses:
-            bound = get_generic_type_parameters(subclass, AggregationStatistic)
-            if bound and bound[0] == ancestor:
-                return subclass
-    return None
+    return AggregationStatistic.class_for(domain_class=owner)
 
 
 @dataclass(kw_only=True, eq=False)
-class AggregationStatistic(Role[TAggregatedObject]):
+class AggregationStatistic(Role[TAggregatedObject], OneClassPerDomainClass):
     """
     Base class for aggregation statistics over a domain object's exchangeable-
     part fields.
@@ -163,6 +158,13 @@ class AggregationStatistic(Role[TAggregatedObject]):
         super().__init_subclass__(**kwargs)
         if "aggregation_registry" not in cls.__dict__:
             cls.aggregation_registry = defaultdict(list)
+
+    @classmethod
+    def bound_domain_class(cls) -> type | None:
+        bound = get_generic_type_parameters(cls, AggregationStatistic)
+        if not bound or isinstance(bound[0], TypeVar):
+            return None
+        return bound[0]
 
     @classmethod
     def _registered_names_for_field(cls, *, field_name: str) -> set[str]:

@@ -16,6 +16,7 @@ from typing_extensions import Optional, Self, List, Type, TypeVar, TYPE_CHECKING
 from krrood.class_diagrams.class_diagram import WrappedClass
 from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.patterns.has_generic import HasGeneric
+from krrood.patterns.one_class_per_domain_class import OneClassPerDomainClass
 from krrood.ormatic.exceptions import UncallableFunction
 
 if TYPE_CHECKING:
@@ -25,7 +26,7 @@ T = TypeVar("T")
 
 
 @dataclass(kw_only=True)
-class AlternativeMapping(HasGeneric[T], abc.ABC):
+class AlternativeMapping(HasGeneric[T], OneClassPerDomainClass, abc.ABC):
     """
     Base class for alternative mapping implementations.
 
@@ -40,6 +41,10 @@ class AlternativeMapping(HasGeneric[T], abc.ABC):
         from krrood.ormatic.data_access_objects.helper import clear_dao_lookup_caches
 
         clear_dao_lookup_caches()
+
+    @classmethod
+    def bound_domain_class(cls) -> type | None:
+        return cls._generic_argument()
 
     @classmethod
     def to_dao(

@@ -101,7 +101,6 @@ class FeatureExtractor:
         cls,
         *,
         instances: list[Any],
-        entity_features: tuple[type[EntityFeatures], ...] = (),
         relation_field_names: frozenset[str] = frozenset(),
     ) -> FeatureExtractor:
         """
@@ -111,8 +110,6 @@ class FeatureExtractor:
         are silently skipped; the remaining scalar and unique-part features are still extracted.
 
         :param instances: The instances to create the feature extractor from.
-        :param entity_features: The entities to learn by their declared features alone,
-            the instances themselves included.
         :param relation_field_names: The single fields of the instances that hold the
             part of a relation, which the relation's template learns instead.
         :return: A new feature extractor.
@@ -126,7 +123,6 @@ class FeatureExtractor:
         extracted = cls._extract_features(
             example_instance=first_instance,
             symbolic_root=root,
-            entity_features=entity_features,
             relation_field_names=relation_field_names,
         )
         return cls(extracted_features=extracted)
@@ -161,7 +157,6 @@ class FeatureExtractor:
         *,
         example_instance: Any,
         symbolic_root: Variable,
-        entity_features: tuple[type[EntityFeatures], ...],
         relation_field_names: frozenset[str],
     ) -> ExtractedFeatures:
         """
@@ -169,7 +164,6 @@ class FeatureExtractor:
 
         :param example_instance: A representative instance that defines the schema.
         :param symbolic_root: The root symbolic variable for the traversal.
-        :param entity_features: The entities to learn by their declared features alone.
         :param relation_field_names: The single fields of the example instance that are
             not followed.
         :return: The discovered scalar features and per-relation aggregation features.
@@ -187,12 +181,12 @@ class FeatureExtractor:
             current_instance, current_symbolic = queue.popleft()
 
             # An entity stops the traversal, so it is learned at every reference to it.
-            declaration = EntityFeatures.find_declaration(
-                entity_class=type(current_instance), declarations=entity_features
+            features_class = EntityFeatures.class_for(
+                domain_class=type(current_instance)
             )
-            if declaration is not None:
+            if features_class is not None:
                 result.extend(
-                    declaration.symbolic_features(symbolic_entity=current_symbolic)
+                    features_class.symbolic_features(symbolic_entity=current_symbolic)
                 )
                 continue
 

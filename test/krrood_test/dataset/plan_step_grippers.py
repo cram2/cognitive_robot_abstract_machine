@@ -1,36 +1,18 @@
 """
-What a model learns of the grippers plan steps grasp with, and the grippers of the
-current world a drawn grasp chooses among.
+The grippers of the current world a drawn grasp chooses among.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from typing_extensions import Any, Self
+from typing_extensions import Any
 
 from krrood.parametrization.entity_candidates import EntityCandidates
-from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 
 from .plan_steps import Gripper
 
-# %% grippers as entities
-
-
-@dataclass(kw_only=True)
-class GripperFeatures(EntityFeatures[Gripper]):
-    """
-    A gripper is told apart by how high it is mounted.
-    """
-
-    mount_height: float
-    """
-    The height the gripper is mounted at.
-    """
-
-    @classmethod
-    def from_instance(cls, *, instance: Gripper) -> Self:
-        return cls(mount_height=instance.mount_height)
+# %% grippers of the current world
 
 
 @dataclass(kw_only=True)

@@ -16,6 +16,7 @@ import numpy as np
 from typing_extensions import Self
 
 from krrood.ormatic.data_access_objects.alternative_mappings import AlternativeMapping
+from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.patterns.mixin import ParameterMixin
 
 # %% what an inspection looks for
@@ -208,6 +209,22 @@ class Gripper(Mounted):
     """
     The fingers of the gripper.
     """
+
+
+@dataclass(kw_only=True, eq=False)
+class GripperFeatures(EntityFeatures[Gripper]):
+    """
+    A gripper is told apart by how high it is mounted.
+    """
+
+    mount_height: float
+    """
+    The height the gripper is mounted at.
+    """
+
+    @classmethod
+    def from_instance(cls, *, instance: Gripper) -> Self:
+        return cls(entity=instance, mount_height=instance.mount_height)
 
 
 # %% the parameters steps share

@@ -36,7 +36,7 @@ from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Continuous, Symbolic
 
-from ..dataset.plan_step_grippers import GripperFeatures, GripperRack, TwinGripperRack
+from ..dataset.plan_step_grippers import GripperRack, TwinGripperRack
 from ..dataset.plan_steps import (
     RecheckStep,
     Bowl,
@@ -49,6 +49,8 @@ from ..dataset.plan_steps import (
     GraspStep,
     GripPlanWriter,
     Gripper,
+    GripperFeatures,
+    Mounted,
     InspectStep,
     ParkPlanWriter,
     ParkStep,
@@ -77,23 +79,19 @@ def grasps(plans) -> list[GraspStep]:
 @pytest.fixture
 def grasp_registry(grasps) -> RelationalCircuitRegistry:
     return RelationalCircuitRegistry(
-        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            entity_features=(GripperFeatures,)
-        ).fit(instances=grasps)
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
+            instances=grasps
+        )
     )
 
 
-def feature_names(
-    instances: list, entity_features: tuple[type[EntityFeatures], ...] = ()
-) -> set[str]:
+def feature_names(instances: list) -> set[str]:
     """
     :return: The names of the features the extractor finds in the instances.
     """
     return {
         feature.get_clean_name_from_mapped_variable()
-        for feature in FeatureExtractor.from_instances(
-            instances=instances, entity_features=entity_features
-        ).features
+        for feature in FeatureExtractor.from_instances(instances=instances).features
     }
 
 
@@ -118,32 +116,39 @@ def test_a_field_holding_a_class_is_a_feature(plans):
 
 
 def test_an_entity_is_learned_by_its_features_alone(grasps):
-    names = feature_names(grasps, entity_features=(GripperFeatures,))
+    names = feature_names(grasps)
     assert "gripper.mount_height" in names
     assert "gripper.serial_number" not in names
 
 
-def test_an_entity_without_declared_features_is_learned_as_an_instance(grasps):
-    assert {"gripper.mount_height", "gripper.serial_number"} <= feature_names(grasps)
+def test_the_features_of_an_entity_class_are_found_by_the_class():
+    assert EntityFeatures.class_for(domain_class=Gripper) is GripperFeatures
+
+
+def test_a_mixin_whose_every_class_has_features_describes_entities():
+    assert EntityFeatures.describes_every_object_of(entity_class=Mounted)
+
+
+def test_the_features_of_an_entity_hold_the_entity_and_read_the_rest_from_it():
+    gripper = GripperRack().low_gripper
+    features = GripperFeatures.from_instance(instance=gripper)
+    assert features.entity is gripper
+    assert features.serial_number == gripper.serial_number
 
 
 def test_entities_given_themselves_are_learned_by_their_features_alone():
     grippers = [GripperRack().low_gripper]
-    assert feature_names(grippers, entity_features=(GripperFeatures,)) == {
-        "mount_height"
-    }
+    assert feature_names(grippers) == {"mount_height"}
 
 
 def test_an_entity_referred_to_twice_is_learned_at_both_references():
     plans = RegraspPlanWriter().plans(count=4, seed=0)
-    names = feature_names(
-        [plan.steps[0] for plan in plans], entity_features=(GripperFeatures,)
-    )
+    names = feature_names([plan.steps[0] for plan in plans])
     assert {"releasing_gripper.mount_height", "taking_gripper.mount_height"} <= names
 
 
 def test_a_part_template_of_an_entity_class_learns_no_relations():
-    circuit = RelationalProbabilisticCircuit(entity_features=(GripperFeatures,)).fit(
+    circuit = RelationalProbabilisticCircuit().fit(
         instances=ParkPlanWriter().plans(count=10, seed=0)
     )
     gripper_template = (
@@ -246,7 +251,7 @@ def test_a_column_of_classes_of_a_mapping_ranges_over_the_classes_its_hint_allow
 
 def test_a_class_stored_through_a_mapping_is_learned_by_the_fields_of_the_mapping():
     grips = [plan.steps[0].grip for plan in GripPlanWriter().plans(count=4, seed=0)]
-    names = feature_names(grips, entity_features=(GripperFeatures,))
+    names = feature_names(grips)
     assert "preset" in names
     assert not any(name.startswith("targets") for name in names)
 

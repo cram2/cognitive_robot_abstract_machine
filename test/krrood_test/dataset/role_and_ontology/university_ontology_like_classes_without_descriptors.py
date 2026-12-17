@@ -8,7 +8,8 @@ from test.krrood_test.dataset.role_and_ontology.role_takers_in_another_module im
     RoleTakerInAnotherModule,
 )
 from krrood.entity_query_language.predicate import Symbol
-from krrood.patterns.role import Role, factory_method
+from krrood.class_diagrams.method_classifier import factory_method
+from krrood.patterns.role import Role
 
 
 @dataclass(kw_only=True, eq=False)

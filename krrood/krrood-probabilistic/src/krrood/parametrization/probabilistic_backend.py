@@ -128,9 +128,9 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
 
     entity_candidates: EntityCandidates | None = None
     """
-    The objects of the current world an unstated field holding an entity of the
-    registry's :attr:`~ModelRegistry.entity_features` is chosen among; without it, such
-    a field is generated as a pattern of its own.
+    The objects of the current world an unstated field holding an entity, an object with
+    :class:`~krrood.parametrization.feature_extraction.entity_features.EntityFeatures`,
+    is chosen among; without it, such a field is generated as a pattern of its own.
     """
 
     def chooses_entity_of(self, *, unstated_field: FactoryParameter) -> bool:
@@ -147,16 +147,12 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
     def chooses_among_candidates(self, *, entity_class: type) -> bool:
         """
         :param entity_class: A class.
-        :return: Whether its objects are entities of the registry's
-            :attr:`~ModelRegistry.entity_features` that are chosen among the candidates
+        :return: Whether its objects are entities that are chosen among the candidates
             of :attr:`entity_candidates`.
         """
         return (
             self.entity_candidates is not None
-            and EntityFeatures.declares_objects_of(
-                entity_class=entity_class,
-                declarations=self.model_registry.entity_features,
-            )
+            and EntityFeatures.describes_every_object_of(entity_class=entity_class)
         )
 
     def generates(
@@ -282,7 +278,6 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         parameters = UnderspecifiedParameters(
             statement=expression,
             field_generation=self,
-            entity_features=self.model_registry.entity_features,
         )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
@@ -323,7 +318,6 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         parameters = UnderspecifiedParameters(
             statement=expression,
             field_generation=self,
-            entity_features=self.model_registry.entity_features,
         )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
@@ -614,7 +608,6 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         parameters = UnderspecifiedParameters(
             statement=expression,
             field_generation=self,
-            entity_features=self.model_registry.entity_features,
         )
         structure = self.causal_structures.get(parameters.queried_class)
         if structure is None:
@@ -903,7 +896,6 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         parameters = UnderspecifiedParameters(
             statement=expression,
             field_generation=self,
-            entity_features=self.model_registry.entity_features,
         )
         if (
             not parameters.search_cause_variables

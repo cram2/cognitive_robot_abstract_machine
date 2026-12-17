@@ -29,7 +29,6 @@ from krrood.parametrization.feature_extraction.aggregations import (
     compute_aggregation_statistics,
     get_aggregation_class,
 )
-from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
@@ -333,12 +332,6 @@ class RelationalProbabilisticCircuit:
     Its default must fit the same circuit type as :attr:`learning_method`.
     """
 
-    entity_features: tuple[type[EntityFeatures], ...] = ()
-    """
-    The entities the circuit learns by their declared features alone, in place of the
-    objects they lead to, in its parts too.
-    """
-
     schema_information: DataAccessObjectSchema | None = field(init=False, default=None)
     """
     The :class:`~krrood.ormatic.data_access_objects.schema.DataAccessObjectSchema`
@@ -501,7 +494,6 @@ class RelationalProbabilisticCircuit:
         child_relations = CollectionAssociation.relations_holding_parts(
             owner_class=part_class,
             instances=part_instances,
-            entity_features=self.entity_features,
         )
         rows = self._build_child_joint_dataframe(
             instances=instances,
@@ -511,7 +503,6 @@ class RelationalProbabilisticCircuit:
             aggregation_names=aggregation_names,
             child_feature_extractor=FeatureExtractor.from_instances(
                 instances=part_instances,
-                entity_features=self.entity_features,
                 relation_field_names=CollectionAssociation.names_of_one_part_relations(
                     relations=child_relations
                 ),
@@ -600,7 +591,6 @@ class RelationalProbabilisticCircuit:
                 part_learning_methods=self.part_learning_methods.nested_methods(
                     part=relation_name
                 ),
-                entity_features=self.entity_features,
             )
             part_class_template.fit(
                 instances=part_table.part_instances,
@@ -670,11 +660,9 @@ class RelationalProbabilisticCircuit:
         relations = CollectionAssociation.relations_holding_parts(
             owner_class=self.class_,
             instances=instances,
-            entity_features=self.entity_features,
         )
         self.feature_extractor = FeatureExtractor.from_instances(
             instances=instances,
-            entity_features=self.entity_features,
             relation_field_names=CollectionAssociation.names_of_one_part_relations(
                 relations=relations
             ),

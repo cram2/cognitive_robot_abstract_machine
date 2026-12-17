@@ -11,50 +11,18 @@ from typing_extensions import get_origin, Any, TYPE_CHECKING
 
 from krrood.ormatic.exceptions import NoDAOFoundError
 from krrood.patterns.exceptions import NoGenericError
+from krrood.patterns.one_class_per_domain_class import OneClassPerDomainClass
 from krrood.utils import recursive_subclasses
 
 if TYPE_CHECKING:
+    from krrood.patterns.dataclass_association_with_delegation import (
+        DerivedAssociation,
+    )
     from krrood.ormatic.data_access_objects.alternative_mappings import (
         AlternativeMapping,
     )
     from krrood.ormatic.data_access_objects.dao import DataAccessObject
     from krrood.ormatic.data_access_objects.to_dao import ToDataAccessObjectState
-
-
-def _same_domain_class(candidate: type, original_clazz: type) -> bool:
-    """
-    Whether *candidate* is the domain class a DAO subclass was mapped against, allowing
-    for one of the two to have been loaded as a process's entry point.
-
-    A module run as a script's or ``-m``'s entry point executes under the name
-    ``__main__``. The ``spawn`` multiprocessing start method then re-executes that same
-    module in every worker it starts, under the name ``__mp_main__`` -- a synthetic name
-    CPython uses precisely to keep this reload from colliding with a worker's own,
-    separate ``__main__``. Either way, a class the module defines is a distinct object
-    there from the one obtained by importing the module normally elsewhere in the same
-    process, even though both come from the same class body. Plain identity comparison
-    would then treat whichever one is not *original_clazz* as an unmapped class, so this
-    falls back to matching by defining file and qualified name -- but only when one side
-    was loaded under one of those two entry-point names, so two classes that merely
-    share a name in genuinely different modules are never conflated.
-
-    :param candidate: A candidate class found while searching DAO subclasses.
-    :param original_clazz: The domain class being resolved.
-    :return: Whether they are the same domain class.
-    """
-    if candidate == original_clazz:
-        return True
-    if not {"__main__", "__mp_main__"} & {
-        candidate.__module__,
-        original_clazz.__module__,
-    }:
-        return False
-    if candidate.__qualname__ != original_clazz.__qualname__:
-        return False
-    try:
-        return inspect.getfile(candidate) == inspect.getfile(original_clazz)
-    except TypeError:
-        return False
 
 
 @lru_cache(maxsize=None)
@@ -73,7 +41,9 @@ def _get_clazz_by_original_clazz(
         if excluded_clazz is not None and issubclass(subclass, excluded_clazz):
             continue
         try:
-            if _same_domain_class(subclass.original_class(), original_clazz):
+            if OneClassPerDomainClass.is_same_domain_class(
+                candidate=subclass.original_class(), domain_class=original_clazz
+            ):
                 return subclass
         except (AttributeError, TypeError, NoGenericError):
             continue
@@ -263,17 +233,23 @@ def get_alternative_mapping(
         AlternativeMapping,
     )
 
-    return _get_clazz_by_original_clazz(AlternativeMapping, original_clazz)
+    return AlternativeMapping.class_bound_to(domain_class=original_clazz)
 
 
 def to_dao(
-    source_object: Any, state: ToDataAccessObjectState | None = None
+    source_object: Any,
+    state: ToDataAccessObjectState | None = None,
+    *,
+    stored_alongside: tuple[type[DerivedAssociation], ...] = (),
 ) -> DataAccessObject:
     """
     Convert an object to its corresponding DAO.
 
     :param source_object: The object to convert.
     :param state: The conversion state.
+    :param stored_alongside: The families of derived associations whose class of each
+        converted object is built from that object and stored with it; ignored when a
+        state is given, which carries its own.
     :return: The converted DAO instance.
     """
     from krrood.ormatic.data_access_objects.to_dao import ToDataAccessObjectState
@@ -281,5 +257,5 @@ def to_dao(
     dao_clazz = get_data_access_object_class(type(source_object))
     if dao_clazz is None:
         raise NoDAOFoundError(obj=source_object)
-    state = state or ToDataAccessObjectState()
+    state = state or ToDataAccessObjectState(stored_alongside=stored_alongside)
     return dao_clazz.to_dao(source_object=source_object, state=state)

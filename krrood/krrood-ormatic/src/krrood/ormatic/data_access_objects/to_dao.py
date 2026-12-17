@@ -1,3 +1,7 @@
+"""
+The state of a conversion of domain objects to DAOs.
+"""
+
 from __future__ import annotations
 
 import inspect
@@ -13,6 +17,7 @@ from krrood.ormatic.data_access_objects.base import (
 
 from krrood.ormatic.data_access_objects.alternative_mappings import AlternativeMapping
 from krrood.ormatic.data_access_objects.base import InstanceDict
+from krrood.patterns.dataclass_association_with_delegation import DerivedAssociation
 
 if TYPE_CHECKING:
     from krrood.ormatic.data_access_objects.dao import (
@@ -56,6 +61,12 @@ class ToDataAccessObjectState(DataAccessObjectState[ToDataAccessObjectWorkItem])
     keep_alive: InstanceDict = field(default_factory=dict)
     """
     Dictionary that prevents objects from being garbage collected.
+    """
+
+    stored_alongside: tuple[type[DerivedAssociation], ...] = ()
+    """
+    The families of derived associations stored alongside every converted object that
+    has a class of them.
     """
 
     def push_work_item(
