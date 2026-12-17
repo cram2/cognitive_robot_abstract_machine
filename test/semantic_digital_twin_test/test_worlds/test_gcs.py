@@ -889,6 +889,59 @@ def test_planar_free_space_rejects_an_annotation_without_any_surface():
     assert raised.value.annotation is floor
 
 
+def test_planar_free_space_is_built_once_while_the_world_stays_the_same():
+    """
+    Asking again for the free space above a surface with the same arguments returns the
+    graph built before, as long as the world did not change in between.
+    """
+    floor = _floor_with_an_obstacle_standing_on_it()
+    floor.planar_free_space(max_height=2.0)
+
+    first = floor.planar_free_space(max_height=2.0)
+    second = floor.planar_free_space(max_height=2.0)
+
+    assert second is first
+
+
+def test_planar_free_space_is_built_for_each_set_of_arguments():
+    """
+    A free space built for one height is not the answer for another.
+    """
+    floor = _floor_with_an_obstacle_standing_on_it()
+
+    low = floor.planar_free_space(max_height=0.2)
+    high = floor.planar_free_space(max_height=2.0)
+
+    assert high is not low
+
+
+def test_planar_free_space_is_built_again_after_the_world_changes():
+    """
+    An obstacle added after the free space was built blocks the free space asked for
+    afterwards.
+    """
+    floor = _floor_with_an_obstacle_standing_on_it()
+    world = floor._world
+    free_corner = Point2Dimensional(1.5, 1.5, reference_frame=world.root)
+    assert floor.planar_free_space(max_height=2.0).is_free(point=free_corner)
+
+    with world.modify_world():
+        blocker = Body(name=PrefixedName(name="blocker"))
+        world.add_connection(
+            connection=FixedConnection.create_with_dofs(
+                world=world,
+                parent=world.root,
+                child=blocker,
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    x=1.5, y=1.5, z=0.5, reference_frame=world.root
+                ),
+            )
+        )
+        blocker.collision.append(shape=Box(scale=Scale(x=0.4, y=0.4, z=1.0)))
+
+    assert not floor.planar_free_space(max_height=2.0).is_free(point=free_corner)
+
+
 # %% what path_from_to rejects, and which frame it answers in
 
 

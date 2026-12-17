@@ -1329,6 +1329,67 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
             derived from this annotation's geometry.
         :return: The graph of the free space above this surface.
         """
+        return self._world.build_planar_free_space(
+            specification=PlanarFreeSpaceSpecification(
+                annotation=self,
+                max_height=max_height,
+                tolerance=tolerance,
+                bloat_obstacles=bloat_obstacles,
+                bloat_walls=bloat_walls,
+                semantic_wall_annotation=semantic_wall_annotation,
+                obstacle_height_clearance=obstacle_height_clearance,
+            )
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class PlanarFreeSpaceSpecification:
+    """
+    Which free space above the supporting surface of an annotation is asked for.
+    """
+
+    annotation: HasSupportingSurface
+    """
+    The annotation whose supporting surface the free space lies above.
+    """
+
+    max_height: float
+    """
+    The height of the free space above the surface.
+    """
+
+    tolerance: float
+    """
+    The tolerance for the intersection when calculating the connectivity.
+    """
+
+    bloat_obstacles: float
+    """
+    The amount to bloat the obstacles.
+    """
+
+    bloat_walls: float
+    """
+    The amount to bloat wall obstacles.
+    """
+
+    semantic_wall_annotation: Wall | None
+    """
+    An optional wall annotation to be considered as an obstacle.
+    """
+
+    obstacle_height_clearance: float
+    """
+    The amount every obstacle bounding box gets expanded by in z.
+    """
+
+    def build(self) -> PlanarGraphOfBoundingBoxes:
+        """
+        :return: The graph of the free space above the supporting surface of
+            :attr:`annotation`, see :meth:`HasSupportingSurface.planar_free_space`.
+        :raises NoSupportingSurfaceError: If no surface is attached and none can be
+            derived from the geometry of :attr:`annotation`.
+        """
         from semantic_digital_twin.semantic_annotations.semantic_annotations import (
             SemanticEnvironmentAnnotation,
         )
@@ -1336,22 +1397,24 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
             PlanarGraphOfBoundingBoxes,
         )
 
-        world = self._world
-        if self.supporting_surface is None:
+        world = self.annotation._world
+        if self.annotation.supporting_surface is None:
             with world.modify_world():
-                if self.calculate_supporting_surface() is None:
-                    raise NoSupportingSurfaceError(annotation=self)
+                if self.annotation.calculate_supporting_surface() is None:
+                    raise NoSupportingSurfaceError(annotation=self.annotation)
 
         # The surface's own frame lies on its top, so the free space and the paths
         # through it are expressed relative to what stands on it.
         origin = HomogeneousTransformationMatrix3Dimensional(
-            reference_frame=self.supporting_surface
+            reference_frame=self.annotation.supporting_surface
         )
-        surface_box = self.supporting_surface.area.bounding_box_collection_at_origin(
-            origin=origin
-        ).bounding_box()
+        surface_box = (
+            self.annotation.supporting_surface.area.bounding_box_collection_at_origin(
+                origin=origin
+            ).bounding_box()
+        )
 
-        surface_top = surface_box.max_z + 2 * obstacle_height_clearance
+        surface_top = surface_box.max_z + 2 * self.obstacle_height_clearance
         search_space = BoundingBoxCollection(
             shapes=[
                 VolumetricBoundingBox(
@@ -1360,11 +1423,11 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
                     min_z=surface_top,
                     max_x=surface_box.max_x,
                     max_y=surface_box.max_y,
-                    max_z=surface_top + max_height,
+                    max_z=surface_top + self.max_height,
                     origin=origin,
                 )
             ],
-            reference_frame=self.supporting_surface,
+            reference_frame=self.annotation.supporting_surface,
         )
 
         semantic_obstacle_annotation = SemanticEnvironmentAnnotation(
@@ -1374,11 +1437,11 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         return PlanarGraphOfBoundingBoxes.free_space_from_semantic_annotation(
             search_space=search_space,
             semantic_obstacle_annotation=semantic_obstacle_annotation,
-            semantic_wall_annotation=semantic_wall_annotation,
-            tolerance=tolerance,
-            bloat_obstacles=bloat_obstacles,
-            bloat_walls=bloat_walls,
-            obstacle_height_clearance=obstacle_height_clearance,
+            semantic_wall_annotation=self.semantic_wall_annotation,
+            tolerance=self.tolerance,
+            bloat_obstacles=self.bloat_obstacles,
+            bloat_walls=self.bloat_walls,
+            obstacle_height_clearance=self.obstacle_height_clearance,
         )
 
 

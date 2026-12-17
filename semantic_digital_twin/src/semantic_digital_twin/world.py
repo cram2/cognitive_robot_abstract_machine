@@ -137,6 +137,12 @@ from semantic_digital_twin.pipeline.mesh_decomposition.vhacd import VHACDMeshDec
 
 if TYPE_CHECKING:
     from krrood_spatial_math.spatial_types import GenericSpatialType
+    from semantic_digital_twin.semantic_annotations.mixins import (
+        PlanarFreeSpaceSpecification,
+    )
+    from semantic_digital_twin.world_description.graph_of_convex_sets.boxes import (
+        PlanarGraphOfBoundingBoxes,
+    )
     from semantic_digital_twin.robots.robot_parts import AbstractRobot
 
 
@@ -1583,6 +1589,17 @@ class World(HasSimulatorProperties, EuclideanSpace):
         return self.compute_embedded_plane(
             kinematic_structure_entity=kinematic_structure_entity.parent_kinematic_structure_entity
         )
+
+    @memoize
+    def build_planar_free_space(
+        self, *, specification: PlanarFreeSpaceSpecification
+    ) -> PlanarGraphOfBoundingBoxes:
+        """
+        :param specification: The free space asked for.
+        :return: The graph of that free space, built once for every specification until
+            the kinematic structure of this world changes.
+        """
+        return specification.build()
 
     @memoize
     def get_connections_by_type(
