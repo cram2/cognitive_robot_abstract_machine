@@ -79,8 +79,8 @@ def test_copies_of_an_input_layer_share_its_structure_array_copies():
 
 def test_copies_of_an_input_layer_share_its_node_variable_groups():
     """
-    A copy of an input layer with other parameters, as every step of training makes
-    one, has the same groups of nodes, so that their copies on a device are made once.
+    A copy of an input layer with other parameters, as every step of training makes one,
+    has the same groups of nodes, so that their copies on a device are made once.
     """
     layer = GaussianLayer(
         node_variables=np.array([0, 0, 1]),

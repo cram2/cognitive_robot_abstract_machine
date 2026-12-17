@@ -136,9 +136,7 @@ class StructureArrayCopies:
             a layer with other parameters, so that its arrays are copied to a device
             once.
         """
-        derivation = Derivation(
-            array_identity=id(array), structure_type=structure_type
-        )
+        derivation = Derivation(array_identity=id(array), structure_type=structure_type)
         if derivation not in self.derived_structures:
             self.derived_structures[derivation] = structure_type.from_source(
                 source=array
