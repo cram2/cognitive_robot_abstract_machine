@@ -85,8 +85,15 @@ supplies or checks that set. Estimation stays in the circuit; nothing in
   On numbers, the constraint-based learners test with Fisher's z (linear Gaussian
   columns), the kernel-based test or its randomized approximation (any dependence), and
   the score-based ones score with the Bayesian information criterion, its penalty set
-  to Schwarz's 0.5 unless given; the columns are then scaled to unit variance instead of
-  discretized, and a column holding no numbers raises `NonNumericColumns`.
+  to Schwarz's 0.5 unless given, or with the generalized score (Huang et al., 2018), the
+  cross-validated likelihood of a kernel regression, which assumes no form of the
+  relations and costs cubic time in the rows; the columns are then scaled to unit
+  variance instead of discretized, and a column holding no numbers raises
+  `NonNumericColumns`. The generalized score is `generalized_score.GeneralizedScore`,
+  since causal-learn's centres its kernel matrices element by element instead of by
+  matrix products. Greedy equivalence search runs its own forward and backward phases,
+  which take any score and learn the graph causal-learn's search learns; the searches
+  over orders take only causal-learn's scores and raise `UnsupportedScore` for this one.
   `learning.ExactScoreSearchStructureLearner` finds the graph of the globally best
   Bayesian information criterion by A* (Yuan and Malone, 2013) or dynamic programming
   (Silander and Myllymäki, 2006) on continuous columns, among the graphs obeying the
