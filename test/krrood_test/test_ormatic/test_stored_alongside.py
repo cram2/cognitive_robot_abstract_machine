@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.parametrization.feature_extraction.feature_definition import (
     FeatureDefinition,
 )
@@ -31,11 +31,15 @@ def test_the_features_of_a_reached_object_are_stored_when_asked_for(session, dat
     from ..dataset.ormatic_interface import GripperFeaturesDAO
 
     grasp = grasp_with_gripper()
-    session.add(to_dao(source_object=grasp, stored_alongside=(FeatureDefinition,)))
+    session.add(
+        to_data_access_object(
+            source_object=grasp, stored_alongside=(FeatureDefinition,)
+        )
+    )
     session.commit()
     session.expunge_all()
 
-    stored = session.scalars(select(GripperFeaturesDAO)).one().from_dao()
+    stored = session.scalars(select(GripperFeaturesDAO)).one().from_data_access_object()
 
     assert isinstance(stored, GripperFeatures)
     assert (
@@ -48,7 +52,7 @@ def test_the_features_of_a_reached_object_are_stored_when_asked_for(session, dat
 def test_no_features_are_stored_unless_asked_for(session, database):
     from ..dataset.ormatic_interface import GripperFeaturesDAO
 
-    session.add(to_dao(source_object=grasp_with_gripper()))
+    session.add(to_data_access_object(source_object=grasp_with_gripper()))
     session.commit()
 
     assert session.scalars(select(GripperFeaturesDAO)).all() == []

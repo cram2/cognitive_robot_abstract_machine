@@ -186,6 +186,26 @@ def test_mixture_restricted_to_rows_counts_levels_as_the_whole_mixture():
     )
 
 
+def test_tables_of_rows_shared_wholly_are_the_tables_of_their_clusters():
+    """
+    Weighting every row wholly into its cluster fits the tables the hard clustering of
+    the rows fits.
+    """
+    levels = np.array([[0, 0], [1, 2], [0, 1], [1, 0], [1, 2]])
+    labels = np.array([0, 1, 0, 1, 1])
+    mixture = NaiveBayesMixture.from_levels(levels=levels, pseudocount=0.1)
+
+    weighted = mixture.weighted_logarithmic_probability_tables(
+        routed_weights=np.eye(2)[labels]
+    )
+
+    hard = mixture.logarithmic_probability_tables(
+        rows=np.arange(len(levels)), labels=labels
+    )
+    np.testing.assert_allclose(weighted.levels, hard.levels)
+    np.testing.assert_allclose(weighted.clusters, hard.clusters)
+
+
 def test_clustering_without_restarts_is_refused():
     """
     A clustering that starts no clustering could choose none.

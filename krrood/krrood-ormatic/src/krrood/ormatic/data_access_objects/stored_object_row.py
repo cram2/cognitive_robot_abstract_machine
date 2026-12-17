@@ -183,13 +183,15 @@ class StoredObjectRow:
             ),
         )
 
-    def from_dao(self, *, state: FromDataAccessObjectState | None = None) -> Any:
+    def from_data_access_object(
+        self, *, state: FromDataAccessObjectState | None = None
+    ) -> Any:
         """
         :param state: The conversion state.
         :return: The object this row belongs to, converted from its DAO as
-            :meth:`DataAccessObject.from_dao` converts it.
+            :meth:`DataAccessObject.from_data_access_object` converts it.
         """
-        return self.object_dao.from_dao(state=state)
+        return self.object_dao.from_data_access_object(state=state)
 
     @classmethod
     @called_positionally

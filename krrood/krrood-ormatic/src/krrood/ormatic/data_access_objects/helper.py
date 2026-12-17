@@ -236,10 +236,10 @@ def get_alternative_mapping(
     return AlternativeMapping.class_bound_to(domain_class=original_clazz)
 
 
-def to_dao(
+def to_data_access_object(
+    *,
     source_object: Any,
     state: ToDataAccessObjectState | None = None,
-    *,
     stored_alongside: tuple[type[DerivedAssociation], ...] = (),
 ) -> DataAccessObject:
     """
@@ -251,11 +251,14 @@ def to_dao(
         converted object is built from that object and stored with it; ignored when a
         state is given, which carries its own.
     :return: The converted DAO instance.
+    :raises NoDAOFoundError: If no DAO maps the class of the object.
     """
     from krrood.ormatic.data_access_objects.to_dao import ToDataAccessObjectState
 
-    dao_clazz = get_data_access_object_class(type(source_object))
-    if dao_clazz is None:
+    data_access_object_class = get_data_access_object_class(type(source_object))
+    if data_access_object_class is None:
         raise NoDAOFoundError(obj=source_object)
     state = state or ToDataAccessObjectState(stored_alongside=stored_alongside)
-    return dao_clazz.to_dao(source_object=source_object, state=state)
+    return data_access_object_class.to_data_access_object(
+        source_object=source_object, state=state
+    )

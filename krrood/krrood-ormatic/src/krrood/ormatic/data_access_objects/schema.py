@@ -35,11 +35,9 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True, frozen=True)
 class DataAccessObjectSchema:
     """
-    Precomputed, class-level metadata used by the to_dao/from_dao hot paths.
-
-    All information in here is derived from the SQLAlchemy mapper and the generic
-    arguments of a DAO class. Computing it once per class avoids repeated mapper
-    introspection, relationship classification and MRO walks per converted instance.
+    Class-level metadata of a DAO class that the conversions to and from DAOs use,
+    derived from its SQLAlchemy mapper and generic arguments and computed once per
+    class.
     """
 
     data_columns: tuple[sqlalchemy.Column, ...]

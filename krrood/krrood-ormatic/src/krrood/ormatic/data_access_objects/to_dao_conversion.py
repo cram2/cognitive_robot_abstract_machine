@@ -12,7 +12,7 @@ from krrood.ormatic.data_access_objects.association_rows import AssociationRowWr
 from krrood.ormatic.data_access_objects.base import DomainObject
 from krrood.ormatic.data_access_objects.helper import (
     get_data_access_object_class,
-    to_dao,
+    to_data_access_object,
 )
 from krrood.ormatic.data_access_objects.relationships import (
     CollectionRelationship,
@@ -46,7 +46,7 @@ class ToDataAccessObjectConversion:
     """
 
     @classmethod
-    def to_dao(
+    def to_data_access_object(
         cls,
         *,
         source_object: DomainObject,
@@ -93,7 +93,7 @@ class ToDataAccessObjectConversion:
         )
 
         if is_entry_call:
-            cls._process_to_dao_queue(state=state)
+            cls._process_to_data_access_object_queue(state=state)
 
         return result
 
@@ -114,7 +114,9 @@ class ToDataAccessObjectConversion:
             association = association_class.from_instance(instance=source_object)
             if self.associations_in_memory is None:
                 self.associations_in_memory = []
-            self.associations_in_memory.append(to_dao(association, state))
+            self.associations_in_memory.append(
+                to_data_access_object(source_object=association, state=state)
+            )
 
     @staticmethod
     def _refuse_queries(*, source_object: Any) -> None:
@@ -126,7 +128,9 @@ class ToDataAccessObjectConversion:
             raise QueryCannotBePersisted(query=source_object)
 
     @classmethod
-    def _process_to_dao_queue(cls, *, state: ToDataAccessObjectState) -> None:
+    def _process_to_data_access_object_queue(
+        cls, *, state: ToDataAccessObjectState
+    ) -> None:
         """
         Process the work items for converting objects to DAOs.
 
@@ -214,7 +218,7 @@ class ToDataAccessObjectConversion:
         temp_dao = state.pop(source=source_object)
 
         # create dao of alternatively mapped superclass
-        parent_dao = alternative_base.original_class().to_dao(
+        parent_dao = alternative_base.original_class().to_data_access_object(
             source_object=source_object, state=state
         )
 
