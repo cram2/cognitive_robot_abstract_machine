@@ -1419,6 +1419,14 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
         return False
 
     @classproperty
+    def speech_recognition_topic(cls) -> str | None:
+        """
+        :return: The topic the speech recognition of the real robot publishes the
+            sentences it recognized on, or None if the robot recognizes no speech.
+        """
+        return None
+
+    @classproperty
     def collision_srdf_file(cls) -> Path | None:
         """
         :return: The SRDF file holding the collision configuration of this robot, such
