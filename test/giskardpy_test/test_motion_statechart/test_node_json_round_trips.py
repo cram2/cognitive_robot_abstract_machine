@@ -5,6 +5,7 @@ Every motion statechart node class sent through JSON inside a statechart.
 from __future__ import annotations
 
 import pytest
+from typing_extensions import Any
 
 from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
@@ -15,11 +16,15 @@ from giskardpy.motion_statechart import ros2_nodes
 from giskardpy.motion_statechart.tasks.drive_tasks import (
     DifferentialDriveBaseGoal,
     HolonomicBaseGoal,
+    WalkingBaseGoal,
     BaseHeading,
     BaseOrientation,
     BasePosition,
     BaseTurnTowardsGoalPosition,
     DrivenBaseTask,
+    PacedBaseOrientation,
+    PacedBasePosition,
+    PacedBaseTurnTowardsGoalPosition,
 )
 from giskardpy.motion_statechart.tasks.cartesian_tasks import (
     CartesianPoseStraight,
@@ -110,6 +115,7 @@ from giskardpy.motion_statechart.tasks.feature_functions import (
     HeightGoal,
     ReachPoint,
 )
+from giskardpy.motion_statechart.tasks.balance_tasks import CenterOfMassOverTheFeet
 from giskardpy.motion_statechart.tasks.grasp_bar import GraspBar
 from giskardpy.motion_statechart.tasks.joint_tasks import (
     JointPositionList,
@@ -124,6 +130,7 @@ from giskardpy.motion_statechart.tasks.wiggle_insert import WiggleInsert
 from giskardpy.qp.qp_controller_config import QPControllerConfig
 from semantic_digital_twin.adapters.sensors.lidar import Lidar
 from semantic_digital_twin.robots.robot_parts import MobileBase
+from semantic_digital_twin.robots.walking import StandingBalance, WalkingPace
 from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidCollisionBetweenGroups,
 )
@@ -223,8 +230,12 @@ def _joint_goal(world: World) -> JointPositionList:
     )
 
 
-def _driven_base_node(node_type: type[DrivenBaseTask], world: World) -> DrivenBaseTask:
+def _driven_base_node(
+    node_type: type[DrivenBaseTask], world: World, **parameters: Any
+) -> DrivenBaseTask:
     """
+    :param parameters: The parameters `node_type` takes beyond those of every
+        :class:`DrivenBaseTask`.
     :return: A node of `node_type` moving the base of the differential drive in `world`
         to a pose given in the drive's parent.
     """
@@ -236,6 +247,21 @@ def _driven_base_node(node_type: type[DrivenBaseTask], world: World) -> DrivenBa
         parent_T_goal_reference_frame=HomogeneousTransformationMatrix3Dimensional(
             reference_frame=_root(world)
         ),
+        **parameters,
+    )
+
+
+def _walking_pace() -> WalkingPace:
+    """
+    :return: A pace a base on legs walks up to a pose at.
+    """
+    return WalkingPace(
+        slowing_rate=1.0,
+        slowest_speed=0.1,
+        fastest_speed=0.4,
+        slowest_turn=0.2,
+        fastest_turn=0.6,
+        arrival_tolerance=0.05,
     )
 
 
@@ -417,6 +443,33 @@ def _cartesian_cases() -> list[NodeRoundTripCase]:
                 BaseOrientation,
                 BaseHeading,
                 BaseTurnTowardsGoalPosition,
+            ]
+        ],
+        NodeRoundTripCase(
+            node_type=WalkingBaseGoal,
+            build_nodes=lambda world: [
+                WalkingBaseGoal(
+                    mobile_base=world.get_semantic_annotations_by_type(
+                        semantic_annotation_type=MobileBase
+                    )[0],
+                    goal_pose=_pose(world),
+                    pace=_walking_pace(),
+                )
+            ],
+            world_fixture=WorldFixture.CYLINDER_BOT_DIFF_WORLD,
+        ),
+        *[
+            NodeRoundTripCase(
+                node_type=node_type,
+                build_nodes=lambda world, node_type=node_type: [
+                    _driven_base_node(node_type, world, pace=_walking_pace())
+                ],
+                world_fixture=WorldFixture.CYLINDER_BOT_DIFF_WORLD,
+            )
+            for node_type in [
+                PacedBasePosition,
+                PacedBaseOrientation,
+                PacedBaseTurnTowardsGoalPosition,
             ]
         ],
         NodeRoundTripCase(
@@ -842,6 +895,22 @@ def _joint_and_base_cases() -> list[NodeRoundTripCase]:
         NodeRoundTripCase(
             node_type=JointPositionList,
             build_nodes=lambda world: [_joint_goal(world)],
+            world_fixture=WorldFixture.PR2_WORLD,
+        ),
+        NodeRoundTripCase(
+            node_type=CenterOfMassOverTheFeet,
+            build_nodes=lambda world: [
+                CenterOfMassOverTheFeet(
+                    robot_root=_robot(world).root,
+                    feet=[world.get_body_by_name(name="r_gripper_palm_link")],
+                    balance=StandingBalance(
+                        foot_names=["r_gripper_palm_link"],
+                        support_margin=0.05,
+                        maximal_center_of_mass_speed=0.1,
+                        maximal_center_of_mass_acceleration=0.5,
+                    ),
+                )
+            ],
             world_fixture=WorldFixture.PR2_WORLD,
         ),
         NodeRoundTripCase(
