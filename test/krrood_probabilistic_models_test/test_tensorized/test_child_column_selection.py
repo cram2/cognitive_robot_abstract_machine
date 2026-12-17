@@ -88,6 +88,29 @@ def test_selection_reads_only_the_child_nodes_of_edges(
     assert selection.edges.shape.number_of_columns == 4
 
 
+def test_the_values_of_a_single_child_layer_are_read_without_a_copy(wide_layer):
+    """
+    A product layer that reads every node of its only child layer reads the result of
+    that layer itself.
+    """
+    number_of_children = wide_layer.number_of_nodes
+    product = ProductLayer.from_edges(
+        child_layers=[wide_layer],
+        edges=InnerLayerEdges(
+            nodes=np.zeros(number_of_children, dtype=np.int64),
+            child_layer_indices=np.zeros(number_of_children, dtype=np.int64),
+            child_nodes=np.arange(number_of_children),
+        ),
+        number_of_nodes=1,
+    )
+    selection = product.edges.child_column_selection(
+        child_layer_sizes=(number_of_children,)
+    )
+    values = np.zeros((2, number_of_children))
+
+    assert selection.read_child_values(child_values=[values]) is values
+
+
 def test_products_multiply_the_read_child_nodes(product, wide_layer, narrow_layer):
     """
     The log-likelihood of every product is the sum of those of its factors.

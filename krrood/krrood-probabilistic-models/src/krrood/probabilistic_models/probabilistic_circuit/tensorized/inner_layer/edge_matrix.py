@@ -304,15 +304,14 @@ class ChildColumnSelection:
         :return: The values of the read nodes, joined in the order of the child layers,
             the columns of :attr:`edges` in the last axis.
         """
-        return array_namespace(*child_values).concat(
-            [
+        return self.edges.joined_along_last_axis(
+            parts=[
                 read_nodes.values_of_read_nodes(
                     values=values,
                     structure_array_copies=self.edges.structure_array_copies,
                 )
                 for values, read_nodes in zip(child_values, self.read_child_nodes)
-            ],
-            axis=-1,
+            ]
         )
 
 
@@ -409,6 +408,18 @@ class EdgeMatrix(ABC):
         :return: The value of the node of every edge, as this matrix stores values.
         """
         raise NotImplementedError
+
+    @staticmethod
+    def joined_along_last_axis(*, parts: list[BackendArray]) -> BackendArray:
+        """
+        :param parts: Arrays of one backend, at least one, such as the values of every
+            child layer.
+        :return: The parts one after another in the last axis; a single part itself,
+            without a copy.
+        """
+        if len(parts) == 1:
+            return parts[0]
+        return array_namespace(*parts).concat(parts, axis=-1)
 
     @abstractmethod
     def reduce_by_row(
@@ -1554,7 +1565,7 @@ class BlockEdgeMatrix(EdgeMatrix):
                     device=array_api_compat.device(values),
                 )
             ]
-        result = reduced[0] if len(reduced) == 1 else namespace.concat(reduced, axis=-1)
+        result = self.joined_along_last_axis(parts=reduced)
         if self.reduces_nodes_in_order:
             return result
         return self.structure_array_copies.values_at_positions(

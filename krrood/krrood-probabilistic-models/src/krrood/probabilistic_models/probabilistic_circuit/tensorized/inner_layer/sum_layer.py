@@ -457,18 +457,6 @@ class SumLayer(HasParameterArrays, InnerLayer):
 
     # %% queries
 
-    def values_of_child_nodes(
-        self, *, child_results: list[SampleNodeValues]
-    ) -> SampleNodeValues:
-        """
-        :param child_results: The result per child layer, shape (..., #child nodes).
-        :return: The results of the nodes of all child layers, in the order of the
-            columns of :attr:`edges`, in the last axis.
-        """
-        if len(child_results) == 1:
-            return child_results[0]
-        return self.namespace.concat(child_results, axis=-1)
-
     def _weighted_forward(
         self, *, child_results: list[SampleNodeValues]
     ) -> SampleNodeValues:
@@ -480,7 +468,7 @@ class SumLayer(HasParameterArrays, InnerLayer):
         :return: The result for the nodes of this layer, shape (..., #nodes).
         """
         return self.edges.reduce_child_values_by_row(
-            values=self.values_of_child_nodes(child_results=child_results),
+            values=self.edges.joined_along_last_axis(parts=child_results),
             reduction=RowReduction.SUM,
             weighting=EdgeWeighting(
                 stored=self.normalized_weights, combination=RowReduction.PRODUCT
@@ -512,7 +500,7 @@ class SumLayer(HasParameterArrays, InnerLayer):
         :return: The log-result of the nodes of this layer with shape (..., #nodes).
         """
         return self.edges.log_weighted_means_by_row(
-            values=self.values_of_child_nodes(child_results=child_results),
+            values=self.edges.joined_along_last_axis(parts=child_results),
             log_weights=self.log_weights,
         )
 
