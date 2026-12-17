@@ -44,6 +44,8 @@ class VisualizationExecutorExtension(TickingExecutorExtension):
         """
         Register compiled output targets after
         :meth:`~cramph.executor.ExecutorExtension.after_compile`.
+
+        :param executor: Executor whose compiled graph defines the active pipeline views.
         """
         self.visualization.sync_pipelines(
             pipelines=executor.statechart.get_nodes_by_type(
@@ -56,6 +58,8 @@ class VisualizationExecutorExtension(TickingExecutorExtension):
         """
         Deliver queued input at
         :meth:`~cramph.executor.TickingExecutorExtension.before_tick`.
+
+        :param executor: Executor about to advance the perception chart.
         """
         self.visualization.deliver_inputs()
 
@@ -63,6 +67,8 @@ class VisualizationExecutorExtension(TickingExecutorExtension):
         """
         Publish pending redraws at
         :meth:`~cramph.executor.TickingExecutorExtension.after_tick`.
+
+        :param executor: Executor whose latest tick has settled.
         """
         self.visualization.publish_pending()
 
@@ -99,6 +105,8 @@ class ManualRestartExtension(TickingExecutorExtension):
     def before_tick(self, *, executor: StatechartExecutor) -> None:
         """
         Apply a pending manual restart at :meth:`TickingExecutorExtension.before_tick`.
+
+        :param executor: Executor about to advance the perception chart.
         """
         if self.stop_requested is not None and self.stop_requested():
             return
@@ -130,6 +138,8 @@ class ViewerExecutorExtension(TickingExecutorExtension):
     def after_tick(self, *, executor: StatechartExecutor) -> None:
         """
         Update the local views at :meth:`TickingExecutorExtension.after_tick`.
+
+        :param executor: Executor whose latest tick has settled.
         """
         world = executor.context.world
         if (

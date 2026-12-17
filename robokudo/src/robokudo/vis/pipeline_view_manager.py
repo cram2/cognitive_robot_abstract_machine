@@ -12,7 +12,7 @@ import shutil
 import subprocess
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 from functools import partial
 
 import cv2
@@ -92,6 +92,8 @@ class PipelineView:
     def update_snapshot(self, *, snapshot: PipelineSnapshot) -> None:
         """
         Keep the selected annotator if the new snapshot contains its visualization.
+
+        :param snapshot: Latest publication for this pipeline view.
         """
         self.snapshot = snapshot
         if not snapshot.last_run_failed and self.selected_visualization is None:
@@ -111,6 +113,9 @@ class PipelineView:
     def select_relative_annotator(self, *, offset: int) -> None:
         """
         Move the selection relative to the current annotator with wraparound.
+
+        :param offset: Signed number of positions to move through the available
+            drawings.
         """
         selected = self.selected_visualization
         if selected is None or self.snapshot is None:
@@ -158,6 +163,10 @@ class RosImageOutputs:
     ) -> str:
         """
         Resolve the ROS path for the selected image or a specific annotator.
+
+        :param pipeline_view_name: Unique pipeline name used as the topic prefix.
+        :param annotator_view_name: Specific output to publish, or None for the current
+            selection.
         """
         if annotator_view_name is None:
             return f"{pipeline_view_name}/output_image"
@@ -166,6 +175,9 @@ class RosImageOutputs:
     def publish(self, *, topic: str, pixels: NDArray[np.generic]) -> None:
         """
         Publish pixels, creating the topic when an annotator first provides an image.
+
+        :param topic: Relative ROS topic for this image.
+        :param pixels: Original image pixels in the annotator’s encoding.
         """
         if topic not in self._publishers:
             self._publishers[topic] = self.node.create_publisher(Image, topic, 10)
@@ -174,12 +186,33 @@ class RosImageOutputs:
     def retain_topics(self, *, topics: set[str]) -> None:
         """
         Release publishers whose topics are absent from the current view.
+
+        :param topics: Image topics still represented in the active views.
         """
         for topic in self._publishers.keys() - topics:
             self.node.destroy_publisher(self._publishers.pop(topic))
 
 
 # %% Viewer service
+
+
+class ViewerKey(IntEnum):
+    """
+    Keyboard codes accepted from the different OpenCV window backends.
+    """
+
+    ESCAPE = 27
+    SPACE = ord(" ")
+    LEFT = 81
+    RIGHT = 83
+    LEFT_X11 = 65361
+    RIGHT_X11 = 65363
+    LEFT_WINDOWS = 2424832
+    RIGHT_WINDOWS = 2555904
+    PREVIOUS = ord("p")
+    NEXT = ord("n")
+    PREVIOUS_ALTERNATIVE = ord("j")
+    NEXT_ALTERNATIVE = ord("k")
 
 
 class WaitingScreenText(StrEnum):
@@ -304,6 +337,8 @@ class PipelineViewManager:
     def _publish_annotator_images(self, *, snapshot: PipelineSnapshot) -> None:
         """
         Publish each annotator's original image once per pipeline snapshot.
+
+        :param snapshot: Newly committed images for one pipeline.
         """
         for annotator_visualization in snapshot.visualizations:
             self.ros_images.publish(
@@ -322,6 +357,9 @@ class PipelineViewManager:
     ) -> None:
         """
         Show the selected annotator's image or the waiting screen.
+
+        :param view: Pipeline view that owns the windows.
+        :param annotator_visualization: Selected drawing, or None to clear the view.
         """
         if annotator_visualization is None:
             image = np.zeros((96, 360, 3), dtype=np.uint8)
@@ -384,6 +422,9 @@ class PipelineViewManager:
     ) -> None:
         """
         Update the Open3D window using the selected annotator's geometry.
+
+        :param view: Pipeline view that owns the windows.
+        :param annotator_visualization: Selected drawing, or None to clear the view.
         """
         name = view.pipeline_view_name
         if name not in self._geometry_viewers:
@@ -468,17 +509,32 @@ class PipelineViewManager:
     def handle_key(self, *, view: PipelineView, key: int) -> None:
         """
         Apply viewer controls or queue the remaining key for the annotator.
+
+        :param view: Pipeline view receiving keyboard input.
+        :param key: Key code returned by OpenCV.
         """
-        if key == 27:
+        if key == ViewerKey.ESCAPE:
             self.stop_requested = True
             return
-        if key in (81, 65361, 2424832, ord("p"), ord("j")):
+        if key in (
+            ViewerKey.LEFT,
+            ViewerKey.LEFT_X11,
+            ViewerKey.LEFT_WINDOWS,
+            ViewerKey.PREVIOUS,
+            ViewerKey.PREVIOUS_ALTERNATIVE,
+        ):
             view.select_relative_annotator(offset=-1)
             return
-        if key in (83, 65363, 2555904, ord("n"), ord("k")):
+        if key in (
+            ViewerKey.RIGHT,
+            ViewerKey.RIGHT_X11,
+            ViewerKey.RIGHT_WINDOWS,
+            ViewerKey.NEXT,
+            ViewerKey.NEXT_ALTERNATIVE,
+        ):
             view.select_relative_annotator(offset=1)
             return
-        if self.manual and key == ord(" "):
+        if self.manual and key == ViewerKey.SPACE:
             self.visualization.request_trigger(
                 pipeline_view_name=view.pipeline_view_name
             )
@@ -490,6 +546,13 @@ class PipelineViewManager:
     ) -> None:
         """
         Forward a mouse event using the selection at the time of the event.
+
+        :param name: Pipeline view bound to the OpenCV window.
+        :param event: OpenCV mouse event code.
+        :param x: Horizontal pixel coordinate.
+        :param y: Vertical pixel coordinate.
+        :param flags: Button and modifier state.
+        :param param: User data supplied by OpenCV.
         """
         self._mouse_pipeline = name
         self._queue_input(
@@ -500,6 +563,9 @@ class PipelineViewManager:
     def _queue_input(self, *, view: PipelineView, event: KeyInput | MouseInput) -> None:
         """
         Address input to the annotator whose visualization was visible at the time.
+
+        :param view: View whose current selection identifies the recipient.
+        :param event: Input captured while that selection was visible.
         """
         annotator_visualization = view.selected_visualization
         if annotator_visualization is not None and view.snapshot is not None:
@@ -512,6 +578,9 @@ class PipelineViewManager:
     def _close_windows(self, *, name: str, view: PipelineView) -> None:
         """
         Release the desktop windows for a pipeline whose view has closed.
+
+        :param name: Pipeline identifier used to track rendering resources.
+        :param view: View whose windows should be released.
         """
         self._selection_drawn.pop(name, None)
         if view.window_title in self._windows:
@@ -524,6 +593,8 @@ class PipelineViewManager:
     def _close_pipeline_view(self, *, name: str) -> None:
         """
         Release a removed pipeline's view.
+
+        :param name: Pipeline identifier retired from the compiled chart.
         """
         self._close_windows(name=name, view=self._views.pop(name))
 

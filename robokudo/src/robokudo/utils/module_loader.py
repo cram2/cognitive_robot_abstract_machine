@@ -177,6 +177,9 @@ class ModuleLoader:
     ) -> StatechartAnalysisEngine:
         """
         Load a native engine descriptor from the package's analysis engines.
+
+        :param ros_package_name: ROS package providing the analysis engine descriptor.
+        :param module_name: Descriptor module within the package’s analysis engines.
         """
         descriptor = self._load_module(
             ros_package_name=ros_package_name,

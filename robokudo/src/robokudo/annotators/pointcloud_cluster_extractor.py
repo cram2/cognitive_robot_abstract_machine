@@ -235,8 +235,11 @@ class PointCloudClustering:
     def select_points(
         self, *, plane_model: Plane, cloud: open3d.geometry.PointCloud
     ) -> AbovePlanePoints:
-        """Select non-plane points inside the search volume above the plane.
+        """
+        Select non-plane points inside the search volume above the plane.
 
+        :param plane_model: Support plane with inlier indices into the supplied cloud.
+        :param cloud: Point cloud used to fit the support plane.
         :raises PointCloudTooSmallForClustering: The volume contains too few points.
         """
         plane_cloud = cloud.select_by_index(plane_model.inliers)
@@ -294,8 +297,12 @@ class PointCloudClustering:
         get_output: Callable[[], AnnotatorOutputStruct],
         annotation_source: str,
     ) -> bool:
-        """Record object hypotheses and prepare cluster geometry and image overlays.
+        """
+        Record object hypotheses and prepare cluster geometry and image overlays.
 
+        :param cas: CAS containing the plane and receiving object hypotheses.
+        :param get_output: Supplies the visualization destination when clusters are available.
+        :param annotation_source: Annotator name recorded on the object hypotheses.
         :return: Whether any clusters met the configured point-count threshold.
         :raises PlaneModelMissing: No plane was annotated in the CAS.
         :raises PointCloudTooSmallForClustering: The volume contains too few points.
@@ -439,7 +446,12 @@ class PointCloudClusterExtractor(
         list[int],
         open3d.geometry.PointCloud,
     ]:
-        """Return the plane box, search volume, selected points, indices and outliers."""
+        """
+        Return the plane box, search volume, selected points, indices and outliers.
+
+        :param plane_model: Support plane with inlier indices into the supplied cloud.
+        :param cloud: Point cloud used to fit the support plane.
+        """
         points = PointCloudClustering(
             parameters=self.descriptor.parameters
         ).select_points(plane_model=plane_model, cloud=cloud)

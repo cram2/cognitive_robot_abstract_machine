@@ -94,7 +94,11 @@ class RGBDPointCloudBuilder:
     """Farthest depth in meters retained in the cloud."""
 
     def populate_cas(self, *, cas: CAS) -> ReconstructedFrame:
-        """Store the cloud and its resolution-specific camera model in the CAS."""
+        """
+        Store the cloud and its resolution-specific camera model in the CAS.
+
+        :param cas: Calibrated RGB-D acquisition that receives the reconstructed cloud.
+        """
         depth = cas.get(view_name=CASViews.DEPTH_IMAGE)
         color = cas.get(view_name=CASViews.COLOR_IMAGE)
         ratio = cas.color_to_depth_ratio
@@ -167,7 +171,11 @@ class ImagePreprocessorAnnotator(BaseAnnotator[ImagePreprocessorDescriptor]):
         DEPTH = "depth"
 
         def select_for_key(self, *, key: int) -> ImagePreprocessorAnnotator.ViewMode:
-            """Select color with 1 or depth with 2, keeping the mode for other keys."""
+            """
+            Select color with 1 or depth with 2, keeping the mode for other keys.
+
+            :param key: Viewer key code requesting a display mode.
+            """
             if key == ImageViewKey.COLOR:
                 return self.COLOR
             if key == ImageViewKey.DEPTH:

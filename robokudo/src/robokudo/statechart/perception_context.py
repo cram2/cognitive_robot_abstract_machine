@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from collections import deque
+from contextlib import ExitStack
 from dataclasses import dataclass, field, replace
 
 from cramph.context import ContextExtension
@@ -39,9 +40,16 @@ class PerceptionContext(ContextExtension):
         statechart and are never serialized with it; a pipeline only names its camera.
     """
 
-    camera_interfaces: dict[str, CameraInterface]
+    camera_interfaces: dict[str, CameraInterface] = field(default_factory=dict)
     """
     The interface of every camera the pipelines can read, under the camera's name.
+    """
+
+    _camera_cleanup: ExitStack = field(
+        default_factory=ExitStack, init=False, repr=False
+    )
+    """
+    Cleanup for cameras created by the analysis engine during this session.
     """
 
     _cas_by_pipeline: dict[PerceptionPipeline, CAS] = field(
@@ -87,6 +95,23 @@ class PerceptionContext(ContextExtension):
         :param pipeline: The pipeline whose CAS is dropped.
         """
         self._cas_by_pipeline.pop(pipeline, None)
+
+    def register_camera(self, *, camera_name: str, camera: CameraInterface) -> None:
+        """
+        Take ownership of a camera until the session closes.
+
+        :param camera_name: Name used by the pipelines that read this camera.
+        :param camera: Newly created interface to close even if startup fails.
+        """
+        self._camera_cleanup.callback(camera.close)
+        self.camera_interfaces[camera_name] = camera
+
+    def close_cameras(self) -> None:
+        """
+        Release registered cameras and clear the session's camera lookup.
+        """
+        self.camera_interfaces.clear()
+        self._camera_cleanup.close()
 
     def find_camera_interface(self, *, camera_name: str) -> CameraInterface:
         """
@@ -164,6 +189,9 @@ class PerceptionVisualizationContext(ContextExtension):
     def reserve_view_name(*, name: str, used: set[str]) -> str:
         """
         Allocate a view name that can also be used as a ROS topic component.
+
+        :param name: Requested display name before ROS topic normalization.
+        :param used: Session names to avoid and extend with the allocated name.
         """
         base = re.sub(r"[^a-zA-Z0-9_]", "_", name)
         if not base or base[0].isdigit():
@@ -181,6 +209,9 @@ class PerceptionVisualizationContext(ContextExtension):
     ) -> None:
         """
         Register newly compiled nodes and retire views for removed nodes.
+
+        :param pipelines: Pipelines present after compilation.
+        :param annotators: Compiled annotators belonging to those pipelines.
         """
         self.pipelines = {
             pipeline: self.pipelines[pipeline]
@@ -218,6 +249,43 @@ class PerceptionVisualizationContext(ContextExtension):
                     ),
                 )
 
+    def start_pipeline(self, *, pipeline: PerceptionPipeline) -> None:
+        """
+        Begin collecting a fresh visualization while keeping the previous snapshot
+        visible.
+
+        :param pipeline: Pipeline starting a new pass.
+        """
+        self.pipelines[pipeline].start_run()
+
+    def finish_pipeline(self, *, pipeline: PerceptionPipeline) -> None:
+        """
+        Publish completed passes and invalidate input after failure or interruption.
+
+        :param pipeline: Pipeline whose terminal state determines the final redraw.
+        """
+        outcome = pipeline.life_cycle_state
+        if outcome != LifeCycleValue.SUCCEEDED:
+            self.reset_pipeline(pipeline=pipeline)
+        if outcome in (LifeCycleValue.SUCCEEDED, LifeCycleValue.FAILED):
+            self.request_redraw(pipeline=pipeline)
+
+    def reset_pipeline(self, *, pipeline: PerceptionPipeline) -> None:
+        """
+        Stop accepting input for the previous pass.
+
+        :param pipeline: Pipeline being reset before its next start.
+        """
+        self.pipelines[pipeline].accepts_input = False
+
+    def request_redraw(self, *, pipeline: PerceptionPipeline) -> None:
+        """
+        Schedule publication after the current tick settles.
+
+        :param pipeline: Pipeline whose current outputs should be captured.
+        """
+        self.pipelines[pipeline].redraw_requested = True
+
     def store_annotator_visualization(
         self,
         *,
@@ -227,6 +295,10 @@ class PerceptionVisualizationContext(ContextExtension):
     ) -> None:
         """
         Keep the annotator's completed visualization until the next redraw.
+
+        :param pipeline: Pipeline that owns the current pass.
+        :param annotator: Source of the drawing and target of subsequent input.
+        :param buffer: Completed image and geometry for the next snapshot.
         """
         output = self.pipelines[pipeline]
         if annotator not in output.annotator_view_names:
@@ -263,6 +335,10 @@ class PerceptionVisualizationContext(ContextExtension):
     ) -> None:
         """
         Remember the exact displayed target of an annotator event.
+
+        :param snapshot: Publication visible when the event occurred.
+        :param annotator_view_name: Selected annotator within that publication.
+        :param event: Keyboard or mouse input to deliver before the next tick.
         """
         self._inputs.append(
             AnnotatorInput(
@@ -290,6 +366,8 @@ class PerceptionVisualizationContext(ContextExtension):
     def request_trigger(self, *, pipeline_view_name: str) -> None:
         """
         Queue a request for the selected pipeline to run again.
+
+        :param pipeline_view_name: View from which the user requested another pass.
         """
         self._triggers.add(pipeline_view_name)
 

@@ -21,13 +21,15 @@ from std_msgs.msg import String
 from std_srvs.srv import Trigger
 from typing_extensions import TYPE_CHECKING
 
+from robokudo.descriptors.analysis_engines import statechart_rgbd_demo
 from robokudo.descriptors.analysis_engines.statechart_rgbd_demo import AnalysisEngine
+from robokudo.io import camera_interface
 from robokudo.scripts.statechart_main import ShutdownSignalHandler
 from robokudo.statechart.analysis_engine import (
     StatechartAnalysisEngine,
-    StatechartEngine,
 )
 from robokudo.statechart.executor import PerceptionExecutor
+from robokudo.statechart.perception_context import PerceptionContext
 from robokudo.statechart.process import StatechartRoboKudo
 
 from ..dataset.camera_mimics import CameraDeliveringFramesOfTheTest, CameraName
@@ -40,7 +42,9 @@ from ._annotator_mimics import (
 
 if TYPE_CHECKING:
     from rclpy.node import Node
-    from semantic_digital_twin.world import World
+    from types import ModuleType
+    from cramph.context import StatechartContext
+    from robokudo.statechart.nodes import PerceptionPipeline
 
     from .._perception_world import SharedWorld
 
@@ -58,15 +62,16 @@ class EngineReportingAnOutcome(StatechartAnalysisEngine):
     Whether the annotator can finish the pass.
     """
 
-    def build(self, *, world: World) -> StatechartEngine:
-        return StatechartEngine(
-            pipeline=pipeline_reading_the_camera_of_the_test(
-                nodes=[
-                    NodeReplacingItsPipelinesCas(),
-                    AnnotatorRecordingItsCAS(annotation_succeeds=self.succeeds),
-                ]
-            ),
-            cameras={CameraName.CAMERA_OF_THE_TEST: CameraDeliveringFramesOfTheTest()},
+    def build(self, *, context: StatechartContext) -> PerceptionPipeline:
+        context.require_extension(extension_type=PerceptionContext).register_camera(
+            camera_name=CameraName.CAMERA_OF_THE_TEST,
+            camera=CameraDeliveringFramesOfTheTest(),
+        )
+        return pipeline_reading_the_camera_of_the_test(
+            nodes=[
+                NodeReplacingItsPipelinesCas(),
+                AnnotatorRecordingItsCAS(annotation_succeeds=self.succeeds),
+            ]
         )
 
 
@@ -94,6 +99,33 @@ def test_shutdown_signal_reaches_the_process(
 
 
 # %% Public process lifecycle
+
+
+@pytest.mark.parametrize(
+    ("module", "constructor"),
+    [
+        (camera_interface, "ApproximateTimeSynchronizer"),
+        (statechart_rgbd_demo, "PerceptionPipeline"),
+    ],
+)
+def test_rgbd_startup_releases_subscriptions_during_construction(
+    *, node: Node, monkeypatch: pytest.MonkeyPatch, module: ModuleType, constructor: str
+) -> None:
+    """
+    A failure while building either the camera or the pipeline releases its
+    subscriptions.
+    """
+    original_subscriptions = tuple(node.subscriptions)
+    process = StatechartRoboKudo(
+        node=node,
+        analysis_engine=AnalysisEngine(),
+        include_gui=False,
+        world_discovery_timeout=0,
+    )
+    monkeypatch.setattr(module, constructor, Mock(side_effect=AnnotationError()))
+    with pytest.raises(AnnotationError):
+        process.start()
+    assert tuple(node.subscriptions) == original_subscriptions
 
 
 def test_rgbd_process_releases_camera_subscriptions_after_each_close(

@@ -49,7 +49,13 @@ class AnnotatorVisualizationSnapshot:
     def capture(
         cls, *, annotator_view_name: str, name: str, output: AnnotatorOutputStruct
     ) -> AnnotatorVisualizationSnapshot:
-        """Capture an annotator's image and geometry for publication."""
+        """
+        Capture an annotator's image and geometry for publication.
+
+        :param annotator_view_name: Stable selection name within the pipeline.
+        :param name: Display label of the source annotator.
+        :param output: Completed drawing to detach from the running pipeline.
+        """
         pixels = output.image.copy()
         pixels.setflags(write=False)
         geometries = output.geometries
@@ -70,7 +76,11 @@ class AnnotatorVisualizationSnapshot:
 
     @staticmethod
     def _capture_drawable(*, drawable: dict[str, Any]) -> Mapping[str, Any]:
-        """Detach a drawable while retaining its Open3D rendering material."""
+        """
+        Detach a drawable while retaining its Open3D rendering material.
+
+        :param drawable: Open3D drawing specification, including any material.
+        """
         material = drawable.get("material")
         # Open3D material records do not support Python's copy protocol.
         memo = {id(material): material} if isinstance(material, MaterialRecord) else {}
@@ -189,7 +199,11 @@ class PipelineOutput:
         self.redraw_requested = False
 
     def publish(self, *, failed: bool = False) -> None:
-        """Publish the current output or an empty snapshot for a failed run."""
+        """
+        Publish the current output or an empty snapshot for a failed run.
+
+        :param failed: Whether to clear previous results and display the failure notice.
+        """
         self.snapshot = PipelineSnapshot(
             pipeline_view_name=self.pipeline_view_name,
             run_number=self.run_number,
@@ -210,6 +224,8 @@ class PipelineOutput:
     def deliver_input(self, *, addressed: AnnotatorInput) -> None:
         """
         Deliver input for the displayed run or a key the annotator accepts across runs.
+
+        :param addressed: Event tagged with the displayed run and selected annotator.
         """
         if not self.accepts_input:
             return

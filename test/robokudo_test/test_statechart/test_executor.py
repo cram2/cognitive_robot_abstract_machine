@@ -10,15 +10,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import pytest
-from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.exceptions import DuplicateContextExtensionError
 from cramph.executor import TickingExecutorExtension
-from semantic_digital_twin.world import World
 
-from robokudo.statechart.analysis_engine import StatechartEngine
 from robokudo.statechart.executor import PerceptionExecutor
-from robokudo.statechart.nodes import CameraReaderNode
+from robokudo.statechart.nodes import CameraReaderNode, PerceptionPipeline
 from robokudo.statechart.perception_context import (
     PerceptionContext,
     PerceptionVisualizationContext,
@@ -28,42 +25,38 @@ from ..dataset.camera_mimics import CameraDeliveringFramesOfTheTest, CameraName
 from ._annotator_mimics import (
     AnnotatorRecordingItsCAS,
     SwitchSetByTheTest,
+    camera_context,
     compile_perception_executor,
     pipeline_reading_the_camera_of_the_test,
     tick_until,
 )
 
-# %% an engine on the camera of the test
+# %% Test pipeline
 
 
-def create_engine_annotating_frames(
-    *, camera: CameraDeliveringFramesOfTheTest, annotator: AnnotatorRecordingItsCAS
-) -> StatechartEngine:
+def create_annotating_pipeline(
+    *, annotator: AnnotatorRecordingItsCAS
+) -> PerceptionPipeline:
     """
-    :return: An engine whose pipeline reads a frame of `camera` and lets `annotator`
-        annotate it.
+    Read a frame from the test camera and annotate it once per pass.
     """
-    return StatechartEngine(
-        pipeline=pipeline_reading_the_camera_of_the_test(
-            nodes=[CameraReaderNode(), annotator]
-        ),
-        cameras={CameraName.CAMERA_OF_THE_TEST: camera},
+    return pipeline_reading_the_camera_of_the_test(
+        nodes=[CameraReaderNode(), annotator]
     )
 
 
 # %% cameras
 
 
-def test_pipelines_read_the_cameras_of_the_executor(
+def test_pipelines_read_cameras_registered_in_the_context(
     camera_of_the_test: CameraDeliveringFramesOfTheTest,
 ) -> None:
     """
-    The perception context of the executor holds the cameras the executor was given.
+    Compilation preserves the camera registered in the perception context.
     """
     executor = compile_perception_executor(
-        engine=create_engine_annotating_frames(
-            camera=camera_of_the_test, annotator=AnnotatorRecordingItsCAS()
-        ),
+        context=camera_context(camera=camera_of_the_test),
+        pipeline=create_annotating_pipeline(annotator=AnnotatorRecordingItsCAS()),
         visualization=PerceptionVisualizationContext(),
     )
 
@@ -89,17 +82,18 @@ def test_a_statechart_running_once_ends_after_one_frame(
     annotated one frame.
     """
     annotator = AnnotatorRecordingItsCAS()
-    engine = create_engine_annotating_frames(
-        camera=camera_of_the_test, annotator=annotator
-    )
+    pipeline = create_annotating_pipeline(annotator=annotator)
     executor = compile_perception_executor(
-        engine=engine, visualization=PerceptionVisualizationContext(), once=True
+        context=camera_context(camera=camera_of_the_test),
+        pipeline=pipeline,
+        visualization=PerceptionVisualizationContext(),
+        once=True,
     )
     camera_of_the_test.has_unread_frame = True
 
     executor.execute()
 
-    assert engine.pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
+    assert pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
     assert annotator.annotated_cas_instances == camera_of_the_test.filled_cas_instances
     assert len(annotator.annotated_cas_instances) == 1
 
@@ -112,11 +106,11 @@ def test_a_continuous_statechart_annotates_the_next_frame_after_each_run(
     next frame.
     """
     annotator = AnnotatorRecordingItsCAS()
-    engine = create_engine_annotating_frames(
-        camera=camera_of_the_test, annotator=annotator
-    )
+    pipeline = create_annotating_pipeline(annotator=annotator)
     executor = compile_perception_executor(
-        engine=engine, visualization=PerceptionVisualizationContext()
+        context=camera_context(camera=camera_of_the_test),
+        pipeline=pipeline,
+        visualization=PerceptionVisualizationContext(),
     )
     for _ in range(2):
         camera_of_the_test.has_unread_frame = True
@@ -124,7 +118,7 @@ def test_a_continuous_statechart_annotates_the_next_frame_after_each_run(
             statechart_executor=executor,
             condition=lambda: (
                 not camera_of_the_test.has_unread_frame
-                and engine.pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
+                and pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
             ),
         )
 
@@ -138,23 +132,21 @@ def test_a_continuous_statechart_honors_the_engines_reset_condition(
     """
     An engine can reset a pass while its own monitor is running.
     """
-    engine = create_engine_annotating_frames(
-        camera=camera_of_the_test, annotator=AnnotatorRecordingItsCAS()
-    )
+    pipeline = create_annotating_pipeline(annotator=AnnotatorRecordingItsCAS())
     reset_monitor = SwitchSetByTheTest()
-    engine.pipeline.nodes.insert(0, reset_monitor)
-    engine.pipeline.reset_condition = reset_monitor.observes_true
+    pipeline.nodes.insert(0, reset_monitor)
+    pipeline.reset_condition = reset_monitor.observes_true
     executor = compile_perception_executor(
-        engine=engine, visualization=PerceptionVisualizationContext()
+        context=camera_context(camera=camera_of_the_test),
+        pipeline=pipeline,
+        visualization=PerceptionVisualizationContext(),
     )
     try:
-        assert engine.pipeline.life_cycle_state == LifeCycleValue.RUNNING
+        assert pipeline.life_cycle_state == LifeCycleValue.RUNNING
         reset_monitor.observation = ObservationStateValue.TRUE
         tick_until(
             statechart_executor=executor,
-            condition=lambda: (
-                engine.pipeline.life_cycle_state == LifeCycleValue.NOT_STARTED
-            ),
+            condition=lambda: pipeline.life_cycle_state == LifeCycleValue.NOT_STARTED,
         )
     finally:
         executor.finish_run()
@@ -169,9 +161,8 @@ def test_a_stop_request_ends_a_statechart_that_never_ends(
     stop_after_ticks = 3
     executor = None
     executor = compile_perception_executor(
-        engine=create_engine_annotating_frames(
-            camera=camera_of_the_test, annotator=AnnotatorRecordingItsCAS()
-        ),
+        context=camera_context(camera=camera_of_the_test),
+        pipeline=create_annotating_pipeline(annotator=AnnotatorRecordingItsCAS()),
         visualization=PerceptionVisualizationContext(),
         stop_requested=lambda: (
             executor is not None and executor.tick_count >= stop_after_ticks
@@ -194,9 +185,8 @@ def test_a_stop_request_ends_tick_until_end_before_its_tick_limit(
     stop_after_ticks = 3
     executor = None
     executor = compile_perception_executor(
-        engine=create_engine_annotating_frames(
-            camera=camera_of_the_test, annotator=AnnotatorRecordingItsCAS()
-        ),
+        context=camera_context(camera=camera_of_the_test),
+        pipeline=create_annotating_pipeline(annotator=AnnotatorRecordingItsCAS()),
         visualization=PerceptionVisualizationContext(),
         stop_requested=lambda: (
             executor is not None and executor.tick_count >= stop_after_ticks
@@ -218,9 +208,8 @@ def test_shutdown_can_finish_on_the_last_allowed_tick(
     stop_after_ticks = 3
     executor = None
     executor = compile_perception_executor(
-        engine=create_engine_annotating_frames(
-            camera=camera_of_the_test, annotator=AnnotatorRecordingItsCAS()
-        ),
+        context=camera_context(camera=camera_of_the_test),
+        pipeline=create_annotating_pipeline(annotator=AnnotatorRecordingItsCAS()),
         visualization=PerceptionVisualizationContext(),
         stop_requested=lambda: (
             executor is not None and executor.tick_count >= stop_after_ticks
@@ -236,21 +225,15 @@ def test_shutdown_can_finish_on_the_last_allowed_tick(
     assert executor.tick_count == shutdown_tick
 
 
-def test_an_executor_refuses_a_context_that_already_holds_cameras(
+def test_a_second_camera_registry_cannot_replace_the_first(
     camera_of_the_test: CameraDeliveringFramesOfTheTest,
 ) -> None:
     """
-    The executor's cameras never silently give way to cameras its context already holds.
+    A second perception extension cannot silently replace the camera registry.
     """
-    context = StatechartContext(world=World())
-    context.add_extension(extension=PerceptionContext(camera_interfaces={}))
-
+    context = camera_context(camera=camera_of_the_test)
     with pytest.raises(DuplicateContextExtensionError) as raised:
-        PerceptionExecutor(
-            context=context,
-            cameras={CameraName.CAMERA_OF_THE_TEST: camera_of_the_test},
-        )
-
+        context.add_extension(extension=PerceptionContext())
     assert raised.value.extension_type is PerceptionContext
 
 
@@ -283,17 +266,12 @@ def test_the_ticking_extensions_are_told_about_the_tick_of_compilation(
     about every later tick.
     """
     extension = ExtensionCountingTicks()
-    engine = create_engine_annotating_frames(
-        camera=camera_of_the_test, annotator=AnnotatorRecordingItsCAS()
-    )
+    pipeline = create_annotating_pipeline(annotator=AnnotatorRecordingItsCAS())
     executor = PerceptionExecutor(
-        context=StatechartContext(world=World()),
-        cameras=engine.cameras,
+        context=camera_context(camera=camera_of_the_test),
         extensions=[extension],
     )
-    executor.compile(
-        statechart=engine.create_statechart(context=executor.context, once=False)
-    )
+    executor.compile_pipeline(pipeline=pipeline, once=False)
 
     executor.tick()
 

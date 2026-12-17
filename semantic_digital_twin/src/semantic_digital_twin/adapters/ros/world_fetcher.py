@@ -181,6 +181,8 @@ class _WorldFetchWait:
     def wait_until(self, *, ready: Callable[[], bool]) -> bool:
         """
         Check readiness until it holds, the deadline expires, or the caller stops.
+
+        :param ready: Predicate indicating that the pending ROS operation has completed.
         """
         self.check_cancelled()
         while not ready():

@@ -48,12 +48,16 @@ class ImagePreprocessorAnnotator(AnnotatorNode):
     def key_callback(self, *, key: int) -> None:
         """
         Extend :meth:`AnnotatorNode.key_callback` with color and depth selection.
+
+        :param key: Key code forwarded by the viewer for this annotator.
         """
         self.display_mode = self.display_mode.select_for_key(key=key)
 
     def accepts_key_across_runs(self, *, key: int) -> bool:
         """
         Extend :meth:`AnnotatorNode.accepts_key_across_runs` for image selection keys.
+
+        :param key: Key code captured while an earlier result was visible.
         """
         return key in (ImageViewKey.COLOR, ImageViewKey.DEPTH)
 

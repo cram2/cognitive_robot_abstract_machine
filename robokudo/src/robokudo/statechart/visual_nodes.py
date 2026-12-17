@@ -42,5 +42,5 @@ class RequestRedraw(SucceedsOnObservingTrue, PerceptionStatechartNode):
         visualization = self.context.require_extension(
             extension_type=PerceptionVisualizationContext
         )
-        visualization.pipelines[self.find_perception_pipeline()].redraw_requested = True
+        visualization.request_redraw(pipeline=self.find_perception_pipeline())
         return ObservationStateValue.TRUE

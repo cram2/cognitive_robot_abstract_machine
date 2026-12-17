@@ -56,6 +56,8 @@ class MainOption(StrEnum):
 def parse_options(*, arguments: list[str]) -> argparse.Namespace:
     """
     Parse runner options after ROS arguments have been removed.
+
+    :param arguments: Command-line arguments after the executable name.
     """
     parser = argparse.ArgumentParser(prefix_chars="_", description=__doc__)
     parser.add_argument(MainOption.ENGINE, default="statechart_rgbd_demo")
@@ -112,6 +114,9 @@ class ShutdownSignalHandler:
     def __call__(self, signal_number: int, frame: FrameType | None) -> None:
         """
         Record a shutdown signal or forward it to the process.
+
+        :param signal_number: Shutdown signal delivered by the operating system.
+        :param frame: Interrupted Python frame, if available.
         """
         if self._process is None:
             self._pending_stop = True
@@ -121,6 +126,9 @@ class ShutdownSignalHandler:
     def bind_process(self, *, process: StatechartRoboKudo) -> None:
         """
         Forward any outstanding stop request and route subsequent signals.
+
+        :param process: Process that should receive pending and future shutdown
+            requests.
         """
         self._process = process
         if self._pending_stop:

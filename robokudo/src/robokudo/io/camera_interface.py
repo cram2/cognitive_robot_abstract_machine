@@ -26,12 +26,12 @@ from __future__ import annotations
 import logging
 import math
 import struct
+from contextlib import ExitStack
 from dataclasses import dataclass
 from threading import Lock
 
 import builtin_interfaces.msg
 import cv2
-import message_filters
 import numpy as np
 import rclpy
 from geometry_msgs.msg import TransformStamped
@@ -486,6 +486,10 @@ class ROSCameraInterface(CameraInterface):
         """
         super().__init__(camera_configuration)
 
+        self._subscriptions = ExitStack()
+        """
+        ROS subscriptions owned by this camera on the borrowed node.
+        """
         self.node = node if node is not None else ROSNodeRegistry().get()
         """
         ROS node for communication with ROS.
@@ -528,6 +532,25 @@ class ROSCameraInterface(CameraInterface):
             """
             Looks the camera pose up in TF.
             """
+
+    def _subscribe(self, *, message_type: type, topic: str) -> Subscriber:
+        """
+        Subscribe on the borrowed ROS node for the lifetime of this camera.
+
+        :param message_type: ROS message class published on the topic.
+        :param topic: Camera stream to receive.
+        :return: Filter input for the camera synchronizer.
+        """
+        subscriber = Subscriber(self.node, message_type, topic)
+        self._subscriptions.callback(self.node.destroy_subscription, subscriber.sub)
+        return subscriber
+
+    def close(self) -> None:
+        """
+        Extend :meth:`CameraInterface.close` by releasing owned subscriptions.
+        """
+        self._subscriptions.close()
+        super().close()
 
     def has_new_data(self) -> bool:
         """
@@ -857,34 +880,42 @@ class KinectCameraInterface(ROSCameraInterface):
         """
         super().__init__(camera_configuration)
 
-        self.color_subscriber: message_filters.Subscriber = Subscriber(
-            self.node,
-            CompressedImage if self.compressed_color_configured() else Image,
-            camera_configuration.topic_color,
-        )
-        """
-        Color image subscriber.
-        """
-        self.depth_subscriber: message_filters.Subscriber = Subscriber(
-            self.node,
-            CompressedImage if self.compressed_depth_configured() else Image,
-            camera_configuration.topic_depth,
-        )
-        """
-        Depth image subscriber.
-        """
-        self.camera_info_subscriber: message_filters.Subscriber = Subscriber(
-            self.node, CameraInfo, camera_configuration.topic_camera_info
-        )
-        """
-        Camera info subscriber.
-        """
-        ts = ApproximateTimeSynchronizer(
-            [self.color_subscriber, self.depth_subscriber, self.camera_info_subscriber],
-            queue_size=10,
-            slop=0.4,
-        )
-        ts.registerCallback(self.callback)
+        with self._subscriptions as startup:
+            self.color_subscriber = self._subscribe(
+                message_type=CompressedImage
+                if self.compressed_color_configured()
+                else Image,
+                topic=camera_configuration.topic_color,
+            )
+            """
+            Color image stream.
+            """
+            self.depth_subscriber = self._subscribe(
+                message_type=CompressedImage
+                if self.compressed_depth_configured()
+                else Image,
+                topic=camera_configuration.topic_depth,
+            )
+            """
+            Depth image stream.
+            """
+            self.camera_info_subscriber = self._subscribe(
+                message_type=CameraInfo, topic=camera_configuration.topic_camera_info
+            )
+            """
+            Calibration stream for the synchronized images.
+            """
+            synchronizer = ApproximateTimeSynchronizer(
+                [
+                    self.color_subscriber,
+                    self.depth_subscriber,
+                    self.camera_info_subscriber,
+                ],
+                queue_size=10,
+                slop=0.4,
+            )
+            synchronizer.registerCallback(self.callback)
+            self._subscriptions = startup.pop_all()
 
         logger.info("Subscribed to: ")
         logger.info(f"  {camera_configuration.topic_color}")
@@ -895,18 +926,6 @@ class KinectCameraInterface(ROSCameraInterface):
         """
         Ratio between color and depth image sizes.
         """
-
-    def close(self) -> None:
-        """
-        Extend :meth:`CameraInterface.close` by removing the RGB-D subscriptions.
-        """
-        super().close()
-        for subscriber in (
-            self.color_subscriber,
-            self.depth_subscriber,
-            self.camera_info_subscriber,
-        ):
-            self.node.destroy_subscription(subscriber.sub)
 
     def compressed_depth_configured(self) -> bool:
         """

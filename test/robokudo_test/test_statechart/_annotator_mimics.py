@@ -23,7 +23,6 @@ from cramph.executor import (
 from cramph.node import EndedByOwner, StatechartNode, SucceedsOnObservingTrue
 from cramph.statechart import Statechart
 from robokudo.cas import CAS
-from robokudo.statechart.analysis_engine import StatechartEngine
 from robokudo.statechart.executor import PerceptionExecutor
 from robokudo.statechart.executor_extensions import (
     ManualRestartExtension,
@@ -35,7 +34,10 @@ from robokudo.statechart.nodes import (
     PerceptionStatechartNode,
     ThreadedAnnotatorNode,
 )
-from robokudo.statechart.perception_context import PerceptionVisualizationContext
+from robokudo.statechart.perception_context import (
+    PerceptionContext,
+    PerceptionVisualizationContext,
+)
 from robokudo.types.core import Query
 from semantic_digital_twin.world import World
 from typing_extensions import TYPE_CHECKING, Callable
@@ -43,6 +45,7 @@ from typing_extensions import TYPE_CHECKING, Callable
 from ..dataset.camera_mimics import CameraName
 
 if TYPE_CHECKING:
+    from robokudo.io.camera_interface import CameraInterface
     from robokudo.annotators.outputs import AnnotatorOutputStruct
 
 # %% errors the annotators raise
@@ -289,31 +292,38 @@ def run_until_ended(
     )
 
 
+def camera_context(*, camera: CameraInterface) -> StatechartContext:
+    """
+    Provide an unpaced chart context with one borrowed test camera.
+    """
+    context = StatechartContext(world=World())
+    context.add_extension(
+        extension=PerceptionContext(
+            camera_interfaces={CameraName.CAMERA_OF_THE_TEST: camera}
+        )
+    )
+    return context
+
+
 def compile_perception_executor(
     *,
-    engine: StatechartEngine,
+    context: StatechartContext,
+    pipeline: PerceptionPipeline,
     visualization: PerceptionVisualizationContext,
-    world: World | None = None,
     once: bool = False,
     continuous: bool = True,
     stop_requested: Callable[[], bool] = lambda: False,
-    tick_rate: float | None = None,
 ) -> PerceptionExecutor:
     """
-    Compile the statechart of `engine` in an executor that reads the engine's cameras
-    and publishes to `visualization`.
+    Compile the test pipeline with the requested visualization and restart policy.
 
-    :param world: The world of the statechart, an empty one if not given.
-    :param once: Whether the statechart ends after the first run of the pipeline.
+    :param context: Chart context with the test cameras and world.
+    :param pipeline: Entry pipeline under test.
+    :param visualization: Destination for published viewer snapshots.
+    :param once: Whether to end after the first pass.
     :param continuous: Whether to restart automatically.
     :param stop_requested: Whether the host has asked to end the chart.
-    :param tick_rate: The ticks per second of wall clock time the executor holds,
-        ticking as fast as it can if not given.
     """
-    context = StatechartContext(
-        world=World() if world is None else world,
-        tick_duration=None if tick_rate is None else 1 / tick_rate,
-    )
     context.add_extension(extension=visualization)
     extensions: list[ExecutorExtension] = [
         VisualizationExecutorExtension(visualization=visualization)
@@ -321,23 +331,20 @@ def compile_perception_executor(
     if not once and not continuous:
         extensions.append(
             ManualRestartExtension(
-                pipeline=engine.pipeline,
+                pipeline=pipeline,
                 visualization=visualization,
                 stop_requested=stop_requested,
             )
         )
     executor = PerceptionExecutor(
         context=context,
-        cameras=engine.cameras,
         extensions=extensions,
-        pacer=NoPacing() if tick_rate is None else RealTimePacer(),
+        pacer=NoPacing() if context.tick_duration is None else RealTimePacer(),
     )
-    executor.compile(
-        statechart=engine.create_statechart(
-            context=executor.context,
-            once=once,
-            continuous=continuous,
-            stop_requested=stop_requested,
-        )
+    executor.compile_pipeline(
+        pipeline=pipeline,
+        once=once,
+        continuous=continuous,
+        stop_requested=stop_requested,
     )
     return executor

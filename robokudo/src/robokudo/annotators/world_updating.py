@@ -42,6 +42,8 @@ class PerceptionWorldUpdater:
         """
         Match and update perceived objects when the camera pose is available.
 
+        :param cas: Observations and hypotheses from the completed perception pass.
+        :param world: World in which to match and update perceived objects.
         :raises CameraPoseOutsideWorldError: The camera pose refers to a foreign frame.
         """
         observation = cas.camera_observation

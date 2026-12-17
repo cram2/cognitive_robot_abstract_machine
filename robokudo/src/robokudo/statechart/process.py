@@ -35,7 +35,10 @@ from robokudo.statechart.executor_extensions import (
     ViewerExecutorExtension,
     VisualizationExecutorExtension,
 )
-from robokudo.statechart.perception_context import PerceptionVisualizationContext
+from robokudo.statechart.perception_context import (
+    PerceptionContext,
+    PerceptionVisualizationContext,
+)
 from robokudo.vis.pipeline_view_manager import (
     PipelineViewManager,
     RosImageOutputs,
@@ -68,7 +71,7 @@ class StatechartRoboKudo:
 
     analysis_engine: StatechartAnalysisEngine
     """
-    Descriptor that builds a fresh engine for this process and world.
+    Descriptor that registers cameras and builds a fresh entry pipeline.
     """
 
     world_discovery_timeout: float = 2.0
@@ -158,89 +161,130 @@ class StatechartRoboKudo:
             raise StatechartProcessAlreadyStarted()
         with ExitStack() as cleanup:
             self._serve_ros(cleanup=cleanup)
-            world_visualization = None
-            if (
-                find_world_fetcher_service(
-                    self.node,
-                    timeout_seconds=self.world_discovery_timeout,
-                    stop_requested=self._should_stop,
-                )
-                is None
-            ):
-                world = World()
-                world_visualization = RvizVisualization(
-                    ros_node=self.node, frame_prefix=f"{PACKAGE_NAME}/"
-                )
-                cleanup.callback(world_visualization.stop)
-            else:
-                world = join_shared_world(
-                    self.node,
-                    timeout_seconds=self.world_fetch_timeout,
-                    stop_requested=self._should_stop,
-                )
-                synchronizer = WorldSynchronizer.from_world(world=world)
-                cleanup.callback(synchronizer.close)
-
-            visualization = PerceptionVisualizationContext(
-                publishes_snapshots=self.include_gui
+            viewer = ViewerExecutorExtension(
+                view_manager=None, world_visualization=None
             )
-            view_manager = None
-            if self.include_gui:
-                view_manager = PipelineViewManager(
-                    visualization=visualization,
-                    ros_images=RosImageOutputs(node=self.node),
-                    enable_open3d=self.enable_open3d,
-                    manual=not self.once and not self.continuous,
-                )
-                cleanup.callback(view_manager.close)
-            viewer_extension = ViewerExecutorExtension(
-                view_manager=view_manager, world_visualization=world_visualization
+            world = self._initialize_world(cleanup=cleanup, viewer=viewer)
+            context = self._create_context(world=world, cleanup=cleanup)
+            pipeline = self.analysis_engine.build(context=context)
+            executor = self._create_executor(
+                context=context, pipeline=pipeline, viewer=viewer, cleanup=cleanup
             )
-            engine = self.analysis_engine.build(world=world)
-            for camera in engine.cameras.values():
-                cleanup.callback(camera.close)
-            context = StatechartContext(world=world, tick_duration=1 / self.tick_rate)
-            context.add_extension(extension=visualization)
-            extensions: list[ExecutorExtension] = [
-                VisualizationExecutorExtension(visualization=visualization),
-                viewer_extension,
-            ]
-            if not self.once and not self.continuous:
-                extensions.append(
-                    ManualRestartExtension(
-                        pipeline=engine.pipeline,
-                        visualization=visualization,
-                        stop_requested=self._should_stop,
-                    )
-                )
-            executor = PerceptionExecutor(
-                context=context,
-                cameras=engine.cameras,
-                extensions=extensions,
-                pacer=RealTimePacer(),
-            )
-            executor.compile(
-                statechart=engine.create_statechart(
-                    context=executor.context,
-                    once=self.once,
-                    continuous=self.continuous,
-                    stop_requested=self._should_stop,
-                )
+            executor.compile_pipeline(
+                pipeline=pipeline,
+                once=self.once,
+                continuous=self.continuous,
+                stop_requested=self._should_stop,
             )
             execution_cleanup = cleanup.enter_context(ExitStack())
             execution_cleanup.callback(executor.finish_run)
 
             self.world = world
-            self._view_manager = view_manager
-            self._entry_pipeline = engine.pipeline
+            self._view_manager = viewer.view_manager
+            self._entry_pipeline = pipeline
             self._statechart_executor = executor
             self._execution_cleanup = execution_cleanup
             self._cleanup = cleanup.pop_all()
         return executor.statechart
 
+    def _initialize_world(
+        self, *, cleanup: ExitStack, viewer: ViewerExecutorExtension
+    ) -> World:
+        """
+        Join an available shared world or create a local world with an RViz view.
+
+        :param cleanup: Owns the synchronizer or local visualization until shutdown.
+        :param viewer: Receives the RViz view for a locally owned world.
+        :return: World shared by the analysis engine and executor.
+        """
+        service = find_world_fetcher_service(
+            self.node,
+            timeout_seconds=self.world_discovery_timeout,
+            stop_requested=self._should_stop,
+        )
+        if service is None:
+            viewer.world_visualization = RvizVisualization(
+                ros_node=self.node, frame_prefix=f"{PACKAGE_NAME}/"
+            )
+            cleanup.callback(viewer.world_visualization.stop)
+            return World()
+        world = join_shared_world(
+            self.node,
+            timeout_seconds=self.world_fetch_timeout,
+            stop_requested=self._should_stop,
+        )
+        synchronizer = WorldSynchronizer.from_world(world=world)
+        cleanup.callback(synchronizer.close)
+        return world
+
+    def _create_context(self, *, world: World, cleanup: ExitStack) -> StatechartContext:
+        """
+        Prepare the session before the descriptor starts creating cameras.
+
+        :param world: World to receive perception updates.
+        :param cleanup: Releases registered cameras even if the descriptor fails.
+        :return: Chart context with perception and visualization extensions.
+        """
+        context = StatechartContext(world=world, tick_duration=1 / self.tick_rate)
+        perception = PerceptionContext()
+        cleanup.callback(perception.close_cameras)
+        context.add_extension(extension=perception)
+        visualization = PerceptionVisualizationContext(
+            publishes_snapshots=self.include_gui
+        )
+        context.add_extension(extension=visualization)
+        return context
+
+    def _create_executor(
+        self,
+        *,
+        context: StatechartContext,
+        pipeline: PerceptionPipeline,
+        viewer: ViewerExecutorExtension,
+        cleanup: ExitStack,
+    ) -> PerceptionExecutor:
+        """
+        Configure publication, desktop rendering and manual restart in tick order.
+
+        :param context: Session holding the world, cameras and viewer data.
+        :param pipeline: Entry pipeline eligible for manual restart.
+        :param viewer: Tick extension for the session's local views.
+        :param cleanup: Owns any desktop windows and image publishers.
+        :return: Paced executor ready to compile the pipeline.
+        """
+        visualization = context.require_extension(
+            extension_type=PerceptionVisualizationContext
+        )
+        manual = not self.once and not self.continuous
+        if self.include_gui:
+            viewer.view_manager = PipelineViewManager(
+                visualization=visualization,
+                ros_images=RosImageOutputs(node=self.node),
+                enable_open3d=self.enable_open3d,
+                manual=manual,
+            )
+            cleanup.callback(viewer.view_manager.close)
+        extensions: list[ExecutorExtension] = [
+            VisualizationExecutorExtension(visualization=visualization),
+            viewer,
+        ]
+        if manual:
+            extensions.append(
+                ManualRestartExtension(
+                    pipeline=pipeline,
+                    visualization=visualization,
+                    stop_requested=self._should_stop,
+                )
+            )
+        return PerceptionExecutor(
+            context=context, extensions=extensions, pacer=RealTimePacer()
+        )
+
     def _serve_ros(self, *, cleanup: ExitStack) -> None:
         """
         Serve the borrowed node and release it before clearing its registration.
+
+        :param cleanup: Stops the ROS worker before unregistering the borrowed node.
         """
         registry = ROSNodeRegistry()
         registry.register(node=self.node)
@@ -248,17 +292,21 @@ class StatechartRoboKudo:
         ros_executor = SingleThreadedExecutor(context=self.node.context)
         worker = Thread(target=ros_executor.spin, daemon=True)
 
-        def stop_serving_ros() -> None:
-            """
-            Stop serving callbacks and wait for the spin thread to exit.
-            """
-            ros_executor.shutdown()
-            if worker.ident is not None:
-                worker.join()
-
-        cleanup.callback(stop_serving_ros)
+        cleanup.callback(self._stop_ros, executor=ros_executor, worker=worker)
         ros_executor.add_node(self.node)
         worker.start()
+
+    @staticmethod
+    def _stop_ros(*, executor: SingleThreadedExecutor, worker: Thread) -> None:
+        """
+        Finish pending ROS callbacks before returning the node to its owner.
+
+        :param executor: Executor serving the borrowed node.
+        :param worker: Spin thread, which may still be unstarted during rollback.
+        """
+        executor.shutdown()
+        if worker.ident is not None:
+            worker.join()
 
     def run(self) -> LifeCycleValue | None:
         """

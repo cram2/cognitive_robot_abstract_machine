@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 from cramph.composites import ControlStructureNodeRunningItsChildrenInTurn, Sequence
 from cramph.context import ContextExtension
-from cramph.data_types import LifeCycleValue, ObservationStateValue
+from cramph.data_types import ObservationStateValue
 from cramph.node import FailsOnObservingFalse, StatechartNode, SucceedsOnObservingTrue
 from cramph.threaded_nodes import ThreadedNode
 from krrood.patterns.classproperty import classproperty
@@ -123,7 +123,7 @@ class PerceptionPipeline(Sequence):
         self.perception_context.drop_cas(pipeline=self)
         visualization = self.visualization_context
         if visualization is not None:
-            visualization.pipelines[self].start_run()
+            visualization.start_pipeline(pipeline=self)
 
     def on_end(self) -> None:
         """
@@ -132,15 +132,8 @@ class PerceptionPipeline(Sequence):
         """
         super().on_end()
         visualization = self.visualization_context
-        if visualization is None:
-            return
-        output = visualization.pipelines[self]
-        if self.life_cycle_state == LifeCycleValue.SUCCEEDED:
-            output.redraw_requested = True
-            return
-        output.accepts_input = False
-        if self.life_cycle_state == LifeCycleValue.FAILED:
-            output.redraw_requested = True
+        if visualization is not None:
+            visualization.finish_pipeline(pipeline=self)
 
     def on_reset(self) -> None:
         """
@@ -150,7 +143,7 @@ class PerceptionPipeline(Sequence):
         super().on_reset()
         visualization = self.visualization_context
         if visualization is not None:
-            visualization.pipelines[self].accepts_input = False
+            visualization.reset_pipeline(pipeline=self)
 
 
 # %% perception nodes
@@ -273,16 +266,22 @@ class AnnotatorNode(
     def key_callback(self, *, key: int) -> None:
         """
         Handle a key addressed to this annotator before the next tick.
+
+        :param key: Key code forwarded by the viewer for this annotator.
         """
 
     def mouse_callback(self, *, event: MouseInput) -> None:
         """
         Handle a mouse event addressed to this annotator before the next tick.
+
+        :param event: Pointer event for this annotator and the displayed run.
         """
 
     def accepts_key_across_runs(self, *, key: int) -> bool:
         """
         Whether this key changes a setting independently of the displayed frame.
+
+        :param key: Key code captured while an earlier result was visible.
         """
         return False
 

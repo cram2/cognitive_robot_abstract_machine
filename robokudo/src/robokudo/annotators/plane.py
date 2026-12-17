@@ -112,7 +112,12 @@ class DominantPlaneDetector:
         return 3
 
     def detect(self, *, cas: CAS, output: AnnotatorOutputStruct | None) -> None:
-        """Fit the plane of the current cloud and prepare its 3D visualization."""
+        """
+        Fit the plane of the current cloud and prepare its 3D visualization.
+
+        :param cas: CAS containing the cloud and receiving the fitted plane.
+        :param output: Destination for the plane drawing, or None to skip drawing.
+        """
         cloud = cas.get(view_name=CASViews.CLOUD)
         random_seed = self.parameters.random_seed
         segmentation_context = (

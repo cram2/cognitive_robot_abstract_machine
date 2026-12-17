@@ -8,9 +8,11 @@ from __future__ import annotations
 
 from datetime import timedelta
 from sys import maxsize
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
+from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue
 from py_trees.common import Status
 from semantic_digital_twin.semantic_annotations.mixins import IsPerceivable
@@ -18,12 +20,15 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.cas import CAS, CASViews
 from robokudo.descriptors.analysis_engines.demo import AnalysisEngine as LegacyDemo
-from robokudo.descriptors.analysis_engines.statechart_rgbd_demo import AnalysisEngine
+from robokudo.descriptors.analysis_engines import statechart_rgbd_demo
 from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
 )
 from robokudo.io.file_reader_interface import RGBDFileReaderInterface
-from robokudo.statechart.perception_context import PerceptionVisualizationContext
+from robokudo.statechart.perception_context import (
+    PerceptionContext,
+    PerceptionVisualizationContext,
+)
 from robokudo.types.annotation import Plane
 from robokudo.types.scene import ObjectHypothesis
 
@@ -32,12 +37,45 @@ from ._annotator_mimics import compile_perception_executor
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from collections.abc import Iterator
 
     from rclpy.node import Node
+    from robokudo.statechart.nodes import PerceptionPipeline
 
     from robokudo.annotators.outputs import AnnotatorOutputPerPipelineMap
 
 # %% Recorded input parity
+
+
+@pytest.fixture
+def context() -> Iterator[StatechartContext]:
+    """
+    Provide a paced context and release the demo camera after the pass.
+    """
+    context = StatechartContext(world=world_with_a_head_camera(), tick_duration=1 / 30)
+    perception = PerceptionContext()
+    context.add_extension(extension=perception)
+    try:
+        yield context
+    finally:
+        perception.close_cameras()
+
+
+def build_recorded_demo(
+    *,
+    context: StatechartContext,
+    configuration: FileReaderCameraConfig,
+    monkeypatch: pytest.MonkeyPatch,
+) -> PerceptionPipeline:
+    """
+    Build the normal demo with a recorded acquisition in place of live ROS topics.
+    """
+    monkeypatch.setattr(
+        statechart_rgbd_demo,
+        "KinectCameraInterface",
+        Mock(return_value=RGBDFileReaderInterface(camera_configuration=configuration)),
+    )
+    return statechart_rgbd_demo.AnalysisEngine().build(context=context)
 
 
 @pytest.mark.parametrize(
@@ -47,6 +85,8 @@ if TYPE_CHECKING:
 def test_native_rgbd_demo_matches_legacy_demo_on_one_recorded_frame(
     cup_on_counter_directory: Path,
     node: Node,
+    context: StatechartContext,
+    monkeypatch: pytest.MonkeyPatch,
     annotator_output_buffer: AnnotatorOutputPerPipelineMap,
     with_camera_pose: bool,
     view_key: str,
@@ -88,21 +128,20 @@ def test_native_rgbd_demo_matches_legacy_demo_on_one_recorded_frame(
     assert wait_until(legacy_finished, timeout=timedelta(seconds=15))
     assert legacy.status == Status.SUCCESS
 
-    world = world_with_a_head_camera()
-    engine = AnalysisEngine().build(world=world)
-    _, native_preprocessing, native_crop, native_plane, _, _ = engine.pipeline.nodes
+    world = context.world
+    pipeline = build_recorded_demo(
+        context=context, configuration=configuration, monkeypatch=monkeypatch
+    )
+    _, native_preprocessing, native_crop, native_plane, _, _ = pipeline.nodes
     native_preprocessing.key_callback(key=ord(view_key))
     native_crop.parameters = crop.descriptor.parameters
     native_plane.parameters = plane.descriptor.parameters
-    engine.cameras[engine.pipeline.camera_name] = RGBDFileReaderInterface(
-        camera_configuration=configuration
-    )
     visualization = PerceptionVisualizationContext()
     executor = compile_perception_executor(
-        world=world, engine=engine, visualization=visualization, once=True, tick_rate=30
+        context=context, pipeline=pipeline, visualization=visualization, once=True
     )
     executor.tick_until_end()
-    assert engine.pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
+    assert pipeline.life_cycle_state == LifeCycleValue.SUCCEEDED
     acquisition_view, crop_view, plane_view, clustering_view = visualization.snapshots[
         0
     ].visualizations
@@ -121,9 +160,7 @@ def test_native_rgbd_demo_matches_legacy_demo_on_one_recorded_frame(
         crop_view.image, crop.get_annotator_output_struct().image
     )
     [expected_plane] = frame.filter_annotations_by_type(type_to_include=Plane)
-    [detected_plane] = engine.pipeline.cas.filter_annotations_by_type(
-        type_to_include=Plane
-    )
+    [detected_plane] = pipeline.cas.filter_annotations_by_type(type_to_include=Plane)
     np.testing.assert_allclose(detected_plane.model, expected_plane.model)
     assert detected_plane.inliers == expected_plane.inliers
     assert [geometry["name"] for geometry in plane_view.geometries] == [
@@ -133,7 +170,7 @@ def test_native_rgbd_demo_matches_legacy_demo_on_one_recorded_frame(
     [expected_cluster] = frame.filter_annotations_by_type(
         type_to_include=ObjectHypothesis
     )
-    [detected_cluster] = engine.pipeline.cas.filter_annotations_by_type(
+    [detected_cluster] = pipeline.cas.filter_annotations_by_type(
         type_to_include=ObjectHypothesis
     )
     assert detected_cluster.source == expected_cluster.source
@@ -162,26 +199,28 @@ def test_native_rgbd_demo_matches_legacy_demo_on_one_recorded_frame(
 
 
 def test_world_update_does_not_run_when_clustering_fails(
-    cup_on_counter_directory: Path, node: Node
+    cup_on_counter_directory: Path,
+    node: Node,
+    context: StatechartContext,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
     A frame with too few points above its plane fails before the world update.
     """
-    world = world_with_a_head_camera()
-    engine = AnalysisEngine().build(world=world)
-    _, _, _, _, clustering, world_update = engine.pipeline.nodes
-    clustering.parameters.minimum_on_plane_point_count = maxsize
-    engine.cameras[engine.pipeline.camera_name] = RGBDFileReaderInterface(
-        camera_configuration=FileReaderCameraConfig(
-            target_directory=str(cup_on_counter_directory),
-            static_camera_transform_enabled=True,
-        )
+    configuration = FileReaderCameraConfig(
+        target_directory=str(cup_on_counter_directory),
+        static_camera_transform_enabled=True,
     )
+    pipeline = build_recorded_demo(
+        context=context, configuration=configuration, monkeypatch=monkeypatch
+    )
+    _, _, _, _, clustering, world_update = pipeline.nodes
+    clustering.parameters.minimum_on_plane_point_count = maxsize
     visualization = PerceptionVisualizationContext()
     executor = compile_perception_executor(
-        world=world, engine=engine, visualization=visualization, once=True, tick_rate=30
+        context=context, pipeline=pipeline, visualization=visualization, once=True
     )
     executor.tick_until_end()
-    assert engine.pipeline.life_cycle_state == LifeCycleValue.FAILED
+    assert pipeline.life_cycle_state == LifeCycleValue.FAILED
     assert clustering.life_cycle_state == LifeCycleValue.FAILED
     assert world_update.life_cycle_state == LifeCycleValue.NOT_STARTED

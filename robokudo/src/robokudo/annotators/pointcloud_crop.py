@@ -109,7 +109,12 @@ class PointCloudCrop:
     """Bounds and reference frame of the crop."""
 
     def crop(self, *, cas: CAS, color: npt.NDArray[np.uint8]) -> CroppedPointCloud:
-        """Replace the CAS cloud with the points inside the configured bounds."""
+        """
+        Replace the CAS cloud with the points inside the configured bounds.
+
+        :param cas: CAS containing the cloud and its camera model.
+        :param color: Color image on which to project the retained points.
+        """
         cloud = cas.get(view_name=CASViews.CLOUD)
         camera_model = cas.pointcloud_camera_model
         color_to_depth_ratio = cas.color_to_depth_ratio
