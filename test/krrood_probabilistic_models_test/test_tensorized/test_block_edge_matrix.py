@@ -484,6 +484,36 @@ def test_sums_of_children_with_one_parent_are_the_sparse_reduction(
     )
 
 
+def test_the_gradient_of_a_child_is_that_of_its_only_parent(
+    products_with_children_of_their_own: BlockEdgeMatrix,
+):
+    """
+    In jax and torch, every child gets the gradient of the one sum it is part of.
+    """
+    torch = pytest.importorskip("torch")
+    matrix = products_with_children_of_their_own
+    values = np.random.default_rng(6).normal(size=(2, 7)).astype(np.float32)
+    factors = np.array([2.0, 3.0, 5.0, 7.0], dtype=np.float32)
+    expected = np.broadcast_to(factors[matrix.only_parents], values.shape)
+
+    by_jax = jax.grad(
+        lambda children: jnp.sum(
+            matrix.reduce_child_values_by_row(
+                values=children, reduction=RowReduction.SUM
+            )
+            * factors
+        )
+    )(jnp.asarray(values))
+    children = torch.tensor(values, requires_grad=True)
+    sums = matrix.reduce_child_values_by_row(
+        values=children, reduction=RowReduction.SUM
+    )
+    (sums * torch.tensor(factors)).sum().backward()
+
+    np.testing.assert_allclose(np.asarray(by_jax), expected)
+    np.testing.assert_allclose(children.grad.numpy(), expected)
+
+
 # %% log-weighted means
 
 

@@ -17,6 +17,7 @@ import numpy as np
 import numpy.typing as npt
 import array_api_compat
 from array_api_compat import array_namespace
+from krrood.patterns.called_positionally import called_positionally
 from typing_extensions import Self
 
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.matrix_shape import (
@@ -1502,20 +1503,33 @@ class BlockEdgeMatrix(EdgeMatrix):
         at a time, or add every child to its only parent where that is faster, see
         :meth:`EdgeMatrix.reduce_child_values_by_row`.
         """
-        addition = ScatterAddition.from_arrays(arrays=[values])
+        reduce_stacks = functools.partial(
+            self.reduce_child_values_by_stack, reduction=reduction, weighting=weighting
+        )
         if (
-            weighting is None
-            and reduction is RowReduction.SUM
-            and addition.is_faster_than_gathering
-            and self.only_parents is not None
+            weighting is not None
+            or reduction is not RowReduction.SUM
+            or self.only_parents is None
         ):
-            return addition.sums_of_groups(
-                values=values,
-                groups=self.structure_array_copies.placed(
-                    array=self.only_parents, values=values
-                ),
-                number_of_groups=self.matrix_shape.number_of_rows,
-            )
+            return reduce_stacks(values)
+        return ScatterAddition.from_arrays(
+            arrays=[values],
+            groups=self.only_parents,
+            number_of_groups=self.matrix_shape.number_of_rows,
+            structure_array_copies=self.structure_array_copies,
+        ).sums_of_groups(values=values, gathered_sums=reduce_stacks)
+
+    @called_positionally
+    def reduce_child_values_by_stack(
+        self,
+        values: BackendArray,
+        *,
+        reduction: RowReduction,
+        weighting: EdgeWeighting | None,
+    ) -> BackendArray:
+        """
+        :meth:`reduce_child_values_by_row` one stack at a time.
+        """
         return self.nodes_in_order(
             reduced=[
                 stack.reduce_child_values_by_row(
