@@ -14,8 +14,14 @@ import pytest
 from krrood.entity_query_language.factories import (
     a,
     distribution_of,
-    domain_if_present,
+    for_all,
+    in_,
     variable,
+    variable_from,
+)
+from krrood.entity_query_language.predicate import HasType
+from krrood.parametrization.exceptions import (
+    WhereExpressionHasNoRandomEventRepresentation,
 )
 from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
@@ -326,14 +332,35 @@ def test_a_step_of_a_plan_chooses_the_object_whose_features_fit(plans):
         )
     )
     np.random.seed(0)
-    drawn = list(
-        a(StepPlan)(steps=[a(GraspStep)(), a(DriveStep)()])
-        .where(domain_if_present(variable(GraspStep).gripper, rack.grippers))
-        .limit(n=5)
-        .evaluate(backend=backend)
+    plan = a(StepPlan)(steps=[a(GraspStep)(), a(DriveStep)()])
+    step = variable_from(plan.steps)
+    plan.where(
+        for_all(
+            step,
+            HasType(variable=step, types_=GraspStep)
+            >> in_(step.gripper, rack.grippers),
+        )
     )
+    drawn = list(plan.limit(n=5).evaluate(backend=backend))
     assert len(drawn) == 5
     assert all(plan.steps[0].gripper is rack.high_gripper for plan in drawn)
+
+
+def test_an_implied_domain_that_a_stated_value_violates_is_not_dropped(
+    grasp_registry,
+):
+    rack = GripperRack()
+    grasp = a(GraspStep)(gripper=rack.low_gripper)
+    grasp.where(
+        HasType(variable=grasp, types_=GraspStep)
+        >> in_(grasp.gripper, [rack.high_gripper])
+    )
+    with pytest.raises(WhereExpressionHasNoRandomEventRepresentation):
+        list(
+            grasp.limit(n=1).evaluate(
+                backend=ProbabilisticBackend(model_registry=grasp_registry)
+            )
+        )
 
 
 def test_objects_their_features_cannot_tell_apart_resolve_to_the_first(

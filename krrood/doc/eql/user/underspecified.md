@@ -139,23 +139,28 @@ query = a(KRROODPosition)(z=variable(int, domain=[1, 2, 3]))
 A KRROOD {py:func}`~krrood.entity_query_language.factories.variable` passes the field's domain
 as a **truncation constraint** to the model.  All other dimensions remain unaffected.
 
-### `domain_if_present(...)` - a domain for a field that is only sometimes there
+### A domain for a field that only some parts have
 
-A pattern may build a class only in some of its parts. `domain_if_present` in its `.where()`
-states what a field is chosen among wherever the class is built, however deep in the pattern:
+A condition can give the same domain to a field that only some parts of a pattern have. It is a type
+check that implies, with `>>`, that the field is in a literal collection:
 
 ```python
-from krrood.entity_query_language.factories import domain_if_present, variable
-
-query = a(StepPlan)(steps=[a(GraspStep)(), a(DriveStep)()]).where(
-    domain_if_present(variable(GraspStep).gripper, grippers)
+plan = a(StepPlan)(steps=[a(GraspStep)(), a(DriveStep)()])
+step = variable_from(plan.steps)
+plan.where(
+    for_all(
+        step,
+        HasType(variable=step, types_=GraspStep) >> in_(step.gripper, grippers),
+    )
 )
 ```
 
-It has the same effect as `gripper=variable(Gripper, grippers)` in every pattern of a `GraspStep`
-that does not state its gripper. An optional field that stays unset is not filled by it; state the
-field as `...` to have it chosen. It is no condition, so it stands directly in `.where()`, not
-inside `and_` or `or_`.
+Every `GraspStep` that does not state its gripper then chooses one of `grippers`, as if its pattern said
+`gripper=variable(Gripper, grippers)`; the other steps are unaffected. `contains(grippers, step.gripper)`
+works alike, and a single part can be named directly, as in `plan.steps[0]`, without `for_all`.
+
+It remains a condition: an optional field is chosen too, so add `None` to the collection if the field may stay
+unset, and an instance whose stated value is not in the collection is refused.
 
 ---
 

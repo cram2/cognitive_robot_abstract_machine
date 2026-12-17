@@ -18,10 +18,7 @@ from krrood.entity_query_language.core.mapped_variable import (
     Conversion,
     MappedVariable,
 )
-from krrood.entity_query_language.core.variable import (
-    Variable as SymbolicVariable,
-    is_attribute_of_variable,
-)
+from krrood.entity_query_language.core.variable import Variable as SymbolicVariable
 from krrood.entity_query_language.factories import variable
 from krrood.ormatic.data_access_objects.helper import get_alternative_mapping
 from krrood.parametrization.feature_extraction.exceptions import (
@@ -38,6 +35,18 @@ TDescribedObject = TypeVar("TDescribedObject", bound=object)
 """
 The class whose objects a :class:`FeatureDefinition` describes.
 """
+
+
+def is_attribute_of_variable(reference: Any) -> bool:
+    """
+    :param reference: What names a field of a class.
+    :return: Whether it is a symbolic attribute read directly from a variable, such as
+        ``variable(Shelf).layers``.
+    """
+    return isinstance(reference, Attribute) and isinstance(
+        reference._child_, SymbolicVariable
+    )
+
 
 # %% marking aggregation statistics
 

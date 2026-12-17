@@ -22,8 +22,6 @@ from krrood.entity_query_language.core.base_expressions import (
     SymbolicExpression,
 )
 from krrood.entity_query_language.core.variable import Literal
-from krrood.entity_query_language.exceptions import MisplacedDomainIfPresent
-from krrood.entity_query_language.query.domain_if_present import DomainIfPresent
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.factories import ConditionType
@@ -179,6 +177,39 @@ class OR(LogicalBinaryOperator):
             )
 
 
+@dataclass(kw_only=True, eq=False, repr=False)
+class Implies(OR):
+    """
+    The implication of a consequent by an antecedent: the disjunction of the negated
+    antecedent and the consequent, which is evaluated only where the antecedent holds.
+    """
+
+    @classmethod
+    def from_operands(
+        cls, *, antecedent: SymbolicExpression, consequent: ConditionType
+    ) -> Implies:
+        """
+        :param antecedent: The condition that implies the other one.
+        :param consequent: The condition that holds wherever the antecedent does.
+        :return: The implication.
+        """
+        return cls(left=Not(_child_=antecedent), right=consequent)
+
+    @property
+    def antecedent(self) -> SymbolicExpression:
+        """
+        The condition that implies the other one.
+        """
+        return self.left._child_
+
+    @property
+    def consequent(self) -> SymbolicExpression:
+        """
+        The condition that holds wherever the antecedent does.
+        """
+        return self.right
+
+
 def chained_logic(
     operator: type[LogicalBinaryOperator], *conditions: ConditionType
 ) -> SymbolicExpression:
@@ -187,11 +218,7 @@ def chained_logic(
 
     :param operator: The symbolic operator to apply between the conditions.
     :param conditions: The conditions to be chained.
-    :raises MisplacedDomainIfPresent: If one of them is the domain of a field that may
-        be present, which is no condition.
     """
-    if any(isinstance(condition, DomainIfPresent) for condition in conditions):
-        raise MisplacedDomainIfPresent()
     prev_operation = None
     for condition in conditions:
         if prev_operation is None:

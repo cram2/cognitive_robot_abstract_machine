@@ -31,7 +31,6 @@ from krrood.entity_query_language.core.base_expressions import (
     Selectable,
 )
 from krrood.entity_query_language.core.mapped_variable import (
-    Attribute,
     CanBehaveLikeAVariable,
     HasSymbolicOperations,
 )
@@ -582,15 +581,3 @@ class ExternallySetVariable(CanHaveDomainSource[T]):
         is called, and there's no value in the bindings `sources` for this variable.
         """
         yield from []
-
-
-# %% attributes of variables
-
-
-def is_attribute_of_variable(reference: Any) -> bool:
-    """
-    :param reference: What names a field of a class.
-    :return: Whether it is a symbolic attribute read directly from a variable, such as
-        ``variable(Shelf).layers``.
-    """
-    return isinstance(reference, Attribute) and isinstance(reference._child_, Variable)

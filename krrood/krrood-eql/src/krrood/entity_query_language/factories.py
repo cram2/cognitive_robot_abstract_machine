@@ -66,6 +66,7 @@ from krrood.entity_query_language.operators.conditionals import CaseWhen
 from krrood.entity_query_language.operators.core_logical_operators import (
     chained_logic,
     AND,
+    Implies,
     OR,
 )
 from krrood.entity_query_language.operators.logical_quantifiers import ForAll, Exists
@@ -77,7 +78,6 @@ from krrood.entity_query_language.predicate import (
     symbolic_callable_to_function,
     symbolic_function,
 )
-from krrood.entity_query_language.query.domain_if_present import DomainIfPresent
 from krrood.entity_query_language.query.match import (
     Match,
 )
@@ -202,22 +202,6 @@ def variable_from(
     return Variable(_domain_=domain)
 
 
-def domain_if_present(attribute: Any, domain: Iterable[Any]) -> DomainIfPresent:
-    """
-    State what a field is chosen among wherever a generated instance has it, for the
-    ``where`` of a pattern that only sometimes builds the class of the field.
-
-    Example: ``a(Plan)().where(domain_if_present(variable(GraspStep).gripper,
-    grippers))``.
-
-    :param attribute: The field, as an attribute of a variable of the class that has it.
-    :param domain: The objects the field is chosen among.
-    :return: The domain, which only generating instances reads.
-    :raises InvalidFieldOfDomain: If *attribute* is not an attribute of a variable.
-    """
-    return DomainIfPresent(attribute=attribute, domain=tuple(domain))
-
-
 # %% Causal Constructs
 
 # `cause` and `confounder` (see operators/causal.py) are re-exported here so query-
@@ -309,6 +293,20 @@ def not_(operand: ConditionType) -> SymbolicExpression:
     if not isinstance(operand, SymbolicExpression):
         operand = Literal(_value_=operand)
     return operand._invert_()
+
+
+def implies(antecedent: ConditionType, consequent: ConditionType) -> Implies:
+    """
+    The condition that *consequent* holds wherever *antecedent* does, which can also be
+    written ``antecedent >> consequent``.
+
+    :param antecedent: The condition that implies the other one.
+    :param consequent: The condition it implies, evaluated only where it holds.
+    :return: The implication.
+    """
+    if not isinstance(antecedent, SymbolicExpression):
+        antecedent = Literal(_value_=antecedent)
+    return Implies.from_operands(antecedent=antecedent, consequent=consequent)
 
 
 def for_all(
