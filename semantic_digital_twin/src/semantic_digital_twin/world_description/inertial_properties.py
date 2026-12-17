@@ -4,6 +4,7 @@ are built from.
 """
 
 from __future__ import annotations
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing_extensions import Self, TypeVar, Any, TYPE_CHECKING
 
@@ -11,6 +12,9 @@ import numpy as np
 from numpy.typing import NDArray
 
 from krrood.adapters.json_serializer import SubclassJSONSerializer
+import trimesh
+
+from krrood_spatial_math.cartesian_frame_3_dimensional import CartesianFrame3Dimensional
 from krrood_spatial_math.spatial_types import Point3Dimensional, RotationMatrix
 from semantic_digital_twin.world_description.exceptions import (
     ArrayShapeError,
@@ -289,6 +293,38 @@ class Inertial:
     The inertia tensor of the body about its center of mass, expressed in the body's
     local coordinate frame.
     """
+
+    def copy_without_reference_frame(self) -> Inertial:
+        """
+        :return: A copy of these inertial properties whose center of mass states no frame.
+        """
+        return Inertial(
+            mass=self.mass,
+            center_of_mass=Point3Dimensional(*self.center_of_mass.to_np()[:3]),
+            inertia=deepcopy(self.inertia),
+        )
+
+    @classmethod
+    def from_mesh(
+        cls,
+        *,
+        mesh: trimesh.Trimesh,
+        density: float,
+        reference_frame: CartesianFrame3Dimensional,
+    ) -> Self:
+        """
+        :param mesh: The shape of a body of uniform density, in the body's frame.
+        :param density: The density of the body, in kilograms per cubic metre.
+        :param reference_frame: The body's frame.
+        :return: The inertial properties of the body.
+        """
+        return cls(
+            mass=float(mesh.volume) * density,
+            center_of_mass=Point3Dimensional(
+                *mesh.center_mass, reference_frame=reference_frame
+            ),
+            inertia=InertiaTensor(data=mesh.moment_inertia * density),
+        )
 
     @classmethod
     def from_uniform_density(cls, *, density: float, shapes: ShapeCollection) -> Self:

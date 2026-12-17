@@ -12,12 +12,18 @@ from datetime import timedelta
 from rclpy.node import Node
 from typing_extensions import TYPE_CHECKING, Self
 
+from semantic_digital_twin.robots.walking import PhysicalBaseMode
 from coraplex.exceptions import (
     DebuggingWithoutRosNode,
     MotionDidNotFinish,
     PlanNotCompiled,
 )
-from coraplex.plans.context_extensions import RobotAccess, StatementGrounding
+from coraplex.plans.context_extensions import (
+    RobotAccess,
+    StatementGrounding,
+    WalkingBasesHeld,
+    WalkingBasesStand,
+)
 from coraplex.plans.failures import (
     CandidateLimitReached,
     EmptyUnderspecified,
@@ -34,7 +40,9 @@ from coraplex.robot_plans.actions.base import Action
 from coraplex.robot_plans.plan_transformations import (
     CloseFingersToObjectWidth,
     DetectWithRoboKudo,
+    HoldTheBaseOnceItStands,
     LetContactCarryTheBodies,
+    WalkTheBaseOnItsLegs,
     WatchThatTheGraspHoldsItsObject,
     WriteTheOdometryInsteadOfCommandingAPose,
 )
@@ -602,6 +610,8 @@ class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
         default_factory=lambda: [
             LetContactCarryTheBodies(),
             WatchThatTheGraspHoldsItsObject(),
+            WalkTheBaseOnItsLegs(),
+            HoldTheBaseOnceItStands(),
         ],
         kw_only=True,
     )
@@ -625,6 +635,22 @@ class PhysicallySimulatedPlanExecutor(SimulatedPlanExecutor):
                 *self.plan_adaptations,
             ]
         super().__post_init__()
+
+    def default_context_extensions(self) -> list[ContextExtension]:
+        """
+        Differs from :meth:`PlanExecutor.default_context_extensions` in letting a base
+        that walks on legs stand, see :class:`WalkingBasesStand`, where the simulation
+        walks it all the time, and holding it once it walked, see
+        :class:`WalkingBasesHeld`, where the simulation walks it and then holds it.
+        """
+        match self.simulation.walking_mode:
+            case PhysicalBaseMode.WALKING:
+                walking_bases = [WalkingBasesStand()]
+            case PhysicalBaseMode.WALK_THEN_FIX:
+                walking_bases = [WalkingBasesHeld(simulation=self.simulation)]
+            case PhysicalBaseMode.FIXED:
+                walking_bases = []
+        return [*super().default_context_extensions(), *walking_bases]
 
     def _squeeze_of_the_grippers(self) -> float:
         """

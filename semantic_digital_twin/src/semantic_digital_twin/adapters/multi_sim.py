@@ -54,6 +54,8 @@ from semantic_digital_twin.exceptions import (
     MujocoEntityNotFoundError,
     SimulationAlreadyRunningError,
     SimulationNotStartedError,
+    UnrepresentableHeightOfAHeldBaseError,
+    NotAWalkingRobotError,
     SnapshotDoesNotFitSimulationError,
 )
 from semantic_digital_twin.adapters.exceptions import ScrewJointUnsupportedByMujocoError
@@ -66,6 +68,13 @@ from krrood_spatial_math.spatial_types import (
 )
 from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Floor
+from semantic_digital_twin.robots.robot_part_mixins import HasMobileBase
+from semantic_digital_twin.robots.walking import (
+    PhysicalBaseMode,
+    PlanarVelocity,
+    WalkingController,
+    WalkingSenses,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     ScrewAxisConnection,
@@ -77,6 +86,7 @@ from semantic_digital_twin.world_description.connections import (
     WheeledDrive,
 )
 from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
+from semantic_digital_twin.world_description.world_state import WorldState
 from semantic_digital_twin.world_description.derivatives import Derivatives
 from semantic_digital_twin.world_description.geometry import (
     Box,
@@ -2224,11 +2234,12 @@ class MujocoWheeledDriveJoints(MujocoConnectionJoints[DriveType], ABC):
     A wheeled drive. If servos drive the degrees of freedom it is commanded with, it is
     built as a slide along x, a slide along y and a hinge about z, all in the drive's
     ``odom`` frame: the servos push its base across the floor at the commanded
-    velocity, and the positions the joints reach are the drive's odometry. Otherwise it
-    is built as no joint at all and its base stays where it is built.
+    velocity, and the positions the joints reach are the drive's odometry. If its base
+    walks on legs instead, see :class:`MujocoFloatingBase`, the base floats freely.
+    Otherwise it is built as no joint at all and its base stays where it is built.
 
-    The joints hold the base at its height, so no floor can carry it; the bodies the
-    drive carries do not collide with any :class:`Floor`, which would only drag them.
+    The servoed joints hold the base at its height, so no floor can carry it; the bodies
+    the drive carries do not collide with any :class:`Floor`, which would only drag them.
     """
 
     @classproperty
@@ -2301,7 +2312,43 @@ class MujocoWheeledDriveJoints(MujocoConnectionJoints[DriveType], ABC):
         """
         return self.axes_when_servoed if self.servoed else []
 
+    @property
+    def walking_controller_type(self) -> type[WalkingController] | None:
+        """
+        :return: The controller the robot the drive carries walks with, see
+            :attr:`~semantic_digital_twin.robots.robot_parts.MobileBase.walking_controller_type`;
+            ``None`` if it does not walk.
+        """
+        for robot in self.world.get_semantic_annotations_by_type(
+            semantic_annotation_type=HasMobileBase
+        ):
+            if robot.root is self.connection.child and robot.mobile_base is not None:
+                return robot.mobile_base.walking_controller_type
+        return None
+
+    @property
+    def floating_base(self) -> MujocoFloatingBase | None:
+        """
+        :return: The free joints the base floats on, if its robot walks, else ``None``.
+        """
+        if self.walking_controller_type is None:
+            return None
+        return MujocoFloatingBase(
+            drive=self.connection, element_names=self.element_names
+        )
+
+    @abstractmethod
+    def commanded_velocity(self) -> PlanarVelocity:
+        """
+        :return: The velocity the drive is commanded to move its base at, along and
+            about the base's own axes.
+        """
+
     def build(self, *, builder: MujocoBuilder) -> None:
+        floating_base = self.floating_base
+        if floating_base is not None:
+            floating_base.build(builder=builder)
+            return
         axes = self.axes
         if not axes:
             return
@@ -2326,6 +2373,9 @@ class MujocoWheeledDriveJoints(MujocoConnectionJoints[DriveType], ABC):
                 builder.exclude_contact(body_a=body, body_b=floor.root)
 
     def home_joint_positions(self) -> list[float]:
+        floating_base = self.floating_base
+        if floating_base is not None:
+            return floating_base.home_joint_positions(state=self.world.state)
         return [self.world.state[axis.measured.id].position for axis in self.axes]
 
     def joint_name_of(self, *, degree_of_freedom: DegreeOfFreedom) -> str:
@@ -2351,6 +2401,9 @@ class MujocoWheeledDriveJoints(MujocoConnectionJoints[DriveType], ABC):
         :param simulator: The simulator running the model.
         :return: The drive's odometry: the x, y and yaw its joints have reached.
         """
+        floating_base = self.floating_base
+        if floating_base is not None:
+            return floating_base.measured_positions(simulator=simulator)
         model = simulator._mj_model
         measured_positions = {}
         for axis in self.axes:
@@ -2391,6 +2444,14 @@ class MujocoOmniDriveJoints(MujocoWheeledDriveJoints[OmniDrive]):
     @classproperty
     def kind(cls) -> str:
         return "omni_drive"
+
+    def commanded_velocity(self) -> PlanarVelocity:
+        state = self.world.state
+        return PlanarVelocity(
+            forward=state[self.connection.x_velocity.id].velocity,
+            sideways=state[self.connection.y_velocity.id].velocity,
+            turn=state[self.connection.yaw.id].velocity,
+        )
 
     @property
     def axes_when_servoed(self) -> list[DriveAxis]:
@@ -2455,6 +2516,13 @@ class MujocoDifferentialDriveJoints(MujocoWheeledDriveJoints[DifferentialDrive])
     @classproperty
     def kind(cls) -> str:
         return "differential_drive"
+
+    def commanded_velocity(self) -> PlanarVelocity:
+        state = self.world.state
+        return PlanarVelocity(
+            forward=state[self.connection.x_velocity.id].velocity,
+            turn=state[self.connection.yaw.id].velocity,
+        )
 
     @property
     def axes_when_servoed(self) -> list[DriveAxis]:
@@ -2537,6 +2605,703 @@ class MujocoDifferentialDriveJoints(MujocoWheeledDriveJoints[DifferentialDrive])
         if not self.servoed:
             return {}
         return {self.sideways_servo_name: float(self._forward_velocity_in_odom[1])}
+
+
+# %% a base that walks on legs
+
+
+class FloatingBaseJoint(StrEnum):
+    """
+    The joints a walking robot's base floats on, named after what each one moves.
+    """
+
+    X = "x"
+    """
+    The slide along the ``odom``'s x-axis.
+    """
+
+    Y = "y"
+    """
+    The slide along the ``odom``'s y-axis.
+    """
+
+    HEIGHT = "z"
+    """
+    The slide along the ``odom``'s z-axis.
+    """
+
+    ORIENTATION = "orientation"
+    """
+    The ball joint turning the base about every axis.
+    """
+
+
+@dataclass(kw_only=True)
+class MujocoFloatingBase:
+    """
+    The base of a robot that walks on legs, built as three slides along the axes of its
+    drive's ``odom`` and a ball joint, so it moves as the legs push it. Where the joints
+    stand is the drive's odometry: the x, y and yaw the base reached, and the roll and
+    pitch its inertial unit measures.
+    """
+
+    drive: WheeledDrive
+    """
+    The drive whose base floats.
+    """
+
+    element_names: SimulatorModelNames
+    """
+    The name every entity of the world is built into the model under.
+    """
+
+    @property
+    def robot_name(self) -> str:
+        """
+        :return: The name of the robot the drive carries, which the model's names of the
+            base's joints and hold start with.
+        """
+        return self.drive.name.prefix or self.drive.name.name
+
+    def joint_name(self, *, joint: FloatingBaseJoint) -> str:
+        """
+        :param joint: One of the joints the base floats on.
+        :return: Its name in the model, after the robot the drive carries.
+        """
+        return f"{self.robot_name}_floating_base_{joint}"
+
+    def joint_id(self, *, model: mujoco.MjModel, joint: FloatingBaseJoint) -> int:
+        """
+        :param model: The model the base is built into.
+        :param joint: One of the joints the base floats on.
+        :return: The joint's identifier in `model`.
+        """
+        return mujoco.mj_name2id(
+            model, mujoco.mjtObj.mjOBJ_JOINT, self.joint_name(joint=joint)
+        )
+
+    @property
+    def hold_name(self) -> str:
+        """
+        :return: The name of the motion capture body and of the weld to it that hold the
+            base where it stands, see :class:`MujocoWalking`.
+        """
+        return f"{self.robot_name}_floating_base_hold"
+
+    @property
+    def child_R_connection(self) -> NDArray[numpy.float64]:
+        """
+        :return: The rotation from the drive's frame into the frame of the body it
+            carries, in which the joints' axes are given.
+        """
+        return HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
+            f1_T_f2=self.drive.connection_T_child_expression.to_np()
+        )[:3, :3]
+
+    def build(self, *, builder: MujocoBuilder) -> None:
+        """
+        Add the joints to the body the drive carries, and a weld to a motion capture
+        body that holds the base where it stands once activated.
+
+        :param builder: The builder whose model they are added to.
+        """
+        child_body_spec = builder.body_spec_of(entity=self.drive.child)
+        child_T_connection = (
+            HomogeneousTransformationMatrix3Dimensional.invert_numeric_matrix(
+                f1_T_f2=self.drive.connection_T_child_expression.to_np()
+            )
+        )
+        position = child_T_connection[:3, 3].tolist()
+        for joint, direction in (
+            (FloatingBaseJoint.X, [1.0, 0.0, 0.0]),
+            (FloatingBaseJoint.Y, [0.0, 1.0, 0.0]),
+            (FloatingBaseJoint.HEIGHT, [0.0, 0.0, 1.0]),
+        ):
+            child_body_spec.add_joint(
+                name=self.joint_name(joint=joint),
+                type=mujoco.mjtJoint.mjJNT_SLIDE,
+                axis=(child_T_connection[:3, :3] @ direction).tolist(),
+                pos=position,
+            )
+        child_body_spec.add_joint(
+            name=self.joint_name(joint=FloatingBaseJoint.ORIENTATION),
+            type=mujoco.mjtJoint.mjJNT_BALL,
+            pos=position,
+        )
+        builder.spec.worldbody.add_body(name=self.hold_name, mocap=True)
+        builder.spec.add_equality(
+            name=self.hold_name,
+            type=mujoco.mjtEq.mjEQ_WELD,
+            objtype=mujoco.mjtObj.mjOBJ_BODY,
+            name1=child_body_spec.name,
+            name2=self.hold_name,
+            data=self.weld_data,
+            active=False,
+            solref=self.hold_stiffness,
+            solimp=self.hold_impedance,
+        )
+
+    @classproperty
+    def weld_data(cls) -> list[float]:
+        """
+        :return: The data of the weld holding the base, as long as MuJoCo keeps an
+            equality's data: no anchor, no offset, the identity orientation and a
+            torque scale of one, the rest left zero.
+        """
+        data = [0.0] * mujoco.mjNEQDATA
+        data[6] = 1.0
+        data[10] = 1.0
+        return data
+
+    @classproperty
+    def hold_stiffness(cls) -> list[float]:
+        """
+        :return: The weld's time constant, in seconds, and damping ratio, as MuJoCo's
+            ``solref``: as stiff as a 1 ms step resolves, so a held base barely sags or
+            tilts while the arms work.
+        """
+        return [0.002, 1.0]
+
+    @classproperty
+    def hold_impedance(cls) -> list[float]:
+        """
+        :return: The weld's impedance, as MuJoCo's ``solimp``: close to rigid however
+            far the weld is pulled.
+        """
+        return [0.99, 0.999, 0.001, 0.5, 2.0]
+
+    def home_joint_positions(self, *, state: WorldState) -> list[float]:
+        """
+        :param state: The state of the world the drive belongs to.
+        :return: The values the joints start at: the drive's x and y, no height, and its
+            yaw as a quaternion in the frame of the body it carries.
+        """
+        yaw = state[self.drive.yaw.id].position
+        axis = self.child_R_connection @ numpy.array([0.0, 0.0, 1.0])
+        return [
+            state[self.drive.x.id].position,
+            state[self.drive.y.id].position,
+            0.0,
+            float(numpy.cos(yaw / 2)),
+            *(numpy.sin(yaw / 2) * axis).tolist(),
+        ]
+
+    def measured_positions(
+        self, *, simulator: MujocoSimulator
+    ) -> dict[DegreeOfFreedom, float]:
+        """
+        :param simulator: The simulator running the model.
+        :return: The drive's odometry: the x and y the base reached, the yaw it turned
+            to about the ``odom``'s z-axis, and the roll and pitch it leans by.
+        """
+        model, data = simulator._mj_model, simulator._mj_data
+        addresses = {
+            joint: model.jnt_qposadr[self.joint_id(model=model, joint=joint)]
+            for joint in FloatingBaseJoint
+        }
+        orientation_address = addresses[FloatingBaseJoint.ORIENTATION]
+        child_R_turned = Rotation.from_quat(
+            data.qpos[orientation_address : orientation_address + 4],
+            scalar_first=True,
+        ).as_matrix()
+        connection_R_turned = (
+            self.child_R_connection.T @ child_R_turned @ self.child_R_connection
+        )
+        return {
+            self.drive.x: float(data.qpos[addresses[FloatingBaseJoint.X]]),
+            self.drive.y: float(data.qpos[addresses[FloatingBaseJoint.Y]]),
+            self.drive.yaw: float(
+                numpy.arctan2(connection_R_turned[1, 0], connection_R_turned[0, 0])
+            ),
+            self.drive.pitch: float(numpy.arcsin(-connection_R_turned[2, 0])),
+            self.drive.roll: float(
+                numpy.arctan2(connection_R_turned[2, 1], connection_R_turned[2, 2])
+            ),
+        }
+
+
+@dataclass(kw_only=True)
+class MujocoWalking:
+    """
+    A robot walking in a stepped simulation at the drive's commanded velocity: the
+    servos of the joints its :class:`WalkingController` drives get its answer once every
+    control period. The :attr:`mode` may instead hold the base welded where it stands, a
+    simulation shortcut, see :class:`~semantic_digital_twin.robots.walking.PhysicalBaseMode`.
+    """
+
+    controller: WalkingController
+    """
+    The robot's walking controller.
+    """
+
+    drive: MujocoWheeledDriveJoints
+    """
+    The realisation of the drive whose base walks.
+    """
+
+    simulator: MujocoSimulator
+    """
+    The simulator running the model.
+    """
+
+    mode: PhysicalBaseMode = PhysicalBaseMode.WALKING
+    """
+    Whether the base walks all the time, walks and is then held, or is always held.
+    """
+
+    walking_share: float = 0.5
+    """
+    The share of the controller's slowest pace, along the floor or about the vertical,
+    from which a command counts as walking rather than standing.
+    """
+
+    floor_clearance: float = 0.005
+    """
+    How far, in metres, a held base is lifted clear of whatever the robot stands on,
+    so the world never sees the soles reach into it.
+    """
+
+    standstill_speed: float = 0.03
+    """
+    The speed across the floor, in metres per second, below which the base stands still.
+    """
+
+    standstill_turn: float = 0.1
+    """
+    The turning speed, in radians per second, below which the base stands still.
+    """
+
+    standstill_duration: float = 0.3
+    """
+    How long, in seconds of simulated time, the base has to stand still to be held.
+    """
+
+    standstill_time_limit: float = 3.0
+    """
+    How long, in seconds of simulated time, a base is waited for to stand still before
+    it is held anyway.
+    """
+
+    landing_duration: float = 0.3
+    """
+    How long, in seconds of simulated time, a released base is lowered back by the lift
+    it was held at before it is let go.
+    """
+
+    next_control_time: float = field(init=False, default=0.0)
+    """
+    The simulated time, in seconds, at which the controller is asked next.
+    """
+
+    held: bool = field(init=False, default=False)
+    """
+    Whether the base is held where it stands.
+    """
+
+    held_lift: float = field(init=False, default=0.0)
+    """
+    How far, in metres, the held base was lifted clear of what the robot stands on.
+    """
+
+    landing_since: float | None = field(init=False, default=None)
+    """
+    The simulated time since which a released base is lowered back onto its legs, None
+    while it is not.
+    """
+
+    still_since: float | None = field(init=False, default=None)
+    """
+    The simulated time since which the base stands still, None while it moves.
+    """
+
+    waiting_since: float | None = field(init=False, default=None)
+    """
+    The simulated time the base was first waited for to stand still, None while it is
+    not waited for.
+    """
+
+    localization_when_built: NDArray[numpy.float64] = field(init=False)
+    """
+    The pose of the drive's odometry relative to its parent when the model was built,
+    where the model keeps it.
+    """
+
+    def __post_init__(self) -> None:
+        """
+        Keeps where the model holds the drive's odometry, as
+        :attr:`localization_when_built`.
+        """
+        localization = self.drive.connection.parent.parent_connection
+        self.localization_when_built = (
+            numpy.eye(4)
+            if localization is None
+            else localization.parent_T_connection_expression.to_np()
+        )
+
+    @property
+    def floating_base(self) -> MujocoFloatingBase:
+        """
+        :return: The joints the base floats on.
+        """
+        return MujocoFloatingBase(
+            drive=self.drive.connection, element_names=self.drive.element_names
+        )
+
+    @property
+    def driven_actuator_names(self) -> dict[str, str]:
+        """
+        :return: The name of the actuator of every joint the controller drives, by the
+            joint's name.
+        """
+        world = self.drive.world
+        names = {}
+        for joint_name in self.controller.driven_joint_names:
+            [degree_of_freedom] = world.get_connection_by_name(
+                name=joint_name
+            ).active_dofs
+            [actuator] = [
+                actuator
+                for actuator in world.actuators
+                if degree_of_freedom in actuator.dofs
+            ]
+            names[joint_name] = self.drive.element_names.element_name(entity=actuator)
+        return names
+
+    @property
+    def driven_actuator_ids(self) -> dict[str, int]:
+        """
+        :return: The model's identifier of the actuator of every joint the controller
+            drives, by the joint's name.
+        """
+        model = self.simulator._mj_model
+        return {
+            joint_name: mujoco.mj_name2id(
+                model, mujoco.mjtObj.mjOBJ_ACTUATOR, actuator_name
+            )
+            for joint_name, actuator_name in self.driven_actuator_names.items()
+        }
+
+    @property
+    def base_body_id(self) -> int:
+        """
+        :return: The model's identifier of the body the drive carries.
+        """
+        return mujoco.mj_name2id(
+            self.simulator._mj_model,
+            mujoco.mjtObj.mjOBJ_BODY,
+            self.drive.element_names.element_name(entity=self.drive.connection.child),
+        )
+
+    def joint_address(self, *, joint_name: str) -> tuple[int, int]:
+        """
+        :param joint_name: The name of a joint of the robot.
+        :return: Where the joint's position and velocity are in the simulation's state.
+        """
+        model = self.simulator._mj_model
+        joint_id = mujoco.mj_name2id(
+            model,
+            mujoco.mjtObj.mjOBJ_JOINT,
+            self.drive.element_names.element_name(
+                entity=self.drive.world.get_connection_by_name(name=joint_name)
+            ),
+        )
+        return int(model.jnt_qposadr[joint_id]), int(model.jnt_dofadr[joint_id])
+
+    def stand(self) -> None:
+        """
+        Put the driven joints in the controller's standing posture and drive them to
+        hold it, and let the controller start afresh now.
+        """
+        model, data = self.simulator._mj_model, self.simulator._mj_data
+        actuator_ids = self.driven_actuator_ids
+        for joint_name, position in self.controller.standing_posture.items():
+            position_address, _ = self.joint_address(joint_name=joint_name)
+            data.qpos[position_address] = position
+            data.ctrl[actuator_ids[joint_name]] = position
+        mujoco.mj_forward(model, data)
+        self.controller.reset()
+        self.next_control_time = float(data.time)
+
+    def senses(self) -> WalkingSenses:
+        """
+        :return: What the robot senses now, at the state the physics last reached: its
+            base's inertial unit, and the joints its controller observes.
+        """
+        model, data = self.simulator._mj_model, self.simulator._mj_data
+        base_id = self.base_body_id
+        mujoco.mj_kinematics(model, data)
+        mujoco.mj_comPos(model, data)
+        mujoco.mj_comVel(model, data)
+        velocity = numpy.zeros(6)
+        mujoco.mj_objectVelocity(
+            model, data, mujoco.mjtObj.mjOBJ_XBODY, base_id, velocity, 1
+        )
+        world_R_base = data.xmat[base_id].reshape(3, 3)
+        positions, velocities = {}, {}
+        for joint_name in self.controller.observed_joint_names:
+            position_address, velocity_address = self.joint_address(
+                joint_name=joint_name
+            )
+            positions[joint_name] = float(data.qpos[position_address])
+            velocities[joint_name] = float(data.qvel[velocity_address])
+        return WalkingSenses(
+            angular_velocity=velocity[:3].copy(),
+            gravity_direction=world_R_base.T @ numpy.array([0.0, 0.0, -1.0]),
+            joint_positions=positions,
+            joint_velocities=velocities,
+        )
+
+    def control_when_due(self) -> None:
+        """
+        Ask the controller what the legs should do and give the servos its answer, once
+        a control period passed since it was last asked. A held base is released first
+        when commanded to walk and its :attr:`mode` lets it, and is not asked while held;
+        one held after walking stands while commanded slower than its controller walks.
+        """
+        model, data = self.simulator._mj_model, self.simulator._mj_data
+        if self.landing_since is not None:
+            self._lower_onto_the_legs()
+            return
+        if data.time + model.opt.timestep / 2 < self.next_control_time:
+            return
+        command = self.drive.commanded_velocity()
+        if self.mode is PhysicalBaseMode.WALK_THEN_FIX:
+            walks = self.walks_at(command=command)
+            if self.held and walks:
+                self.release()
+                return
+            if not walks:
+                command = PlanarVelocity()
+        if self.held:
+            self.next_control_time += self.controller.control_period
+            return
+        targets = self.controller.leg_targets(senses=self.senses(), command=command)
+        for joint_name, actuator_id in self.driven_actuator_ids.items():
+            data.ctrl[actuator_id] = targets[joint_name]
+        self.next_control_time += self.controller.control_period
+
+    def walks_at(self, *, command: PlanarVelocity) -> bool:
+        """
+        :param command: A velocity the base is commanded to walk at.
+        :return: Whether it reaches :attr:`walking_share` of the controller's slowest
+            pace along the floor or about the vertical.
+        """
+        pace = self.controller.pace
+        return (
+            numpy.hypot(command.forward, command.sideways)
+            >= self.walking_share * pace.slowest_speed
+            or abs(command.turn) >= self.walking_share * pace.slowest_turn
+        )
+
+    def hold(self) -> None:
+        """
+        Weld the base to the world where it stands now, lifted :attr:`floor_clearance`
+        clear of whatever the robot stands on, and hold the legs the controller
+        drives where they are; let the world take over the height the base is held at,
+        which its drive does not carry.
+
+        :raises UnrepresentableHeightOfAHeldBaseError: If the base stands at another
+            height than it was built at and its odometry is not localized by a fixed
+            connection the height can be written into.
+        """
+        model, data = self.simulator._mj_model, self.simulator._mj_data
+        mujoco.mj_forward(model, data)
+        self._weld_the_base_lifted_clear()
+        if self.mode is not PhysicalBaseMode.FIXED:
+            for joint_name, actuator_id in self.driven_actuator_ids.items():
+                position_address, _ = self.joint_address(joint_name=joint_name)
+                data.ctrl[actuator_id] = data.qpos[position_address]
+        mujoco.mj_forward(model, data)
+        self.held = True
+        self.still_since = None
+        self.waiting_since = None
+        self._localize_the_odometry_at_the_held_height()
+        logger.info(
+            "Holding the pelvis of %s where it stands (a simulation shortcut).",
+            self.floating_base.robot_name,
+        )
+
+    def _weld_the_base_lifted_clear(self) -> None:
+        """
+        Lift the base :attr:`floor_clearance` clear of whatever the robot stands on,
+        weld it to the world there and stop the joints it floats on.
+        """
+        model, data = self.simulator._mj_model, self.simulator._mj_data
+        floating_base = self.floating_base
+        base_id = self.base_body_id
+        hold_id = mujoco.mj_name2id(
+            model, mujoco.mjtObj.mjOBJ_BODY, floating_base.hold_name
+        )
+        height_address = model.jnt_qposadr[
+            floating_base.joint_id(model=model, joint=FloatingBaseJoint.HEIGHT)
+        ]
+        self.held_lift = self._lift_clear_of_the_surroundings(base_id=base_id)
+        data.qpos[height_address] += self.held_lift
+        mujoco.mj_kinematics(model, data)
+        data.mocap_pos[model.body_mocapid[hold_id]] = data.xpos[base_id]
+        data.mocap_quat[model.body_mocapid[hold_id]] = data.xquat[base_id]
+        data.eq_active[
+            mujoco.mj_name2id(
+                model, mujoco.mjtObj.mjOBJ_EQUALITY, floating_base.hold_name
+            )
+        ] = True
+        for joint in FloatingBaseJoint:
+            velocity_address = model.jnt_dofadr[
+                floating_base.joint_id(model=model, joint=joint)
+            ]
+            width = 3 if joint is FloatingBaseJoint.ORIENTATION else 1
+            data.qvel[velocity_address : velocity_address + width] = 0.0
+
+    def _lift_clear_of_the_surroundings(self, *, base_id: int) -> float:
+        """
+        :param base_id: The model's identifier of the body the drive carries.
+        :return: How far, in metres, the robot has to rise for its closest contact with
+            a body not of the robot to stand :attr:`floor_clearance` clear of it, at the
+            state the physics last reached; nothing without such a contact.
+        """
+        model, data = self.simulator._mj_model, self.simulator._mj_data
+        robot_bodies = {
+            body
+            for body in range(model.nbody)
+            if self._is_in_the_branch_of(body=body, root=base_id)
+        }
+        distances = [
+            float(contact.dist)
+            for contact in data.contact[: data.ncon]
+            if (model.geom_bodyid[contact.geom1] in robot_bodies)
+            != (model.geom_bodyid[contact.geom2] in robot_bodies)
+        ]
+        if not distances:
+            return 0.0
+        return max(0.0, self.floor_clearance - min(distances))
+
+    def _is_in_the_branch_of(self, *, body: int, root: int) -> bool:
+        """
+        :param body: A body of the model.
+        :param root: Another body of the model.
+        :return: Whether `body` is `root` or below it.
+        """
+        parents = self.simulator._mj_model.body_parentid
+        while body != root and body != 0:
+            body = parents[body]
+        return body == root
+
+    def _localize_the_odometry_at_the_held_height(self) -> None:
+        """
+        Raise or lower the drive's odometry in the world by as far as the base is held
+        above or below the height it was built at.
+        """
+        model, data = self.simulator._mj_model, self.simulator._mj_data
+        height_address = model.jnt_qposadr[
+            self.floating_base.joint_id(model=model, joint=FloatingBaseJoint.HEIGHT)
+        ]
+        self._localize_the_odometry(
+            parent_T_odometry=self.localization_when_built
+            @ HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                z=float(data.qpos[height_address])
+            ).to_np()
+        )
+
+    def _localize_the_odometry(
+        self, *, parent_T_odometry: NDArray[numpy.float64]
+    ) -> None:
+        """
+        :param parent_T_odometry: Where the drive's odometry is to stand in the world,
+            relative to its parent.
+        :raises UnrepresentableHeightOfAHeldBaseError: If it has to move and is not
+            localized by a fixed connection.
+        """
+        localization = self.drive.connection.parent.parent_connection
+        if localization is not None and numpy.allclose(
+            localization.parent_T_connection_expression.to_np(),
+            parent_T_odometry,
+            atol=1e-6,
+        ):
+            return
+        if not isinstance(localization, FixedConnection):
+            raise UnrepresentableHeightOfAHeldBaseError(
+                robot_name=self.floating_base.robot_name
+            )
+        with self.drive.world.modify_world():
+            localization.update_parent_T_connection(
+                parent_T_connection=HomogeneousTransformationMatrix3Dimensional(
+                    parent_T_odometry, reference_frame=localization.parent
+                )
+            )
+
+    def release(self) -> None:
+        """
+        Let go of the base held by :meth:`hold`: it is lowered back by the lift it was
+        held at over :attr:`landing_duration`, then its controller balances it on its
+        legs again, going on from what it remembered when the base was held. While it
+        walks, the world assumes the height the base was built at again.
+        """
+        data = self.simulator._mj_data
+        self.landing_since = float(data.time)
+        self.held = False
+        self._localize_the_odometry(parent_T_odometry=self.localization_when_built)
+        logger.info(
+            "Releasing the pelvis of %s to walk.", self.floating_base.robot_name
+        )
+
+    def _lower_onto_the_legs(self) -> None:
+        """
+        Lower the weld holding a released base by the share of its lift the landing has
+        come to, and let go of the base once the landing is over.
+        """
+        model, data = self.simulator._mj_model, self.simulator._mj_data
+        hold_name = self.floating_base.hold_name
+        mocap = model.body_mocapid[
+            mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, hold_name)
+        ]
+        step = self.held_lift * model.opt.timestep / self.landing_duration
+        data.mocap_pos[mocap][2] -= step
+        if data.time - self.landing_since < self.landing_duration:
+            return
+        data.eq_active[
+            mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_EQUALITY, hold_name)
+        ] = False
+        self.landing_since = None
+        self.next_control_time = float(data.time)
+
+    def hold_when_still(self) -> bool:
+        """
+        Hold the base once it has stood still for :attr:`standstill_duration`, or once
+        it was waited for longer than :attr:`standstill_time_limit`.
+
+        :return: Whether the base is held.
+        """
+        if self.held:
+            return True
+        model, data = self.simulator._mj_model, self.simulator._mj_data
+        now = float(data.time)
+        if self.waiting_since is None:
+            self.waiting_since = now
+        velocity = numpy.zeros(6)
+        mujoco.mj_objectVelocity(
+            model, data, mujoco.mjtObj.mjOBJ_BODY, self.base_body_id, velocity, 0
+        )
+        still = (
+            numpy.linalg.norm(velocity[3:5]) < self.standstill_speed
+            and abs(velocity[2]) < self.standstill_turn
+        )
+        if not still:
+            self.still_since = None
+        elif self.still_since is None:
+            self.still_since = now
+        if (
+            self.still_since is not None
+            and now - self.still_since >= self.standstill_duration
+        ):
+            self.hold()
+        elif now - self.waiting_since >= self.standstill_time_limit:
+            logger.warning(
+                "The pelvis of %s did not stand still within %s s; holding it anyway.",
+                self.floating_base.robot_name,
+                self.standstill_time_limit,
+            )
+            self.hold()
+        return self.held
 
 
 @dataclass(kw_only=True)
@@ -4453,6 +5218,12 @@ class MujocoSynchronizer(MultiSimSynchronizer):
     drift apart while an obstacle holds the joint back.
     """
 
+    walking_actuator_names: set[str] = field(init=False, default_factory=set)
+    """
+    The names of the actuators a walking controller drives inside the simulation, which
+    the world therefore never commands.
+    """
+
     def __post_init__(self):
         super().__post_init__()
         self.simulator.read_data_from_simulator = self._sim_to_world
@@ -4779,6 +5550,8 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         at its set point.
         """
         for actuator_name, control in self._actuator_controls().items():
+            if actuator_name in self.walking_actuator_names:
+                continue
             if self._sent_controls.get(actuator_name) == control:
                 continue
             self.simulator.set_actuator_control(
@@ -4917,7 +5690,14 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         if now - self._last_sync_time < 1.0 / self.sync_rate_hz:
             return
         self._last_sync_time = now
+        self.read_simulation_into_world()
 
+    def read_simulation_into_world(self) -> None:
+        """
+        Copy ``_mj_data.qpos`` back into ``world.state`` now, whatever
+        :attr:`sync_rate_hz` says, as :meth:`_sim_to_world` does once its throttle
+        lets it.
+        """
         with self._world._world_lock:
             self._state_callback.pause()
             try:
@@ -5216,15 +5996,45 @@ class MujocoSim(MultiSim):
     simulator: MujocoSimulator
     synchronizer: MujocoSynchronizer
 
+    walking: list[MujocoWalking]
+    """
+    Every robot walking on legs in a simulation started with
+    :meth:`start_stepped_simulation`.
+    """
+
+    walking_mode: PhysicalBaseMode
+    """
+    How the base of every robot that walks on legs is moved.
+    """
+
+    def __init__(
+        self,
+        *args: Any,
+        walking_mode: PhysicalBaseMode = PhysicalBaseMode.WALKING,
+        **kwargs: Any,
+    ) -> None:
+        """
+        :param walking_mode: How the base of every robot that walks on legs is moved.
+        """
+        super().__init__(*args, **kwargs)
+        self.walking = []
+        self.walking_mode = walking_mode
+
     def start_stepped_simulation(self) -> None:
         """
         Start the simulation without a physics thread: the physics advances only in
         :meth:`step_simulation`, so a controller can drive the world between steps, in
-        lockstep with the physics, and reads the world back after every step rather
-        than at the synchronizer's throttled rate.
+        lockstep with the physics, and reads the world back at the end of every step
+        rather than at the synchronizer's throttled rate. The physics substeps of one
+        step are not copied into the world one by one, since nothing reads the world
+        between them.
 
         Every servo is handed the position its joint currently holds in the world, so
-        nothing rushes towards zero the moment the physics starts.
+        nothing rushes towards zero the moment the physics starts. A robot that walks stands in its walking
+        controller's standing posture, see :class:`MujocoWalking`; unless
+        :attr:`walking_mode` walks it all the time, it is held where it stood still once
+        its controller balanced it there. A fixed one is held where it is built, in the
+        posture the world gives its legs.
 
         :raises SimulationAlreadyRunningError: If the simulation is already running.
         """
@@ -5232,12 +6042,87 @@ class MujocoSim(MultiSim):
             raise SimulationAlreadyRunningError(world_name=self.world.root.name.name)
         self.synchronizer.sync_rate_hz = MujocoSynchronizer.UNTHROTTLED_SYNC_RATE_HZ
         self.simulator.start(simulate_in_thread=False, render_in_thread=False)
+        self.walking = self._create_walking()
+        for walking in self.walking:
+            if self.walking_mode is PhysicalBaseMode.FIXED:
+                walking.hold()
+                continue
+            walking.stand()
+            self.synchronizer.walking_actuator_names |= set(
+                walking.driven_actuator_names.values()
+            )
+            if self.walking_mode is PhysicalBaseMode.WALK_THEN_FIX:
+                self._stand_until_held(walking=walking)
         self.synchronizer.command_actuators_from_world_state()
+        if self.walking:
+            self.synchronizer.read_simulation_into_world()
+
+    def _stand_until_held(self, *, walking: MujocoWalking) -> None:
+        """
+        Let a robot stand on its legs, balanced by its controller, until its base stood
+        still and is held, see :meth:`MujocoWalking.hold_when_still`.
+
+        :param walking: The robot.
+        """
+        self.synchronizer.command_actuators_from_world_state()
+        while not walking.hold_when_still():
+            walking.control_when_due()
+            self.simulator.step()
+        self.synchronizer.read_simulation_into_world()
+
+    @property
+    def walking_actuator_names(self) -> set[str]:
+        """
+        :return: The names of the actuators a walking controller drives, whose joints
+            keep moving while the robot stands.
+        """
+        return self.synchronizer.walking_actuator_names
+
+    def _create_walking(self) -> list[MujocoWalking]:
+        """
+        :return: A walking robot with a new controller for every drive whose robot walks.
+        """
+        walking = []
+        for connection in self.world.connections:
+            if not isinstance(connection, WheeledDrive):
+                continue
+            drive = MujocoConnectionJoints.from_connection(
+                connection=connection,
+                world=self.world,
+                element_names=self.synchronizer.element_names,
+            )
+            controller_type = drive.walking_controller_type
+            if controller_type is None:
+                continue
+            walking.append(
+                MujocoWalking(
+                    controller=controller_type(),
+                    drive=drive,
+                    simulator=self.simulator,
+                    mode=self.walking_mode,
+                )
+            )
+        return walking
+
+    def walking_robot_rooted_at(
+        self, *, root: KinematicStructureEntity
+    ) -> MujocoWalking:
+        """
+        :param root: The root of a robot that walks on legs in this simulation.
+        :return: The robot's walking.
+        :raises NotAWalkingRobotError: If no robot of this simulation that walks has
+            that root.
+        """
+        for walking in self.walking:
+            if walking.drive.connection.child is root:
+                return walking
+        raise NotAWalkingRobotError(root_name=str(root.name))
 
     def step_simulation(self, *, duration: timedelta) -> None:
         """
         Advance the physics of a simulation started with
-        :meth:`start_stepped_simulation` and refresh the viewer.
+        :meth:`start_stepped_simulation`, read where it ended back into the world and
+        refresh the viewer.
 
         :param duration: How much simulated time to advance.
         :raises SimulationNotStartedError: If the simulation is not running.
@@ -5245,7 +6130,10 @@ class MujocoSim(MultiSim):
         if self.simulator.state != SimulatorState.RUNNING:
             raise SimulationNotStartedError(world_name=self.world.root.name.name)
         for _ in range(round(duration.total_seconds() / self.simulator.step_size)):
+            for walking in self.walking:
+                walking.control_when_due()
             self.simulator.step()
+        self.synchronizer.read_simulation_into_world()
         self.simulator.render()
 
     def take_snapshot(self) -> MujocoSimulationSnapshot:
