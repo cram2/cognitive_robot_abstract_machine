@@ -7,15 +7,66 @@ recording it as a CUDA graph requires, and the values at the positions they hold
 from __future__ import annotations
 
 # %% imports
+import functools
+from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
+import numpy as np
 from array_api_compat import array_namespace, is_torch_array
-from typing_extensions import Any, Self
+from typing_extensions import Any, Self, TypeVar
 
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     ArraySelection,
     BackendArray,
 )
+
+# %% structures derived from arrays
+
+
+@dataclass(kw_only=True)
+class DerivedStructure(ABC):
+    """
+    A part of the structure of a circuit that one numpy array of it alone determines.
+    """
+
+    source: ArraySelection
+    """
+    The numpy array this was derived from, kept so that its identity stays unique while
+    this is used.
+    """
+
+    @classmethod
+    @abstractmethod
+    def from_source(cls, *, source: ArraySelection) -> Self:
+        """
+        :param source: An array of the structure.
+        :return: The structure it determines.
+        """
+        raise NotImplementedError
+
+
+DerivedStructureType = TypeVar("DerivedStructureType", bound=DerivedStructure)
+"""
+The type of structure derived from an array.
+"""
+
+
+@dataclass(kw_only=True, frozen=True)
+class Derivation:
+    """
+    A numpy array of a structure and the type of structure derived from it.
+    """
+
+    array_identity: int
+    """
+    The identity of the numpy array.
+    """
+
+    structure_type: type[DerivedStructure]
+    """
+    The type of structure derived from it.
+    """
+
 
 # %% structure array copies
 
@@ -67,6 +118,32 @@ class StructureArrayCopies:
     """
     The copies made so far, by the array they copy and their device.
     """
+
+    @functools.cached_property
+    def derived_structures(self) -> dict[Derivation, DerivedStructure]:
+        """
+        :return: The structures derived so far, by the array they are derived from.
+        """
+        return {}
+
+    def derived(
+        self, *, array: ArraySelection, structure_type: type[DerivedStructureType]
+    ) -> DerivedStructureType:
+        """
+        :param array: An array of the structure.
+        :param structure_type: The type of structure to derive from it.
+        :return: The structure, derived from the array once and shared by the copies of
+            a layer with other parameters, so that its arrays are copied to a device
+            once.
+        """
+        derivation = Derivation(
+            array_identity=id(array), structure_type=structure_type
+        )
+        if derivation not in self.derived_structures:
+            self.derived_structures[derivation] = structure_type.from_source(
+                source=array
+            )
+        return self.derived_structures[derivation]
 
     def __deepcopy__(self, memo: dict[int, Any]) -> Self:
         """

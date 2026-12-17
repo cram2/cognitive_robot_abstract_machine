@@ -5,7 +5,6 @@ Input layers of a layered circuit whose nodes are each a distribution over one v
 from __future__ import annotations
 
 import copy
-import functools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
@@ -58,6 +57,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.moment_query i
     MomentQuery,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structure_array_copies import (
+    DerivedStructure,
     StructureArrayCopies,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
@@ -74,7 +74,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 
 
 @dataclass(kw_only=True)
-class NodeVariableGroups:
+class NodeVariableGroups(DerivedStructure):
     """
     The variables the nodes of a layer are over, and the variable of every node as a
     position among them, so that what depends on a variable alone is computed once per
@@ -92,13 +92,9 @@ class NodeVariableGroups:
     """
 
     @classmethod
-    def from_node_variables(cls, *, node_variables: VariableIndices) -> Self:
-        """
-        :param node_variables: The variable of every node.
-        :return: The groups of the nodes by their variable.
-        """
-        variables, node_positions = np.unique(node_variables, return_inverse=True)
-        return cls(variables=variables, node_positions=node_positions)
+    def from_source(cls, *, source: VariableIndices) -> Self:
+        variables, node_positions = np.unique(source, return_inverse=True)
+        return cls(source=source, variables=variables, node_positions=node_positions)
 
 
 # %% univariate input layers
@@ -135,14 +131,13 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
     def variables(self) -> VariableIndices:
         return np.unique(self.node_variables)
 
-    @functools.cached_property
+    @property
     def node_variable_groups(self) -> NodeVariableGroups:
         """
-        :return: The nodes grouped by their variable, one array object each, so that
-            their copies on a device are made once.
+        :return: The nodes grouped by their variable.
         """
-        return NodeVariableGroups.from_node_variables(
-            node_variables=self.node_variables
+        return self.structure_array_copies.derived(
+            array=self.node_variables, structure_type=NodeVariableGroups
         )
 
     @property
@@ -193,7 +188,6 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
             nodes.
         """
         self.node_variables = np.asarray(remap)[self.node_variables]
-        self.__dict__.pop("node_variable_groups", None)
         self.validate_own()
 
     def column_of(self, *, events: SampleArray) -> LeafValues:
