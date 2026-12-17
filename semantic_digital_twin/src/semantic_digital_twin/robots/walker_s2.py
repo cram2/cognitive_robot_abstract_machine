@@ -457,11 +457,13 @@ class WalkerS2Hand(EndEffector, ABC):
         palm = robot_root._world.get_body_in_branch_by_name(
             branch_root=robot_root, name=cls.side.body_name(body="palm_link")
         )
-        return cls(root=palm, tool_frame=cls.create_tool_frame(palm=palm))
+        return cls(root=palm, tool_frame=cls._create_tool_frame(palm=palm))
 
     @classmethod
-    def create_tool_frame(cls, *, palm: Body) -> Body:
+    def _create_tool_frame(cls, *, palm: Body) -> Body:
         """
+        Called while :meth:`~AbstractRobot.from_world` modifies the world.
+
         :param palm: The palm of a hand on this side.
         :return: A new geometry-free body at :attr:`palm_T_tool_frame`, fixed to `palm`.
         """
@@ -471,18 +473,17 @@ class WalkerS2Hand(EndEffector, ABC):
                 prefix=palm.name.prefix,
             )
         )
-        with palm._world.modify_world():
-            palm._world.add_connection(
-                connection=FixedConnection(
-                    parent=palm,
-                    child=tool_frame,
-                    parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional(
-                        data=cls.palm_T_tool_frame,
-                        reference_frame=palm,
-                        child_frame=tool_frame,
-                    ),
-                )
+        palm._world.add_connection(
+            connection=FixedConnection(
+                parent=palm,
+                child=tool_frame,
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional(
+                    data=cls.palm_T_tool_frame,
+                    reference_frame=palm,
+                    child_frame=tool_frame,
+                ),
             )
+        )
         return tool_frame
 
 
