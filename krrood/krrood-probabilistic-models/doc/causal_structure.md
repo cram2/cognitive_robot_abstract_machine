@@ -248,9 +248,11 @@ others with additive models and tests the residuals' independence; a pair neithe
 which is the other's parent but whose residuals stay dependent becomes a bidirected
 edge of the same `mixed_graph.AcyclicDirectedMixedGraph`. Such a pair may share a hidden
 common cause or be joined by a causal path through a hidden variable, which CAM-UV
-cannot tell apart; the member graphs of a bidirected edge hold either. It runs its own
-search, since causal-learn's needs pygam, and takes no tiers and no required or
-forbidden edges.
+cannot tell apart; the member graphs of a bidirected edge hold either. The additive
+models only decide the edges and are discarded; the circuit still estimates the effect,
+with the adjustment set the graph identifies. It runs its own search, since
+causal-learn's needs pygam. It takes no tiers and no required or forbidden edges; each
+raises `UnsupportedEdgeConstraints`.
 
 **Relational circuits.** A union of PAGs learned from overlapping tables is no PAG, and a
 part table's rows are not independent. The relational learner therefore learns one
