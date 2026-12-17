@@ -60,6 +60,7 @@ except ModuleNotFoundError:
 from semantic_digital_twin.robots.hsrb import HSRB
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.robots.stretch import Stretch
+from semantic_digital_twin.robots.walking import PhysicalBaseMode
 from semantic_digital_twin.world_description.geometry import VolumetricBoundingBox
 
 from .world_snapshot import WorldSnapshot
@@ -315,6 +316,16 @@ class SimulationThatCountsItsSteps:
     world: World = field(default_factory=World)
     """
     The world it simulates, without a servo, so nothing is waited for to settle.
+    """
+
+    walking_mode: PhysicalBaseMode = PhysicalBaseMode.WALKING
+    """
+    How it moves the base of a robot that walks on legs.
+    """
+
+    walking_actuator_names: set[str] = field(default_factory=set)
+    """
+    The actuators a walking controller drives: none, as no robot here walks.
     """
 
     def step_simulation(self, *, duration: timedelta) -> None:

@@ -8,6 +8,7 @@ from krrood.entity_query_language.backends import (
     EntityQueryLanguageGenerativeBackend,
     QueryBackend,
 )
+from semantic_digital_twin.adapters.multi_sim import MujocoSim
 from semantic_digital_twin.robots.robot_part_mixins import HasMobileBase
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from semantic_digital_twin.world_description.world_entity import (
@@ -70,4 +71,30 @@ class StatementGrounding(ContextExtension):
     """
     Seed for the locations the plan's actions sample, so a run repeats; ``None`` samples
     afresh each run.
+    """
+
+
+@dataclass(kw_only=True)
+class WalkingBasesStand(ContextExtension):
+    """
+    Lets the base of a robot that walks on legs stand while an action keeps the base
+    still, instead of holding it at the pose it started at, and keeps its center of mass
+    over its feet, see
+    :class:`~giskardpy.motion_statechart.tasks.balance_tasks.CenterOfMassOverTheFeet`;
+    only for :attr:`~semantic_digital_twin.robots.walking.PhysicalBaseMode.WALKING`.
+    """
+
+
+@dataclass(kw_only=True)
+class WalkingBasesHeld(ContextExtension):
+    """
+    Holds the base of a robot that walks on legs where it stands once it walked there,
+    in a physical simulation, see
+    :attr:`~semantic_digital_twin.robots.walking.PhysicalBaseMode.WALK_THEN_FIX`. The
+    hold is a simulation shortcut: the real robot keeps balancing on its legs.
+    """
+
+    simulation: MujocoSim
+    """
+    The physical simulation holding the bases.
     """

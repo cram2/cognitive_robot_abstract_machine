@@ -6,13 +6,14 @@ of steps run in sequence, in parallel or tried in turn.
 from __future__ import annotations
 
 import logging
+import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, fields
 
 from typing_extensions import TYPE_CHECKING, Any, Self
 
 from coraplex.ticked_node import CoraplexTickedNode
-from coraplex.plans.context_extensions import RobotAccess
+from coraplex.plans.context_extensions import RobotAccess, WalkingBasesStand
 from coraplex.plans.plan_transformation import PlanRewriting
 from krrood.parametrization.causal_relation import CausalRelation
 from krrood.patterns.classproperty import classproperty
@@ -26,6 +27,7 @@ from cramph.node import (
     expanded_child_field,
 )
 from giskardpy.motion_statechart.graph_node import MotionStatechartNode
+from giskardpy.motion_statechart.tasks.balance_tasks import CenterOfMassOverTheFeet
 from giskardpy.motion_statechart.tasks.cartesian_tasks import HoldPose
 from krrood.class_diagrams.attribute_introspector import DataclassOnlyIntrospector
 from krrood.patterns.field_metadata import JSONMetadata
@@ -152,10 +154,21 @@ class Action(CoraplexTickedNode, CompositeNode, ABC):
             None,
         )
 
+    @classproperty
+    def creeping_velocity(cls) -> float:
+        """
+        How fast, in metres or radians per second, a standing base that walks on legs is
+        led back to where it stood: slow enough for its controller to keep standing.
+        """
+        return 0.001
+
     def keep_base_still(self) -> list[MotionStatechartNode]:
         """
-        :return: The task holding the robot's base where it stands, empty when the robot
-            has no mobile base or may move its whole body.
+        :return: The tasks holding the robot's base where it stands, empty when the robot
+            has no mobile base or may move its whole body. A base walking on legs
+            stands instead where the context lets it, see :class:`WalkingBasesStand`,
+            and then keeps its center of mass over its feet, see
+            :class:`~giskardpy.motion_statechart.tasks.balance_tasks.CenterOfMassOverTheFeet`.
 
         A goal relative to the robot is bound when it starts, so a base that moves
         afterwards, which collision avoidance does to buy clearance, carries the goal
@@ -167,6 +180,35 @@ class Action(CoraplexTickedNode, CompositeNode, ABC):
             or robot.mobile_base.full_body_controlled
         ):
             return []
+        controller_type = robot.mobile_base.walking_controller_type
+        if (
+            controller_type is not None
+            and self.context.get_extension(extension_type=WalkingBasesStand) is not None
+        ):
+            balance = controller_type.balance
+            return [
+                HoldPose(
+                    name="base stands",
+                    kinematic_chain=KinematicChain(
+                        root=self.world.root, tip=robot.root
+                    ),
+                    cruise_linear_velocity=self.creeping_velocity,
+                    cruise_angular_velocity=self.creeping_velocity,
+                    position_threshold=math.inf,
+                    orientation_threshold=math.inf,
+                ),
+                CenterOfMassOverTheFeet(
+                    name="balance on the feet",
+                    robot_root=robot.root,
+                    feet=[
+                        self.world.get_body_in_branch_by_name(
+                            branch_root=robot.root, name=name
+                        )
+                        for name in balance.foot_names
+                    ],
+                    balance=balance,
+                ),
+            ]
         return [
             HoldPose(
                 name="hold base",

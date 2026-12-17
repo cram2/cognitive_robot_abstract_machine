@@ -48,10 +48,15 @@ from coraplex.robot_plans.actions.core.robot_body import (
     MoveFingersToWidthAction,
     ParkArmsAction,
 )
+from coraplex.plans.held_bases import BaseHeldWhereItStands
+from coraplex.plans.context_extensions import WalkingBasesHeld
 from coraplex.robot_plans.mixins import ReattachesBranches
 from cramph.composites import Sequence, StatementNode
 from cramph.node import StatechartNode
-from giskardpy.motion_statechart.tasks.drive_tasks import HolonomicBaseGoal
+from giskardpy.motion_statechart.tasks.drive_tasks import (
+    HolonomicBaseGoal,
+    WalkingBaseGoal,
+)
 from giskardpy.motion_statechart.monitors.grasp_monitors import StillGrasping
 from giskardpy.motion_statechart.monitors.overwrite_state_monitors import SetOdometry
 from giskardpy.motion_statechart.tasks.gripper import (
@@ -70,8 +75,8 @@ from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from semantic_digital_twin.reasoning.predicates import InsideOf
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
-from semantic_digital_twin.robots.robot_part_mixins import HasTwoFingers
-from semantic_digital_twin.robots.robot_parts import Arm
+from semantic_digital_twin.robots.robot_part_mixins import HasMobileBase, HasTwoFingers
+from semantic_digital_twin.robots.robot_parts import AbstractRobot, Arm
 from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Drawer
 from krrood_spatial_math.spatial_types import Pose3Dimensional
@@ -612,6 +617,65 @@ class WriteTheOdometryInsteadOfCommandingAPose(WriteTheOdometryInsteadOfDriving)
         where the base would be sent to its pose by a :class:`HolonomicBaseGoal`.
         """
         return issubclass(plan_node.base_goal_type, HolonomicBaseGoal)
+
+
+# %% walking the base on legs
+
+
+def _walks_on_legs(robot: AbstractRobot) -> bool:
+    """
+    :return: Whether `robot` has a mobile base that walks on legs, see
+        :attr:`~semantic_digital_twin.robots.robot_parts.MobileBase.walking_controller_type`.
+    """
+    return (
+        isinstance(robot, HasMobileBase)
+        and robot.mobile_base is not None
+        and robot.mobile_base.walking_controller_type is not None
+    )
+
+
+@dataclass(kw_only=True)
+class WalkTheBaseOnItsLegs(ConfigurationTransformation[DrivesBase]):
+    """
+    Walks the base of a robot that walks on legs to the poses it moves to at the pace of
+    its walking controller, and counts it as arrived within the controller's tolerance,
+    see :attr:`~semantic_digital_twin.robots.walking.WalkingController.pace`.
+    """
+
+    def is_applicable(self, *, plan_node: DrivesBase) -> bool:
+        return _walks_on_legs(plan_node.robot)
+
+    def apply(self, *, plan_node: DrivesBase) -> None:
+        plan_node.base_goal_type = WalkingBaseGoal
+        plan_node.threshold = max(
+            plan_node.threshold,
+            plan_node.robot.mobile_base.walking_controller_type.pace.arrival_tolerance,
+        )
+
+
+@dataclass(kw_only=True)
+class HoldTheBaseOnceItStands(SequentialInsertion[DrivesBase]):
+    """
+    Waits, after a robot that walks on legs walked to a pose, until the simulation holds
+    its base where it stands, so the next action starts from the held pose; only where
+    the context holds walking bases, see :class:`WalkingBasesHeld`.
+    """
+
+    @property
+    def position(self) -> InsertionPosition:
+        return InsertionPosition.AFTER
+
+    def is_applicable(self, *, plan_node: DrivesBase) -> bool:
+        bases_held = (
+            plan_node.context.get_extension(extension_type=WalkingBasesHeld) is not None
+        )
+        return bases_held and _walks_on_legs(plan_node.robot)
+
+    def anchor(self, *, plan_node: DrivesBase) -> StatechartNode:
+        return plan_node
+
+    def nodes_to_insert(self, *, plan_node: DrivesBase) -> list[StatechartNode]:
+        return [BaseHeldWhereItStands(robot_root=plan_node.robot.root)]
 
 
 # %% detecting with the real robot's perception
