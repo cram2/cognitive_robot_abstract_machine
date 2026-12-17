@@ -33,6 +33,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
     StateValues,
     TableEntryValues,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.entry_lookup import (
+    EntryLookup,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     RowReduction,
 )
@@ -453,7 +456,9 @@ class DenseProbabilityTable(ProbabilityTable[NodeStateValues]):
         )
         if columns.ndim == 1:
             return self.namespace.take(padded, columns, axis=1).T
-        return self.namespace.take_along_axis(padded.T, columns, axis=0)
+        return EntryLookup.from_arrays(arrays=[padded]).entries_at_rows(
+            matrix=padded.T, rows=columns
+        )
 
     def probability_of_states(self, *, selected: StateMask) -> NodeValues:
         columns = self.namespace.asarray(np.flatnonzero(selected), device=self.device)

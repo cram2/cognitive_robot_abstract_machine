@@ -82,6 +82,14 @@ class QueryCache:
     of the layer, for the layers that integrated an unknown value out in this pass.
     """
 
+    @property
+    def reads_known_rows(self) -> bool:
+        """
+        :return: Whether this pass reads :attr:`known_rows`; a layer may leave out
+            recording them in a pass that does not.
+        """
+        return False
+
     def record_known_rows(self, *, layer: Any, known: Any) -> None:
         """
         :param layer: A layer evaluated in this pass.

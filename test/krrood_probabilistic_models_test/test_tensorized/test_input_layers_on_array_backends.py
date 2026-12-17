@@ -22,6 +22,9 @@ from krrood.random_events.variable import Continuous, Integer, Symbolic, Variabl
 from sortedcontainers import SortedSet
 from typing_extensions import Any, Callable
 
+from krrood.probabilistic_models.learning.parameters.expectation_maximization.tensorized_expectation_maximization import (
+    NodeCountQueryCache,
+)
 from krrood.probabilistic_models.distributions.binomial import (
     BinomialDistribution,
     TruncatedBinomialDistribution,
@@ -57,9 +60,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.un
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.moment_query import (
     MomentQuery,
-)
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
-    QueryCache,
 )
 from krrood.probabilistic_models.utils import MissingDict
 
@@ -578,7 +578,7 @@ def test_a_layer_over_several_variables_records_the_known_values_of_its_nodes(
     layer = convert_table_to_namespace(
         SymbolicLayer.concatenate(layers=separate_symbolic_layers()), array_backend
     )
-    cache = QueryCache()
+    cache = NodeCountQueryCache(node_offsets={})
     layer.log_likelihood_of_nodes(
         events=array_backend.asarray(rows_of_two_variables), cache=cache
     )

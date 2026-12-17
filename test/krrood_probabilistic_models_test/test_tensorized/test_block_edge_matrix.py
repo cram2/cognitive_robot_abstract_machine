@@ -5,6 +5,8 @@ Tests for the edge matrix whose rows with the same child columns form full block
 from __future__ import annotations
 
 # %% imports
+from types import ModuleType
+
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -16,7 +18,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.matrix_shape i
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     BlockEdgeMatrix,
     CrossProductRanges,
+    DenseEdgeMatrix,
     EdgeBlockStackShape,
+    EdgeMatrix,
     EdgeWeighting,
     RowReduction,
     SparseEdgeMatrix,
@@ -405,6 +409,132 @@ def test_log_weighted_sums_of_impossible_children_or_edges_are_impossible(
         for matrix in (sparse, block)
     ]
     np.testing.assert_allclose(results[1], results[0])
+
+
+# %% log-weighted means
+
+
+def stored_log_weights(*, matrix: EdgeMatrix, entries: SparseEntries) -> np.ndarray:
+    """
+    :param matrix: A matrix with an edge for every entry.
+    :param entries: The log-weight of every edge.
+    :return: The log-weights as the matrix stores them.
+    """
+    return matrix.stored_values(entries=entries, padding=-np.inf)
+
+
+@pytest.mark.parametrize(
+    "matrix_type", [BlockEdgeMatrix, DenseEdgeMatrix, SparseEdgeMatrix]
+)
+def test_log_weighted_means_normalize_the_weights_of_every_row(
+    matrix_type: type[EdgeMatrix],
+    sums_of_a_region_graph: BlockEdgeMatrix,
+    array_backend: ModuleType,
+):
+    """
+    The log-weighted mean of a row is the logarithm of the mean of its children under
+    its normalized weights, and impossible where no weight or no weighted child is
+    possible.
+    """
+    block = sums_of_a_region_graph
+    generator = np.random.default_rng(3)
+    log_weights = generator.normal(size=block.number_of_edges)
+    log_weights[:9] = -np.inf
+    values = generator.normal(size=(3, block.shape.number_of_columns))
+    values[0, 9:18] = -np.inf
+    weights = np.zeros(block.shape.to_tuple())
+    weights[block.rows, block.columns] = np.exp(log_weights)
+    weights[1:] /= weights[1:].sum(axis=1, keepdims=True)
+    with np.errstate(divide="ignore"):
+        expected = np.log(np.exp(values) @ weights.T)
+
+    matrix = matrix_type.from_edge_positions(
+        rows=block.rows, columns=block.columns, shape=block.shape
+    )
+    result = matrix.log_weighted_means_by_row(
+        values=array_backend.asarray(values),
+        log_weights=array_backend.asarray(
+            stored_log_weights(
+                matrix=matrix,
+                entries=SparseEntries(
+                    data=log_weights, rows=block.rows, columns=block.columns
+                ),
+            )
+        ),
+    )
+
+    np.testing.assert_allclose(np.asarray(result), expected, rtol=1e-5)
+
+
+def gradients_of_log_weighted_means(
+    *, matrix: EdgeMatrix, values: np.ndarray, log_weights: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    :return: The gradients of the sum of the possible log-weighted means by the values
+        and by the log-weights, in double precision.
+    """
+
+    def total(values: jnp.ndarray, log_weights: jnp.ndarray) -> jnp.ndarray:
+        """
+        :return: The sum of the possible log-weighted means.
+        """
+        means = matrix.log_weighted_means_by_row(values=values, log_weights=log_weights)
+        return jnp.sum(jnp.where(jnp.isfinite(means), means, 0.0))
+
+    with jax.enable_x64(True):
+        by_values, by_log_weights = jax.grad(total, argnums=(0, 1))(
+            jnp.asarray(values), jnp.asarray(log_weights)
+        )
+        return np.asarray(by_values), np.asarray(by_log_weights)
+
+
+def test_gradients_of_log_weighted_means_are_those_of_the_sparse_matrix(
+    sums_of_a_region_graph: BlockEdgeMatrix,
+):
+    """
+    The gradients by the children and the weights are the same for block and sparse
+    edges.
+    """
+    block = sums_of_a_region_graph
+    sparse = SparseEdgeMatrix.from_edge_positions(
+        rows=block.rows, columns=block.columns, shape=block.shape
+    )
+    generator = np.random.default_rng(4)
+    log_weights = generator.normal(size=block.number_of_edges)
+    values = generator.normal(size=(3, block.shape.number_of_columns))
+
+    expected, result = (
+        gradients_of_log_weighted_means(
+            matrix=matrix, values=values, log_weights=log_weights
+        )
+        for matrix in (sparse, block)
+    )
+
+    np.testing.assert_allclose(result[0], expected[0])
+    np.testing.assert_allclose(result[1], expected[1], atol=1e-12)
+
+
+def test_a_row_without_a_possible_weight_leaves_the_gradients_finite(
+    sums_of_a_region_graph: BlockEdgeMatrix,
+):
+    """
+    A row of a block whose weights are all impossible adds nothing to the gradients.
+    """
+    block = sums_of_a_region_graph
+    generator = np.random.default_rng(4)
+    log_weights = generator.normal(size=block.number_of_edges)
+    log_weights[:9] = -np.inf
+    values = generator.normal(size=(3, block.shape.number_of_columns))
+
+    by_values, by_log_weights = gradients_of_log_weighted_means(
+        matrix=block, values=values, log_weights=log_weights
+    )
+
+    assert np.all(np.isfinite(by_values))
+    np.testing.assert_array_equal(by_log_weights[:9], 0.0)
+
+
+# %% shapes of stacks
 
 
 def test_stack_shape_counts_the_blocks_and_their_rows_and_columns(

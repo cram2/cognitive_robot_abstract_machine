@@ -114,13 +114,17 @@ class RowReduction(Enum):
         """
         :param values: Logarithms of values to add up along the last axis.
         :return: The largest value along the last axis, kept as an axis of length one,
-            or zero where every value is ``-inf``, a constant of automatic
+            or the closest finite number where it is infinite, a constant of automatic
             differentiation, as subtracting it and adding it back cancels out.
         """
         namespace = array_namespace(values)
-        largest = namespace.max(values, axis=-1, keepdims=True)
+        limits = namespace.finfo(values.dtype)
         return GradientStop.from_arrays(arrays=[values]).stop_gradient(
-            values=namespace.where(namespace.isfinite(largest), largest, 0.0)
+            values=namespace.clip(
+                namespace.max(values, axis=-1, keepdims=True),
+                float(limits.min),
+                float(limits.max),
+            )
         )
 
     @staticmethod
@@ -448,6 +452,28 @@ class EdgeMatrix(ABC):
                 second=weighting.stored,
             )
         return self.reduce_by_row(values=edge_values, reduction=reduction)
+
+    def log_weighted_means_by_row(
+        self, *, values: BackendArray, log_weights: BackendArray
+    ) -> BackendArray:
+        """
+        :param values: The logarithm of one value per column, the columns in the last
+            axis.
+        :param log_weights: The logarithm of the weight of every edge, as this matrix
+            stores them, which need not be normalized.
+        :return: The logarithm of the weighted mean of the children of every node, the
+            nodes in the last axis, ``-inf`` for a node without a possible edge.
+        """
+        namespace = array_namespace(values)
+        log_totals = self.reduce_by_row(
+            values=log_weights, reduction=RowReduction.LOG_SUM_EXP
+        )
+        log_sums = self.reduce_child_values_by_row(
+            values=values,
+            reduction=RowReduction.LOG_SUM_EXP,
+            weighting=EdgeWeighting(stored=log_weights, combination=RowReduction.SUM),
+        )
+        return log_sums - namespace.where(log_totals > -np.inf, log_totals, 0.0)
 
     @functools.cached_property
     def transposed(self) -> SparseEdgeMatrix:
@@ -1074,6 +1100,19 @@ class EdgeBlockStack:
             )
         )
 
+    def stored_values_of_blocks(self, *, stored: BackendArray) -> BackendArray:
+        """
+        :param stored: One value per edge of the matrix, the edges in the last axis.
+        :return: The values of the edges of this stack, shape (..., #blocks, #rows of a
+            block, #columns of a block).
+        """
+        return array_namespace(stored).reshape(
+            stored[
+                ..., self.first_position : self.first_position + self.number_of_edges
+            ],
+            tuple(stored.shape[:-1]) + self.stack_shape.to_tuple(),
+        )
+
     def block_column_values(self, *, values: BackendArray) -> BackendArray:
         """
         :param values: One value per column, the columns in the last axis.
@@ -1145,12 +1184,7 @@ class EdgeBlockStack:
         else:
             combined = self.weighted_reduction(
                 children=children,
-                edge_values=namespace.reshape(
-                    weighting.stored[
-                        self.first_position : self.first_position + self.number_of_edges
-                    ],
-                    shape.to_tuple(),
-                ),
+                edge_values=self.stored_values_of_blocks(stored=weighting.stored),
                 reduction=reduction,
                 combination=weighting.combination,
             )
@@ -1239,15 +1273,52 @@ class EdgeBlockStack:
             range of their floating point type can come out as ``-inf``.
         """
         namespace = array_namespace(children)
-        child_shift = RowReduction.finite_largest_value(values=children)
         weight_shift = RowReduction.finite_largest_value(values=log_weights)
+        return self.logarithm_of_weighted_sums(
+            children=children, weights=namespace.exp(log_weights - weight_shift)
+        ) + namespace.squeeze(weight_shift, axis=-1)
+
+    def log_weighted_means(
+        self, *, values: BackendArray, log_weights: BackendArray
+    ) -> BackendArray:
+        """
+        :meth:`EdgeMatrix.log_weighted_means_by_row` for the rows of this stack only.
+
+        :return: The logarithm of the mean of the rows of every block, block by block,
+            in the last axis.
+        """
+        namespace = array_namespace(values)
+        shape = self.stack_shape
+        stored = self.stored_values_of_blocks(stored=log_weights)
+        weights = namespace.exp(
+            stored - RowReduction.finite_largest_value(values=stored)
+        )
+        totals = namespace.sum(weights, axis=-1)
+        # normalized after the sums, so that an impossible row keeps the gradient of the
+        # normalization, which cancels its node counts in expectation maximization
+        means = self.logarithm_of_weighted_sums(
+            children=self.block_column_values(values=values), weights=weights
+        ) - namespace.log(namespace.where(totals > 0.0, totals, 1.0))
+        return namespace.reshape(
+            means,
+            tuple(values.shape[:-1]) + (shape.number_of_blocks * shape.rows_per_block,),
+        )
+
+    def logarithm_of_weighted_sums(
+        self, *, children: BackendArray, weights: BackendArray
+    ) -> BackendArray:
+        """
+        :param children: The logarithms of the values of the columns of every block,
+            shape (..., #blocks, #columns of a block).
+        :param weights: The weight of every edge, the shape of this stack.
+        :return: The logarithm of the sum of the weighted values of the children of
+            every row, shape (..., #blocks, #rows of a block).
+        """
+        shift = RowReduction.finite_largest_value(values=children)
         total = self.weighted_sums(
-            children=namespace.exp(children - child_shift),
-            weights=namespace.exp(log_weights - weight_shift),
+            children=array_namespace(children).exp(children - shift), weights=weights
         )
-        return RowReduction.shifted_logarithm(
-            total=total, shift=child_shift + namespace.squeeze(weight_shift, axis=-1)
-        )
+        return RowReduction.shifted_logarithm(total=total, shift=shift)
 
 
 @dataclass(eq=False, kw_only=True)
@@ -1395,13 +1466,7 @@ class BlockEdgeMatrix(EdgeMatrix):
         reduced = []
         for stack in self.stacks:
             stack_shape = stack.stack_shape
-            blocks = namespace.reshape(
-                values[
-                    ...,
-                    stack.first_position : stack.first_position + stack.number_of_edges,
-                ],
-                batch_shape + stack_shape.to_tuple(),
-            )
+            blocks = stack.stored_values_of_blocks(stored=values)
             reduced.append(
                 namespace.reshape(
                     reduction.reduce_last_axis(namespace=namespace, values=blocks),
@@ -1430,6 +1495,22 @@ class BlockEdgeMatrix(EdgeMatrix):
                 for stack in self.stacks
             ],
             reduction=reduction,
+            values=values,
+        )
+
+    def log_weighted_means_by_row(
+        self, *, values: BackendArray, log_weights: BackendArray
+    ) -> BackendArray:
+        """
+        Normalize the weights of every block where they are exponentiated already, see
+        :meth:`EdgeMatrix.log_weighted_means_by_row`.
+        """
+        return self.nodes_in_order(
+            reduced=[
+                stack.log_weighted_means(values=values, log_weights=log_weights)
+                for stack in self.stacks
+            ],
+            reduction=RowReduction.LOG_SUM_EXP,
             values=values,
         )
 

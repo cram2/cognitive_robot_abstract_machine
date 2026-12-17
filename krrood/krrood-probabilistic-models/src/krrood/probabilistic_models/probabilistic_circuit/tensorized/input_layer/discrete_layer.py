@@ -217,12 +217,13 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         """
         if self.is_over_one_variable:
             columns = self.table_columns_of(values=self.column_of(events=events))
-            cache.record_known_rows(
-                layer=self,
-                known=self.namespace.reshape(
-                    columns != self.table.unknown_value_column, (-1, 1)
-                ),
-            )
+            if cache.reads_known_rows:
+                cache.record_known_rows(
+                    layer=self,
+                    known=self.namespace.reshape(
+                        columns != self.table.unknown_value_column, (-1, 1)
+                    ),
+                )
             return self.table.log_probabilities_of_columns(columns=columns)
         groups = self.node_variable_groups
         variable_columns = self.table_columns_of(
@@ -233,16 +234,13 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
                 ),
             ]
         )
-        columns = self.namespace.take(
-            variable_columns,
-            self.structure_array_copies.placed(
-                array=groups.node_positions, values=variable_columns
-            ),
-            axis=1,
+        columns = self.structure_array_copies.values_at_positions(
+            values=variable_columns, positions=groups.node_positions
         )
-        cache.record_known_rows(
-            layer=self, known=columns != self.table.unknown_value_column
-        )
+        if cache.reads_known_rows:
+            cache.record_known_rows(
+                layer=self, known=columns != self.table.unknown_value_column
+            )
         return self.table.log_probabilities_of_columns(columns=columns)
 
     @memoized
