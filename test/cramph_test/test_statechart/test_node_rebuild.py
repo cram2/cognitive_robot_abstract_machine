@@ -7,9 +7,11 @@ from cramph.monitors import CountNodeResets
 from cramph.node import DerivedConditionVariable, EndStatechart
 from cramph.nodes_for_testing import (
     ConstFalseNode,
+    ConstTrueNode,
     NodeFailingOnObservingFalse,
     NodeObservingLastObservation,
     NodeSucceedingOnObservingTrue,
+    SequenceCreatingItsSteps,
 )
 from cramph.statechart import Statechart
 from cramph.context import StatechartContext
@@ -227,6 +229,93 @@ def test_a_sequence_keeps_its_children_that_are_not_left_out() -> None:
     rebuilt = rebuild.rebuilt(node=Sequence(nodes=[first, second]))
 
     assert rebuilt.nodes == [rebuild.built[second]]
+
+
+# %% a control structure node built anew copies the children it holds
+
+
+def _rebuilt_in_a_statechart_of_its_own(
+    node: SequenceCreatingItsSteps,
+    rebuild: RebuildLeavingNodesOut,
+    statechart_context: StatechartContext,
+) -> SequenceCreatingItsSteps:
+    """
+    :return: `node` built anew by `rebuild`, after it joined a statechart of its own.
+    """
+    rebuilt = rebuild.rebuilt(node=node)
+    Statechart(context=statechart_context).add_node(node=rebuilt)
+    return rebuilt
+
+
+def test_a_node_built_anew_holds_the_children_it_created_without_creating_them_again(
+    statechart_context: StatechartContext,
+) -> None:
+    sequence = SequenceCreatingItsSteps(name="steps")
+    Statechart(context=statechart_context).add_node(node=sequence)
+    rebuild = RebuildLeavingNodesOut()
+
+    rebuilt = _rebuilt_in_a_statechart_of_its_own(sequence, rebuild, statechart_context)
+
+    assert rebuilt.nodes == [rebuild.built[child] for child in sequence.nodes]
+
+
+def test_a_node_built_anew_holds_the_children_it_was_handed_in_their_places(
+    statechart_context: StatechartContext,
+) -> None:
+    handed = _succeeding("handed")
+    sequence = SequenceCreatingItsSteps(name="steps")
+    sequence.add_node(node=handed)
+    Statechart(context=statechart_context).add_node(node=sequence)
+    rebuild = RebuildLeavingNodesOut()
+
+    rebuilt = _rebuilt_in_a_statechart_of_its_own(sequence, rebuild, statechart_context)
+
+    assert rebuilt.nodes == [rebuild.built[child] for child in sequence.nodes]
+    assert rebuilt.nodes[0] is rebuild.built[handed]
+
+
+def test_a_node_built_anew_holds_a_child_added_after_it_expanded_in_its_place(
+    statechart_context: StatechartContext,
+) -> None:
+    sequence = SequenceCreatingItsSteps(name="steps")
+    Statechart(context=statechart_context).add_node(node=sequence)
+    added = _succeeding("added")
+    sequence.add_node(node=added)
+    rebuild = RebuildLeavingNodesOut()
+
+    rebuilt = _rebuilt_in_a_statechart_of_its_own(sequence, rebuild, statechart_context)
+
+    assert rebuilt.nodes == [rebuild.built[child] for child in sequence.nodes]
+    assert rebuilt.nodes[-1] is rebuild.built[added]
+
+
+def test_a_node_built_anew_holds_the_replacement_of_a_child_it_created(
+    statechart_context: StatechartContext,
+) -> None:
+    sequence = SequenceCreatingItsSteps(name="steps")
+    statechart = Statechart(context=statechart_context)
+    statechart.add_node(node=sequence)
+    replacement = ConstTrueNode()
+    statechart.replace(node=sequence.nodes[0], replacement=replacement)
+    rebuild = RebuildLeavingNodesOut()
+
+    rebuilt = _rebuilt_in_a_statechart_of_its_own(sequence, rebuild, statechart_context)
+
+    assert rebuilt.nodes[0] is rebuild.built[replacement]
+
+
+def test_a_child_built_anew_refers_to_the_copy_of_the_child_it_refers_to(
+    statechart_context: StatechartContext,
+) -> None:
+    sequence = SequenceCreatingItsSteps(name="steps")
+    Statechart(context=statechart_context).add_node(node=sequence)
+    counter = CountNodeResets(node=sequence.nodes[0], target=2)
+    sequence.add_node(node=counter)
+    rebuild = RebuildLeavingNodesOut()
+
+    rebuilt = _rebuilt_in_a_statechart_of_its_own(sequence, rebuild, statechart_context)
+
+    assert rebuild.built[counter].node is rebuilt.nodes[0]
 
 
 # %% a condition reading the counterparts of the nodes it reads

@@ -38,7 +38,7 @@ class CausalRoleMarker(Literal):
 
     _value_: Any = field(default=Ellipsis, init=False)
 
-    def _as_assigned_variable_(self, *, attribute_type: type | None) -> Self:
+    def _assigned_variable_(self, *, attribute_type: type | None) -> Self:
         """
         :param attribute_type: The type of the attribute this marks.
         :return: This marker if it already has a type, otherwise a fresh copy of it

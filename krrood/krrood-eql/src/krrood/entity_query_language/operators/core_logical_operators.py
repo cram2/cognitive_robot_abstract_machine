@@ -25,6 +25,9 @@ from krrood.entity_query_language.core.variable import Literal
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.factories import ConditionType
+    from krrood.entity_query_language.query.unstated_field_generation import (
+        UnstatedFieldGeneration,
+    )
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -133,6 +136,16 @@ class OR(LogicalBinaryOperator):
 
     It is like an 'ElseIf`.
     """
+
+    def _state_fields_to_generate_(
+        self, *, generation: UnstatedFieldGeneration
+    ) -> None:
+        """
+        Unlike :meth:`HasExpression._state_fields_to_generate_`, every alternative
+        states its fields.
+        """
+        self.left._state_fields_to_generate_(generation=generation)
+        self.right._state_fields_to_generate_(generation=generation)
 
     def _evaluate__(
         self,

@@ -57,6 +57,9 @@ if TYPE_CHECKING:
     from krrood.entity_query_language.query.query import Query
     from krrood.entity_query_language.backends import QueryBackend
     from krrood.entity_query_language.ground_term import TermReader
+    from krrood.entity_query_language.query.unstated_field_generation import (
+        UnstatedFieldGeneration,
+    )
 
 Bindings: TypeAlias = Dict[uuid.UUID, Any]
 """
@@ -104,6 +107,17 @@ class HasExpression(ABC):
         :return: The ``SymbolicExpression`` this object represents or wraps.
         """
 
+    def _state_fields_to_generate_(
+        self, *, generation: UnstatedFieldGeneration
+    ) -> None:
+        """
+        State, in every pattern this is or offers as an alternative, the fields it does
+        not state and that the generation generates; something that is no pattern
+        states none.
+
+        :param generation: What generates the fields.
+        """
+
 
 class Operand(ABC):
     """
@@ -136,9 +150,7 @@ class MatchAssignedValue(ABC):
     """
 
     @abstractmethod
-    def _as_assigned_variable_(
-        self, *, attribute_type: type | None
-    ) -> SymbolicExpression:
+    def _assigned_variable_(self, *, attribute_type: type | None) -> SymbolicExpression:
         """
         :param attribute_type: The type of the attribute this is assigned to.
         :return: The variable this stands for in that attribute's condition.
@@ -225,9 +237,7 @@ class SymbolicExpression(
         """
         return self
 
-    def _as_assigned_variable_(
-        self, *, attribute_type: type | None
-    ) -> SymbolicExpression:
+    def _assigned_variable_(self, *, attribute_type: type | None) -> SymbolicExpression:
         """
         :param attribute_type: The type of the attribute this is assigned to.
         :return: This expression, which stands for itself in the attribute's condition.

@@ -1,7 +1,8 @@
 """
 Learning a causal graph from the rows a model is fitted on with causal-learn
-:cite:p:`zheng2024causal`, by a constraint-based, score-based, exact or context-aware
-search, from a flat table or from the tables a relational circuit is fitted on.
+:cite:p:`zheng2024causal`, by a constraint-based, score-based, exact, context-aware or
+linear non-Gaussian search, with or without hidden common causes, from a flat table or
+from the tables a relational circuit is fitted on.
 """
 
 from __future__ import annotations
@@ -26,6 +27,8 @@ from causallearn.search.ConstraintBased.CDNOD import (
     cdnod as changing_distribution_discovery,
 )
 from causallearn.search.ConstraintBased.FCI import fci as fast_causal_inference
+from causallearn.search.FCMBased.lingam import RCD, DirectLiNGAM
+from causallearn.search.FCMBased.lingam.hsic import hsic_test_gamma
 from causallearn.search.ConstraintBased.PC import pc as peter_clark
 from causallearn.search.PermutationBased.BOSS import boss as best_order_score_search
 from causallearn.search.PermutationBased.GRaSP import (
@@ -54,7 +57,10 @@ from causallearn.utils.PCUtils.BackgroundKnowledgeOrientUtils import (
     orient_by_background_knowledge,
 )
 from causallearn.utils.PCUtils.Meek import meek
-from typing_extensions import Any, Callable, Generic
+from sklearn.linear_model import Ridge
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import SplineTransformer
+from typing_extensions import Any, Callable, Collection, Generic
 
 from krrood.parametrization.causal_relation import (
     AttributeEndpoint,
@@ -85,6 +91,7 @@ from krrood.probabilistic_models.causal_structure.discretization import Discreti
 from krrood.probabilistic_models.causal_structure.exceptions import (
     EdgeConstraintViolation,
     EdgeConstraintViolationKind,
+    FewValuedColumns,
     LearnedGraphViolatesEdgeConstraints,
     NonNumericColumns,
     QuerySpansSeveralParts,
@@ -92,7 +99,9 @@ from krrood.probabilistic_models.causal_structure.exceptions import (
     TooFewVariablesToScore,
     TooManyVariablesToSearchExactly,
     UnknownGraphNode,
+    UnsupportedEdgeConstraints,
     UnsupportedKnowledgeUnderLatentConfounding,
+    UnsupportedRequiredOrForbiddenEdges,
 )
 from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
     DirectedGraphWithHiddenNodes,
@@ -108,6 +117,9 @@ from krrood.probabilistic_models.causal_structure.graph import (
 )
 from krrood.probabilistic_models.causal_structure.identification import (
     AdjustmentSelector,
+)
+from krrood.probabilistic_models.causal_structure.mixed_graph import (
+    AcyclicDirectedMixedGraph,
 )
 from krrood.probabilistic_models.causal_structure.relational_checks import (
     ExampleToPartCheck,
@@ -253,6 +265,11 @@ class KnowledgeKind(StrEnum):
     TIERS = "tiers"
     """
     Tiers that order the variables, none caused by a later one.
+    """
+
+    REQUIRED_EDGES = "required edges"
+    """
+    Pairs of variables of which the first directly causes the second.
     """
 
     FORBIDDEN_EDGES = "forbidden edges"
@@ -546,6 +563,23 @@ class DiscretizedTableStructureLearner(
             )
             for first, second in np.argwhere(np.triu(graph != 0, k=1))
         ]
+
+    @staticmethod
+    def later_tier_pairs(
+        *, domain_knowledge: CausalLearnKnowledge, nodes: list[GraphNode]
+    ) -> npt.NDArray[np.bool_]:
+        """
+        :param domain_knowledge: The tiers of the nodes.
+        :param nodes: The nodes, in the order of the matrix.
+        :return: Entry ``[i, j]`` is true where node ``i`` lies in a later tier than node
+            ``j``, false where either has no tier.
+        """
+        tier_of = {
+            node.get_name(): tier
+            for node, tier in domain_knowledge.tier_value_map.items()
+        }
+        tiers = np.array([tier_of.get(node.name, np.nan) for node in nodes])
+        return tiers[:, np.newaxis] > tiers[np.newaxis, :]
 
 
 @dataclass(kw_only=True)
@@ -1058,7 +1092,7 @@ class ExactScoreSearchStructureLearner(DiscretizedTableStructureLearner[CausalGr
         dag, _ = bic_exact_search(
             levels,
             super_graph=self.allowed_edges(
-                domain_knowledge=domain_knowledge, index_of=index_of
+                domain_knowledge=domain_knowledge, nodes=nodes
             ),
             include_graph=required,
             search_method=self.search_method,
@@ -1078,29 +1112,513 @@ class ExactScoreSearchStructureLearner(DiscretizedTableStructureLearner[CausalGr
             domain_knowledge=domain_knowledge,
         )
 
-    @staticmethod
+    @classmethod
     def allowed_edges(
-        *, domain_knowledge: CausalLearnKnowledge, index_of: dict[str, int]
+        cls, *, domain_knowledge: CausalLearnKnowledge, nodes: list[GraphNode]
     ) -> npt.NDArray:
         """
         :param domain_knowledge: What is known about the nodes in advance.
-        :param index_of: Each node's position, by its name.
+        :param nodes: The nodes, in the order of the matrix.
         :return: Entry ``[i, j]`` is one where node ``i`` may be a parent of node ``j``:
             never itself, a node of a later tier or the parent of a forbidden edge.
         """
-        allowed = np.ones((len(index_of), len(index_of)))
+        index_of = {node.name: index for index, node in enumerate(nodes)}
+        allowed = np.ones((len(nodes), len(nodes)))
         np.fill_diagonal(allowed, 0)
         for parent, child in domain_knowledge.forbidden_rules_specs:
             allowed[index_of[parent.get_name()], index_of[child.get_name()]] = 0
-        tier_of = {
-            node.get_name(): tier
-            for node, tier in domain_knowledge.tier_value_map.items()
-        }
-        for parent, parent_tier in tier_of.items():
-            for child, child_tier in tier_of.items():
-                if parent_tier > child_tier:
-                    allowed[index_of[parent], index_of[child]] = 0
+        allowed[
+            cls.later_tier_pairs(domain_knowledge=domain_knowledge, nodes=nodes)
+        ] = 0
         return allowed
+
+
+@dataclass(kw_only=True)
+class LinearNonGaussianStructureLearner(
+    DiscretizedTableStructureLearner[MarkedGraphType], ABC
+):
+    """
+    Learns a causal graph from continuous columns whose relations are linear and whose
+    noise is non-Gaussian.
+
+    A subclass binds the kind of graph it learns.
+    """
+
+    maximum_refused_value_count: int = 10
+    """
+    The most distinct values a column may hold and still be refused as not continuous.
+    """
+
+    @property
+    def needs_levels(self) -> bool:
+        """
+        :return: False: the learner runs on numbers.
+        """
+        return False
+
+    def encode(self, *, columns: pd.DataFrame) -> npt.NDArray:
+        """
+        :raises FewValuedColumns: Also if a column holds at most
+            :attr:`maximum_refused_value_count` distinct values, unlike
+            :meth:`DiscretizedTableStructureLearner.encode`.
+        """
+        numbers = super().encode(columns=columns)
+        few_valued = [
+            name
+            for name in columns.columns
+            if columns[name].nunique() <= self.maximum_refused_value_count
+        ]
+        if few_valued:
+            raise FewValuedColumns(
+                column_names=few_valued,
+                maximum_value_count=self.maximum_refused_value_count,
+            )
+        return numbers
+
+
+@dataclass(kw_only=True)
+class DirectLinearNonGaussianStructureLearner(
+    LinearNonGaussianStructureLearner[CausalGraph]
+):
+    """
+    DirectLiNGAM :cite:p:`shimizu2011directlingam`, which finds the causal order of
+    linear relations with non-Gaussian noise one exogenous variable at a time, and
+    prunes the edges by adaptive lasso, giving one directed acyclic graph.
+
+    .. note::
+        It assumes linear relations, an acyclic graph, continuous and mutually
+        independent non-Gaussian noise, and no hidden common cause; under them the graph
+        itself, not only its equivalence class, is identified. It reads tiers as no
+        directed path leading from a later tier to an earlier one, and cannot take
+        required or forbidden edges, which name direct edges.
+    """
+
+    def learn_edges(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :raises UnsupportedRequiredOrForbiddenEdges: If there are required or forbidden
+            edges.
+        """
+        if domain_knowledge.required_rules_specs:
+            raise UnsupportedRequiredOrForbiddenEdges(kind=KnowledgeKind.REQUIRED_EDGES)
+        if domain_knowledge.forbidden_rules_specs:
+            raise UnsupportedRequiredOrForbiddenEdges(
+                kind=KnowledgeKind.FORBIDDEN_EDGES
+            )
+        model = DirectLiNGAM(
+            prior_knowledge=self.forbidden_paths(
+                domain_knowledge=domain_knowledge, nodes=nodes
+            )
+        )
+        model.fit(levels)
+        return [
+            GraphEdge.directed_edge(parent=nodes[cause], child=nodes[effect])
+            for effect, cause in np.argwhere(model.adjacency_matrix_ != 0)
+        ]
+
+    @classmethod
+    def forbidden_paths(
+        cls, *, domain_knowledge: CausalLearnKnowledge, nodes: list[GraphNode]
+    ) -> npt.NDArray[np.integer] | None:
+        """
+        :param domain_knowledge: The tiers of the nodes.
+        :param nodes: The nodes, in the order of the matrix.
+        :return: Entry ``[i, j]`` is zero where no directed path may lead from node
+            ``j`` to node ``i``, as from a later tier to an earlier one, and minus one,
+            unknown, elsewhere; ``None`` without tiers. DirectLiNGAM takes this matrix
+            as its prior knowledge.
+        """
+        if not domain_knowledge.tier_value_map:
+            return None
+        later = cls.later_tier_pairs(domain_knowledge=domain_knowledge, nodes=nodes)
+        return np.where(later.T, 0, -1)
+
+
+@dataclass(kw_only=True)
+class TakesNoEdgeConstraints(Mixin):
+    """
+    A learner that takes no tiers and no required or forbidden edges.
+    """
+
+    @staticmethod
+    def to_causal_learn_knowledge(
+        *,
+        domain_knowledge: DomainCausalKnowledge,
+    ) -> CausalLearnKnowledge:
+        """
+        :raises UnsupportedEdgeConstraints: If there are tiers, or required or forbidden
+            edges.
+        """
+        if any(domain_knowledge.tiers):
+            raise UnsupportedEdgeConstraints(kind=KnowledgeKind.TIERS)
+        if domain_knowledge.required_edges:
+            raise UnsupportedEdgeConstraints(kind=KnowledgeKind.REQUIRED_EDGES)
+        if domain_knowledge.forbidden_edges:
+            raise UnsupportedEdgeConstraints(kind=KnowledgeKind.FORBIDDEN_EDGES)
+        return DiscretizedTableStructureLearner.to_causal_learn_knowledge(
+            domain_knowledge=domain_knowledge
+        )
+
+
+@dataclass(kw_only=True)
+class RepetitiveCausalDiscoveryStructureLearner(
+    TakesNoEdgeConstraints, LinearNonGaussianStructureLearner[AcyclicDirectedMixedGraph]
+):
+    """
+    Repetitive causal discovery :cite:p:`maeda2020rcd`: each variable's ancestors and
+    parents from regressions on small sets of variables, and a bidirected edge for each
+    pair whose noise stays correlated, which a hidden variable causes both of.
+
+    .. note::
+        It assumes linear relations, an acyclic graph, and independent non-Gaussian
+        noise of the recorded and hidden variables. It takes no tiers and no required
+        or forbidden edges, and runs with causal-learn's defaults but for
+        :attr:`normality_significance_level`.
+    """
+
+    normality_significance_level: float = 0.01
+    """
+    The significance level of the Shapiro–Wilk test RCD runs on a variable, or on what
+    is left of it once its ancestors are regressed out, before it orients by it: above
+    this p-value the variable counts as Gaussian and no ancestor is found through it.
+    """
+
+    @classproperty
+    def significance_level_taking_every_variable_as_non_gaussian(cls) -> float:
+        """
+        :return: One, which no p-value exceeds, so that every variable counts as
+            non-Gaussian, as the learner's assumptions say.
+        """
+        return 1.0
+
+    def learn_edges(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :return: A directed edge from each variable to each it causes directly, and a
+            bidirected edge between each pair a hidden variable causes both of.
+        """
+        adjacency = (
+            RCD(shapiro_alpha=self.normality_significance_level)
+            .fit(levels)
+            .adjacency_matrix_
+        )
+        confounded = np.isnan(adjacency)
+        return [
+            GraphEdge.directed_edge(parent=nodes[cause], child=nodes[effect])
+            for effect, cause in np.argwhere(~confounded & (adjacency != 0))
+        ] + [
+            GraphEdge.bidirected_edge(first=nodes[first], second=nodes[second])
+            for first, second in np.argwhere(np.triu(confounded))
+        ]
+
+
+@dataclass(kw_only=True)
+class AdditiveRegression:
+    """
+    Regresses a column on others by a sum of one smooth function per other column, each
+    a combination of cubic splines fitted by ridge regression.
+    """
+
+    spline_count: int = 20
+    """
+    How many cubic splines each explanatory column is expanded into.
+    """
+
+    penalty: float = 1.0
+    """
+    The ridge penalty on the coefficients of the splines.
+    """
+
+    @classproperty
+    def spline_degree(cls) -> int:
+        """
+        :return: Three, the degree of a cubic spline.
+        """
+        return 3
+
+    def residual(
+        self, *, columns: npt.NDArray, explained: int, explanatory: Collection[int]
+    ) -> npt.NDArray:
+        """
+        :param columns: The columns, one per variable.
+        :param explained: The index of the column to explain.
+        :param explanatory: The indices of the columns that explain it.
+        :return: What the fitted sum leaves of the explained column; the column itself
+            if nothing explains it.
+        """
+        if not explanatory:
+            return columns[:, explained]
+        inputs = columns[:, sorted(explanatory)]
+        model = make_pipeline(
+            SplineTransformer(
+                n_knots=self.spline_count - self.spline_degree + 1,
+                degree=self.spline_degree,
+            ),
+            Ridge(alpha=self.penalty),
+        ).fit(inputs, columns[:, explained])
+        return columns[:, explained] - model.predict(inputs)
+
+
+@dataclass(kw_only=True)
+class AdditiveParentSearch:
+    """
+    The search of causal additive models with unobserved variables over one table
+    :cite:p:`maeda2021causal`: a variable's parents are a set of variables whose
+    additive regression leaves a residual independent of them, kept where each stays a
+    parent given the others; two variables that are neither's parent but whose residuals
+    stay dependent are related through a hidden variable.
+
+    Independence is tested by the gamma approximation of the Hilbert-Schmidt
+    independence criterion :cite:p:`gretton2008kernel`.
+    """
+
+    columns: npt.NDArray
+    """
+    The columns, one per variable.
+    """
+
+    significance_level: float
+    """
+    The level below which a test's p-value rejects independence.
+    """
+
+    maximum_explanatory_count: int
+    """
+    The most variables regressed on at once to find a variable's parents.
+    """
+
+    regression: AdditiveRegression
+    """
+    How a variable is regressed on others.
+    """
+
+    fitted_residuals: dict[tuple[int, frozenset[int]], npt.NDArray] = field(
+        default_factory=dict, init=False
+    )
+    """
+    The residual of each variable on each set of others computed so far.
+    """
+
+    @property
+    def variable_count(self) -> int:
+        """
+        :return: How many variables the table has.
+        """
+        return self.columns.shape[1]
+
+    def residual(self, *, explained: int, explanatory: Collection[int]) -> npt.NDArray:
+        """
+        :return: :meth:`AdditiveRegression.residual` of the variable on the others,
+            computed once per variable and set.
+        """
+        key = (explained, frozenset(explanatory))
+        if key not in self.fitted_residuals:
+            self.fitted_residuals[key] = self.regression.residual(
+                columns=self.columns, explained=explained, explanatory=explanatory
+            )
+        return self.fitted_residuals[key]
+
+    @staticmethod
+    def independence_p_value(*, first: npt.NDArray, second: npt.NDArray) -> float:
+        """
+        :return: The p-value of the hypothesis that the two are independent.
+        """
+        _, p_value = hsic_test_gamma(first, second)
+        return float(p_value)
+
+    @cached_property
+    def neighbours(self) -> list[set[int]]:
+        """
+        :return: For each variable, the variables it depends on.
+        """
+        neighbours = [set() for _ in range(self.variable_count)]
+        for first, second in itertools.combinations(range(self.variable_count), 2):
+            if (
+                self.independence_p_value(
+                    first=self.columns[:, first], second=self.columns[:, second]
+                )
+                < self.significance_level
+            ):
+                neighbours[first].add(second)
+                neighbours[second].add(first)
+        return neighbours
+
+    def parents(self) -> list[set[int]]:
+        """
+        :return: For each variable, its parents: found among sets of two up to
+            :attr:`maximum_explanatory_count` variables, the search starting over from
+            pairs after each find, then each kept only where the variable's residual on
+            the other parents stays dependent on the parent's own residual.
+        """
+        parents = [set() for _ in range(self.variable_count)]
+        residuals = self.columns.copy()
+        size = 2
+        while size <= self.maximum_explanatory_count:
+            found = False
+            for variables in itertools.combinations(range(self.variable_count), size):
+                child = self.child_of(
+                    variables=set(variables), parents=parents, residuals=residuals
+                )
+                if child is None:
+                    continue
+                parents[child] |= set(variables) - {child}
+                residuals[:, child] = self.residual(
+                    explained=child, explanatory=parents[child]
+                )
+                found = True
+            size = 2 if found else size + 1
+        for child in range(self.variable_count):
+            parents[child] -= {
+                parent
+                for parent in parents[child]
+                if self.independence_p_value(
+                    first=self.residual(
+                        explained=child, explanatory=parents[child] - {parent}
+                    ),
+                    second=self.residual(explained=parent, explanatory=parents[parent]),
+                )
+                > self.significance_level
+            }
+        return parents
+
+    def child_of(
+        self,
+        *,
+        variables: set[int],
+        parents: list[set[int]],
+        residuals: npt.NDArray,
+    ) -> int | None:
+        """
+        :param variables: A set of variables none of which is yet a parent of another.
+        :param parents: The parents found so far.
+        :param residuals: Each variable's residual on its parents found so far.
+        :return: The variable the others of the set cause: the one whose residual on
+            them is most independent of their residuals, independently enough, while
+            each of their residuals depends on its residual; ``None`` if there is none.
+        """
+        if any(
+            first in parents[second] or second in parents[first]
+            for first, second in itertools.combinations(variables, 2)
+        ):
+            return None
+        best_child, best_p_value = None, 0.0
+        for child in variables:
+            causes = variables - {child}
+            if not causes <= self.neighbours[child]:
+                continue
+            p_value = self.independence_p_value(
+                first=self.residual(
+                    explained=child, explanatory=causes | parents[child]
+                ),
+                second=residuals[:, sorted(causes)],
+            )
+            if p_value > best_p_value:
+                best_child, best_p_value = child, p_value
+        if best_child is None or best_p_value <= self.significance_level:
+            return None
+        if any(
+            self.independence_p_value(
+                first=residuals[:, best_child], second=residuals[:, cause]
+            )
+            > self.significance_level
+            for cause in variables - {best_child}
+        ):
+            return None
+        return best_child
+
+    def hidden_relations(self, *, parents: list[set[int]]) -> list[tuple[int, int]]:
+        """
+        :param parents: Each variable's parents.
+        :return: The pairs of dependent variables, neither a parent of the other, whose
+            residuals on their parents stay dependent.
+        """
+        return [
+            (first, second)
+            for first, second in itertools.combinations(range(self.variable_count), 2)
+            if first not in parents[second]
+            and second not in parents[first]
+            and second in self.neighbours[first]
+            and self.independence_p_value(
+                first=self.residual(explained=first, explanatory=parents[first]),
+                second=self.residual(explained=second, explanatory=parents[second]),
+            )
+            < self.significance_level
+        ]
+
+
+@dataclass(kw_only=True)
+class CausalAdditiveModelWithUnobservedVariablesStructureLearner(
+    TakesNoEdgeConstraints, DiscretizedTableStructureLearner[AcyclicDirectedMixedGraph]
+):
+    """
+    Causal additive models with unobserved variables (CAM-UV) :cite:p:`maeda2021causal`
+    on continuous columns, by :class:`AdditiveParentSearch`.
+
+    .. note::
+        It assumes an acyclic graph and each variable a sum of one nonlinear function
+        per parent, recorded or hidden, plus independent noise. A bidirected edge stands
+        for a hidden common cause or a hidden variable on a causal path, which it cannot
+        tell apart. It takes no tiers and no required or forbidden edges.
+    """
+
+    significance_level: float = 0.01
+    """
+    The level below which an independence test's p-value rejects independence.
+    """
+
+    maximum_explanatory_count: int = 3
+    """
+    The most variables regressed on at once to find a variable's parents.
+    """
+
+    regression: AdditiveRegression = field(default_factory=AdditiveRegression)
+    """
+    How a variable is regressed on others.
+    """
+
+    @property
+    def needs_levels(self) -> bool:
+        """
+        :return: False: the learner runs on numbers.
+        """
+        return False
+
+    def learn_edges(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :return: A directed edge from each variable to each it causes directly, and a
+            bidirected edge between each pair related through a hidden variable.
+        """
+        search = AdditiveParentSearch(
+            columns=levels,
+            significance_level=self.significance_level,
+            maximum_explanatory_count=self.maximum_explanatory_count,
+            regression=self.regression,
+        )
+        parents = search.parents()
+        return [
+            GraphEdge.directed_edge(parent=nodes[parent], child=nodes[child])
+            for child, child_parents in enumerate(parents)
+            for parent in sorted(child_parents)
+        ] + [
+            GraphEdge.bidirected_edge(first=nodes[first], second=nodes[second])
+            for first, second in search.hidden_relations(parents=parents)
+        ]
 
 
 @dataclass(kw_only=True)

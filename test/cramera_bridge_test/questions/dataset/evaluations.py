@@ -10,7 +10,7 @@ from krrood.entity_query_language.evaluable import Evaluable
 from typing_extensions import Any
 
 from cramera_bridge.questions.knowledge import TranslatedEvaluation
-from cramera_protocol.questions import QueryTranslation
+from cramera_bridge.questions.contract import QueryTranslation
 
 # %% translating evaluations
 

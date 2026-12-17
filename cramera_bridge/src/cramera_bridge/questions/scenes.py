@@ -16,7 +16,7 @@ from cramera_bridge.questions.graph.views import GraphViews
 from cramera_bridge.questions.recorded.bundle import BundleReader, RecordedBundle
 from cramera_bridge.questions.recorded.knowledge_base import RecordedKnowledge
 from cramera_bridge.questions.workspace_classes import WorkspaceClassIndex
-from cramera_protocol.questions import (
+from cramera_bridge.questions.contract import (
     GraphView,
     Members,
     PresetCatalog,

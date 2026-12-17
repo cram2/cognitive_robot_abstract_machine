@@ -29,6 +29,7 @@ from krrood.entity_query_language.backends import (
     EntityQueryLanguageBackend,
     QueryBackend,
 )
+from krrood.entity_query_language.core.base_expressions import HasExpression
 from krrood.entity_query_language.evaluable import Evaluable
 from krrood.entity_query_language.factories import an, entity, the, variable
 from krrood.entity_query_language.verbalization.vocabulary.english import Directive
@@ -100,6 +101,9 @@ class FailingBackend(QueryBackend):
     def evaluate(self, expression: Evaluable) -> Iterable[Any]:
         yield CUPS[0]
         raise ValueError("the backend failed")
+
+    def state_fields_to_generate(self, *, expression: HasExpression) -> None:
+        return None
 
 
 @dataclass

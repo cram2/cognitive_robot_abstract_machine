@@ -30,9 +30,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.ga
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
-    SymbolicEncoding,
-)
 
 
 # %% masked autoencoder
@@ -311,20 +308,17 @@ class LatentVariableDistillation:
     def autoencoder_inputs(self, *, data: npt.NDArray[np.float64]) -> torch.Tensor:
         """
         :param data: The rows, encoded as the circuits read them.
-        :return: The rows with every symbolic value replaced by its state index and
-            every continuous value by its standard score, on :attr:`device`.
+        :return: The rows with every continuous value replaced by its standard score,
+            on :attr:`device`.
         """
         values = np.array(data, dtype=float)
         for index, variable in enumerate(self.structure.variables):
-            column = values[:, index]
             if isinstance(variable, Symbolic):
-                values[:, index] = SymbolicEncoding(
-                    variable=variable
-                ).indices_of_hashes(values=column)
-            else:
-                values[:, index] = (column - column.mean()) / max(
-                    float(column.std()), GaussianLayer.minimum_scale
-                )
+                continue
+            column = values[:, index]
+            values[:, index] = (column - column.mean()) / max(
+                float(column.std()), GaussianLayer.minimum_scale
+            )
         return torch.as_tensor(
             values,
             dtype=torch.float32,

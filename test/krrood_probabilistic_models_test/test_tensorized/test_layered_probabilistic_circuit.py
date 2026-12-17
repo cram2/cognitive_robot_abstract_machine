@@ -33,6 +33,7 @@ from types import ModuleType
 
 import numpy as np
 import pytest
+from typing_extensions import NoReturn
 from array_api_compat import array_namespace
 from krrood.random_events.interval import closed
 from krrood.random_events.product_algebra import Event, SimpleEvent, VariableMap
@@ -98,9 +99,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.un
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
-)
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
-    SymbolicEncoding,
 )
 from krrood.probabilistic_models.query_results import Truncation
 from krrood.probabilistic_models.probabilistic_model import EventsOverVariables
@@ -172,26 +170,6 @@ def grid_of(lower: float, upper: float, number_of_points: int) -> np.ndarray:
     """
     axis = np.linspace(lower, upper, number_of_points)
     return np.stack(np.meshgrid(axis, axis), axis=-1).reshape(-1, 2)
-
-
-def symbolic_distribution(
-    variable: Symbolic, probabilities: dict[Enum, float]
-) -> SymbolicDistribution:
-    """
-    :param variable: The variable of the distribution.
-    :param probabilities: The probability of every domain element.
-    :return: The distribution.
-    """
-    return SymbolicDistribution(
-        variable=variable,
-        probabilities=MissingDict(
-            float,
-            {
-                hash(element): probability
-                for element, probability in probabilities.items()
-            },
-        ),
-    )
 
 
 # %% variables
@@ -278,7 +256,10 @@ def mixed_circuit(x, count, letter) -> RxCircuit:
         )
         product.add_subcircuit(
             subcircuit=leaf(
-                symbolic_distribution(letter, dict(zip(Letter, letter_probabilities))),
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=letter,
+                    probabilities=dict(zip(Letter, letter_probabilities)),
+                ),
                 circuit,
             )
         )
@@ -327,7 +308,10 @@ def sparse_symbolic_circuit(x, sparse_letter) -> RxCircuit:
         product.add_subcircuit(subcircuit=uniform_leaf(x, lower, upper, circuit))
         product.add_subcircuit(
             subcircuit=leaf(
-                symbolic_distribution(sparse_letter, letter_probabilities), circuit
+                SymbolicDistribution.from_probabilities_of_elements(
+                    variable=sparse_letter, probabilities=letter_probabilities
+                ),
+                circuit,
             )
         )
     return circuit
@@ -387,6 +371,29 @@ def test_every_circuit_converts_and_keeps_its_variables(any_circuit):
     layered.validate()
 
 
+def test_the_conversion_builds_the_scope_of_inner_units_from_their_subcircuits(
+    any_circuit, monkeypatch
+):
+    """
+    Converting reads the variables of the leaves only, so that the scope of a sum or
+    product unit is not recomputed from the leaves for every unit above it.
+    """
+    variables = list(any_circuit.variables)
+
+    def unread_scope(unit: SumUnit | ProductUnit) -> NoReturn:
+        """
+        :param unit: An inner unit whose scope is asked.
+        """
+        pytest.fail(reason=f"the scope of {unit} was read")
+
+    monkeypatch.setattr(SumUnit, "variables", property(unread_scope))
+    monkeypatch.setattr(ProductUnit, "variables", property(unread_scope))
+
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit)
+
+    assert list(layered.variables) == variables
+
+
 def test_the_product_units_of_a_level_become_the_nodes_of_one_layer(
     shared_children_circuit,
 ):
@@ -431,7 +438,7 @@ def test_a_conversion_without_a_root_layer_is_reported(
     monkeypatch.setattr(
         RustworkxCircuitToLayeredCircuitConverter,
         "groups_of_level",
-        staticmethod(lambda units: []),
+        staticmethod(lambda *, units, scopes: []),
     )
     with pytest.raises(NotExactlyOneRootError):
         RustworkxCircuitToLayeredCircuitConverter.convert(data=overlapping_mixture)
@@ -1444,22 +1451,7 @@ def test_simplify_keeps_the_likelihood(deterministic_mixture):
     np.testing.assert_allclose(layered.log_likelihood(events=samples), before)
 
 
-# %% symbolic encoding
-
-
-def test_encoding_maps_hashes_to_positions_and_back(sparse_letter):
-    encoding = SymbolicEncoding(variable=sparse_letter)
-    hashes = np.array([hash(element) for element in SparseLetter])
-    positions = encoding.indices_of_hashes(values=hashes)
-    np.testing.assert_array_equal(positions, np.arange(len(SparseLetter)))
-    np.testing.assert_array_equal(encoding.hashes_of_indices(indices=positions), hashes)
-
-
-def test_a_value_outside_of_the_domain_has_no_position(sparse_letter):
-    encoding = SymbolicEncoding(variable=sparse_letter)
-    np.testing.assert_array_equal(
-        encoding.indices_of_hashes(values=np.array([5.0, np.nan])), [-1, -1]
-    )
+# %% symbolic values
 
 
 @pytest.mark.parametrize(
@@ -1473,8 +1465,8 @@ def test_a_distribution_over_elements_with_large_hashes_keeps_its_probabilities(
     layered circuit.
     """
     variable = Symbolic(name="large_hash", domain=Set.from_iterable(iterable=domain))
-    distribution = symbolic_distribution(
-        variable, {domain.FIRST: 0.25, domain.SECOND: 0.75}
+    distribution = SymbolicDistribution.from_probabilities_of_elements(
+        variable=variable, probabilities={domain.FIRST: 0.25, domain.SECOND: 0.75}
     )
     layer = SymbolicLayer.from_distributions(
         variable_index=0, distributions=[distribution]
@@ -1491,9 +1483,9 @@ def test_the_support_of_a_symbolic_circuit_agrees_with_rustworkx():
     )
     circuit = RxCircuit()
     leaf(
-        symbolic_distribution(
-            variable,
-            {
+        SymbolicDistribution.from_probabilities_of_elements(
+            variable=variable,
+            probabilities={
                 SymbolWithHashBeyondFloatPrecision.FIRST: 0.25,
                 SymbolWithHashBeyondFloatPrecision.SECOND: 0.75,
             },
@@ -1526,10 +1518,10 @@ def test_log_likelihood_of_a_sparse_symbolic_circuit_agrees_with_rustworkx(
     """
     events = np.array(
         [
-            [1.5, hash(SparseLetter.LOW)],
-            [1.5, hash(SparseLetter.MIDDLE)],
-            [2.5, hash(SparseLetter.HIGH)],
-            [1.5, 5.0],
+            [0, 1.5],
+            [1, 1.5],
+            [2, 2.5],
+            [5, 1.5],
         ]
     )
     np.testing.assert_allclose(
@@ -1540,18 +1532,20 @@ def test_log_likelihood_of_a_sparse_symbolic_circuit_agrees_with_rustworkx(
     )
 
 
-def test_samples_are_hashes_of_domain_elements(sparse_symbolic_circuit, sparse_letter):
+def test_samples_are_positions_of_domain_elements(
+    sparse_symbolic_circuit, sparse_letter
+):
     """
-    The samples of a symbolic variable are the hashes of its domain elements.
+    The samples of a symbolic variable are the positions of its domain elements.
     """
     layered = RustworkxCircuitToLayeredCircuitConverter.convert(
         data=sparse_symbolic_circuit
     )
     samples = layered.sample(amount=500)
     column = layered.variables.index(sparse_letter)
-    assert set(samples[:, column].tolist()) <= {
-        float(hash(element)) for element in SparseLetter
-    }
+    assert set(samples[:, column].tolist()) <= set(
+        sparse_letter.domain.element_indices.values()
+    )
     assert np.isfinite(sparse_symbolic_circuit.log_likelihood(events=samples)).all()
 
 
@@ -1744,23 +1738,19 @@ def test_symbolic_layer_likelihood(letter):
     positions of the domain elements.
     """
     distributions = [
-        symbolic_distribution(letter, dict(zip(Letter, probabilities)))
+        SymbolicDistribution.from_probabilities_of_elements(
+            variable=letter, probabilities=dict(zip(Letter, probabilities))
+        )
         for probabilities in ((0.5, 0.25, 0.25), (0.1, 0.6, 0.3))
     ]
     layer = SymbolicLayer.from_distributions(
         variable_index=0, distributions=distributions
     )
-    hashes = np.array([[hash(element)] for element in letter.domain.simple_sets])
-    # a layer reads the positions of the domain elements, which the circuit encodes
-    positions = (
-        SymbolicEncoding(variable=letter)
-        .indices_of_hashes(values=hashes[:, 0])
-        .reshape(-1, 1)
-    )
+    positions = np.arange(len(letter.domain.all_elements)).reshape(-1, 1)
     result = layer.log_likelihood_of_nodes(events=positions)
     for node, distribution in enumerate(distributions):
         np.testing.assert_allclose(
-            result[:, node], distribution.log_likelihood(events=hashes)
+            result[:, node], distribution.log_likelihood(events=positions)
         )
 
 

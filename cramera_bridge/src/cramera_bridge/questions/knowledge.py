@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from krrood.entity_query_language.evaluable import Evaluable
 from typing_extensions import Any, Dict, Iterable, List, Optional, Type
 
-from cramera_protocol.questions import QueryScope, QueryTranslation
+from cramera_bridge.questions.contract import QueryScope, QueryTranslation
 
 SCOPE_HEADING_SUFFIX = "Queries"
 """

@@ -123,11 +123,11 @@ def animal_circuit() -> ProbabilisticCircuit:
     A circuit of a single leaf over :class:`Animal`.
     """
     variable = Symbolic(name="animal", domain=Set.from_iterable(iterable=Animal))
-    probabilities = MissingDict(
-        float, {hash(Animal.CAT): 0.1, hash(Animal.DOG): 0.2, hash(Animal.FISH): 0.7}
-    )
     return leaf(
-        SymbolicDistribution(variable=variable, probabilities=probabilities),
+        SymbolicDistribution.from_probabilities_of_elements(
+            variable=variable,
+            probabilities={Animal.CAT: 0.1, Animal.DOG: 0.2, Animal.FISH: 0.7},
+        ),
         ProbabilisticCircuit(),
     ).probabilistic_circuit
 

@@ -33,6 +33,9 @@ from krrood.probabilistic_models.causal_structure.identification import (
 from krrood.probabilistic_models.causal_structure.learning import (
     DiscretizedTableStructureLearner,
 )
+from krrood.probabilistic_models.causal_structure.mixed_graph import (
+    AcyclicDirectedMixedGraph,
+)
 
 # %% the truth of a dataset
 
@@ -84,6 +87,16 @@ class GraphTruth:
         """
         return self.graph.maximal_ancestral_graph()
 
+    @cached_property
+    def observed_graph(self) -> CausalGraph | None:
+        """
+        :return: The true graph over the observed nodes; ``None`` with hidden nodes,
+            whose effects no graph over the observed nodes shows.
+        """
+        if self.graph.hidden:
+            return None
+        return self.graph.causal_graph()
+
     def equivalence_class(self, *, knowledge: DomainCausalKnowledge) -> CausalGraph:
         """
         :param knowledge: What a learner is told in advance.
@@ -122,9 +135,12 @@ class GraphTruth:
         :param knowledge: What its learner was told in advance.
         :return: The true graph in the learned graph's class: the maximally oriented
             graph for a causal graph, the partial ancestral graph for an ancestral graph
-            learned without tiers; ``None`` where the class has no true graph, such as a
+            learned without tiers, the latent projection for a mixed graph of directed
+            and bidirected edges; ``None`` where the class has no true graph, such as a
             causal graph's with hidden nodes.
         """
+        if isinstance(learned, AcyclicDirectedMixedGraph):
+            return self.graph.latent_projection()
         if isinstance(learned, AncestralGraph):
             if any(knowledge.tiers):
                 return None

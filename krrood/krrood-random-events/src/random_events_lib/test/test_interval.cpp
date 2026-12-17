@@ -1,5 +1,6 @@
 #include "gtest/gtest.h"
 #include "interval.h"
+#include "set.h"
 #include "sigma_algebra.h"
 #include <set>
 #include <memory>
@@ -248,4 +249,28 @@ TEST(IntervalDifference, Interval) {
     auto difference_2 = other_interval->difference_with(difference);
     EXPECT_EQ(difference_2->simple_sets->size(), 1);
     EXPECT_TRUE(difference_2->is_disjoint());
+}
+
+
+TEST(SimpleInterval, CombiningWithAnotherKindOfSimpleSetIsRejected) {
+    auto interval = SimpleInterval::make_shared(0, 1, BorderType::CLOSED, BorderType::CLOSED);
+    auto element = make_shared_set_element(0, 1);
+    EXPECT_THROW(interval->intersection_with(element), std::invalid_argument);
+    EXPECT_THROW((void) (*interval == *element), std::invalid_argument);
+}
+
+TEST(SimpleInterval, BordersChangeTheHash) {
+    auto closed_open_interval = SimpleInterval::make_shared(0, 1, BorderType::CLOSED, BorderType::OPEN);
+    auto open_closed_interval = SimpleInterval::make_shared(0, 1, BorderType::OPEN, BorderType::CLOSED);
+    EXPECT_NE(closed_open_interval->hash(), open_closed_interval->hash());
+}
+
+TEST(Interval, StringOfAnIntervalHoldingAnEmptySimpleIntervalIsStable) {
+    auto simple_intervals = make_shared_simple_set_set();
+    simple_intervals->insert(SimpleInterval::make_shared(0, 1, BorderType::CLOSED, BorderType::CLOSED));
+    simple_intervals->insert(SimpleInterval::make_shared(3, 2, BorderType::CLOSED, BorderType::CLOSED));
+    auto interval = Interval::make_shared(simple_intervals);
+    auto first = interval->to_string();
+    EXPECT_EQ(interval->to_string(), first);
+    EXPECT_EQ(first, "[0.000000, 1.000000] u " + EMPTY_SET_SYMBOL);
 }

@@ -19,7 +19,7 @@ from cramera_protocol.bundle.scene import (
     SceneDescription,
 )
 from cramera_protocol.bundle.trajectory import Trajectory
-from cramera_protocol.questions import QueryScope
+from cramera_bridge.questions.contract import QueryScope
 from cramera_bridge.questions.desk import QuestionDesk
 from cramera_bridge.questions.highlights import EntityNameKeys
 from cramera_bridge.questions.knowledge import QueryableKnowledge, QueryDomain

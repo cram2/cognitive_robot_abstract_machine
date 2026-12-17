@@ -41,9 +41,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.ba
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
-    SymbolicEncoding,
-)
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
     SumUnit,
@@ -338,11 +335,8 @@ def test_learned_circuit_has_normalized_parameters(target):
         input_units=5, sum_units=5
     ).to_namespace(namespace=jnp, floating_point_type=jnp.result_type(float))
     data = np.random.uniform(0, 1, (100, len(variables)))
-    # the symbolic column holds the hashes of domain elements, which the circuit encodes
     target_column = model.variables.index(target)
-    data[:, target_column] = SymbolicEncoding(variable=target).hashes[
-        np.random.randint(2, size=len(data))
-    ]
+    data[:, target_column] = np.random.randint(2, size=len(data))
     model.fit(data=data, epochs=10, optimizer=optax.adamw(0.01))
 
     circuit = CircuitRepresentations().convert(
@@ -374,9 +368,7 @@ def test_classification_circuit_predicts_a_distribution_over_the_target(target):
 
     data = np.random.uniform(0, 1, (100, len(model.variables)))
     target_column = model.variables.index(target)
-    data[:, target_column] = SymbolicEncoding(variable=target).hashes[
-        np.random.randint(2, size=len(data))
-    ]
+    data[:, target_column] = np.random.randint(2, size=len(data))
     model.fit(data=data, epochs=10, optimizer=optax.adamw(0.01))
 
     circuit = CircuitRepresentations().convert(
