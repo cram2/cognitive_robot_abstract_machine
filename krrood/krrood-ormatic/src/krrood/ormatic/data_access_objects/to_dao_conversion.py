@@ -10,7 +10,10 @@ from krrood.entity_query_language.core.base_expressions import SymbolicExpressio
 from krrood.entity_query_language.query.match import AbstractMatchExpression
 from krrood.ormatic.data_access_objects.association_rows import AssociationRowWriter
 from krrood.ormatic.data_access_objects.base import DomainObject
-from krrood.ormatic.data_access_objects.helper import get_data_access_object_class
+from krrood.ormatic.data_access_objects.helper import (
+    get_data_access_object_class,
+    to_data_access_object,
+)
 from krrood.ormatic.data_access_objects.relationships import (
     CollectionRelationship,
     SingleRelationship,
@@ -78,6 +81,7 @@ class ToDataAccessObjectConversion:
             state.register(source=source_object, target=result)
             if id(source_object) != id(resolved_source):
                 state.register(source=resolved_source, target=result)
+            result._store_derived_associations(source_object=source_object, state=state)
 
         # Phase 3: Queueing & Processing
         is_entry_call = len(state.work_items) == 0
@@ -92,6 +96,27 @@ class ToDataAccessObjectConversion:
             cls._process_to_data_access_object_queue(state=state)
 
         return result
+
+    def _store_derived_associations(
+        self, *, source_object: DomainObject, state: ToDataAccessObjectState
+    ) -> None:
+        """
+        Build the derived associations of the object that the state stores alongside it
+        and hold their DAOs, so they are stored together with this DAO.
+
+        :param source_object: The object this DAO is converted from.
+        :param state: The conversion state.
+        """
+        for family in state.stored_alongside:
+            association_class = family.class_for(domain_class=type(source_object))
+            if association_class is None:
+                continue
+            association = association_class.from_instance(instance=source_object)
+            if self.associations_in_memory is None:
+                self.associations_in_memory = []
+            self.associations_in_memory.append(
+                to_data_access_object(source_object=association, state=state)
+            )
 
     @staticmethod
     def _refuse_queries(*, source_object: Any) -> None:
@@ -406,6 +431,7 @@ class ToDataAccessObjectConversion:
         state.register(source=source_object, target=result)
         if id(source_object) != id(mapped_object):
             state.register(source=mapped_object, target=result)
+        result._store_derived_associations(source_object=source_object, state=state)
 
         # Queue for filling
         alternative_base = get_dao_schema(dao_clazz).alternative_base
