@@ -23,7 +23,10 @@ from cramph.node import (
 from giskardpy.motion_statechart.forward_kinematics_binding import (
     ForwardKinematicsBinding,
 )
-from giskardpy.motion_statechart.exceptions import RobotWithoutMobileBaseError
+from giskardpy.motion_statechart.exceptions import (
+    RobotDoesNotWalkError,
+    RobotWithoutMobileBaseError,
+)
 from giskardpy.motion_statechart.graph_node import (
     BindsGoalReferenceFrame,
     ConvergingTask,
@@ -49,6 +52,7 @@ from krrood_spatial_math.spatial_types import (
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_part_mixins import HasMobileBase
 from semantic_digital_twin.robots.robot_parts import AbstractRobot, MobileBase
+from semantic_digital_twin.robots.walking import WalkingPace
 from semantic_digital_twin.world_description.connections import DifferentialDrive
 from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
@@ -120,21 +124,32 @@ class BasePosition(DrivenBaseTask, HasCruiseVelocityParameter):
         artifacts = MotionNodeArtifacts()
         parent_P_goal = self.parent_T_goal.position
         parent_P_base = self.parent_T_base().position
-        for base_coordinate, goal_coordinate in [
-            (parent_P_base.x, parent_P_goal.x),
-            (parent_P_base.y, parent_P_goal.y),
-        ]:
+        parent_V_base_to_goal = parent_P_goal - parent_P_base
+        parent_V_base_to_goal.z = 0
+        for base_coordinate, goal_coordinate, cruise_velocity in zip(
+            (parent_P_base.x, parent_P_base.y),
+            (parent_P_goal.x, parent_P_goal.y),
+            self.cruise_velocities(parent_V_base_to_goal=parent_V_base_to_goal),
+        ):
             artifacts.geometry.add_position_constraint(
                 expression_current=base_coordinate,
                 expression_goal=goal_coordinate,
-                cruise_velocity=self.cruise_velocity,
+                cruise_velocity=cruise_velocity,
                 velocity_scale=VelocityScale.TRANSLATION,
                 quadratic_weight=self.weight,
             )
-        parent_V_base_to_goal = parent_P_goal - parent_P_base
-        parent_V_base_to_goal.z = 0
         artifacts.error = parent_V_base_to_goal.norm()
         return artifacts
+
+    def cruise_velocities(
+        self, *, parent_V_base_to_goal: Vector3Dimensional
+    ) -> tuple[sm.ScalarData, sm.ScalarData]:
+        """
+        :param parent_V_base_to_goal: The way from the base to the goal along the floor,
+            relative to the drive's parent.
+        :return: The speed the base approaches the goal at along the parent's x and y.
+        """
+        return self.cruise_velocity, self.cruise_velocity
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -162,17 +177,24 @@ class DrivenBaseRotation(DrivenBaseTask, HasCruiseAngularVelocityParameter, ABC)
         parent_T_base = self.parent_T_base()
         parent_R_base = parent_T_base.rotation_matrix
         parent_R_goal = self.parent_R_goal(parent_T_base=parent_T_base)
-        artifacts.geometry.add_yaw_goal_constraint(
-            frame_R_current=parent_R_base,
-            frame_R_goal=parent_R_goal,
-            cruise_velocity=self.cruise_angular_velocity,
-            quadratic_weight=self.weight,
-        )
         yaw_error = sm.shortest_angular_distance(
             parent_R_base.rpy[2], parent_R_goal.rpy[2]
         )
+        artifacts.geometry.add_yaw_goal_constraint(
+            frame_R_current=parent_R_base,
+            frame_R_goal=parent_R_goal,
+            cruise_velocity=self.turning_cruise_velocity(angle_to_go=sm.abs(yaw_error)),
+            quadratic_weight=self.weight,
+        )
         artifacts.error = sm.abs(yaw_error)
         return artifacts
+
+    def turning_cruise_velocity(self, *, angle_to_go: sm.Scalar) -> sm.ScalarData:
+        """
+        :param angle_to_go: How far the base still has to turn, in radians.
+        :return: The speed the base turns towards the goal orientation at.
+        """
+        return self.cruise_angular_velocity
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -278,6 +300,80 @@ class BaseTurnTowardsGoalPosition(BaseHeading):
         :return: The base's position when the task started, which the base turns about.
         """
         return self._parent_T_start_binding.root_T_tip.position
+
+
+# %% walking up to a pose
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class PacedBasePosition(BasePosition):
+    """
+    Walks the base to below the position of :attr:`goal_pose` at :attr:`pace`: in
+    proportion to the distance still to go, so a base that follows its commands late
+    still slows down before it arrives.
+    """
+
+    pace: WalkingPace
+    """
+    How fast the base walks up to the goal.
+    """
+
+    def cruise_velocities(
+        self, *, parent_V_base_to_goal: Vector3Dimensional
+    ) -> tuple[sm.ScalarData, sm.ScalarData]:
+        """
+        Approaches in proportion to the distance still to go, within :attr:`pace`'s
+        bounds, unlike :meth:`BasePosition.cruise_velocities`.
+        """
+        distance = parent_V_base_to_goal.norm()
+        speed = sm.limit(
+            self.pace.slowing_rate * distance,
+            self.pace.slowest_speed,
+            self.pace.fastest_speed,
+        )
+        share = speed / sm.max(distance, self.pace.arrival_tolerance)
+        return (
+            share * sm.abs(parent_V_base_to_goal.x),
+            share * sm.abs(parent_V_base_to_goal.y),
+        )
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class PacedTurn(DrivenBaseRotation, ABC):
+    """
+    Turns the base at :attr:`pace`: in proportion to the angle still to go.
+    """
+
+    pace: WalkingPace
+    """
+    How fast the base turns.
+    """
+
+    def turning_cruise_velocity(self, *, angle_to_go: sm.Scalar) -> sm.ScalarData:
+        """
+        Turns in proportion to the angle still to go, within :attr:`pace`'s bounds,
+        unlike :meth:`DrivenBaseRotation.turning_cruise_velocity`.
+        """
+        return sm.limit(
+            self.pace.slowing_rate * angle_to_go,
+            self.pace.slowest_turn,
+            self.pace.fastest_turn,
+        )
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class PacedBaseOrientation(PacedTurn, BaseOrientation):
+    """
+    Turns the base to the orientation of :attr:`goal_pose` at its pace.
+    """
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class PacedBaseTurnTowardsGoalPosition(PacedTurn, BaseTurnTowardsGoalPosition):
+    """
+    Turns the front of the base towards the position of :attr:`goal_pose`, as seen from
+    where it stood when the task started, at its pace.
+    """
 
 
 # %% putting the base of a robot at a pose
@@ -476,6 +572,77 @@ class HolonomicBaseGoal(DrivenBaseGoal):
                 BaseOrientation(name=f"{self.name}/orientation", **task_parameters),
             ],
         )
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class WalkingBaseGoal(DrivenBaseGoal):
+    """
+    Walks a base on legs to the pose at its walking controller's pace, see
+    :attr:`~semantic_digital_twin.robots.walking.WalkingController.pace`, in one
+    :class:`~cramph.composites.Sequence`, since legs walk forward best: turn towards the
+    goal position, walk to it facing it as seen from the start, then turn to the pose.
+    """
+
+    pace: WalkingPace
+    """
+    How fast the base walks up to the pose.
+    """
+
+    sequence: Sequence = expanded_child_field()
+    """
+    The sequence running the three steps.
+    """
+
+    @property
+    def motion(self) -> StatechartNode:
+        return self.sequence
+
+    @classmethod
+    def moving_base_of(
+        cls, *, robot: AbstractRobot, goal_pose: Pose3Dimensional, threshold: float
+    ) -> Self:
+        """
+        Differs from :meth:`DrivenBaseGoal.moving_base_of` in walking at the pace of the
+        robot's walking controller.
+
+        :raises RobotDoesNotWalkError: If the base of `robot` does not walk.
+        """
+        if not isinstance(robot, HasMobileBase) or robot.mobile_base is None:
+            raise RobotWithoutMobileBaseError(robot=robot)
+        controller_type = robot.mobile_base.walking_controller_type
+        if controller_type is None:
+            raise RobotDoesNotWalkError(robot=robot)
+        return cls(
+            mobile_base=robot.mobile_base,
+            goal_pose=goal_pose,
+            threshold=threshold,
+            pace=controller_type.pace,
+        )
+
+    def _create_motion(self, *, task_parameters: dict[str, Any]) -> None:
+        paced = dict(task_parameters, pace=self.pace)
+        steps = [
+            PacedBaseTurnTowardsGoalPosition(name=f"{self.name}/step1", **paced),
+            Parallel(
+                name=f"{self.name}/step2",
+                nodes=[
+                    PacedBasePosition(name=f"{self.name}/step2/position", **paced),
+                    PacedBaseTurnTowardsGoalPosition(
+                        name=f"{self.name}/step2/heading", **paced
+                    ),
+                ],
+            ),
+            Parallel(
+                name=f"{self.name}/step3",
+                nodes=[
+                    PacedBasePosition(name=f"{self.name}/step3/position", **paced),
+                    PacedBaseOrientation(
+                        name=f"{self.name}/step3/orientation", **paced
+                    ),
+                ],
+            ),
+        ]
+        self.sequence = Sequence(name=f"{self.name}/sequence", nodes=steps)
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
