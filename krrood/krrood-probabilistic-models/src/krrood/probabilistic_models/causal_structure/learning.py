@@ -1013,36 +1013,38 @@ class ForwardEquivalenceSearch(EquivalenceSearchPhase):
     def best_change(self, *, graph: GeneralGraph) -> list[Any] | None:
         """
         :return: The insertion of an edge, with the neighbours of its second node it
-            directs into that node, as causal-learn's ``insert`` takes it.
+            makes that node's parents, as causal-learn's ``insert`` takes it.
         """
         node_count = self.levels.shape[1]
         neighbours, adjacent, parents, successors = precompute_graph_info(
             graph, node_count
         )
-        best_change, best_insertion = 0.0, None
+        best_gain, best_insertion = 0.0, None
         for first, second in itertools.permutations(range(node_count), 2):
             if second in adjacent[first]:
                 continue
-            common = neighbours[second] & adjacent[first]
-            for directed in Combinatorial(sorted(neighbours[second] - adjacent[first])):
-                joined = common | set(directed)
-                if not check_clique_fast(graph, joined) or not insert_vc2_fast(
-                    second, first, joined, successors
+            adjacent_neighbours = neighbours[second] & adjacent[first]
+            for new_parents in Combinatorial(
+                sorted(neighbours[second] - adjacent[first])
+            ):
+                clique = adjacent_neighbours | set(new_parents)
+                if not check_clique_fast(graph, clique) or not insert_vc2_fast(
+                    second, first, clique, successors
                 ):
                     continue
-                change, insertion, self.cached_local_scores = insert_changed_score_fast(
+                gain, insertion, self.cached_local_scores = insert_changed_score_fast(
                     Data=self.levels,
                     i=first,
                     j=second,
-                    T=directed,
-                    NA_set=common,
+                    T=new_parents,
+                    NA_set=adjacent_neighbours,
                     Paj_set=parents[second],
                     record_local_score=self.cached_local_scores,
                     score_func=self.local_score,
                     parameters=self.score_parameters,
                 )
-                if change > best_change:
-                    best_change, best_insertion = change, insertion
+                if gain > best_gain:
+                    best_gain, best_insertion = gain, insertion
         return best_insertion
 
     def apply(self, *, graph: GeneralGraph, change: list[Any]) -> GeneralGraph:
@@ -1058,32 +1060,34 @@ class BackwardEquivalenceSearch(EquivalenceSearchPhase):
 
     def best_change(self, *, graph: GeneralGraph) -> list[Any] | None:
         """
-        :return: The deletion of an edge, with the neighbours it leaves pointing into
-            its second node, as causal-learn's ``delete`` takes it.
+        :return: The deletion of an edge, with the neighbours of its second node it
+            makes children of both its nodes, as causal-learn's ``delete`` takes it.
         """
         node_count = self.levels.shape[1]
         neighbours, adjacent, parents, _ = precompute_graph_info(graph, node_count)
-        best_change, best_deletion = 0.0, None
+        best_gain, best_deletion = 0.0, None
         for first, second in itertools.permutations(range(node_count), 2):
             if second not in neighbours[first] and first not in parents[second]:
                 continue
-            common = neighbours[second] & adjacent[first]
-            for kept in Combinatorial(sorted(common)):
-                if not check_clique_fast(graph, common - set(kept)):
+            adjacent_neighbours = neighbours[second] & adjacent[first]
+            for new_children in Combinatorial(sorted(adjacent_neighbours)):
+                if not check_clique_fast(
+                    graph, adjacent_neighbours - set(new_children)
+                ):
                     continue
-                change, deletion, self.cached_local_scores = delete_changed_score_fast(
+                gain, deletion, self.cached_local_scores = delete_changed_score_fast(
                     Data=self.levels,
                     i=first,
                     j=second,
-                    H=kept,
-                    NA_set=common,
+                    H=new_children,
+                    NA_set=adjacent_neighbours,
                     Paj_set=parents[second],
                     record_local_score=self.cached_local_scores,
                     score_func=self.local_score,
                     parameters=self.score_parameters,
                 )
-                if change > best_change:
-                    best_change, best_deletion = change, deletion
+                if gain > best_gain:
+                    best_gain, best_deletion = gain, deletion
         return best_deletion
 
     def apply(self, *, graph: GeneralGraph, change: list[Any]) -> GeneralGraph:
