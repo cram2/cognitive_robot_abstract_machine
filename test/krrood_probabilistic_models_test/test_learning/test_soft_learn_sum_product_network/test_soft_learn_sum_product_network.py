@@ -9,7 +9,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-import numpy.typing as npt
 import pytest
 from krrood.random_events.variable import Continuous
 from scipy.special import logsumexp
@@ -31,6 +30,12 @@ from krrood.probabilistic_models.learning.structure.soft_learn_sum_product_netwo
     SoftRowClustering,
     WeightedExpectationMaximization,
     WeightedKMeans,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    HostSampleValues,
+    SampleClusterValues,
+    SampleLevels,
+    SampleValues,
 )
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
@@ -60,7 +65,7 @@ def independent_pairs() -> DependentBits:
 
 
 @pytest.fixture
-def two_groups() -> npt.NDArray[np.int64]:
+def two_groups() -> SampleLevels:
     """
     Rows of ten binary levels from two groups that disagree on most of them, the first
     half from the first group.
@@ -78,7 +83,7 @@ class FixedShares(SoftRowClustering):
     A soft clustering that gives every row the shares it is configured with.
     """
 
-    shares: npt.NDArray[np.float64]
+    shares: SampleClusterValues
     """
     The share of every row in every cluster.
     """
@@ -86,10 +91,10 @@ class FixedShares(SoftRowClustering):
     def memberships(
         self,
         *,
-        levels: npt.NDArray[np.int64],
-        weights: npt.NDArray[np.float64],
+        levels: SampleLevels,
+        weights: HostSampleValues,
         random_number_generator: np.random.Generator,
-    ) -> npt.NDArray[np.float64]:
+    ) -> SampleClusterValues:
         return self.shares
 
 
@@ -431,7 +436,7 @@ def test_same_seed_gives_the_same_circuit(bits):
     """
     rows = bits.rows()
 
-    def logarithmic_likelihoods() -> np.ndarray:
+    def logarithmic_likelihoods() -> SampleValues:
         return (
             SoftLearnSumProductNetwork(
                 variables=bits.variables,

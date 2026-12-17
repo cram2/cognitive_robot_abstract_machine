@@ -23,6 +23,15 @@ from krrood.probabilistic_models.adapters.circuit_representations import (
     CircuitRepresentations,
 )
 from krrood.probabilistic_models.seed_sequence import DependsOnSeedSequence
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    HostSampleArray,
+    HostSampleValues,
+    SampleClusterValues,
+    SampleLevels,
+    SampleRows,
+    VariableIndices,
+    VariablePairValues,
+)
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
 from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedStructureVariableError,
@@ -518,17 +527,17 @@ class RowsAndVariablesToLearn(SubcircuitToLearn):
     Weighted rows and variables that a subcircuit still has to be learned for.
     """
 
-    rows: npt.NDArray[np.int64]
+    rows: SampleRows
     """
     The indices of the rows.
     """
 
-    columns: npt.NDArray[np.int64]
+    columns: VariableIndices
     """
     The indices of the variables.
     """
 
-    weights: npt.NDArray[np.float64]
+    weights: HostSampleValues
     """
     The positive weight of each of the rows, how much of the row the subcircuit is
     learned from.
@@ -578,12 +587,12 @@ class SumProductNetworkLearning(
     The circuit being learned.
     """
 
-    data: npt.NDArray[np.float64] = field(init=False, repr=False, compare=False)
+    data: HostSampleArray = field(init=False, repr=False, compare=False)
     """
     The training rows, encoded as the circuits read them.
     """
 
-    levels: npt.NDArray[np.int64] = field(init=False, repr=False, compare=False)
+    levels: SampleLevels = field(init=False, repr=False, compare=False)
     """
     The training rows, discretized.
     """
@@ -603,9 +612,7 @@ class SumProductNetworkLearning(
     by every :meth:`build_circuit`.
     """
 
-    def build_circuit(
-        self, *, data: npt.NDArray[np.float64]
-    ) -> LayeredProbabilisticCircuit:
+    def build_circuit(self, *, data: HostSampleArray) -> LayeredProbabilisticCircuit:
         """
         :param data: The rows, encoded as the circuits read them.
         :return: The learned circuit with numpy parameters.
@@ -690,7 +697,7 @@ class SumProductNetworkLearning(
         self,
         *,
         subcircuit_to_learn: RowsAndVariablesToLearn,
-        groups: list[npt.NDArray[np.int64]],
+        groups: list[VariableIndices],
     ) -> list[RowsAndVariablesToLearn]:
         """
         :param subcircuit_to_learn: The weighted rows and variables.
@@ -714,11 +721,11 @@ class SumProductNetworkLearning(
     def independent_groups(
         self,
         *,
-        levels: npt.NDArray[np.int64],
-        rows: npt.NDArray[np.int64],
-        columns: npt.NDArray[np.int64],
-        weights: npt.NDArray[np.float64] | None = None,
-    ) -> list[npt.NDArray[np.int64]]:
+        levels: SampleLevels,
+        rows: SampleRows,
+        columns: VariableIndices,
+        weights: HostSampleValues | None = None,
+    ) -> list[VariableIndices]:
         """
         :param levels: All rows, discretized.
         :param rows: The indices of the rows.
@@ -745,8 +752,8 @@ class SumProductNetworkLearning(
 
     @abstractmethod
     def pairwise_dependence_statistics(
-        self, *, levels: npt.NDArray[np.int64], weights: npt.NDArray[np.float64]
-    ) -> npt.NDArray[np.float64]:
+        self, *, levels: SampleLevels, weights: HostSampleValues
+    ) -> VariablePairValues:
         """
         :param levels: The rows, discretized.
         :param weights: The weight of every row.
@@ -758,8 +765,8 @@ class SumProductNetworkLearning(
 
     @abstractmethod
     def row_memberships(
-        self, *, levels: npt.NDArray[np.int64], weights: npt.NDArray[np.float64]
-    ) -> npt.NDArray[np.float64]:
+        self, *, levels: SampleLevels, weights: HostSampleValues
+    ) -> SampleClusterValues:
         """
         :param levels: The rows, discretized.
         :param weights: The weight of every row.
@@ -771,9 +778,9 @@ class SumProductNetworkLearning(
     def leaf_unit(
         self,
         *,
-        values: npt.NDArray[np.float64],
+        values: HostSampleValues,
         column: int,
-        weights: npt.NDArray[np.float64],
+        weights: HostSampleValues,
     ) -> Unit:
         """
         :param values: The values of the variable.
@@ -822,8 +829,8 @@ class SumProductNetworkLearning(
     def gaussian_scale(
         self,
         *,
-        values: npt.NDArray[np.float64],
-        weights: npt.NDArray[np.float64],
+        values: HostSampleValues,
+        weights: HostSampleValues,
         location: float,
     ) -> float:
         """
@@ -854,8 +861,8 @@ class LearnSumProductNetwork(SumProductNetworkLearning):
     """
 
     def pairwise_dependence_statistics(
-        self, *, levels: npt.NDArray[np.int64], weights: npt.NDArray[np.float64]
-    ) -> npt.NDArray[np.float64]:
+        self, *, levels: SampleLevels, weights: HostSampleValues
+    ) -> VariablePairValues:
         # the G statistic is twice the number of rows times the mutual information in nats
         return (
             2
@@ -866,8 +873,8 @@ class LearnSumProductNetwork(SumProductNetworkLearning):
         )
 
     def row_memberships(
-        self, *, levels: npt.NDArray[np.int64], weights: npt.NDArray[np.float64]
-    ) -> npt.NDArray[np.float64]:
+        self, *, levels: SampleLevels, weights: HostSampleValues
+    ) -> SampleClusterValues:
         labels = self.clustering.cluster(
             levels=levels,
             random_number_generator=self.clustering_random_number_generator,
@@ -877,8 +884,8 @@ class LearnSumProductNetwork(SumProductNetworkLearning):
     def gaussian_scale(
         self,
         *,
-        values: npt.NDArray[np.float64],
-        weights: npt.NDArray[np.float64],
+        values: HostSampleValues,
+        weights: HostSampleValues,
         location: float,
     ) -> float:
         return float(np.sqrt(np.average((values - location) ** 2, weights=weights)))

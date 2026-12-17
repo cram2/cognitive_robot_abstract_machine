@@ -11,7 +11,6 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 import numpy as np
-import numpy.typing as npt
 from scipy.sparse import csr_array
 from scipy.special import logsumexp, softmax
 
@@ -22,6 +21,13 @@ from krrood.probabilistic_models.learning.structure.learn_sum_product_network.le
 )
 from krrood.probabilistic_models.learning.structure.soft_learn_sum_product_network.exceptions import (
     NoClustersError,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    ClusterLevelValues,
+    HostSampleValues,
+    SampleClusterValues,
+    SampleLevels,
+    VariablePairValues,
 )
 
 
@@ -60,10 +66,10 @@ class SoftRowClustering(ABC):
     def memberships(
         self,
         *,
-        levels: npt.NDArray[np.int64],
-        weights: npt.NDArray[np.float64],
+        levels: SampleLevels,
+        weights: HostSampleValues,
         random_number_generator: np.random.Generator,
-    ) -> npt.NDArray[np.float64]:
+    ) -> SampleClusterValues:
         """
         :param levels: The level of every value, counted from zero per column.
         :param weights: The positive weight of every row.
@@ -92,10 +98,10 @@ class WeightedExpectationMaximization(SoftRowClustering):
     def memberships(
         self,
         *,
-        levels: npt.NDArray[np.int64],
-        weights: npt.NDArray[np.float64],
+        levels: SampleLevels,
+        weights: HostSampleValues,
         random_number_generator: np.random.Generator,
-    ) -> npt.NDArray[np.float64]:
+    ) -> SampleClusterValues:
         mixture = NaiveBayesMixture.from_levels(
             levels=levels, pseudocount=self.pseudocount
         )
@@ -124,7 +130,7 @@ class WeightedExpectationMaximization(SoftRowClustering):
         *,
         mixture: NaiveBayesMixture,
         indicators: csr_array,
-        routed_weights: npt.NDArray[np.float64],
+        routed_weights: SampleClusterValues,
     ) -> LogarithmicProbabilityTables:
         """
         :param mixture: The mixture over the rows.
@@ -167,10 +173,10 @@ class WeightedKMeans(SoftRowClustering):
     def memberships(
         self,
         *,
-        levels: npt.NDArray[np.int64],
-        weights: npt.NDArray[np.float64],
+        levels: SampleLevels,
+        weights: HostSampleValues,
         random_number_generator: np.random.Generator,
-    ) -> npt.NDArray[np.float64]:
+    ) -> SampleClusterValues:
         indicators = NaiveBayesMixture.from_levels(
             levels=levels, pseudocount=0.0
         ).indicators
@@ -217,8 +223,8 @@ class WeightedKMeans(SoftRowClustering):
         *,
         indicators: csr_array,
         number_of_columns: int,
-        centroids: npt.NDArray[np.float64],
-    ) -> npt.NDArray[np.float64]:
+        centroids: ClusterLevelValues,
+    ) -> SampleClusterValues:
         """
         :param indicators: The indicators of the levels of the rows.
         :param number_of_columns: The number of columns, the squared norm of every
@@ -262,8 +268,8 @@ class SoftLearnSumProductNetwork(SumProductNetworkLearning):
     """
 
     def pairwise_dependence_statistics(
-        self, *, levels: npt.NDArray[np.int64], weights: npt.NDArray[np.float64]
-    ) -> npt.NDArray[np.float64]:
+        self, *, levels: SampleLevels, weights: HostSampleValues
+    ) -> VariablePairValues:
         counts = self.mutual_information.joint_level_counts(
             levels=levels, row_counts=weights
         )
@@ -276,8 +282,8 @@ class SoftLearnSumProductNetwork(SumProductNetworkLearning):
         return counts.summed_per_pair_of_variables(terms=terms)
 
     def row_memberships(
-        self, *, levels: npt.NDArray[np.int64], weights: npt.NDArray[np.float64]
-    ) -> npt.NDArray[np.float64]:
+        self, *, levels: SampleLevels, weights: HostSampleValues
+    ) -> SampleClusterValues:
         return self.clustering.memberships(
             levels=levels,
             weights=weights,
@@ -287,8 +293,8 @@ class SoftLearnSumProductNetwork(SumProductNetworkLearning):
     def gaussian_scale(
         self,
         *,
-        values: npt.NDArray[np.float64],
-        weights: npt.NDArray[np.float64],
+        values: HostSampleValues,
+        weights: HostSampleValues,
         location: float,
     ) -> float:
         total = weights.sum()

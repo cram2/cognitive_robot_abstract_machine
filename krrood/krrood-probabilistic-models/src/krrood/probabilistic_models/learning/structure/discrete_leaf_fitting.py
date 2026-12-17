@@ -21,6 +21,11 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
     leaf,
 )
 from krrood.probabilistic_models.utils import MissingDict
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    HostSampleValues,
+    StateIndices,
+    StateValues,
+)
 
 
 # %% discrete leaves
@@ -40,7 +45,7 @@ class DiscreteLeafFitting:
     """
 
     def smoothed_frequencies(
-        self, *, keys: list[int], counts: npt.NDArray[np.float64]
+        self, *, keys: list[int], counts: StateValues
     ) -> MissingDict:
         """
         :param keys: The key of every state in the probability table of a distribution.
@@ -63,8 +68,8 @@ class DiscreteLeafFitting:
         *,
         circuit: ProbabilisticCircuit,
         variable: Symbolic,
-        indices: npt.NDArray[np.int64],
-        weights: npt.NDArray[np.float64] | None = None,
+        indices: StateIndices,
+        weights: HostSampleValues | None = None,
     ) -> Unit:
         """
         :param circuit: The circuit the leaf is added to.
@@ -92,9 +97,9 @@ class DiscreteLeafFitting:
         *,
         circuit: ProbabilisticCircuit,
         variable: Integer,
-        values: npt.NDArray[np.float64],
+        values: HostSampleValues,
         candidates: npt.NDArray[np.float64],
-        weights: npt.NDArray[np.float64] | None = None,
+        weights: HostSampleValues | None = None,
     ) -> Unit:
         """
         :param circuit: The circuit the leaf is added to.

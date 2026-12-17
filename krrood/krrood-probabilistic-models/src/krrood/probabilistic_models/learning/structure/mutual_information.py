@@ -19,6 +19,12 @@ from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.causal_structure.discretization import Discretizer
 from krrood.probabilistic_models.seed_sequence import DependsOnSeedSequence
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    HostSampleValues,
+    LevelPairValues,
+    SampleLevels,
+    VariablePairValues,
+)
 from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedMutualInformationVariableError,
 )
@@ -118,9 +124,9 @@ class BinnedMutualInformation(MutualInformationEstimator):
     def estimate_from_levels(
         self,
         *,
-        levels: npt.NDArray[np.int64],
-        row_counts: npt.NDArray[np.float64] | None = None,
-    ) -> npt.NDArray[np.float64]:
+        levels: SampleLevels,
+        row_counts: HostSampleValues | None = None,
+    ) -> VariablePairValues:
         """
         :param levels: The level of every value, counted from zero per column, as
             :meth:`discretize_rows` gives them.
@@ -140,8 +146,8 @@ class BinnedMutualInformation(MutualInformationEstimator):
     def joint_level_counts(
         self,
         *,
-        levels: npt.NDArray[np.int64],
-        row_counts: npt.NDArray[np.float64] | None = None,
+        levels: SampleLevels,
+        row_counts: HostSampleValues | None = None,
     ) -> JointLevelCounts:
         """
         :param levels: The level of every value, counted from zero per column, as
@@ -181,7 +187,7 @@ class JointLevelCounts:
     together.
     """
 
-    counts: npt.NDArray[np.float64]
+    counts: LevelPairValues
     """
     The count of every pair of levels, the levels of all columns one after another along
     both axes; the diagonal holds the count of every level.
@@ -198,8 +204,8 @@ class JointLevelCounts:
     """
 
     def summed_per_pair_of_variables(
-        self, *, terms: npt.NDArray[np.float64]
-    ) -> npt.NDArray[np.float64]:
+        self, *, terms: LevelPairValues
+    ) -> VariablePairValues:
         """
         :param terms: A number for every pair of levels, shaped as :attr:`counts`.
         :return: The sum of the terms over the levels of every pair of columns, zero on
