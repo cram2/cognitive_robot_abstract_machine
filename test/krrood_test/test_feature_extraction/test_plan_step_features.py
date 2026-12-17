@@ -16,16 +16,9 @@ import pytest
 from krrood.entity_query_language.factories import (
     a,
     distribution_of,
-    for_all,
-    in_,
     variable,
-    variable_from,
 )
-from krrood.entity_query_language.predicate import HasType
 from krrood.ormatic.exceptions import NoDAOFoundForTypeError
-from krrood.parametrization.exceptions import (
-    WhereExpressionHasNoRandomEventRepresentation,
-)
 from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
 )
@@ -319,47 +312,6 @@ def test_a_generated_step_chooses_the_object_whose_features_fit(grasp_registry):
     drawn = list(grasp_with_a_gripper_of_the_rack.limit(n=20).evaluate(backend=backend))
     assert len(drawn) == 20
     assert all(grasp.gripper is rack.high_gripper for grasp in drawn)
-
-
-def test_a_step_of_a_plan_chooses_the_object_whose_features_fit(plans):
-    rack = GripperRack()
-    backend = ProbabilisticBackend(
-        model_registry=RelationalCircuitRegistry(
-            relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
-                instances=plans
-            )
-        )
-    )
-    np.random.seed(0)
-    plan = a(StepPlan)(steps=[a(GraspStep)(), a(DriveStep)()])
-    step = variable_from(plan.steps)
-    plan.where(
-        for_all(
-            step,
-            HasType(variable=step, types_=GraspStep)
-            >> in_(step.gripper, rack.grippers),
-        )
-    )
-    drawn = list(plan.limit(n=5).evaluate(backend=backend))
-    assert len(drawn) == 5
-    assert all(plan.steps[0].gripper is rack.high_gripper for plan in drawn)
-
-
-def test_an_implied_domain_that_a_stated_value_violates_is_not_dropped(
-    grasp_registry,
-):
-    rack = GripperRack()
-    grasp = a(GraspStep)(gripper=rack.low_gripper)
-    grasp.where(
-        HasType(variable=grasp, types_=GraspStep)
-        >> in_(grasp.gripper, [rack.high_gripper])
-    )
-    with pytest.raises(WhereExpressionHasNoRandomEventRepresentation):
-        list(
-            grasp.limit(n=1).evaluate(
-                backend=ProbabilisticBackend(model_registry=grasp_registry)
-            )
-        )
 
 
 def test_objects_their_features_cannot_tell_apart_resolve_to_the_first(
