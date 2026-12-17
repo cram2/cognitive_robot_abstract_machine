@@ -21,6 +21,7 @@ from PySide6.QtCharts import (
 from PySide6.QtCore import Qt, QPointF
 from PySide6.QtGui import QPainter, QColor, QCursor, QMouseEvent
 
+from krrood.patterns.called_positionally import called_positionally
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 from krrood.random_events.variable import Symbolic, Continuous, Integer
 from krrood.random_events.interval import SimpleInterval, Interval
@@ -47,7 +48,7 @@ from krrood.probabilistic_models.constants import (
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InteractiveChartView(QChartView):
     """
     A custom QChartView that supports zooming and resetting.
@@ -75,7 +76,7 @@ class InteractiveChartView(QChartView):
         super().wheelEvent(event)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ProbabilisticModelPlotWidget(QWidget):
     """
     A widget for plotting 1D probabilistic models using QtCharts.
@@ -103,6 +104,7 @@ class ProbabilisticModelPlotWidget(QWidget):
         self.chart_view.setStyleSheet("background: transparent;")
         self.layout.addWidget(self.chart_view)
 
+    @called_positionally
     def on_line_hovered(self, point: QPointF, state: bool):
         """
         Shows a tooltip when a point on a line series is hovered.
@@ -114,6 +116,7 @@ class ProbabilisticModelPlotWidget(QWidget):
         else:
             QToolTip.hideText()
 
+    @called_positionally
     def on_slice_hovered(self, slice: QPieSlice, state: bool):
         """
         Shows a tooltip when a pie slice is hovered.
@@ -127,7 +130,9 @@ class ProbabilisticModelPlotWidget(QWidget):
         else:
             QToolTip.hideText()
 
-    def set_model(self, model: ProbabilisticModel, number_of_samples: int = 1000):
+    def set_model(
+        self, *, model: ProbabilisticModel, number_of_samples: int = 1000
+    ) -> None:
         """
         Sets the model to be plotted and updates the chart.
 
@@ -140,11 +145,11 @@ class ProbabilisticModelPlotWidget(QWidget):
 
         variable = model.variables[0]
         if variable.is_numeric:
-            self.plot_1d_numeric(model, number_of_samples)
+            self.plot_1d_numeric(model=model, number_of_samples=number_of_samples)
         else:
-            self.plot_1d_symbolic(model)
+            self.plot_1d_symbolic(model=model)
 
-    def plot_1d_symbolic(self, model: ProbabilisticModel):
+    def plot_1d_symbolic(self, *, model: ProbabilisticModel) -> None:
         """
         Plots a 1D symbolic model using a pie chart.
         """
@@ -163,7 +168,7 @@ class ProbabilisticModelPlotWidget(QWidget):
             from krrood.random_events.product_algebra import SimpleEvent
 
             event = SimpleEvent.from_data({variable: element})
-            probabilities[str(element)] = model.probability_of_simple_event(event)
+            probabilities[str(element)] = model.probability_of_simple_event(event=event)
 
         series = QPieSeries()
         max_prob = max(probabilities.values()) if probabilities else 0
@@ -197,7 +202,9 @@ class ProbabilisticModelPlotWidget(QWidget):
 
         self.chart_view.setChart(chart)
 
-    def plot_1d_numeric(self, model: ProbabilisticModel, number_of_samples: int):
+    def plot_1d_numeric(
+        self, *, model: ProbabilisticModel, number_of_samples: int
+    ) -> None:
         """
         Plots a 1D numeric model using a line chart.
         """
@@ -211,7 +218,7 @@ class ProbabilisticModelPlotWidget(QWidget):
         chart.setTitle(f"Distribution of {variable.name}")
 
         # Sample and prepare points
-        samples = model.sample(number_of_samples)[:, 0]
+        samples = model.sample(amount=number_of_samples)[:, 0]
 
         # Supporting interval
         supporting_interval: Interval = model.support.simple_sets[0][variable]
@@ -241,7 +248,7 @@ class ProbabilisticModelPlotWidget(QWidget):
         )
 
         # PDF Series
-        pdf = model.likelihood(samples.reshape(-1, 1))
+        pdf = model.likelihood(events=samples.reshape(-1, 1))
         pdf_series = QLineSeries()
         pdf_series.setName(PDF_TRACE_NAME)
         pdf_series.setPointsVisible(True)
@@ -253,7 +260,7 @@ class ProbabilisticModelPlotWidget(QWidget):
 
         # CDF Series if available
         try:
-            cdf = model.cumulative_distribution_function(samples.reshape(-1, 1))
+            cdf = model.cumulative_distribution_function(events=samples.reshape(-1, 1))
             cdf_series = QLineSeries()
             cdf_series.setName(CDF_TRACE_NAME)
             cdf_series.setPointsVisible(True)
@@ -277,7 +284,7 @@ class ProbabilisticModelPlotWidget(QWidget):
 
         # Expectation
         try:
-            expectation = model.expectation([variable])[variable]
+            expectation = model.expectation(variables=[variable])[variable]
             expectation_series = QLineSeries()
             expectation_series.setName(EXPECTATION_TRACE_NAME)
             expectation_series.append(expectation, 0)

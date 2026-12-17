@@ -1,3 +1,7 @@
+"""
+The state and the work items of converting objects to data access objects.
+"""
+
 from __future__ import annotations
 
 import inspect
@@ -5,7 +9,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing_extensions import get_origin, Any, TYPE_CHECKING
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.data_access_objects.base import (
     DataAccessObjectWorkItem,
     DataAccessObjectState,
@@ -92,7 +96,7 @@ class ToDataAccessObjectState(DataAccessObjectState[ToDataAccessObjectWorkItem])
         """
         alternative_mapping_class = _get_alternative_mapping_class(dao_clazz)
         if alternative_mapping_class is not None:
-            return alternative_mapping_class.to_dao(
+            return alternative_mapping_class.to_data_access_object(
                 source_object=source_object, state=self
             )
         return source_object

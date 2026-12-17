@@ -1200,7 +1200,7 @@ def distribution_of(
     """
     Request the distribution a match's conditions describe (see
     :class:`~krrood.parametrization.probabilistic_queries.Distribution`), e.g.
-    ``distribution_of(a(Pick)(arm=0.3, outcome=...))``. It never resolves to rows:
+    ``distribution_of(a(Pick)(arm=0.3))``. It never resolves to rows:
     :class:`~krrood.parametrization.probabilistic_backend.ProbabilisticBackend` answers
     it with the resolved probabilistic model.
 

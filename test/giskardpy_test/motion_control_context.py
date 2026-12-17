@@ -123,6 +123,8 @@ class SentThroughJSON(StatechartOrigin):
         .. note:: The sender releases what it registered in the world it shares with
             `executor` once its statechart is sent.
         """
-        round_trip = StatechartSentThroughJSON.received_in(statechart, executor.context)
+        round_trip = StatechartSentThroughJSON.received_in(
+            sent=statechart, context=executor.context
+        )
         statechart.context.cleanup()
         return round_trip.received

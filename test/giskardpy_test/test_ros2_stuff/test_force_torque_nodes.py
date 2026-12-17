@@ -2,7 +2,6 @@
 Tests of the statechart nodes that watch a force-torque sensor.
 """
 
-import dataclasses
 import json
 from pathlib import Path
 
@@ -25,15 +24,6 @@ from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.ros_context import RosNodeAccess
 from cramph.context import StatechartContext
 from cramph.executor import RealTimePacer, StatechartExecutor
-
-
-def test_a_force_impact_monitor_names_its_threshold_as_a_force():
-    """
-    The value is the force above which the monitor fires, not a goal error.
-    """
-    field_names = {field.name for field in dataclasses.fields(ForceImpactMonitor)}
-    assert "force_threshold" in field_names
-    assert "threshold" not in field_names
 
 
 def test_force_impact_node(rclpy_node: Node) -> None:

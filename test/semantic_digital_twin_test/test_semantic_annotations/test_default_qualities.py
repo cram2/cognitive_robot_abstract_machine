@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
 from semantic_digital_twin.semantic_annotations.qualities.quality import (
     MassDensity,
@@ -31,6 +31,8 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Egg,
     EggShell,
     Flesh,
+    Milk,
+    MilkCarton,
     Peel,
     Yolk,
     Albumen,
@@ -188,6 +190,27 @@ def test_the_part_of_an_apple_has_defaults_a_generic_part_does_not(
     assert by_type(part.qualities) == by_type(default_qualities_of(part_type))
 
 
+def test_a_milk_carton_has_the_density_of_the_milk_it_holds() -> None:
+    """
+    The milk inside makes up nearly all of a full carton's mass.
+    """
+    world = World.create_with_root_body(root_body_name="root")
+    with world.modify_world():
+        carton = MilkCarton.create_with_new_body_in_world(name="carton", world=world)
+        milk = Milk(root=carton.root, carton=carton)
+        world.add_semantic_annotation(semantic_annotation=milk)
+
+    assert carton.mass_density == milk.mass_density
+
+
+def test_a_milk_carton_is_as_elastic_as_the_paperboard_it_is_folded_from() -> None:
+    world = World.create_with_root_body(root_body_name="root")
+    with world.modify_world():
+        carton = MilkCarton.create_with_new_body_in_world(name="carton", world=world)
+
+    assert carton.material_elasticity == MaterialElasticity.paperboard
+
+
 # %% Materials
 
 
@@ -201,6 +224,7 @@ def test_the_part_of_an_apple_has_defaults_a_generic_part_does_not(
         lambda: MassDensity.cardboard,
         lambda: MaterialElasticity.steel,
         lambda: MaterialElasticity.glass,
+        lambda: MaterialElasticity.paperboard,
     ],
     ids=[
         "density of steel",
@@ -210,6 +234,7 @@ def test_the_part_of_an_apple_has_defaults_a_generic_part_does_not(
         "density of cardboard",
         "elasticity of steel",
         "elasticity of glass",
+        "elasticity of paperboard",
     ],
 )
 def test_a_material_gives_a_new_quality_on_each_access(material) -> None:
@@ -249,12 +274,14 @@ def test_the_defaults_of_a_whole_and_its_parts_survive_the_database(
                     name=part_type.__name__, world=world
                 )
             )
-    stored_world = to_dao(world)
+    stored_world = to_data_access_object(source_object=world)
     with in_memory_session_maker() as session:
         session.add(stored_world)
         session.commit()
         session.expunge_all()
-        loaded_world = session.scalar(select(type(stored_world))).from_dao()
+        loaded_world = session.scalar(
+            select(type(stored_world))
+        ).from_data_access_object()
     [loaded_whole] = loaded_world.get_semantic_annotations_by_type(
         semantic_annotation_type=whole_type
     )

@@ -62,9 +62,9 @@ var_charge = Continuous(name="Robot.charge")
 
 circuit = ProbabilisticCircuit()
 root = ProductUnit(probabilistic_circuit=circuit)
-root.add_subcircuit(leaf(UniformDistribution(variable=var_temperature, interval=closed(0, 1).simple_sets[0]), circuit))
-root.add_subcircuit(leaf(UniformDistribution(variable=var_speed, interval=closed(0, 2).simple_sets[0]), circuit))
-root.add_subcircuit(leaf(UniformDistribution(variable=var_charge, interval=closed(0, 3).simple_sets[0]), circuit))
+root.add_subcircuit(subcircuit=leaf(UniformDistribution(variable=var_temperature, interval=closed(0, 1).simple_sets[0]), circuit))
+root.add_subcircuit(subcircuit=leaf(UniformDistribution(variable=var_speed, interval=closed(0, 2).simple_sets[0]), circuit))
+root.add_subcircuit(subcircuit=leaf(UniformDistribution(variable=var_charge, interval=closed(0, 3).simple_sets[0]), circuit))
 
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import (
@@ -168,7 +168,7 @@ conditions. `distribution_of` asks the identical question, just answered differe
 instead of generating robots, it hands back the distribution itself.
 
 ```python
-match = a(Robot)(temperature=..., speed=..., charge=1.5)
+match = a(Robot)(charge=1.5)
 match.where(match.speed > 0.2)
 
 result = distribution_of(match).first(backend=backend)
@@ -177,7 +177,7 @@ print(sorted(v.name for v in result.variables))
 ```
 
 `charge=1.5` is today's dock charge level; `.where(speed > 0.2)` is the screening
-step; `temperature`/`speed` are left open (`...`) -- what the shape should be seen of.
+step; `temperature`/`speed` are not stated -- what the shape should be seen of.
 The result is an ordinary distribution object, queryable like the fleet's original
 model:
 
@@ -185,11 +185,11 @@ model:
 from krrood.random_events.product_algebra import SimpleEvent
 
 speed_range = SimpleEvent.from_data({var_speed: closed(0.2, 2)}).as_composite_set()
-print(result.probability(speed_range))
+print(result.probability(event=speed_range))
 # 1.0 -- everything left satisfies speed > 0.2, by construction
 
 temperature_range = SimpleEvent.from_data({var_temperature: closed(0, 0.5)}).as_composite_set()
-print(result.probability(temperature_range))
+print(result.probability(event=temperature_range))
 # 0.5 -- unchanged: temperature never depended on speed or charge to begin with
 ```
 

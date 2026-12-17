@@ -6,19 +6,18 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from sensor_msgs.msg import Image
-
 from robokudo.exceptions import (
     CVBridgeImageConversionError,
     CVBridgeImageShapeError,
     CVBridgeROSImagePayloadError,
     CVBridgeROSImageShapeError,
     CVBridgeROSImageStepError,
-    CVBridgeUnsupportedImageData,
     CVBridgeUnsupportedEncoding,
+    CVBridgeUnsupportedImageData,
     CVBridgeUnsupportedTargetEncoding,
 )
 from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
+from sensor_msgs.msg import Image
 
 
 def _make_image_msg(

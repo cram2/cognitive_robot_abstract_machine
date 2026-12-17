@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 # %% one dependence the assumption does not allow
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ExampleToPartDependence:
     """
     An instance attribute that the data says depends on a part attribute even given the
@@ -60,7 +60,7 @@ class ExampleToPartDependence:
 # %% the tables the check reads
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DiscretizedPartTables:
     """
     The instance table and one part's table of a relational circuit, cut into levels.
@@ -112,7 +112,7 @@ class DiscretizedPartTables:
         ]
 
     def group_of_each_instance(
-        self, example_attributes: list[str]
+        self, *, example_attributes: list[str]
     ) -> npt.NDArray[np.integer]:
         """
         :param example_attributes: Names of instance columns.
@@ -126,7 +126,7 @@ class DiscretizedPartTables:
         )[0]
 
     def group_of_each_part(
-        self, instance_groups: npt.NDArray[np.integer], part_attributes: list[str]
+        self, *, instance_groups: npt.NDArray[np.integer], part_attributes: list[str]
     ) -> npt.NDArray[np.integer]:
         """
         :param instance_groups: One group per instance.
@@ -142,7 +142,7 @@ class DiscretizedPartTables:
         )[0]
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConditioningAttributes:
     """
     The attributes a test conditions on besides the aggregation statistics.
@@ -159,7 +159,7 @@ class ConditioningAttributes:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PartAttributeAdjacency:
     """
     Which attributes of a part the part's own causal graph joins to each other.
@@ -174,6 +174,7 @@ class PartAttributeAdjacency:
     @classmethod
     def from_part_edges(
         cls,
+        *,
         part_edges: list[GraphEdge],
         part_node_of_column: dict[str, GraphNode],
     ) -> Self:
@@ -189,9 +190,9 @@ class PartAttributeAdjacency:
             if edge.first in column_of and edge.second in column_of:
                 adjacent_attributes[column_of[edge.first]].add(column_of[edge.second])
                 adjacent_attributes[column_of[edge.second]].add(column_of[edge.first])
-        return cls(dict(adjacent_attributes))
+        return cls(adjacent_attributes=dict(adjacent_attributes))
 
-    def adjacent_to(self, part_attribute: str) -> set[str]:
+    def adjacent_to(self, *, part_attribute: str) -> set[str]:
         """
         :param part_attribute: The name of a part attribute.
         :return: The part attributes an edge joins it to.
@@ -202,7 +203,7 @@ class PartAttributeAdjacency:
 # %% the check
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ExampleToPartCheck:
     """
     Tests every instance attribute against every part attribute given the aggregation
@@ -233,7 +234,7 @@ class ExampleToPartCheck:
     """
 
     def dependences(
-        self, tables: RelationalTrainingTables
+        self, *, tables: RelationalTrainingTables
     ) -> list[ExampleToPartDependence]:
         """
         :param tables: The tables a relational circuit is fitted on.
@@ -244,12 +245,18 @@ class ExampleToPartCheck:
             dependence
             for part_collection, table in tables.part_tables.items()
             for dependence in self.dependences_of_part(
-                tables.example_rows, part_collection, table
+                example_rows=tables.example_rows,
+                part_collection=part_collection,
+                table=table,
             )
         ]
 
     def dependences_of_part(
-        self, example_rows: pd.DataFrame, part_collection: str, table: PartTrainingTable
+        self,
+        *,
+        example_rows: pd.DataFrame,
+        part_collection: str,
+        table: PartTrainingTable,
     ) -> list[ExampleToPartDependence]:
         """
         :param example_rows: One row per instance.
@@ -258,21 +265,24 @@ class ExampleToPartCheck:
         :return: The dependences between an instance attribute and one of the part's
             attributes, given the part's aggregation statistics.
         """
-        tables = self.discretized(example_rows, table)
+        tables = self.discretized(example_rows=example_rows, table=table)
         random_state = np.random.default_rng(self.random_seed)
         return [
             ExampleToPartDependence(
-                example_attribute, part_attribute, part_collection, probability
+                example_attribute=example_attribute,
+                part_attribute=part_attribute,
+                part_collection=part_collection,
+                probability=probability,
             )
             for example_attribute in tables.varying_example_attributes
             for part_attribute in tables.varying_part_attributes
             if (
                 probability := self.permutation_probability(
-                    tables,
-                    example_attribute,
-                    part_attribute,
-                    ConditioningAttributes(),
-                    random_state,
+                    tables=tables,
+                    example_attribute=example_attribute,
+                    part_attribute=part_attribute,
+                    conditioning=ConditioningAttributes(),
+                    random_state=random_state,
                 )
             )
             < self.significance_level
@@ -280,6 +290,7 @@ class ExampleToPartCheck:
 
     def dependences_given_another_attribute(
         self,
+        *,
         example_rows: pd.DataFrame,
         part_collection: str,
         table: PartTrainingTable,
@@ -294,8 +305,10 @@ class ExampleToPartCheck:
             other attribute the instance attribute could reach the part attribute
             through, each with the largest probability it was tested with.
         """
-        dependences = self.dependences_of_part(example_rows, part_collection, table)
-        tables = self.discretized(example_rows, table)
+        dependences = self.dependences_of_part(
+            example_rows=example_rows, part_collection=part_collection, table=table
+        )
+        tables = self.discretized(example_rows=example_rows, table=table)
         random_state = np.random.default_rng(self.random_seed)
         remaining = []
         for dependence in dependences:
@@ -303,16 +316,18 @@ class ExampleToPartCheck:
                 [dependence.probability]
                 + [
                     self.permutation_probability(
-                        tables,
-                        dependence.example_attribute,
-                        dependence.part_attribute,
-                        conditioning,
-                        random_state,
+                        tables=tables,
+                        example_attribute=dependence.example_attribute,
+                        part_attribute=dependence.part_attribute,
+                        conditioning=conditioning,
+                        random_state=random_state,
                     )
                     for conditioning in self.other_paths(
-                        dependence,
-                        dependences,
-                        adjacency.adjacent_to(dependence.part_attribute),
+                        dependence=dependence,
+                        dependences=dependences,
+                        adjacent_part_attributes=adjacency.adjacent_to(
+                            part_attribute=dependence.part_attribute
+                        ),
                     )
                 ]
             )
@@ -322,6 +337,7 @@ class ExampleToPartCheck:
 
     @staticmethod
     def other_paths(
+        *,
         dependence: ExampleToPartDependence,
         dependences: list[ExampleToPartDependence],
         adjacent_part_attributes: set[str],
@@ -348,7 +364,7 @@ class ExampleToPartCheck:
         ]
 
     def discretized(
-        self, example_rows: pd.DataFrame, table: PartTrainingTable
+        self, *, example_rows: pd.DataFrame, table: PartTrainingTable
     ) -> DiscretizedPartTables:
         """
         :param example_rows: One row per instance.
@@ -373,6 +389,7 @@ class ExampleToPartCheck:
 
     def permutation_probability(
         self,
+        *,
         tables: DiscretizedPartTables,
         example_attribute: str,
         part_attribute: str,
@@ -390,24 +407,26 @@ class ExampleToPartCheck:
             observed levels as one, whose G² statistic is at least the observed one.
         """
         instance_groups = tables.group_of_each_instance(
-            tables.aggregation_names + conditioning.example_attributes
+            example_attributes=tables.aggregation_names
+            + conditioning.example_attributes
         )
         part_groups = tables.group_of_each_part(
-            instance_groups, conditioning.part_attributes
+            instance_groups=instance_groups,
+            part_attributes=conditioning.part_attributes,
         )
         values = tables.example_levels[example_attribute].to_numpy()
         part_values = tables.part_levels[part_attribute].to_numpy()
         positions = tables.example_positions
         observed = self.likelihood_ratio_statistic(
-            values[positions], part_values, part_groups
+            first=values[positions], second=part_values, groups=part_groups
         )
         exceeding = sum(
             self.likelihood_ratio_statistic(
-                self.permuted_within_groups(values, instance_groups, random_state)[
-                    positions
-                ],
-                part_values,
-                part_groups,
+                first=self.permuted_within_groups(
+                    values=values, groups=instance_groups, random_state=random_state
+                )[positions],
+                second=part_values,
+                groups=part_groups,
             )
             >= observed
             for _ in range(self.permutation_count)
@@ -416,6 +435,7 @@ class ExampleToPartCheck:
 
     @staticmethod
     def permuted_within_groups(
+        *,
         values: npt.NDArray[np.integer],
         groups: npt.NDArray[np.integer],
         random_state: np.random.Generator,
@@ -434,6 +454,7 @@ class ExampleToPartCheck:
 
     @staticmethod
     def likelihood_ratio_statistic(
+        *,
         first: npt.NDArray[np.integer],
         second: npt.NDArray[np.integer],
         groups: npt.NDArray[np.integer],

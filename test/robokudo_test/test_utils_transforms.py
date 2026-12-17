@@ -1,30 +1,29 @@
 import geometry_msgs.msg
 import numpy as np
 import pytest
-from scipy.spatial.transform import Rotation
-
 from robokudo.utils.transform import (
+    construct_rotation_matrix,
     get_pose_from_transform_matrix,
-    get_transform_matrix_from_pose,
-    get_transform_matrix,
-    get_transform_matrix_from_translation,
-    get_transform_matrix_from_q,
     get_quaternion_from_rotation_matrix,
     get_quaternion_from_transform_matrix,
-    get_translation_from_transform_matrix,
     get_rotation_from_transform_matrix,
-    quaternion_about_axis,
-    get_transform_matrix_for_rotation_around_axis,
+    get_rotation_matrix_from_direction_vector,
     get_rotation_matrix_from_euler_angles,
     get_transform_from_plane_equation,
-    construct_rotation_matrix,
-    get_rotation_matrix_from_direction_vector,
+    get_transform_matrix,
+    get_transform_matrix_for_rotation_around_axis,
+    get_transform_matrix_from_pose,
+    get_transform_matrix_from_q,
+    get_transform_matrix_from_translation,
+    get_translation_from_transform_matrix,
+    quaternion_about_axis,
 )
+from scipy.spatial.transform import Rotation
 
 
 class TestUtilsTransforms(object):
     @pytest.fixture(scope="function")
-    def transform_matrix(self, request) -> np.ndarray:
+    def transform_matrix(self, *, request) -> np.ndarray:
         seq, angles = request.param
         transform_matrix = np.eye(4)
         transform_matrix[:3, :3] = Rotation.from_euler(
@@ -64,6 +63,7 @@ class TestUtilsTransforms(object):
     )
     def test_get_pose_from_transform_matrix_valid_rotations(
         self,
+        *,
         transform_matrix: np.ndarray,
         quaternion: tuple[float, float, float, float],
     ):
@@ -84,7 +84,7 @@ class TestUtilsTransforms(object):
 
     @pytest.mark.parametrize("translation", TRANSLATION_CASES)
     def test_get_pose_from_transform_matrix_valid_translations(
-        self, translation: tuple[float, float, float]
+        self, *, translation: tuple[float, float, float]
     ):
         matrix = np.eye(4)
         matrix[:3, 3] = translation
@@ -111,9 +111,13 @@ class TestUtilsTransforms(object):
     )
     def test_get_transform_matrix_from_pose_valid_rotations(
         self,
+        *,
         transform_matrix: np.ndarray,
         quaternion: tuple[float, float, float, float],
-    ):
+    ) -> None:
+        """
+        ROS pose rotations retain their orientation when converted to a matrix.
+        """
         pose = geometry_msgs.msg.Pose()
         pose.orientation.x = quaternion[0]
         pose.orientation.y = quaternion[1]
@@ -127,8 +131,11 @@ class TestUtilsTransforms(object):
 
     @pytest.mark.parametrize("translation", TRANSLATION_CASES)
     def test_get_transform_matrix_from_pose_valid_translations(
-        self, translation: tuple[float, float, float]
-    ):
+        self, *, translation: tuple[float, float, float]
+    ) -> None:
+        """
+        ROS pose translations retain their coordinates without adding rotation.
+        """
         pose = geometry_msgs.msg.Pose()
         pose.position.x = translation[0]
         pose.position.y = translation[1]
@@ -136,14 +143,17 @@ class TestUtilsTransforms(object):
 
         matrix = get_transform_matrix_from_pose(pose)
 
-        assert np.all(
-            matrix[:3, 3] == translation
-        ), "translation should not change during conversion"
-        assert np.all(
-            matrix[:3, :3] == np.eye(3)
-        ), "rotation should not change from default during conversion with translation only"
+        assert np.all(matrix[:3, 3] == translation), (
+            "translation should not change during conversion"
+        )
+        assert np.all(matrix[:3, :3] == np.eye(3)), (
+            "rotation should not change from default during conversion with translation only"
+        )
 
-    def test_get_transform_matrix_from_pose_invalid_rotations(self):
+    def test_get_transform_matrix_from_pose_invalid_rotations(self) -> None:
+        """
+        A ROS pose with a zero quaternion is rejected during matrix conversion.
+        """
         pose = geometry_msgs.msg.Pose()
         pose.orientation.x = 0
         pose.orientation.y = 0
@@ -159,6 +169,7 @@ class TestUtilsTransforms(object):
     )
     def test_get_transform_matrix_valid_rotations(
         self,
+        *,
         transform_matrix: np.ndarray,
         quaternion: tuple[float, float, float, float],
     ):
@@ -167,7 +178,7 @@ class TestUtilsTransforms(object):
 
     @pytest.mark.parametrize("translation", TRANSLATION_CASES)
     def test_get_transform_matrix_valid_translations(
-        self, translation: tuple[float, float, float]
+        self, *, translation: tuple[float, float, float]
     ):
         transform_matrix = np.eye(4)
         transform_matrix[:3, 3] = translation
@@ -176,12 +187,12 @@ class TestUtilsTransforms(object):
 
     @pytest.mark.parametrize("translation", TRANSLATION_CASES)
     def test_get_transform_matrix_from_translation(
-        self, translation: tuple[float, float, float]
+        self, *, translation: tuple[float, float, float]
     ):
         matrix = get_transform_matrix_from_translation(translation)
-        assert np.all(
-            matrix[:3, 3] == translation
-        ), "translation should not change during conversion"
+        assert np.all(matrix[:3, 3] == translation), (
+            "translation should not change during conversion"
+        )
 
     @pytest.mark.parametrize(
         ["transform_matrix", "quaternion"],
@@ -189,28 +200,28 @@ class TestUtilsTransforms(object):
         indirect=["transform_matrix"],
     )
     def test_get_transform_matrix_from_q_valid_rotations(
-        self, transform_matrix, quaternion
+        self, *, transform_matrix, quaternion
     ):
         matrix = get_transform_matrix_from_q(
             np.array(quaternion), np.array([0.0, 0.0, 0.0])
         )
-        assert np.allclose(
-            matrix, transform_matrix
-        ), "matrix should not change during conversion"
+        assert np.allclose(matrix, transform_matrix), (
+            "matrix should not change during conversion"
+        )
 
     @pytest.mark.parametrize("translation", TRANSLATION_CASES)
     def test_get_transform_matrix_from_q_valid_translations(
-        self, translation: tuple[float, float, float]
+        self, *, translation: tuple[float, float, float]
     ):
         matrix = get_transform_matrix_from_q(
             np.array([0.0, 0.0, 0.0, 1.0]), translation
         )
-        assert np.all(
-            matrix[:3, :3] == np.eye(3)
-        ), "rotation should not change during conversion with translation only"
-        assert np.all(
-            matrix[:3, 3] == translation
-        ), "translation should not change during conversion"
+        assert np.all(matrix[:3, :3] == np.eye(3)), (
+            "rotation should not change during conversion with translation only"
+        )
+        assert np.all(matrix[:3, 3] == translation), (
+            "translation should not change during conversion"
+        )
 
     def test_get_transform_matrix_from_q_invalid_quaternion(self):
         assert pytest.raises(
@@ -227,13 +238,14 @@ class TestUtilsTransforms(object):
     )
     def test_get_quaternion_from_rotation_matrix(
         self,
+        *,
         transform_matrix: np.ndarray,
         quaternion: tuple[float, float, float, float],
     ):
         q = get_quaternion_from_rotation_matrix(transform_matrix[:3, :3])
-        assert np.allclose(
-            q, quaternion
-        ), "rotation should not change during conversion"
+        assert np.allclose(q, quaternion), (
+            "rotation should not change during conversion"
+        )
 
     def test_get_quaternion_from_rotation_matrix_invalid_rotation_matrix(self):
         assert pytest.raises(
@@ -247,13 +259,14 @@ class TestUtilsTransforms(object):
     )
     def test_get_quaternion_from_transform_matrix(
         self,
+        *,
         transform_matrix: np.ndarray,
         quaternion: tuple[float, float, float, float],
     ):
         q = get_quaternion_from_transform_matrix(transform_matrix)
-        assert np.allclose(
-            q, quaternion
-        ), "rotation should not change during conversion"
+        assert np.allclose(q, quaternion), (
+            "rotation should not change during conversion"
+        )
 
     def test_get_quaternion_from_transform_matrix_invalid_rotation_matrix(self):
         assert pytest.raises(
@@ -262,7 +275,7 @@ class TestUtilsTransforms(object):
 
     @pytest.mark.parametrize("translation", TRANSLATION_CASES)
     def test_get_translation_from_transform_matrix(
-        self, translation: tuple[float, float, float]
+        self, *, translation: tuple[float, float, float]
     ):
         transform_matrix = np.eye(4)
         transform_matrix[:3, 3] = translation
@@ -276,6 +289,7 @@ class TestUtilsTransforms(object):
     )
     def test_get_rotation_from_transform_matrix(
         self,
+        *,
         transform_matrix: np.ndarray,
         quaternion: tuple[float, float, float, float],
     ):
@@ -299,7 +313,10 @@ class TestUtilsTransforms(object):
         ],
     )
     def test_quaternion_about_axis(
-        self, rotation: tuple[str, float], quaternion: tuple[float, float, float, float]
+        self,
+        *,
+        rotation: tuple[str, float],
+        quaternion: tuple[float, float, float, float],
     ):
         axis = (
             1 if rotation[0] == "x" else 0,
@@ -346,7 +363,7 @@ class TestUtilsTransforms(object):
         ],
     )
     def test_get_transform_matrix_for_rotation_around_axis(
-        self, rotation: tuple[str, float], transform_matrix: list[list[float]]
+        self, *, rotation: tuple[str, float], transform_matrix: list[list[float]]
     ):
         axis = (
             1 if rotation[0] == "x" else 0,
@@ -462,7 +479,7 @@ class TestUtilsTransforms(object):
         ],
     )
     def test_get_rotation_matrix_from_euler_angles(
-        self, rotation: dict[str, float], rotation_matrix: list[list[float]]
+        self, *, rotation: dict[str, float], rotation_matrix: list[list[float]]
     ):
         rotation = {"x": 0, "y": 0, "z": 0} | rotation
         assert np.allclose(
@@ -487,7 +504,7 @@ class TestUtilsTransforms(object):
         ],
     )
     def test_get_transform_from_plane_equation(
-        self, plane_equation: np.ndarray, expected_transform: np.ndarray
+        self, *, plane_equation: np.ndarray, expected_transform: np.ndarray
     ):
         transform = get_transform_from_plane_equation(plane_equation)
         assert np.allclose(transform, expected_transform)
@@ -544,6 +561,7 @@ class TestUtilsTransforms(object):
     )
     def test_construct_rotation_matrix(
         self,
+        *,
         rotation: np.ndarray,
         axis_order: tuple[int, int, int],
         new_rotation: np.ndarray,
@@ -560,7 +578,9 @@ class TestUtilsTransforms(object):
             [0, 1, 3],  # Invalid axis index
         ],
     )
-    def test_construct_rotation_matrix_invalid_axis_order(self, axis_order: list[int]):
+    def test_construct_rotation_matrix_invalid_axis_order(
+        self, *, axis_order: list[int]
+    ):
         assert pytest.raises(
             ValueError, construct_rotation_matrix, np.eye(3), axis_order
         )
@@ -575,7 +595,7 @@ class TestUtilsTransforms(object):
         ],
     )
     def test_get_rotation_matrix_from_direction_vector(
-        self, direction: np.ndarray, up_hint: np.ndarray
+        self, *, direction: np.ndarray, up_hint: np.ndarray
     ):
         rot = get_rotation_matrix_from_direction_vector(direction, up_hint=up_hint)
 

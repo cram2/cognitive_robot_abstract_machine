@@ -16,6 +16,7 @@ from typing_extensions import TYPE_CHECKING, Any
 
 from cramph.composites import CompositeNodeChoosingItsChild
 from cramph.executor import StatechartExecutor
+from cramph.statechart_stream import StatechartSynchronizer
 from giskardpy.middleware.ros2.action_server import ActionServerHandler
 from krrood.adapters.json_serializer import to_json
 
@@ -42,6 +43,13 @@ class MotionStatechartPayloadKey(StrEnum):
     published nothing.
     """
 
+    STATECHART_POSITION = "statechart_position"
+    """
+    The position the motion statechart of the goal published its changes up to, which
+    the client's copy has to contain before the client reads its states or answers a
+    node waiting for a child; left out while it published nothing.
+    """
+
 
 @dataclass(kw_only=True)
 class ActionFeedbackPublisher:
@@ -66,8 +74,13 @@ class ActionFeedbackPublisher:
 
     node_states_publisher: NodeStatesPublisher
     """
-    Numbers the node states of every feedback and result, so that the client takes over
-    none older than one it took over.
+    Numbers the node states of every feedback and result, so that a reader of the
+    feedback takes over none older than one it took over.
+    """
+
+    statechart_synchronizer: StatechartSynchronizer
+    """
+    Publishes the changes of the motion statechart of the goal to the client.
     """
 
     child_request_repeat_period: float = 0.1
@@ -174,7 +187,8 @@ class ActionFeedbackPublisher:
     def create_states(self) -> dict[str, Any]:
         """
         Collect the states of the nodes of the motion statechart, the nodes waiting for
-        a child, and how far the changes of the goal were published.
+        a child, and how far the changes of the goal's world and statechart were
+        published.
         """
         motion_statechart = self.executor.statechart
         states = {
@@ -192,6 +206,10 @@ class ActionFeedbackPublisher:
         if published_position is not None:
             states[MotionStatechartPayloadKey.PUBLISHED_POSITION] = to_json(
                 published_position
+            )
+        if self.statechart_synchronizer.published_sequence_number > 0:
+            states[MotionStatechartPayloadKey.STATECHART_POSITION] = to_json(
+                self.statechart_synchronizer.latest_published_position
             )
         return states
 

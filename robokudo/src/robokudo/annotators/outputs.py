@@ -20,7 +20,6 @@ The module is used for:
 
 from __future__ import annotations
 
-
 import numpy as np
 from typing_extensions import TYPE_CHECKING, Any
 

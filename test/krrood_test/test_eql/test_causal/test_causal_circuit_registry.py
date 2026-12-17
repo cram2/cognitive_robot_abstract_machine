@@ -35,22 +35,24 @@ def _build_pick_causal_circuit() -> CausalCircuit:
     circuit = ProbabilisticCircuit()
     root = ProductUnit(probabilistic_circuit=circuit)
     root.add_subcircuit(
-        leaf(
+        subcircuit=leaf(
             UniformDistribution(variable=arm, interval=closed(0, 1).simple_sets[0]),
             circuit,
         )
     )
     root.add_subcircuit(
-        leaf(
+        subcircuit=leaf(
             UniformDistribution(variable=success, interval=closed(0, 1).simple_sets[0]),
             circuit,
         )
     )
     return CausalCircuit.from_probabilistic_circuit(
-        circuit,
-        MarginalDeterminismTreeNode.from_variable_order([arm]),
-        [arm],
-        [success],
+        circuit=circuit,
+        marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+            causal_variables=[arm]
+        ),
+        causal_variables=[arm],
+        effect_variables=[success],
     )
 
 
@@ -58,7 +60,7 @@ def test_registry_resolves_the_circuit_registered_for_the_queried_class():
     pick_circuit = _build_pick_causal_circuit()
     registry = CausalCircuitRegistry(circuits={Pick: pick_circuit})
 
-    match = a(Pick)(arm=cause, success=...)
+    match = a(Pick)(arm=cause)
     match.causes_effect(match.success == 0.5)
     parameters = UnderspecifiedParameters(statement=match)
 
@@ -72,7 +74,7 @@ def test_registry_distinguishes_between_multiple_registered_classes():
         circuits={Pick: pick_circuit, Place: place_circuit}
     )
 
-    pick_match = a(Pick)(arm=cause, success=...)
+    pick_match = a(Pick)(arm=cause)
     pick_match.causes_effect(pick_match.success == 0.5)
     assert (
         registry.get_model(parameters=UnderspecifiedParameters(statement=pick_match))

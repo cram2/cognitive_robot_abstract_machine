@@ -4,21 +4,20 @@ KRROOD-backed codecs for CAS annotation serialization.
 
 from __future__ import annotations
 
-from typing_extensions import Any
-
 import numpy as np
-
+from krrood.adapters.json_field import JSONField
 from krrood.adapters.json_serializer import (
     ExternalClassJSONSerializer,
     from_json,
     to_json,
 )
-from krrood.adapters.json_field import JSONField
 from krrood.utils import get_full_class_name
+from typing_extensions import Any
+
 from robokudo.io.open3d_codec_utils import (
-    o3d,
-    encode_open3d_point_cloud_to_base64_pcd,
     decode_open3d_point_cloud_from_base64_pcd,
+    encode_open3d_point_cloud_to_base64_pcd,
+    o3d,
 )
 
 try:

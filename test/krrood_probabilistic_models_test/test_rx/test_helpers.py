@@ -32,11 +32,6 @@ def test_fully_factorized_circuit_is_a_product_of_one_leaf_per_variable(
     assert len(list(fully_factorized_circuit.edges())) == 2
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="The mode of the truncated circuit lies on the boundary of the event, "
-    "outside it by numeric imprecision",
-)
 def test_mode_of_a_truncated_fully_factorized_circuit_lies_in_the_event(
     fully_factorized_circuit, x, y
 ):
@@ -45,7 +40,7 @@ def test_mode_of_a_truncated_fully_factorized_circuit_lies_in_the_event(
         .as_composite_set()
         .complement()
     )
-    truncated = fully_factorized_circuit.truncated(event).distribution
+    truncated = fully_factorized_circuit.truncated(event=event).distribution
     mode = truncated.mode().event
     assert (mode - event).is_empty()
 
@@ -59,7 +54,7 @@ def test_uniform_measure_of_a_bounded_event(x, y):
     ).as_composite_set()
     measure = uniform_measure_of_event(event)
     half = SimpleEvent.from_data({x: closed(0, 1), y: closed(0, 2)}).as_composite_set()
-    assert measure.probability(half) == pytest.approx(0.5)
+    assert measure.probability(event=half) == pytest.approx(0.5)
 
 
 def test_an_unbounded_event_has_no_uniform_measure(x, y):

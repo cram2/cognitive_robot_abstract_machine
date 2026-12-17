@@ -5,7 +5,9 @@ scope per layer.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import cached_property
+from itertools import chain
 
 import numpy as np
 from sortedcontainers import SortedSet
@@ -20,6 +22,8 @@ from krrood.probabilistic_models.adapters.rustworkx_tensorized.exceptions import
     NotExactlyOneRootError,
     UnitNotConvertedError,
 )
+from krrood.random_events.variable import Variable
+
 from krrood.probabilistic_models.distributions.binomial import (
     BinomialDistribution,
     TruncatedBinomialDistribution,
@@ -91,7 +95,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.in
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConvertedLayer:
     """
     A layer created from units of a rustworkx circuit, together with those units.
@@ -113,15 +117,123 @@ class ConvertedLayer:
     """
 
     @classmethod
-    def of_units(cls, layer: Layer, units: list[Unit]) -> ConvertedLayer:
+    def from_units(cls, *, layer: Layer, units: list[Unit]) -> ConvertedLayer:
         """
         :param layer: The layer created from the units.
         :param units: The units, in the order of the nodes of the layer.
         :return: The converted layer.
         """
         return cls(
-            layer, units, {hash(unit): index for index, unit in enumerate(units)}
+            layer=layer,
+            units=units,
+            node_of_unit={hash(unit): index for index, unit in enumerate(units)},
         )
+
+
+@dataclass(kw_only=True)
+class UnitScopes:
+    """
+    The variables of the units of a rustworkx circuit, each computed once.
+
+    .. warning::
+        The scopes are those of the circuit when they were first asked; the circuit
+        must not change while they are used.
+    """
+
+    scopes: dict[int, tuple[Variable, ...]] = field(default_factory=dict)
+    """
+    The sorted variables of every unit whose scope was asked, by the hash of the unit.
+    """
+
+    def scope(self, *, unit: Unit) -> tuple[Variable, ...]:
+        """
+        :param unit: A unit of the circuit.
+        :return: The variables of the unit, sorted.
+        """
+        key = hash(unit)
+        if key not in self.scopes:
+            self.scopes[key] = self.scope_from_subcircuits(unit=unit)
+        return self.scopes[key]
+
+    def scope_from_subcircuits(self, *, unit: Unit) -> tuple[Variable, ...]:
+        """
+        :param unit: A unit of the circuit.
+        :return: The variables of the unit, from the scopes of its subcircuits as
+            :attr:`Unit.variables` defines them for its type.
+        """
+        if isinstance(unit, SumUnit):
+            return self.scope(unit=unit.subcircuits[0])
+        if isinstance(unit, ProductUnit):
+            return tuple(
+                SortedSet(
+                    chain.from_iterable(
+                        self.scope(unit=subcircuit) for subcircuit in unit.subcircuits
+                    )
+                )
+            )
+        return tuple(unit.variables)
+
+
+@dataclass(kw_only=True)
+class RustworkxConversion:
+    """
+    The conversion of one rustworkx circuit into layers, one level at a time from the
+    leaves up: the layers converted so far and the scopes of the units.
+    """
+
+    scopes: UnitScopes
+    """
+    The variables of every unit of the circuit.
+    """
+
+    variables: SortedSet
+    """
+    The variables of the circuit, in the order the layers index them.
+    """
+
+    converted_layers: list[ConvertedLayer] = field(default_factory=list)
+    """
+    The layers converted so far, those of the latest level first.
+    """
+
+    nodes_of_units: dict[int, LayerNode] = field(default_factory=dict)
+    """
+    The layer and node every converted unit became, by the hash of the unit.
+    """
+
+    positions: dict[int, int] = field(default_factory=dict)
+    """
+    The position of every converted layer in :attr:`converted_layers`, relative to the
+    others, by the id of the layer.
+    """
+
+    @cached_property
+    def variable_indices(self) -> dict[Variable, int]:
+        """
+        :return: The index of every variable of the circuit.
+        """
+        return {variable: index for index, variable in enumerate(self.variables)}
+
+    def add_level(self, *, layers: list[ConvertedLayer]) -> None:
+        """
+        :param layers: The layers converted from the units of the next level, which go
+            before every layer converted so far.
+        """
+        first_position = min(self.positions.values(), default=0) - len(layers)
+        for offset, converted_layer in enumerate(layers):
+            self.positions[id(converted_layer.layer)] = first_position + offset
+            for unit, node in converted_layer.node_of_unit.items():
+                self.nodes_of_units[unit] = LayerNode(
+                    layer=converted_layer.layer, node=node
+                )
+        self.converted_layers = layers + self.converted_layers
+
+    def position(self, *, layer: Layer) -> int:
+        """
+        :param layer: A converted layer.
+        :return: Its position relative to the other converted layers.
+        """
+        return self.positions[id(layer)]
 
 
 class UnitsToLayerConverter(RustworkxToTensorizedConverter[InputType, OutputType]):
@@ -132,7 +244,7 @@ class UnitsToLayerConverter(RustworkxToTensorizedConverter[InputType, OutputType
     """
 
     @staticmethod
-    def type_of_unit(unit: Unit) -> type:
+    def type_of_unit(*, unit: Unit) -> type:
         """
         :param unit: A unit of a rustworkx circuit.
         :return: The distribution class of a leaf, or the class of any other unit.
@@ -140,86 +252,153 @@ class UnitsToLayerConverter(RustworkxToTensorizedConverter[InputType, OutputType
         return type(unit.distribution) if unit.is_leaf else type(unit)
 
     @classmethod
-    def can_convert(cls, data: Any) -> bool:
+    def can_convert(cls, *, data: Any) -> bool:
+        """
+        See :meth:`Converter.can_convert`.
+
+        :param data: Anything.
+        :return: Whether the data is a non-empty list that starts with a unit of the
+            input type.
+        """
         return (
             isinstance(data, list)
             and len(data) > 0
-            and cls.type_of_unit(data[0]) is cls.input_type()
+            and cls.type_of_unit(unit=data[0]) is cls.input_type()
         )
+
+
+@dataclass(kw_only=True)
+class EdgesToChildLayer:
+    """
+    The edges from the sum units of a group to the nodes of one of their child layers.
+    """
+
+    layer: Layer
+    """
+    The child layer.
+    """
+
+    rows: list[int] = field(default_factory=list)
+    """
+    The sum unit of every edge, by its position in the group.
+    """
+
+    nodes: list[int] = field(default_factory=list)
+    """
+    The node of the child layer of every edge.
+    """
+
+    log_weights: list[float] = field(default_factory=list)
+    """
+    The logarithm of the weight of every edge.
+    """
 
 
 class SumUnitsToSumLayerConverter(UnitsToLayerConverter[SumUnit, SumLayer]):
+    """
+    Converts sum units into one sum layer.
+    """
+
     @classmethod
     def convert(
-        cls, data: list[SumUnit], converted_layers: list[ConvertedLayer]
+        cls, *, data: list[SumUnit], conversion: RustworkxConversion
     ) -> ConvertedLayer:
+        """
+        :param data: The sum units, over the same variables.
+        :param conversion: The conversion, with the layers of their subcircuits.
+        :return: The sum layer, with the node of every unit.
+        """
         variables = np.array(
             [
-                data[0].probabilistic_circuit.variables.index(variable)
-                for variable in data[0].variables
+                conversion.variable_indices[variable]
+                for variable in conversion.scopes.scope(unit=data[0])
             ]
         )
+        edges_of_child_layers: dict[int, EdgesToChildLayer] = {}
+        for index, unit in enumerate(data):
+            for log_weight, subcircuit in unit.log_weighted_subcircuits:
+                child = conversion.nodes_of_units.get(hash(subcircuit))
+                if child is None or not np.array_equal(
+                    child.layer.variables, variables
+                ):
+                    continue
+                edges = edges_of_child_layers.setdefault(
+                    id(child.layer), EdgesToChildLayer(layer=child.layer)
+                )
+                edges.rows.append(index)
+                edges.nodes.append(child.node)
+                edges.log_weights.append(log_weight)
 
-        child_layers = []
+        ordered_edges = sorted(
+            edges_of_child_layers.values(),
+            key=lambda edges: conversion.position(layer=edges.layer),
+        )
         rows, columns, values = [], [], []
-        for converted_layer in converted_layers:
-            if not np.array_equal(converted_layer.layer.variables, variables):
-                continue
-            offset = sum(layer.number_of_nodes for layer in child_layers)
-            found = False
-            for index, unit in enumerate(data):
-                for log_weight, subcircuit in unit.log_weighted_subcircuits:
-                    if hash(subcircuit) in converted_layer.node_of_unit:
-                        rows.append(index)
-                        columns.append(
-                            offset + converted_layer.node_of_unit[hash(subcircuit)]
-                        )
-                        values.append(log_weight)
-                        found = True
-            if found:
-                child_layers.append(converted_layer.layer)
+        offset = 0
+        for edges in ordered_edges:
+            rows.extend(edges.rows)
+            columns.extend(offset + node for node in edges.nodes)
+            values.extend(edges.log_weights)
+            offset += edges.layer.number_of_nodes
 
         layer = SumLayer.from_entries(
-            child_layers,
-            SparseEntries(np.array(values, dtype=float), rows, columns),
-            len(data),
+            child_layers=[edges.layer for edges in ordered_edges],
+            log_weights=SparseEntries(
+                data=np.array(values, dtype=float), rows=rows, columns=columns
+            ),
+            number_of_nodes=len(data),
         )
-        return ConvertedLayer.of_units(layer, data)
+        return ConvertedLayer.from_units(layer=layer, units=data)
 
 
 class ProductUnitsToProductLayerConverter(
     UnitsToLayerConverter[ProductUnit, ProductLayer]
 ):
+    """
+    Converts product units into one product layer.
+    """
+
     @classmethod
     def convert(
-        cls, data: list[ProductUnit], converted_layers: list[ConvertedLayer]
+        cls, *, data: list[ProductUnit], conversion: RustworkxConversion
     ) -> ConvertedLayer:
-        used_layers: list[ConvertedLayer] = []
+        """
+        :param data: The product units, over the same variables.
+        :param conversion: The conversion, with the layers of their subcircuits.
+        :return: The product layer, with the node of every unit.
+        """
+        used_layers: list[Layer] = []
         row_of_layer: dict[int, int] = {}
         rows, columns, values = [], [], []
 
         for unit_index, unit in enumerate(data):
-            subcircuit_hashes = {hash(subcircuit) for subcircuit in unit.subcircuits}
-            for layer_index, converted_layer in enumerate(converted_layers):
-                for subcircuit_hash in subcircuit_hashes:
-                    if subcircuit_hash not in converted_layer.node_of_unit:
-                        continue
-                    if layer_index not in row_of_layer:
-                        row_of_layer[layer_index] = len(used_layers)
-                        used_layers.append(converted_layer)
-                    rows.append(row_of_layer[layer_index])
-                    columns.append(unit_index)
-                    values.append(converted_layer.node_of_unit[subcircuit_hash])
+            children = [
+                conversion.nodes_of_units[subcircuit_hash]
+                for subcircuit_hash in {
+                    hash(subcircuit) for subcircuit in unit.subcircuits
+                }
+                if subcircuit_hash in conversion.nodes_of_units
+            ]
+            children.sort(key=lambda child: conversion.position(layer=child.layer))
+            for child in children:
+                if id(child.layer) not in row_of_layer:
+                    row_of_layer[id(child.layer)] = len(used_layers)
+                    used_layers.append(child.layer)
+                rows.append(row_of_layer[id(child.layer)])
+                columns.append(unit_index)
+                values.append(child.node)
 
         edges = InnerLayerEdges(
-            np.array(columns, dtype=np.int64),
-            np.array(rows, dtype=np.int64),
-            np.array(values, dtype=np.int64),
+            nodes=np.array(columns, dtype=np.int64),
+            child_layer_indices=np.array(rows, dtype=np.int64),
+            child_nodes=np.array(values, dtype=np.int64),
         )
         layer = ProductLayer.from_edges(
-            [converted_layer.layer for converted_layer in used_layers], edges, len(data)
+            child_layers=used_layers,
+            edges=edges,
+            number_of_nodes=len(data),
         )
-        return ConvertedLayer.of_units(layer, data)
+        return ConvertedLayer.from_units(layer=layer, units=data)
 
 
 class LeavesToInputLayerConverter(UnitsToLayerConverter[InputType, OutputType]):
@@ -230,18 +409,16 @@ class LeavesToInputLayerConverter(UnitsToLayerConverter[InputType, OutputType]):
 
     @classmethod
     def convert(
-        cls, data: list[Unit], converted_layers: list[ConvertedLayer]
+        cls, *, data: list[Unit], conversion: RustworkxConversion
     ) -> ConvertedLayer:
         """
         :return: The input layer of the distributions of the leaves, one node per leaf.
         """
         layer = cls.output_type().from_distributions(
-            variable_index=data[0].probabilistic_circuit.variables.index(
-                data[0].variable
-            ),
+            variable_index=conversion.variable_indices[data[0].variable],
             distributions=[unit.distribution for unit in data],
         )
-        return ConvertedLayer.of_units(layer, data)
+        return ConvertedLayer.from_units(layer=layer, units=data)
 
 
 class DiracDeltaLeavesToDiracDeltaLayerConverter(
@@ -299,17 +476,17 @@ class MultivariateLeavesToLayerConverter(UnitsToLayerConverter[InputType, Output
 
     @classmethod
     def convert(
-        cls, data: list[Unit], converted_layers: list[ConvertedLayer]
+        cls, *, data: list[Unit], conversion: RustworkxConversion
     ) -> ConvertedLayer:
         """
         :return: The input layer of the distributions of the leaves over the variables of the
             circuit, one node per leaf.
         """
         layer = cls.output_type().from_distributions(
-            variables=data[0].probabilistic_circuit.variables,
+            variables=conversion.variables,
             distributions=[unit.distribution for unit in data],
         )
-        return ConvertedLayer.of_units(layer, data)
+        return ConvertedLayer.from_units(layer=layer, units=data)
 
 
 class MultivariateGaussianLeavesToMultivariateGaussianLayerConverter(
@@ -331,7 +508,7 @@ class TruncatedMultivariateGaussianLeavesToTruncatedMultivariateGaussianLayerCon
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ConvertedCircuit:
     """
     A layered circuit created from a rustworkx circuit, together with the layers its
@@ -348,7 +525,7 @@ class ConvertedCircuit:
     Every layer of the circuit, with the units it was created from.
     """
 
-    def node_of(self, unit: Unit) -> LayerNode:
+    def node_of(self, *, unit: Unit) -> LayerNode:
         """
         :param unit: A unit of the rustworkx circuit.
         :return: The layer and node that the unit became.
@@ -357,8 +534,8 @@ class ConvertedCircuit:
         for converted_layer in self.converted_layers:
             node = converted_layer.node_of_unit.get(hash(unit))
             if node is not None:
-                return LayerNode(converted_layer.layer, node)
-        raise UnitNotConvertedError(unit)
+                return LayerNode(layer=converted_layer.layer, node=node)
+        raise UnitNotConvertedError(unit=unit)
 
 
 class RustworkxCircuitToLayeredCircuitConverter(
@@ -370,42 +547,64 @@ class RustworkxCircuitToLayeredCircuitConverter(
     """
 
     @classmethod
-    def convert(cls, data: ProbabilisticCircuit) -> LayeredProbabilisticCircuit:
-        return cls.convert_with_layers(data).circuit
+    def convert(cls, *, data: ProbabilisticCircuit) -> LayeredProbabilisticCircuit:
+        """
+        See :meth:`Converter.convert`.
+
+        :param data: The circuit.
+        :return: The layered circuit of the same distribution.
+        """
+        return cls.convert_with_layers(data=data).circuit
 
     @classmethod
-    def convert_with_layers(cls, data: ProbabilisticCircuit) -> ConvertedCircuit:
+    def convert_with_layers(cls, *, data: ProbabilisticCircuit) -> ConvertedCircuit:
         """
         :param data: The rustworkx circuit.
         :return: The layered circuit, and which layer and node every unit became.
         """
-        converted_layers: list[ConvertedLayer] = []
-        for units in reversed(list(data.layers)):
-            converted_layers = [
-                RustworkxToTensorizedConverter.convert(group, converted_layers)
-                for group in cls.groups_of_level(units)
-            ] + converted_layers
+        levels = list(reversed(list(data.layers)))
+        scopes = UnitScopes()
+        for unit in chain.from_iterable(levels):
+            scopes.scope(unit=unit)
+        conversion = RustworkxConversion(
+            scopes=scopes, variables=SortedSet(scopes.scope(unit=data.root))
+        )
+        for units in levels:
+            conversion.add_level(
+                layers=[
+                    RustworkxToTensorizedConverter.convert(
+                        data=group, conversion=conversion
+                    )
+                    for group in cls.groups_of_level(units=units, scopes=scopes)
+                ]
+            )
 
         roots = [
             converted_layer
-            for converted_layer in converted_layers
+            for converted_layer in conversion.converted_layers
             if converted_layer.units[0] is data.root
         ]
         if len(roots) != 1:
             raise NotExactlyOneRootError(number_of_roots=len(roots))
         return ConvertedCircuit(
-            LayeredProbabilisticCircuit(SortedSet(data.variables), roots[0].layer),
-            converted_layers,
+            circuit=LayeredProbabilisticCircuit(
+                variables=conversion.variables, root=roots[0].layer
+            ),
+            converted_layers=conversion.converted_layers,
         )
 
     @staticmethod
-    def groups_of_level(units: list[Unit]) -> list[list[Unit]]:
+    def groups_of_level(*, units: list[Unit], scopes: UnitScopes) -> list[list[Unit]]:
         """
         :param units: The units of one level of a rustworkx circuit.
+        :param scopes: The variables of the units.
         :return: The units grouped by exact type and scope, one group per layer.
         """
         groups: dict[tuple[type, tuple], list[Unit]] = {}
         for unit in units:
-            key = (UnitsToLayerConverter.type_of_unit(unit), tuple(unit.variables))
+            key = (
+                UnitsToLayerConverter.type_of_unit(unit=unit),
+                scopes.scope(unit=unit),
+            )
             groups.setdefault(key, []).append(unit)
         return list(groups.values())

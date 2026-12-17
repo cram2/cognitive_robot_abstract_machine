@@ -14,21 +14,27 @@ from dataclasses import dataclass
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import a, an
 from krrood.parametrization.model_registries import DictRegistry
-from krrood.parametrization.parameterizer import UnderspecifiedParameters
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
+from krrood.parametrization.parameterizer import (
+    RandomVariableGeneration,
+    UnderspecifiedParameters,
+)
 from krrood.probabilistic_models.probabilistic_circuit.rx.helper import fully_factorized
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.world_entity import Body
 from typing_extensions import Any
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MassDistribution:
     """
     The familiar mass distribution to sample one class' objects from.
     """
 
     object_class: type
-    """The semantic-annotation class to generate, e.g. ``Cup`` or ``Pot``."""
+    """
+    The semantic-annotation class to generate, e.g. ``Cup`` or ``Pot``.
+    """
 
     mean: float
     """
@@ -36,7 +42,9 @@ class MassDistribution:
     """
 
     standard_deviation: float
-    """The standard deviation of the mass, in kilograms, familiar objects are sampled with."""
+    """
+    The standard deviation of the mass, in kilograms, familiar objects are sampled with.
+    """
 
     number_of_samples: int
     """
@@ -55,7 +63,12 @@ class MassDistribution:
         """
         query = a(self.object_class)(root=a(Body)(inertial=an(Inertial)(mass=...)))
         query.limit(n=self.number_of_samples)
-        parameters = UnderspecifiedParameters(statement=query)
+        parameters = UnderspecifiedParameters(
+            statement=query,
+            field_generation=RandomVariableGeneration(
+                unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
+            ),
+        )
         [mass_variable] = parameters.variables.values()
 
         circuit = fully_factorized(

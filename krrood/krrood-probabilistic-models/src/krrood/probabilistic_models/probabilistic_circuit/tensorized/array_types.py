@@ -1,5 +1,5 @@
 """
-Names for the kinds of arrays that the layers of a layered circuit pass around.
+Names for the kinds of arrays that layered circuits and their learning pass around.
 
 They tell the reader what an array holds and which shape it has. The values numeric
 queries take and return may be arrays of any backend; structure, and the values of the
@@ -65,7 +65,7 @@ class BackendArrayJSONSerializer(ExternalClassJSONSerializer[BackendArray]):
         JSON names :class:`numpy.ndarray` as its type.
         """
         return NumpyNDarrayJSONSerializer.to_json(
-            instance=HasParameterArrays.host_copy(instance), **kwargs
+            instance=HasParameterArrays.host_copy(array=instance), **kwargs
         )
 
     @classmethod
@@ -231,6 +231,28 @@ The values of the variables in the scope of a layer in a set of samples, shape
 (#samples, #variables of the layer).
 """
 
+HostSampleArray: TypeAlias = npt.NDArray[np.float64]
+"""
+Samples of all variables of a circuit as a numpy array, shape (#samples, #variables of
+the circuit).
+"""
+
+ComponentValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per component of a mixture, shape (#components,).
+"""
+
+HostSampleValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per sample as a numpy array, shape (#samples,).
+"""
+
+SampleStateIndices: TypeAlias = npt.NDArray[np.int64]
+"""
+An index into the states of every one of some discrete variables in a set of samples,
+shape (#samples, #variables).
+"""
+
 VariableValues: TypeAlias = npt.NDArray[np.number]
 """
 One number per variable of a circuit, shape (#variables of the circuit,).
@@ -249,6 +271,37 @@ One flag per variable of a circuit, shape (#variables of the circuit,).
 VariableIndices: TypeAlias = npt.NDArray[np.int64]
 """
 Indices of variables of a circuit.
+"""
+
+VariablePairValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per pair of some variables of a circuit, shape (#variables, #variables).
+"""
+
+SampleLevels: TypeAlias = npt.NDArray[np.int64]
+"""
+The level of the value of every one of some variables in a set of samples, counted from
+zero per variable as a discretization of the samples gives them, shape (#samples,
+#variables).
+"""
+
+LevelPairValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per pair of levels of some variables, the levels of all the variables one
+after another along both axes, shape (#levels of all variables, #levels of all
+variables).
+"""
+
+SampleClusterValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per sample and cluster of a clustering of the samples, shape (#samples,
+#clusters).
+"""
+
+ClusterLevelValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per cluster of a clustering of samples and level of some variables, the levels
+of all the variables one after another, shape (#clusters, #levels of all variables).
 """
 
 EdgeMask: TypeAlias = npt.NDArray[np.bool_]
@@ -270,8 +323,8 @@ number of nodes of the child layers).
 
 States: TypeAlias = npt.NDArray[np.int64]
 """
-The states of a discrete variable, sorted ascending: the hash of the domain element for
-a symbolic variable and the value itself for an integer variable.
+The states of a discrete variable, sorted ascending: the position of the domain element
+for a symbolic variable and the value itself for an integer variable.
 """
 
 StateIndices: TypeAlias = npt.NDArray[np.int64]
@@ -288,6 +341,12 @@ StateValues: TypeAlias = npt.NDArray[np.float64]
 """
 One value per state of a discrete variable, shape (#states,), or k values per state,
 shape (#states, k).
+"""
+
+ConditionalStateValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per state of a discrete variable given every state of its parent, shape
+(#states of the parent, #states).
 """
 
 TableEntryValues: TypeAlias = npt.NDArray[np.float64]

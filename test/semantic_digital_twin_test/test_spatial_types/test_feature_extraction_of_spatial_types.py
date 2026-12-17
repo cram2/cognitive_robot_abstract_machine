@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.symbolic_math.symbolic_math import FloatVariable
 from krrood_spatial_math.spatial_types import (
@@ -73,7 +73,7 @@ def test_features_of_a_domain_object_match_those_of_its_data_access_object(insta
     extractor = FeatureExtractor.from_instances(instances=[instance])
     assert extractor.features
 
-    data_access_object = to_dao(instance)
+    data_access_object = to_data_access_object(source_object=instance)
     expected = [
         feature.apply_mapping_on_external_root(instance=data_access_object)
         for feature in extractor.features

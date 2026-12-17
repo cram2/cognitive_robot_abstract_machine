@@ -11,11 +11,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import torch
+from krrood.patterns.called_positionally import called_positionally
+from robokudo.types.human import BodyKeypoint
 from typing_extensions import Any
 from ultralytics.engine.results import Results
-
-from robokudo.types.human import BodyKeypoint
-from krrood.patterns.called_positionally import called_positionally
 
 # %% detection model
 

@@ -53,12 +53,17 @@ public:
         this->domain = domain;
     }
 
-    Symbolic(const NamePtr_t& name, const AllSetElementsPtr_t& all_set_elements) {
+    /**
+     * Construct a symbolic variable whose domain holds every element of a collection.
+     *
+     * @param name The name of the variable.
+     * @param number_of_all_elements The number of elements in the collection.
+     */
+    Symbolic(const NamePtr_t& name, std::size_t number_of_all_elements) {
         this->name = name;
-        auto domain_ = make_shared_set(all_set_elements);
-        for (const auto& element: *all_set_elements) {
-            auto set_element = make_shared_set_element(element, all_set_elements);
-            domain_->simple_sets->insert(set_element);
+        auto domain_ = make_shared_set(number_of_all_elements);
+        for (std::size_t index = 0; index < number_of_all_elements; ++index) {
+            domain_->simple_sets->insert(make_shared_set_element(static_cast<int>(index), number_of_all_elements));
         }
         this->domain = domain_;
     }

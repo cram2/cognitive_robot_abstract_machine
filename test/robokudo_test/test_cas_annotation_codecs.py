@@ -5,9 +5,8 @@ Tests of serializing CAS annotations and the values they hold.
 from __future__ import annotations
 
 import numpy as np
-
 from robokudo.io import cas_annotation_codecs
-from robokudo.types.annotation import CloudAnnotation, Shape, Sphere, Cylinder
+from robokudo.types.annotation import CloudAnnotation, Cylinder, Shape, Sphere
 from robokudo.types.human import (
     BodyKeypoint,
     BodyKeypointCloud,
@@ -16,7 +15,11 @@ from robokudo.types.human import (
 )
 from semantic_digital_twin.world_description.geometry import (
     Box as SemDTBox,
+)
+from semantic_digital_twin.world_description.geometry import (
     Cylinder as SemDTCylinder,
+)
+from semantic_digital_twin.world_description.geometry import (
     Sphere as SemDTSphere,
 )
 

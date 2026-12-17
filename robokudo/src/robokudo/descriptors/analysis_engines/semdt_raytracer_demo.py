@@ -11,7 +11,9 @@ from __future__ import annotations
 # %% Imports
 from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.annotators.cluster_color import ClusterColorAnnotator
-from robokudo.annotators.cluster_pose_bb import ClusterPoseBBAnnotator
+from robokudo.annotators.cluster_pose_bounding_box import (
+    ClusterPoseBoundingBoxAnnotator,
+)
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.annotators.plane import PlaneAnnotator
@@ -50,7 +52,7 @@ class AnalysisEngine(AnalysisEngineInterface):
                 descriptor_name="world_semdt_raytracer_tabletop"
             ),
         )
-        plane_desc = PlaneAnnotator.Descriptor()
+        plane_desc = PlaneAnnotator.descriptor_type()
         plane_desc.parameters.distance_threshold = 0.01
 
         seq = Pipeline("SemDTRayTracerPipeline")
@@ -58,12 +60,12 @@ class AnalysisEngine(AnalysisEngineInterface):
             [
                 pipeline_init(),
                 CollectionReaderAnnotator(descriptor=raytracer_config),
-                ImagePreprocessorAnnotator("ImagePreprocessor"),
+                ImagePreprocessorAnnotator(name="ImagePreprocessor"),
                 PointcloudCropAnnotator(),
                 PlaneAnnotator(descriptor=plane_desc),
                 PointCloudClusterExtractor(),
                 ClusterColorAnnotator(),
-                ClusterPoseBBAnnotator(),
+                ClusterPoseBoundingBoxAnnotator(),
                 WorldUpdatingAnnotator(),
             ]
         )

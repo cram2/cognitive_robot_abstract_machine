@@ -25,6 +25,7 @@ from typing_extensions import (
     get_origin,
 )
 
+from krrood.symbol_graph.symbol_graph import SymbolGraph
 from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.class_diagrams.call_arguments import CallArguments
 from krrood.class_diagrams.call_signature import CallSignature
@@ -63,7 +64,6 @@ from krrood.patterns.factory_and_kwargs import HasFactoryAndKwargs
 from krrood.entity_query_language.class_diagram_lookup import (
     get_field_type_endpoint,
     get_method_return_type,
-    get_wrapped_field,
 )
 
 if TYPE_CHECKING:
@@ -806,7 +806,9 @@ class Attribute(SingleValueMapping[T, AttributeTerm]):
         """
         if not isinstance(self._owner_class_, type):
             return DeclaredValueKind.UNDECLARED
-        wrapped_field = get_wrapped_field(self._owner_class_, self._attribute_name_)
+        wrapped_field = SymbolGraph().class_diagram.find_field(
+            clazz=self._owner_class_, name=self._attribute_name_
+        )
         if wrapped_field is None:
             return DeclaredValueKind.UNDECLARED
         return wrapped_field.declared_value_kind

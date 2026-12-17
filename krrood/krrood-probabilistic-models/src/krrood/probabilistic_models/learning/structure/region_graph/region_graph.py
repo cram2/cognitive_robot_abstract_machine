@@ -64,49 +64,18 @@ class RegionGraphNode(ABC):
     A node of a region graph, compared by identity.
     """
 
-    layer: Layer | None = field(default=None, init=False, repr=False)
-    """
-    The layer that models this node in the circuit of the region graph, once
-    :meth:`RegionGraph.to_probabilistic_circuit` built it: the fully factorized input
-    distributions of a leaf region, the sum layer of any other region and the cross
-    products of a partition.
-    """
-
 
 @dataclass(eq=False, kw_only=True)
 class VariableRegion(RegionGraphNode):
     """
-    A region in a region graph.
-
-    A region is a set of variables. Refer to this paper
-    https://ml-research.github.io/papers/peharz2019uai_ratspns.pdf
-    .
+    A region in a region graph: a set of variables that the circuit models with the
+    units of the region.
     """
 
     variables: SortedSet
     """
     The variables in the region.
     """
-
-    def random_partition(
-        self, *, random_number_generator: np.random.Generator, number_of_parts: int = 2
-    ) -> list[Self]:
-        """
-        :param random_number_generator: The generator that shuffles the variables.
-        :param number_of_parts: The number of regions to split this region into, at
-            most one per variable.
-        :return: Non-empty regions of nearly equal size whose variables partition the
-            variables of this region at random.
-        """
-        indices = random_number_generator.permutation(len(self.variables))
-        return [
-            VariableRegion(
-                variables=SortedSet([self.variables[index] for index in split])
-            )
-            for split in np.array_split(
-                indices, min(number_of_parts, len(self.variables))
-            )
-        ]
 
     def __repr__(self) -> str:
         """
@@ -126,7 +95,44 @@ class Partition(RegionGraphNode):
 
 
 @dataclass(eq=False, kw_only=True)
-class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
+class BipartiteRegionGraph(DirectedAcyclicGraph[RegionGraphNode]):
+    """
+    A directed acyclic graph whose regions and partitions alternate: every child of a
+    region is a partition, whose child regions are over disjoint parts of the region's
+    variables that together cover them.
+    """
+
+    def regions(self) -> Iterable[VariableRegion]:
+        """
+        :return: An iterator over all regions.
+        """
+        for node in self.nodes():
+            if isinstance(node, VariableRegion):
+                yield node
+
+    def partition_nodes(self) -> Iterable[Partition]:
+        """
+        :return: An iterator over all partitions.
+        """
+        for node in self.nodes():
+            if isinstance(node, Partition):
+                yield node
+
+    @property
+    def root(self) -> VariableRegion:
+        """
+        :return: The root of the region graph.
+        """
+        possible_roots = [
+            node for node in self.nodes() if self.in_degree(node=node) == 0
+        ]
+        if len(possible_roots) > 1:
+            raise MultipleRootsError(roots=possible_roots)
+        return possible_roots[0]
+
+
+@dataclass(eq=False, kw_only=True)
+class RegionGraph(BipartiteRegionGraph, DependsOnSeedSequence):
     """
     A region graph is a directed acyclic bipartite graph that represents a (potentially
     repeated) partition of variables, built as in Algorithm 1 of
@@ -205,7 +211,7 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
         [partition_seed_sequence, _] = self.seed_sequence.children(number=2)
         random_number_generator = partition_seed_sequence.random_number_generator()
         root = VariableRegion(variables=self.variables)
-        self.add_node(root)
+        self.add_node(node=root)
         for _ in range(self.repetitions):
             self.random_split(
                 region=root,
@@ -213,22 +219,6 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
                 random_number_generator=random_number_generator,
             )
         return self
-
-    def regions(self) -> Iterable[VariableRegion]:
-        """
-        :return: An iterator over all regions.
-        """
-        for node in self.nodes():
-            if isinstance(node, VariableRegion):
-                yield node
-
-    def partition_nodes(self) -> Iterable[Partition]:
-        """
-        :return: An iterator over all partitions.
-        """
-        for node in self.nodes():
-            if isinstance(node, Partition):
-                yield node
 
     def random_split(
         self,
@@ -238,7 +228,8 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
         random_number_generator: np.random.Generator,
     ) -> None:
         """
-        Add a random partition of a region and split its regions again, until
+        Add a partition of a region into :attr:`partitions` regions of nearly equal size
+        over random variables, at most one per variable, and split them again, until
         ``depth`` splits are made or a region holds a single variable, which stays a
         leaf.
 
@@ -249,27 +240,20 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
         if depth < 1 or len(region.variables) < 2:
             return
         partition = Partition()
-        self.add_edge(region, partition)
-        for part in region.random_partition(
-            random_number_generator=random_number_generator,
-            number_of_parts=self.partitions,
+        self.add_edge(parent=region, child=partition)
+        shuffled = random_number_generator.permutation(len(region.variables))
+        for indices in np.array_split(
+            shuffled, min(self.partitions, len(region.variables))
         ):
-            self.add_edge(partition, part)
+            part = VariableRegion(
+                variables=SortedSet(region.variables[index] for index in indices)
+            )
+            self.add_edge(parent=partition, child=part)
             self.random_split(
                 region=part,
                 depth=depth - 1,
                 random_number_generator=random_number_generator,
             )
-
-    @property
-    def root(self) -> VariableRegion:
-        """
-        :return: The root of the region graph.
-        """
-        possible_roots = [node for node in self.nodes() if self.in_degree(node) == 0]
-        if len(possible_roots) > 1:
-            raise MultipleRootsError(roots=possible_roots)
-        return possible_roots[0]
 
     # %% circuits
 
@@ -288,8 +272,8 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
 
         :param input_units: The number of input distributions of each leaf region.
         :param sum_units: The number of sum units of each inner region.
-        :param predicted_variable: The symbolic variable the circuit classifies into
-            its categories, if any.
+        :param predicted_variable: The symbolic variable the circuit classifies into its
+            categories, if any.
         :return: The layered circuit.
         :raises PredictedVariableInRegionGraphError: If the predicted variable is one of
             :attr:`variables`.
@@ -306,35 +290,38 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
             variables = variables | SortedSet([predicted_variable])
             number_of_root_units = len(predicted_variable.domain.simple_sets)
 
-        for layer in reversed(rx.bfs_layers(self.graph, [self.index_of(self.root)])):
-            for node in map(self.graph.__getitem__, layer):
-                children = self.successors(node)
+        # the layer that models every node: the fully factorized input distributions of
+        # a leaf region, the sum layer of any other region and a partition's products
+        layers: dict[RegionGraphNode, Layer] = {}
+        for depth_level in reversed(
+            rx.bfs_layers(self.graph, [self.index_of(node=self.root)])
+        ):
+            for node in map(self.graph.__getitem__, depth_level):
+                child_layers = [layers[child] for child in self.successors(node=node)]
                 if isinstance(node, Partition):
-                    node.layer = ProductLayer.cross_product(
-                        child_layers=[child.layer for child in children]
-                    )
-                elif children:
-                    node.layer = self.fully_connected_sum_layer(
-                        children=children,
+                    layers[node] = ProductLayer.cross_product(child_layers=child_layers)
+                elif child_layers:
+                    layers[node] = self.fully_connected_sum_layer(
+                        child_layers=child_layers,
                         number_of_nodes=(
                             number_of_root_units
-                            if self.in_degree(node) == 0
+                            if self.in_degree(node=node) == 0
                             else sum_units
                         ),
                         random_number_generator=random_number_generator,
                     )
                 else:
-                    node.layer = self.fully_factorized_input_layer(
+                    layers[node] = self.fully_factorized_input_layer(
                         region=node,
                         variables=variables,
                         input_units=input_units,
                         random_number_generator=random_number_generator,
                     )
 
-        root = self.root.layer
-        if not self.successors(self.root):
+        root = layers[self.root]
+        if not self.successors(node=self.root):
             root = self.fully_connected_sum_layer(
-                children=[self.root],
+                child_layers=[root],
                 number_of_nodes=number_of_root_units,
                 random_number_generator=random_number_generator,
             )
@@ -345,24 +332,23 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
                 variables=variables,
             )
         return LayeredProbabilisticCircuit(
-            variables, LayerFolding(root=root).folded_root()
+            variables=variables, root=LayerFolding(root=root).folded_root()
         )
 
     def fully_connected_sum_layer(
         self,
         *,
-        children: list[RegionGraphNode],
+        child_layers: list[Layer],
         number_of_nodes: int,
         random_number_generator: np.random.Generator,
     ) -> SumLayer:
         """
-        :param children: The nodes whose layers the sum units mix.
+        :param child_layers: The layers the sum units mix.
         :param number_of_nodes: The number of sum units.
         :param random_number_generator: The generator that draws the weights.
         :return: The sum layer that connects every unit to every unit of every child,
             with dense edges and weights drawn from :attr:`initial_weight_range`.
         """
-        child_layers = [child.layer for child in children]
         number_of_columns = sum(layer.number_of_nodes for layer in child_layers)
         rows, columns = np.nonzero(np.ones((number_of_nodes, number_of_columns)))
         weights = random_number_generator.uniform(
@@ -371,10 +357,10 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
             len(rows),
         )
         return SumLayer.from_entries(
-            child_layers,
-            SparseEntries(np.log(weights), rows, columns),
-            number_of_nodes,
-            DenseEdgeMatrix,
+            child_layers=child_layers,
+            log_weights=SparseEntries(data=np.log(weights), rows=rows, columns=columns),
+            number_of_nodes=number_of_nodes,
+            edge_matrix_type=DenseEdgeMatrix,
         )
 
     def fully_factorized_input_layer(
@@ -402,9 +388,9 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
             )
             for variable in region.variables
         ]
-        if len(univariate_layers) == 1:
-            return univariate_layers[0]
-        return ProductLayer.node_wise_product_of(univariate_layers)
+        return ProductLayer.node_wise_product_or_only_child(
+            child_layers=univariate_layers
+        )
 
     def input_layer(
         self,
@@ -428,13 +414,13 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
         variable_index = variables.index(variable)
         if isinstance(variable, Continuous):
             return GaussianLayer(
-                np.full(input_units, variable_index, dtype=np.int64),
-                random_number_generator.uniform(
+                node_variables=np.full(input_units, variable_index, dtype=np.int64),
+                location=random_number_generator.uniform(
                     self.initial_location_range.lower,
                     self.initial_location_range.upper,
                     input_units,
                 ),
-                np.log(
+                log_scale=np.log(
                     random_number_generator.uniform(
                         self.initial_scale_range.lower,
                         self.initial_scale_range.upper,
@@ -451,9 +437,9 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
             )
             probabilities /= probabilities.sum(axis=1, keepdims=True)
             return SymbolicLayer(
-                np.full(input_units, variable_index, dtype=np.int64),
-                np.arange(number_of_states),
-                DenseProbabilityTable(np.log(probabilities)),
+                node_variables=np.full(input_units, variable_index, dtype=np.int64),
+                states=np.arange(number_of_states),
+                table=DenseProbabilityTable(log_probabilities=np.log(probabilities)),
             )
         raise UnsupportedRegionVariableError(variable=variable)
 
@@ -475,24 +461,26 @@ class RegionGraph(DirectedAcyclicGraph[RegionGraphNode], DependsOnSeedSequence):
         number_of_categories = len(predicted_variable.domain.simple_sets)
         with np.errstate(divide="ignore"):
             indicators = SymbolicLayer(
-                np.full(
+                node_variables=np.full(
                     number_of_categories,
                     variables.index(predicted_variable),
                     dtype=np.int64,
                 ),
-                np.arange(number_of_categories),
-                DenseProbabilityTable(np.log(np.eye(number_of_categories))),
+                states=np.arange(number_of_categories),
+                table=DenseProbabilityTable(
+                    log_probabilities=np.log(np.eye(number_of_categories))
+                ),
             )
         products = ProductLayer.node_wise_product_of(
-            [category_conditionals, indicators]
+            child_layers=[category_conditionals, indicators]
         )
         return SumLayer.from_entries(
-            [products],
-            SparseEntries(
-                np.full(number_of_categories, -np.log(number_of_categories)),
-                np.zeros(number_of_categories, dtype=np.int64),
-                np.arange(number_of_categories),
+            child_layers=[products],
+            log_weights=SparseEntries(
+                data=np.full(number_of_categories, -np.log(number_of_categories)),
+                rows=np.zeros(number_of_categories, dtype=np.int64),
+                columns=np.arange(number_of_categories),
             ),
-            1,
-            DenseEdgeMatrix,
+            number_of_nodes=1,
+            edge_matrix_type=DenseEdgeMatrix,
         )

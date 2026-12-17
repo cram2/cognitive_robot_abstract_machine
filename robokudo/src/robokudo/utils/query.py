@@ -8,13 +8,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from queue import Queue
-from typing_extensions import Any
 
 from py_trees.blackboard import Blackboard
-from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-
 from robokudo_msgs.action import Query
 from robokudo_msgs.msg import ObjectDesignator
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from typing_extensions import Any
+
 from robokudo.identifier import BBIdentifier
 from robokudo.types.annotation import (
     BoundingBox3DAnnotation,

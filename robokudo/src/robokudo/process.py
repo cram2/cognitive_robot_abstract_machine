@@ -21,13 +21,13 @@ import rclpy
 from py_trees.blackboard import Blackboard
 from py_trees.common import Status
 from rclpy.executors import SingleThreadedExecutor
+from semantic_digital_twin.adapters.ros.tf_publisher import TfFrameNames, TFPublisher
+from semantic_digital_twin.adapters.ros.visualization.viz_marker import (
+    VizMarkerPublisher,
+)
 from semantic_digital_twin.adapters.ros.world_fetcher import (
     find_world_fetcher_service,
     join_shared_world,
-)
-from semantic_digital_twin.adapters.ros.tf_publisher import TFPublisher, TfFrameNames
-from semantic_digital_twin.adapters.ros.visualization.viz_marker import (
-    VizMarkerPublisher,
 )
 from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
 from semantic_digital_twin.world import World
@@ -35,7 +35,6 @@ from typing_extensions import TYPE_CHECKING
 
 # robokudo.pipeline must be imported before robokudo.garden, whose import otherwise
 # trips the circular import between robokudo.pipeline and robokudo.annotators.core.
-import robokudo.pipeline
 from robokudo.analysis_engine import AnalysisEngineInterface
 from robokudo.defs import LOGGING_IDENTIFIER_MAIN_EXECUTABLE, PACKAGE_NAME
 from robokudo.exceptions import (

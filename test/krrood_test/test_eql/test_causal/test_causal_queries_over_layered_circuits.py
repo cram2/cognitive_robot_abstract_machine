@@ -58,7 +58,9 @@ def units_model() -> RelationalProbabilisticCircuit:
     """
     The relational circuit fitted as graphs of units.
     """
-    return RelationalProbabilisticCircuit(SceneRoom).fit(instances=_correlated_rooms())
+    return RelationalProbabilisticCircuit(class_probabilistic_circuit=SceneRoom).fit(
+        instances=_correlated_rooms()
+    )
 
 
 @pytest.fixture
@@ -67,10 +69,10 @@ def layers_model() -> RelationalProbabilisticCircuit:
     The same relational circuit, fitted as layered circuits throughout.
     """
     return RelationalProbabilisticCircuit(
-        SceneRoom,
-        learning_method=LayeredLearning(JointProbabilityTree()),
+        class_probabilistic_circuit=SceneRoom,
+        learning_method=LayeredLearning(method=JointProbabilityTree()),
         part_learning_methods=PartLearningMethods(
-            LayeredLearning(JointProbabilityTree())
+            default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=_correlated_rooms())
 
@@ -81,9 +83,9 @@ def cause_query() -> Match[SceneRoom]:
         declares the type of the first object as the effect.
     """
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=cause, y=cause, z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(3)],
+        position=a(KRROODPosition)(x=cause, y=cause),
+        orientation=a(KRROODOrientation),
+        objects=[a(SceneObject) for _ in range(3)],
     )
     query.causes_effect(query.objects[0].type == SceneObjectType.CHAIR)
     return query
@@ -152,7 +154,7 @@ def rankings_with_the_same_samples(
     sample = ExchangeablePartGrounder._sample_undetermined_latents
 
     def recording_sample(grounder, node=None):
-        drawn.append(sample(grounder, node))
+        drawn.append(sample(grounder, node=node))
         return drawn[-1]
 
     np.random.seed(0)
@@ -190,7 +192,8 @@ def test_the_interventional_circuit_of_a_layered_fit_is_layered(layers_model):
     causal_circuit = causal_circuit_over(layers_model)
     assert isinstance(
         causal_circuit.backdoor_adjustment(
-            causal_circuit.causal_variables[0], causal_circuit.effect_variables[0]
+            cause_variable=causal_circuit.causal_variables[0],
+            effect_variable=causal_circuit.effect_variables[0],
         ),
         LayeredProbabilisticCircuit,
     )

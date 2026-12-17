@@ -16,6 +16,7 @@ from semantic_digital_twin.collision_checking.collision_variable_managers import
 
 if TYPE_CHECKING:
     from giskardpy.motion_statechart.graph_node import ConvergingTask
+    from giskardpy.motion_statechart.monitors.grasp_monitors import StillGrasping
     from giskardpy.motion_statechart.monitors.progress_monitors import (
         BlockedPositionLimit,
         StillProgressing,
@@ -221,6 +222,41 @@ class NoProgressError(MotionStatechartError):
 
 
 @dataclass(kw_only=True)
+class ObjectNotHeldError(MotionStatechartError):
+    """
+    Raised when a gripper's fingertips closed nearly as far as they do with nothing
+    between them, so the object they were to grasp is not between them: they missed it
+    or it slipped out.
+    """
+
+    still_grasping: StillGrasping
+    """
+    The monitor that saw the fingertips close without the object.
+    """
+
+    fingertip_separation: float
+    """
+    How far apart the fingertips stood when the monitor saw it, in metres.
+    """
+
+    def error_message(self) -> str:
+        monitor = self.still_grasping
+        return (
+            f"The fingertips of {monitor.two_finger_gripper.name} closed to "
+            f"{self.fingertip_separation * 100:.1f} cm on an object "
+            f"{monitor.object_width * 100:.1f} cm wide, near the "
+            f"{monitor.empty_separation * 100:.1f} cm they close to with nothing "
+            f"between them: they do not hold the object."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Check whether the grasp missed the object, or whether the object is too "
+            "heavy or too slippery for how hard the fingers squeeze it."
+        )
+
+
+@dataclass(kw_only=True)
 class PositionLimitBlockedError(NoProgressError):
     """
     Raised when the watched tasks stopped approaching their goal while degrees of
@@ -274,25 +310,6 @@ class InvalidConstraintExpressionShapeError(MotionStatechartError):
 
     def suggest_correction(self) -> str:
         return "Ensure the expression evaluates to a (1, 1) scalar."
-
-
-@dataclass(kw_only=True)
-class UnknownGriplinkActionError(MotionStatechartError):
-    """
-    Raised when a griplink action server task is built for a griplink action it does not
-    build goals for.
-    """
-
-    message_type: type
-    """
-    The griplink action the task was built with.
-    """
-
-    def error_message(self) -> str:
-        return f'Cannot build a goal for the griplink action "{self.message_type.__name__}".'
-
-    def suggest_correction(self) -> str:
-        return "Build the task with Grip, Release, Flexgrip or Flexrelease."
 
 
 @dataclass(kw_only=True)

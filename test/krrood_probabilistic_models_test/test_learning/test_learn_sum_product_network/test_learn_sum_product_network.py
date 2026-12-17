@@ -186,6 +186,26 @@ def test_mixture_restricted_to_rows_counts_levels_as_the_whole_mixture():
     )
 
 
+def test_tables_of_rows_shared_wholly_are_the_tables_of_their_clusters():
+    """
+    Weighting every row wholly into its cluster fits the tables the hard clustering of
+    the rows fits.
+    """
+    levels = np.array([[0, 0], [1, 2], [0, 1], [1, 0], [1, 2]])
+    labels = np.array([0, 1, 0, 1, 1])
+    mixture = NaiveBayesMixture.from_levels(levels=levels, pseudocount=0.1)
+
+    weighted = mixture.weighted_logarithmic_probability_tables(
+        routed_weights=np.eye(2)[labels]
+    )
+
+    hard = mixture.logarithmic_probability_tables(
+        rows=np.arange(len(levels)), labels=labels
+    )
+    np.testing.assert_allclose(weighted.levels, hard.levels)
+    np.testing.assert_allclose(weighted.clusters, hard.clusters)
+
+
 def test_clustering_without_restarts_is_refused():
     """
     A clustering that starts no clustering could choose none.
@@ -265,7 +285,7 @@ def test_leaf_gives_unseen_states_the_smoothed_probability():
     """
     bits = DependentBits(number_of_variables=2, number_of_rows=40)
     variable = bits.variables[0]
-    rows = bits.hashes_of_bits(bits=np.zeros((40, 1), dtype=int))
+    rows = bits.rows_of_bits(bits=np.zeros((40, 1), dtype=int))
     learner = LearnSumProductNetwork(
         variables=SortedSet([variable]),
         discrete_leaf_fitting=DiscreteLeafFitting(pseudocount=0.1),
@@ -273,7 +293,7 @@ def test_leaf_gives_unseen_states_the_smoothed_probability():
 
     circuit = learner.build_circuit(data=rows)
 
-    unseen = bits.hashes_of_bits(bits=np.ones((1, 1), dtype=int))
+    unseen = bits.rows_of_bits(bits=np.ones((1, 1), dtype=int))
     expected = learner.discrete_leaf_fitting.pseudocount / (
         len(rows) + 2 * learner.discrete_leaf_fitting.pseudocount
     )
@@ -293,14 +313,14 @@ def test_one_cluster_without_independence_factorizes_fully(bits):
 
     circuit = learner.build_circuit(data=rows)
 
-    frequency_of_ones = (rows == bits.hashes_of_bits(bits=np.ones(1, dtype=int))).mean(
+    frequency_of_ones = (rows == bits.rows_of_bits(bits=np.ones(1, dtype=int))).mean(
         axis=0
     )
     probability_of_ones = (
         frequency_of_ones * len(rows) + learner.discrete_leaf_fitting.pseudocount
     ) / (len(rows) + 2 * learner.discrete_leaf_fitting.pseudocount)
     assignments = bits.every_assignment()
-    ones = assignments == bits.hashes_of_bits(bits=np.ones(1, dtype=int))
+    ones = assignments == bits.rows_of_bits(bits=np.ones(1, dtype=int))
     expected = np.where(
         ones, np.log(probability_of_ones), np.log1p(-probability_of_ones)
     ).sum(axis=1)

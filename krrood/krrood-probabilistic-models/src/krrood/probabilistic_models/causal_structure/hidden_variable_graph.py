@@ -21,7 +21,11 @@ from krrood.probabilistic_models.causal_structure.graph import (
     EdgeMark,
     GraphEdge,
     GraphNode,
+    MemberGraph,
     NodeLevel,
+)
+from krrood.probabilistic_models.causal_structure.mixed_graph import (
+    AcyclicDirectedMixedGraph,
 )
 
 # %% the graph
@@ -83,7 +87,8 @@ class DirectedGraphWithHiddenNodes:
             nodes=[self.node_named(name=name) for name in self.names],
             edges=[
                 GraphEdge.directed_edge(
-                    self.node_named(name=parent), self.node_named(name=child)
+                    parent=self.node_named(name=parent),
+                    child=self.node_named(name=child),
                 )
                 for parent, child in self.directed
             ],
@@ -101,20 +106,83 @@ class DirectedGraphWithHiddenNodes:
         ]
         edges = []
         for first, second in itertools.combinations(observed, 2):
-            ancestors = (dag.ancestors(first) | dag.ancestors(second)) & set(observed)
+            ancestors = (dag.ancestors(node=first) | dag.ancestors(node=second)) & set(
+                observed
+            )
             if dag.is_directionally_separated(
-                {first}, {second}, ancestors - {first, second}
+                first={first}, second={second}, given=ancestors - {first, second}
             ):
                 continue
             edges.append(
                 GraphEdge(
-                    first,
-                    second,
-                    EdgeMark.TAIL if first in dag.ancestors(second) else EdgeMark.ARROW,
-                    EdgeMark.TAIL if second in dag.ancestors(first) else EdgeMark.ARROW,
+                    first=first,
+                    second=second,
+                    mark_at_first=EdgeMark.TAIL
+                    if first in dag.ancestors(node=second)
+                    else EdgeMark.ARROW,
+                    mark_at_second=EdgeMark.TAIL
+                    if second in dag.ancestors(node=first)
+                    else EdgeMark.ARROW,
                 )
             )
         return AncestralGraph.from_edges(nodes=observed, edges=edges)
+
+    def latent_projection(self) -> AcyclicDirectedMixedGraph:
+        """
+        :return: The graph over the observed nodes with a directed edge where a directed
+            path leads from one to the other through hidden nodes only, and a bidirected
+            edge where a hidden node has such paths to both; a pair with both shows the
+            bidirected edge, which leaves the direct edge open.
+        """
+        [dag] = self.causal_graph().member_graphs()
+        observed = [
+            dag_node for dag_node in dag.nodes() if dag_node.name in self.observed_names
+        ]
+        hidden = [dag_node for dag_node in dag.nodes() if dag_node.name in self.hidden]
+        reached_from = {
+            start: self.observed_reached_through_hidden(dag=dag, start=start)
+            for start in observed + hidden
+        }
+        confounded = {
+            frozenset(pair)
+            for start in hidden
+            for pair in itertools.combinations(reached_from[start], 2)
+        }
+        return AcyclicDirectedMixedGraph.from_edges(
+            nodes=observed,
+            edges=[
+                GraphEdge.bidirected_edge(first=first, second=second)
+                for first, second in (sorted(pair) for pair in confounded)
+            ]
+            + [
+                GraphEdge.directed_edge(parent=parent, child=child)
+                for parent in observed
+                for child in reached_from[parent]
+                if frozenset((parent, child)) not in confounded
+            ],
+        )
+
+    def observed_reached_through_hidden(
+        self, *, dag: MemberGraph, start: GraphNode
+    ) -> set[GraphNode]:
+        """
+        :param dag: The graph as a member graph of its causal graph.
+        :param start: A node of it.
+        :return: The observed nodes a directed path from the node leads to through
+            hidden nodes only.
+        """
+        reached, frontier = set(), list(dag.successors(node=start))
+        visited = set(frontier)
+        while frontier:
+            node = frontier.pop()
+            if node.name not in self.hidden:
+                reached.add(node)
+                continue
+            for child in dag.successors(node=node):
+                if child not in visited:
+                    visited.add(child)
+                    frontier.append(child)
+        return reached
 
     def causal_learn_graph(self) -> Dag:
         """
@@ -141,10 +209,10 @@ class DirectedGraphWithHiddenNodes:
             nodes=[self.node_named(name=name) for name in self.observed_names],
             edges=[
                 GraphEdge(
-                    self.node_named(name=edge.get_node1().get_name()),
-                    self.node_named(name=edge.get_node2().get_name()),
-                    EdgeMark[edge.get_endpoint1().name],
-                    EdgeMark[edge.get_endpoint2().name],
+                    first=self.node_named(name=edge.get_node1().get_name()),
+                    second=self.node_named(name=edge.get_node2().get_name()),
+                    mark_at_first=EdgeMark[edge.get_endpoint1().name],
+                    mark_at_second=EdgeMark[edge.get_endpoint2().name],
                 )
                 for edge in pag.get_graph_edges()
             ],

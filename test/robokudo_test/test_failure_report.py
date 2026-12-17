@@ -65,8 +65,8 @@ def recorded_frames(cup_on_counter_directory: Path) -> list[CAS]:
     The recorded cup-on-counter frames, each read into a CAS of its own.
     """
     reader = RGBDFileReaderInterface(
-        camera_config=FileReaderCameraConfig(
-            target_dir=str(cup_on_counter_directory),
+        camera_configuration=FileReaderCameraConfig(
+            target_directory=str(cup_on_counter_directory),
             loop=False,
             color_to_depth_ratio=ColorToDepthRatio(),
         )
@@ -270,8 +270,8 @@ def test_report_frames_play_back(
 
     report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
     reader = RGBDFileReaderInterface(
-        camera_config=FileReaderCameraConfig(
-            target_dir=str(report / FailureReportEntry.FRAMES),
+        camera_configuration=FileReaderCameraConfig(
+            target_directory=str(report / FailureReportEntry.FRAMES),
             loop=False,
             color_to_depth_ratio=ColorToDepthRatio(),
         )

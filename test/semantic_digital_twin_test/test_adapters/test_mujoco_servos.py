@@ -1,6 +1,6 @@
 """
-Tests for the MuJoCo actuator a position servo becomes, and for a servoed joint being
-driven rather than teleported.
+Tests for the MuJoCo actuator a position servo becomes, for a servoed joint being driven
+rather than teleported, and for a joint without a servo being left to the physics.
 """
 
 from __future__ import annotations
@@ -267,6 +267,36 @@ def test_starting_the_simulation_holds_a_servoed_joint_where_the_world_has_it():
         simulation.stop_simulation()
 
     assert held == pytest.approx(0.7, abs=0.02)
+
+
+# %% a joint without a servo
+
+
+@pytest.mark.skipif(
+    not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
+)
+def test_the_simulation_leaves_an_environment_joint_to_the_physics():
+    """
+    A position the world gives a joint without a servo outside the robots, such as a
+    controller's prediction of a door hinge, does not move the joint, and the world
+    reads back where the physics holds it.
+    """
+    pendulum = _pendulum_world()
+    world = pendulum.world
+    simulation = MujocoSim(world=world, headless=True)
+    simulation.start_stepped_simulation()
+    try:
+        simulator = simulation.simulator
+        start = simulator.get_joint_value(joint_name="hinge").result
+        world.state[pendulum.hinge.raw_dof.id].position = 0.5
+        world.notify_state_change()
+        simulation.step_simulation(duration=timedelta(seconds=simulator.step_size))
+        after_one_step = simulator.get_joint_value(joint_name="hinge").result
+    finally:
+        simulation.stop_simulation()
+
+    assert after_one_step == pytest.approx(start)
+    assert world.state[pendulum.hinge.raw_dof.id].position == after_one_step
 
 
 # %% a servoed joint commanded like a controller does

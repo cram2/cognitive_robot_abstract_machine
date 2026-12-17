@@ -9,16 +9,17 @@ from copy import deepcopy
 from dataclasses import dataclass, replace
 from itertools import pairwise
 
-from robokudo.exceptions import InvalidCameraObservation
-from robokudo.types.camera import CameraObservation
-from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.robots.robot_parts import Camera
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 from semantic_digital_twin.world_description.world_entity import Body
+
+from robokudo.exceptions import InvalidCameraObservation
+from robokudo.types.camera import CameraObservation
 
 # %% Camera definitions
 

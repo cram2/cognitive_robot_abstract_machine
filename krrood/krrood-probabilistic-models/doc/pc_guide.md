@@ -64,8 +64,8 @@ One node only is pretty boring, so let us create a gaussian mixture model.
 ```{code-cell} ipython3
 p_x_2 = leaf(GaussianDistribution(variable=x, location=2, scale=1), pc)
 p_x = SumUnit(probabilistic_circuit=pc)
-p_x.add_subcircuit(p_x_1, np.log(0.3))
-p_x.add_subcircuit(p_x_2, np.log(0.7))
+p_x.add_subcircuit(subcircuit=p_x_1, log_weight=np.log(0.3))
+p_x.add_subcircuit(subcircuit=p_x_2, log_weight=np.log(0.7))
 pc.plot_structure()
 ```
 
@@ -77,8 +77,8 @@ Let's create a more complex model by becoming multivariate through product units
 ```{code-cell} ipython3
 p_y = leaf(GaussianDistribution(variable=y, location=1, scale=2), pc)
 p_xy = ProductUnit(probabilistic_circuit=pc)
-p_xy.add_subcircuit(p_x)
-p_xy.add_subcircuit(p_y)
+p_xy.add_subcircuit(subcircuit=p_x)
+p_xy.add_subcircuit(subcircuit=p_y)
 pc.plot_structure()
 ```
 
@@ -88,7 +88,7 @@ We can now observe how conditioning modifies the structure of a probabilistic ci
 ```{code-cell} ipython3
 e = SimpleEvent.from_data({x: closed_open(0, 1),
                  y: closed_open(0, 0.5 ) | closed(1, 1.5)}).as_composite_set()
-p_xy_conditioned = p_xy.probabilistic_circuit.truncated(e).distribution
+p_xy_conditioned = p_xy.probabilistic_circuit.truncated(event=e).distribution
 
 p_xy_conditioned.plot_structure()
 ```
@@ -131,7 +131,7 @@ mood = Symbolic(name="Mood", domain=Set.from_iterable(iterable=Mood))
 bn = BayesianNetwork()
 
 # create root
-cpd_success = Root(SymbolicDistribution(variable=success, probabilities=MissingDict(float, {hash(Success.FAILURE): 0.8, hash(Success.SUCCESS): 0.2})), bayesian_network=bn)
+cpd_success = Root(distribution=SymbolicDistribution(variable=success, probabilities=MissingDict(float, {hash(Success.FAILURE): 0.8, hash(Success.SUCCESS): 0.2})), bayesian_network=bn)
 
 # create P(ObjectPosition | Success)
 cpd_object_position = ConditionalProbabilityTable(bayesian_network=bn)
@@ -143,7 +143,7 @@ cpd_object_position.conditional_probability_distributions[Success.SUCCESS] = Sym
                                                                                                   probabilities=MissingDict(float, {ObjectPosition.LEFT: 0.3, 
                                                                                                                                     ObjectPosition.RIGHT: 0.3, 
                                                                                                                                     ObjectPosition.CENTER: 0.4}))
-bn.add_edge(cpd_success, cpd_object_position)
+bn.add_edge(parent=cpd_success, child=cpd_object_position)
 
 # create P(Mood | Success)
 cpd_mood = ConditionalProbabilityTable(bayesian_network=bn)
@@ -153,26 +153,26 @@ cpd_mood.conditional_probability_distributions[Success.FAILURE] = SymbolicDistri
 cpd_mood.conditional_probability_distributions[Success.SUCCESS] = SymbolicDistribution(variable=mood, 
                                                                                        probabilities=MissingDict(float, {Mood.HAPPY: 0.9, 
                                                                                                                          Mood.SAD: 0.1}))
-bn.add_edge(cpd_success, cpd_mood)
+bn.add_edge(parent=cpd_success, child=cpd_mood)
 
 # create P(X, Y | ObjectPosition)
 cpd_xy = ConditionalProbabilisticCircuit(bayesian_network=bn)
 default_circuit = ProbabilisticCircuit()
 product_unit = ProductUnit(probabilistic_circuit=default_circuit)
-product_unit.add_subcircuit(leaf(GaussianDistribution(variable=x, location=0, scale=1), default_circuit))
-product_unit.add_subcircuit(leaf(GaussianDistribution(variable=y, location=0, scale=1), default_circuit))
+product_unit.add_subcircuit(subcircuit=leaf(GaussianDistribution(variable=x, location=0, scale=1), default_circuit))
+product_unit.add_subcircuit(subcircuit=leaf(GaussianDistribution(variable=y, location=0, scale=1), default_circuit))
 
-cpd_xy.conditional_probability_distributions[hash(ObjectPosition.LEFT)] = default_circuit.truncated(SimpleEvent.from_data({x: closed(-np.inf, -0.5)}).as_composite_set()).distribution
-cpd_xy.conditional_probability_distributions[hash(ObjectPosition.RIGHT)] = default_circuit.truncated(SimpleEvent.from_data({x: open(0.5, np.inf)}).as_composite_set()).distribution
-cpd_xy.conditional_probability_distributions[hash(ObjectPosition.CENTER)] = default_circuit.truncated(SimpleEvent.from_data({x: open_closed(-0.5, 0.5)}).as_composite_set()).distribution
+cpd_xy.conditional_probability_distributions[hash(ObjectPosition.LEFT)] = default_circuit.truncated(event=SimpleEvent.from_data({x: closed(-np.inf, -0.5)}).as_composite_set()).distribution
+cpd_xy.conditional_probability_distributions[hash(ObjectPosition.RIGHT)] = default_circuit.truncated(event=SimpleEvent.from_data({x: open(0.5, np.inf)}).as_composite_set()).distribution
+cpd_xy.conditional_probability_distributions[hash(ObjectPosition.CENTER)] = default_circuit.truncated(event=SimpleEvent.from_data({x: open_closed(-0.5, 0.5)}).as_composite_set()).distribution
 
-bn.add_edge(cpd_object_position, cpd_xy)
+bn.add_edge(parent=cpd_object_position, child=cpd_xy)
 
 bn.plot()
 ```
 
 ```{code-cell} ipython3
-pc_bn = bn.as_probabilistic_circuit()
+pc_bn = bn.to_probabilistic_circuit()
 pc_bn.plot_structure()
 
 ```

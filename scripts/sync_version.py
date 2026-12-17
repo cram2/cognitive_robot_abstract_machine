@@ -338,7 +338,7 @@ class VersionedPackage:
 
 
 # %% the repository
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ManagedFile:
     """
     A file this script keeps in sync, with the content it is to have.
@@ -451,8 +451,8 @@ class Repository:
             if package.has_version_module:
                 files.append(
                     ManagedFile(
-                        package.version_file,
-                        package.version_module_text(version=self.version),
+                        path=package.version_file,
+                        text=package.version_module_text(version=self.version),
                     )
                 )
             released_together = {
@@ -463,8 +463,8 @@ class Repository:
             }
             files.append(
                 ManagedFile(
-                    package.pyproject_file,
-                    package.pyproject_text(
+                    path=package.pyproject_file,
+                    text=package.pyproject_text(
                         siblings=siblings,
                         released_together=released_together,
                         version=self.version,
