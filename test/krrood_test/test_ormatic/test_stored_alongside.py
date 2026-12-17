@@ -8,51 +8,37 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from krrood.ormatic.data_access_objects.helper import to_data_access_object
-from krrood.parametrization.feature_extraction.feature_definition import (
-    FeatureDefinition,
-)
 
-from ..dataset.plan_steps import GraspStep, Gripper, GripperFeatures
-
-# %% helpers
-
-
-def grasp_with_gripper() -> GraspStep:
-    """
-    :return: A grasp with a gripper, whose class has a feature definition.
-    """
-    return GraspStep(gripper=Gripper(mount_height=1.5, serial_number=7))
-
+from ..dataset.derived_summaries import Animal, AnimalSummary, Summary
 
 # %% storing alongside
 
 
-def test_the_features_of_a_reached_object_are_stored_when_asked_for(session, database):
-    from ..dataset.ormatic_interface import GripperFeaturesDAO
+def test_the_associations_of_a_reached_object_are_stored_when_asked_for(
+    session, database
+):
+    from ..dataset.ormatic_interface import AnimalSummaryDAO
 
-    grasp = grasp_with_gripper()
+    animal = Animal(name="Rex")
     session.add(
-        to_data_access_object(
-            source_object=grasp, stored_alongside=(FeatureDefinition,)
-        )
+        to_data_access_object(source_object=animal, stored_alongside=(Summary,))
     )
     session.commit()
     session.expunge_all()
 
-    stored = session.scalars(select(GripperFeaturesDAO)).one().from_data_access_object()
+    stored = session.scalars(select(AnimalSummaryDAO)).one().from_data_access_object()
 
-    assert isinstance(stored, GripperFeatures)
+    assert isinstance(stored, AnimalSummary)
     assert (
-        stored.is_mounted_high
-        == GripperFeatures.from_instance(instance=grasp.gripper).is_mounted_high
+        stored.name_length == AnimalSummary.from_instance(instance=animal).name_length
     )
-    assert stored.described_object.serial_number == grasp.gripper.serial_number
+    assert stored.summarized.name == animal.name
 
 
-def test_no_features_are_stored_unless_asked_for(session, database):
-    from ..dataset.ormatic_interface import GripperFeaturesDAO
+def test_no_associations_are_stored_unless_asked_for(session, database):
+    from ..dataset.ormatic_interface import AnimalSummaryDAO
 
-    session.add(to_data_access_object(source_object=grasp_with_gripper()))
+    session.add(to_data_access_object(source_object=Animal(name="Rex")))
     session.commit()
 
-    assert session.scalars(select(GripperFeaturesDAO)).all() == []
+    assert session.scalars(select(AnimalSummaryDAO)).all() == []
