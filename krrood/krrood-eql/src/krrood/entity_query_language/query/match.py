@@ -52,6 +52,7 @@ from krrood.entity_query_language.exceptions import (
     CalledMatchAfterResolution,
     CalledMatchMultipleTimes,
     MatchTypeCannotBeDetermined,
+    MisplacedDomainIfPresent,
     MisplacedEllipsis,
     PositionalArgumentsInMatchPattern,
     RequiredFieldsFormACycle,
@@ -72,6 +73,7 @@ from krrood.rustworkx_utils.rxnode import RWXNode
 from krrood.entity_query_language.class_diagram_lookup import (
     get_field_type_endpoint,
 )
+from krrood.entity_query_language.query.domain_if_present import DomainIfPresent
 from krrood.entity_query_language.query.match_expression import (
     AbstractMatchExpression,
 )
@@ -133,6 +135,14 @@ class Match(
     """
     A list of all conditions that have been applied to this instance using the
     `where` method.
+    """
+
+    _domains_if_present_: list[DomainIfPresent] = field(
+        init=False, default_factory=list
+    )
+    """
+    The domains the `where` method was given for fields that this pattern, or one nested
+    in it, may have.
     """
 
     _has_been_called: bool = field(init=False, default=False)
@@ -269,6 +279,7 @@ class Match(
         generation: UnstatedFieldGeneration,
         enclosing_treatment: UnstatedFieldTreatment | None = None,
         enclosing_types: tuple[type, ...] = (),
+        enclosing_domains: tuple[DomainIfPresent, ...] = (),
     ) -> None:
         """
         Leave every field this pattern and the patterns nested in it do not state, and
@@ -279,37 +290,70 @@ class Match(
         :param enclosing_treatment: The treatment the pattern this one is nested in was
             generated under, which then holds for this one too.
         :param enclosing_types: The classes the patterns enclosing this one build.
+        :param enclosing_domains: The domains the patterns enclosing this one state for
+            fields that may be present.
         """
         built_types = enclosing_types + (self._type_,)
+        domains = (*self._domains_if_present_, *enclosing_domains)
         if self._unstated_field_treatment_ is None:
             self._unstated_field_treatment_ = (
                 enclosing_treatment or generation.unstated_field_treatment
             )
             self._state_generated_fields_(
-                generation=generation, built_types=built_types
+                generation=generation, built_types=built_types, domains=domains
             )
         for nested_pattern in self._nested_patterns_:
             nested_pattern._state_fields_to_generate_(
                 generation=generation,
                 enclosing_treatment=self._unstated_field_treatment_,
                 enclosing_types=built_types,
+                enclosing_domains=domains,
             )
 
     def _state_generated_fields_(
-        self, *, generation: UnstatedFieldGeneration, built_types: tuple[type, ...]
+        self,
+        *,
+        generation: UnstatedFieldGeneration,
+        built_types: tuple[type, ...],
+        domains: tuple[DomainIfPresent, ...],
     ) -> None:
         """
         State every field this pattern does not state and that the generation generates
         as the generation's :meth:`~UnstatedFieldGeneration.value_to_generate`, and an
-        optional field without a default that is not generated as ``None``.
+        optional field without a default that is not generated as ``None``. A field with
+        a domain is stated as a variable over it, unless the treatment leaves it unset.
 
         :param generation: What generates the fields.
         :param built_types: The classes this pattern and the patterns enclosing it
             build.
+        :param domains: The domains of fields that may be present, the first of which
+            that describes a field holds for it.
         :raises RequiredFieldsFormACycle: If a field without a default would be
             generated as a pattern of one of those classes.
         """
         for unstated_field in self._unstated_fields_:
+            domain = next(
+                (
+                    domain
+                    for domain in domains
+                    if domain.describes(
+                        unstated_field=unstated_field, built_type=self._type_
+                    )
+                ),
+                None,
+            )
+            if domain is not None and (
+                unstated_field.name in self._fields_asked_for_
+                or not self._unstated_field_treatment_.leaves_unset(
+                    unstated_field=unstated_field
+                )
+            ):
+                self._state_generated_field_(
+                    name=unstated_field.name,
+                    value=domain.variable_of(unstated_field=unstated_field),
+                )
+                self._generated_field_names_.add(unstated_field.name)
+                continue
             is_generated = (
                 unstated_field.name in self._fields_asked_for_
                 or generation.generates(
@@ -531,7 +575,11 @@ class Match(
             the default selective evaluation.
 
         :return: An iterator over the matching elements.
+        :raises MisplacedDomainIfPresent: If the pattern states domains of fields that
+            may be present, which only generating instances reads.
         """
+        if self._domains_if_present_:
+            raise MisplacedDomainIfPresent()
         return self._symbolic_expression_._evaluate_natively_()
 
     def _select_satisfying_(self, *, instances: Iterable[T]) -> Entity[T]:
@@ -691,18 +739,30 @@ class Match(
     def __str__(self):
         return self._name_
 
-    def where(self, *conditions: ConditionType) -> Self:
+    def where(self, *conditions: ConditionType | DomainIfPresent) -> Self:
         """
         Constrain the matched instance by conditions, on top of the pattern.
 
         The conditions are also kept on the match itself, since a generative backend
         reads them from the pattern rather than from the lowered query.
 
-        :param conditions: The conditions the matched instance must satisfy.
+        :param conditions: The conditions the matched instance must satisfy, and the
+            domains of fields that it may have.
         :return: This match.
         """
-        self._where_conditions_.extend(conditions)
-        self._symbolic_expression_.where(*conditions)
+        self._domains_if_present_.extend(
+            condition
+            for condition in conditions
+            if isinstance(condition, DomainIfPresent)
+        )
+        conditions = tuple(
+            condition
+            for condition in conditions
+            if not isinstance(condition, DomainIfPresent)
+        )
+        if conditions:
+            self._where_conditions_.extend(conditions)
+            self._symbolic_expression_.where(*conditions)
         return self
 
     def having(self, *conditions: ConditionType) -> Self:

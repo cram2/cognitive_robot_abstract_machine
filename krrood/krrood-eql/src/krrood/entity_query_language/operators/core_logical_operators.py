@@ -22,6 +22,8 @@ from krrood.entity_query_language.core.base_expressions import (
     SymbolicExpression,
 )
 from krrood.entity_query_language.core.variable import Literal
+from krrood.entity_query_language.exceptions import MisplacedDomainIfPresent
+from krrood.entity_query_language.query.domain_if_present import DomainIfPresent
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.factories import ConditionType
@@ -185,7 +187,11 @@ def chained_logic(
 
     :param operator: The symbolic operator to apply between the conditions.
     :param conditions: The conditions to be chained.
+    :raises MisplacedDomainIfPresent: If one of them is the domain of a field that may
+        be present, which is no condition.
     """
+    if any(isinstance(condition, DomainIfPresent) for condition in conditions):
+        raise MisplacedDomainIfPresent()
     prev_operation = None
     for condition in conditions:
         if prev_operation is None:

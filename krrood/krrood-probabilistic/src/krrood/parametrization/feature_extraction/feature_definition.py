@@ -18,13 +18,17 @@ from krrood.entity_query_language.core.mapped_variable import (
     Conversion,
     MappedVariable,
 )
-from krrood.entity_query_language.core.variable import Variable as SymbolicVariable
+from krrood.entity_query_language.core.variable import (
+    Variable as SymbolicVariable,
+    is_attribute_of_variable,
+)
 from krrood.entity_query_language.factories import variable
 from krrood.ormatic.data_access_objects.helper import get_alternative_mapping
 from krrood.parametrization.feature_extraction.exceptions import (
     InvalidAggregatedFieldError,
     InvalidExcludedFeatureError,
 )
+from krrood.patterns.classproperty import classproperty
 from krrood.patterns.dataclass_association_with_delegation import DerivedAssociation
 from krrood.random_events.variable import Variable
 
@@ -34,18 +38,6 @@ TDescribedObject = TypeVar("TDescribedObject", bound=object)
 """
 The class whose objects a :class:`FeatureDefinition` describes.
 """
-
-
-def is_attribute_of_variable(reference: Any) -> bool:
-    """
-    :param reference: What names a field of a class.
-    :return: Whether it is a symbolic attribute read directly from a variable, such as
-        ``variable(Shelf).layers``.
-    """
-    return isinstance(reference, Attribute) and isinstance(
-        reference._child_, SymbolicVariable
-    )
-
 
 # %% marking aggregation statistics
 
@@ -155,13 +147,20 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
         """
         return cls(described_object=instance)
 
+    @classproperty
+    def symbolic_object(cls) -> SymbolicVariable:
+        """
+        A symbolic variable of the described class, whose attributes name its fields.
+        """
+        return variable(cls.associated_type())
+
     # %% excluded features
 
     @classmethod
     def excluded_features(cls) -> list[Attribute]:
         """
         :return: The fields of the described class that are not learned, each as a
-            symbolic attribute such as ``variable(Gripper).serial_number``. Nothing an
+            symbolic attribute such as ``cls.symbolic_object.serial_number``. Nothing an
             excluded field leads to is learned either, its aggregation statistics
             included.
         """

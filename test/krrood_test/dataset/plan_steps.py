@@ -16,7 +16,6 @@ import numpy as np
 from typing_extensions import Self
 
 from krrood.entity_query_language.core.mapped_variable import Attribute
-from krrood.entity_query_language.factories import variable
 from krrood.ormatic.data_access_objects.alternative_mappings import AlternativeMapping
 from krrood.parametrization.feature_extraction.feature_definition import (
     FeatureDefinition,
@@ -232,8 +231,7 @@ class GripperFeatures(FeatureDefinition[Gripper]):
 
     @classmethod
     def excluded_features(cls) -> list[Attribute]:
-        gripper = variable(Gripper)
-        return [gripper.serial_number, gripper.fingers]
+        return [cls.symbolic_object.serial_number, cls.symbolic_object.fingers]
 
 
 # %% the parameters steps share

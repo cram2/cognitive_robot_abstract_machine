@@ -70,7 +70,7 @@ class InvalidExcludedFeatureError(InputError):
         )
 
     def suggest_correction(self) -> str:
-        return "Return attributes of a variable of the described class, e.g. [variable(Gripper).serial_number]."
+        return "Return attributes of the described class, e.g. [cls.symbolic_object.serial_number]."
 
 
 @dataclass(kw_only=True)

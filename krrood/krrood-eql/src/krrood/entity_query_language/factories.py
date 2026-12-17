@@ -77,6 +77,7 @@ from krrood.entity_query_language.predicate import (
     symbolic_callable_to_function,
     symbolic_function,
 )
+from krrood.entity_query_language.query.domain_if_present import DomainIfPresent
 from krrood.entity_query_language.query.match import (
     Match,
 )
@@ -199,6 +200,22 @@ def variable_from(
     :return: A variable that can be queried for.
     """
     return Variable(_domain_=domain)
+
+
+def domain_if_present(attribute: Any, domain: Iterable[Any]) -> DomainIfPresent:
+    """
+    State what a field is chosen among wherever a generated instance has it, for the
+    ``where`` of a pattern that only sometimes builds the class of the field.
+
+    Example: ``a(Plan)().where(domain_if_present(variable(GraspStep).gripper,
+    grippers))``.
+
+    :param attribute: The field, as an attribute of a variable of the class that has it.
+    :param domain: The objects the field is chosen among.
+    :return: The domain, which only generating instances reads.
+    :raises InvalidFieldOfDomain: If *attribute* is not an attribute of a variable.
+    """
+    return DomainIfPresent(attribute=attribute, domain=tuple(domain))
 
 
 # %% Causal Constructs

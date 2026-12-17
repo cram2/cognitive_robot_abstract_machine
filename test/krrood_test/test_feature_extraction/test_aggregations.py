@@ -430,6 +430,7 @@ def test_a_definition_reads_attributes_of_the_object_it_describes(
 
 def test_a_definition_describes_the_type_it_binds():
     assert SceneRoomAggregations.associated_type() is SceneRoom
+    assert SceneRoomAggregations.symbolic_object._type_ is SceneRoom
 
 
 def test_statistics_are_registered_under_the_field_of_the_given_variable():
@@ -497,7 +498,7 @@ def test_an_excluded_field_is_not_learned():
     class OwnerFeatures(FeatureDefinition[Owner]):
         @classmethod
         def excluded_features(cls):
-            return [variable(Owner).left_out]
+            return [cls.symbolic_object.left_out]
 
     assert FeatureDefinition.field_names_excluded_of(described_class=Owner) == {
         "left_out"
@@ -519,7 +520,7 @@ def test_excluding_something_that_is_no_field_is_refused():
     class OwnerFeatures(FeatureDefinition[Owner]):
         @classmethod
         def excluded_features(cls):
-            return [variable(Owner).misspelled]
+            return [cls.symbolic_object.misspelled]
 
     with pytest.raises(InvalidExcludedFeatureError):
         OwnerFeatures.excluded_field_names()

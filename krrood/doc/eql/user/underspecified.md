@@ -139,6 +139,24 @@ query = a(KRROODPosition)(z=variable(int, domain=[1, 2, 3]))
 A KRROOD {py:func}`~krrood.entity_query_language.factories.variable` passes the field's domain
 as a **truncation constraint** to the model.  All other dimensions remain unaffected.
 
+### `domain_if_present(...)` - a domain for a field that is only sometimes there
+
+A pattern may build a class only in some of its parts. `domain_if_present` in its `.where()`
+states what a field is chosen among wherever the class is built, however deep in the pattern:
+
+```python
+from krrood.entity_query_language.factories import domain_if_present, variable
+
+query = a(StepPlan)(steps=[a(GraspStep)(), a(DriveStep)()]).where(
+    domain_if_present(variable(GraspStep).gripper, grippers)
+)
+```
+
+It has the same effect as `gripper=variable(Gripper, grippers)` in every pattern of a `GraspStep`
+that does not state its gripper. An optional field that stays unset is not filled by it; state the
+field as `...` to have it chosen. It is no condition, so it stands directly in `.where()`, not
+inside `and_` or `or_`.
+
 ---
 
 ## Factory kwargs vs. `.where()` — the key difference

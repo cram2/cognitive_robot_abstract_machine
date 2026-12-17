@@ -11,7 +11,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from krrood.entity_query_language.factories import a, distribution_of, variable
+from krrood.entity_query_language.factories import (
+    a,
+    distribution_of,
+    domain_if_present,
+    variable,
+)
 from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
 )
@@ -309,6 +314,26 @@ def test_a_generated_step_chooses_the_object_whose_features_fit(grasp_registry):
     drawn = list(grasp_with_a_gripper_of_the_rack.limit(n=20).evaluate(backend=backend))
     assert len(drawn) == 20
     assert all(grasp.gripper is rack.high_gripper for grasp in drawn)
+
+
+def test_a_step_of_a_plan_chooses_the_object_whose_features_fit(plans):
+    rack = GripperRack()
+    backend = ProbabilisticBackend(
+        model_registry=RelationalCircuitRegistry(
+            relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
+                instances=plans
+            )
+        )
+    )
+    np.random.seed(0)
+    drawn = list(
+        a(StepPlan)(steps=[a(GraspStep)(), a(DriveStep)()])
+        .where(domain_if_present(variable(GraspStep).gripper, rack.grippers))
+        .limit(n=5)
+        .evaluate(backend=backend)
+    )
+    assert len(drawn) == 5
+    assert all(plan.steps[0].gripper is rack.high_gripper for plan in drawn)
 
 
 def test_objects_their_features_cannot_tell_apart_resolve_to_the_first(
