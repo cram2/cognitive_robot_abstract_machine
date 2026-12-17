@@ -191,19 +191,59 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         )
         return self.namespace.where(found, positions, -1)
 
+    def table_columns_of(self, *, values: LeafValues) -> LeafStateIndices:
+        """
+        :param values: Values as :meth:`state_indices_of` reads them.
+        :return: The column of the :attr:`table` every value reads, in the shape of
+            ``values``.
+        """
+        indices = self.state_indices_of(values=values)
+        floats = self.float_column(values=values)
+        if indices.ndim == 1:
+            floats = floats[:, 0]
+        return self.namespace.where(
+            self.namespace.isnan(floats),
+            self.table.unknown_value_column,
+            self.namespace.where(indices >= 0, indices, self.table.no_state_column),
+        )
+
     @memoized
     def log_likelihood_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
-        column = self.column_of(events=events)
-        log_likelihoods = self.table.log_probabilities_of_states(
-            indices=self.state_indices_of(values=column)
+        """
+        :meth:`Layer.log_likelihood_of_nodes`, which looks every value up once per
+        variable rather than once per node.
+        """
+        if self.is_over_one_variable:
+            columns = self.table_columns_of(values=self.column_of(events=events))
+            cache.record_known_rows(
+                layer=self,
+                known=self.namespace.reshape(
+                    columns != self.table.unknown_value_column, (-1, 1)
+                ),
+            )
+            return self.table.log_probabilities_of_columns(columns=columns)
+        groups = self.node_variable_groups
+        variable_columns = self.table_columns_of(
+            values=events[
+                :,
+                self.structure_array_copies.placed(
+                    array=groups.variables, values=events
+                ),
+            ]
         )
-        unknown = self.namespace.isnan(self.float_column(values=column))
-        cache.record_known_rows(layer=self, known=~unknown)
-        return self.namespace.where(
-            unknown, self.namespace.zeros_like(log_likelihoods), log_likelihoods
+        columns = self.namespace.take(
+            variable_columns,
+            self.structure_array_copies.placed(
+                array=groups.node_positions, values=variable_columns
+            ),
+            axis=1,
         )
+        cache.record_known_rows(
+            layer=self, known=columns != self.table.unknown_value_column
+        )
+        return self.table.log_probabilities_of_columns(columns=columns)
 
     @memoized
     def cumulative_distribution_of_nodes(

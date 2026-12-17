@@ -5,6 +5,7 @@ Input layers of a layered circuit whose nodes are each a distribution over one v
 from __future__ import annotations
 
 import copy
+import functools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
@@ -69,6 +70,40 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
 )
 
 
+# %% variables of the nodes
+
+
+@dataclass(kw_only=True)
+class NodeVariableGroups:
+    """
+    The variables the nodes of a layer are over, and the variable of every node as a
+    position among them, so that what depends on a variable alone is computed once per
+    variable.
+    """
+
+    variables: VariableIndices
+    """
+    The distinct variables of the nodes, ascending.
+    """
+
+    node_positions: NodeIndices
+    """
+    The position of the variable of every node in :attr:`variables`.
+    """
+
+    @classmethod
+    def from_node_variables(cls, *, node_variables: VariableIndices) -> Self:
+        """
+        :param node_variables: The variable of every node.
+        :return: The groups of the nodes by their variable.
+        """
+        variables, node_positions = np.unique(node_variables, return_inverse=True)
+        return cls(variables=variables, node_positions=node_positions)
+
+
+# %% univariate input layers
+
+
 @dataclass(eq=False, repr=False, kw_only=True)
 class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
     """
@@ -99,6 +134,16 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
     @property
     def variables(self) -> VariableIndices:
         return np.unique(self.node_variables)
+
+    @functools.cached_property
+    def node_variable_groups(self) -> NodeVariableGroups:
+        """
+        :return: The nodes grouped by their variable, one array object each, so that
+            their copies on a device are made once.
+        """
+        return NodeVariableGroups.from_node_variables(
+            node_variables=self.node_variables
+        )
 
     @property
     def is_over_one_variable(self) -> bool:
@@ -148,6 +193,7 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
             nodes.
         """
         self.node_variables = np.asarray(remap)[self.node_variables]
+        self.__dict__.pop("node_variable_groups", None)
         self.validate_own()
 
     def column_of(self, *, events: SampleArray) -> LeafValues:
