@@ -12,8 +12,15 @@ from krrood_spatial_math.spatial_types import Point3Dimensional
 from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.robots.walker_s2 import (
     WalkerS2,
+    WalkerS2BackRearCamera,
+    WalkerS2Camera,
     WalkerS2Hand,
+    WalkerS2HeadFisheyeLeftCamera,
+    WalkerS2HeadFisheyeRightCamera,
+    WalkerS2HeadStereoLeftCamera,
+    WalkerS2HeadStereoRightCamera,
     WalkerS2Joint,
+    WalkerS2WaistFrontCamera,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
@@ -102,6 +109,99 @@ def test_the_tool_frames_are_the_grippers_of_rep_120(walker_s2_world_copy: World
         assert hand.tool_frame.name.name == name
         assert hand.approach_axis.to_np()[:3].tolist() == [1.0, 0.0, 0.0]
         assert hand.closing_axis.to_np()[:3].tolist() == [0.0, 1.0, 0.0]
+
+
+# %% the cameras
+
+
+def camera_of(robot: WalkerS2, camera_type: type[WalkerS2Camera]) -> WalkerS2Camera:
+    """
+    :return: The camera of `robot` of type `camera_type`.
+    """
+    [camera] = [sensor for sensor in robot.sensors if type(sensor) is camera_type]
+    return camera
+
+
+def pelvis_T_optical(robot: WalkerS2, camera: WalkerS2Camera) -> np.ndarray:
+    """
+    :return: The pose of the camera's optical frame relative to the pelvis.
+    """
+    return np.linalg.inv(robot.root.global_pose.to_np()) @ (
+        camera.root.global_pose.to_np()
+    )
+
+
+def test_the_left_head_stereo_camera_is_the_default_of_six_cameras(
+    walker_s2_world_copy: World,
+):
+    """
+    UBTECH's USD stage mounts six cameras; the robot sees through its left eye.
+    """
+    robot = walker_s2_of(walker_s2_world_copy)
+
+    assert {type(sensor) for sensor in robot.sensors} == {
+        WalkerS2HeadStereoLeftCamera,
+        WalkerS2HeadStereoRightCamera,
+        WalkerS2HeadFisheyeLeftCamera,
+        WalkerS2HeadFisheyeRightCamera,
+        WalkerS2WaistFrontCamera,
+        WalkerS2BackRearCamera,
+    }
+    assert type(robot.get_default_camera()) is WalkerS2HeadStereoLeftCamera
+
+
+@pytest.mark.parametrize(
+    ("camera_type", "viewing_direction", "right_direction"),
+    [
+        (WalkerS2HeadStereoLeftCamera, [1, 0, 0], [0, -1, 0]),
+        (WalkerS2HeadStereoRightCamera, [1, 0, 0], [0, -1, 0]),
+        (WalkerS2HeadFisheyeLeftCamera, [0, 1, 0], [1, 0, 0]),
+        (WalkerS2HeadFisheyeRightCamera, [0, -1, 0], [-1, 0, 0]),
+        (WalkerS2WaistFrontCamera, [0.6993, 0, -0.7148], [0, -1, 0]),
+        (WalkerS2BackRearCamera, [-0.6992, 0, -0.715], [0, 1, 0]),
+    ],
+)
+def test_each_camera_looks_where_the_usd_stage_points_it(
+    walker_s2_world_copy: World,
+    camera_type: type[WalkerS2Camera],
+    viewing_direction: list[float],
+    right_direction: list[float],
+):
+    """
+    An optical frame looks along its z axis with its x axis to the image's right; the
+    head stereo pair looks ahead, the fisheyes to the sides, the waist cameras down, the
+    head ones tilted with the head as the URDF tilts it, by 0.0065 rad.
+    """
+    robot = walker_s2_of(walker_s2_world_copy)
+    pose = pelvis_T_optical(robot, camera_of(robot, camera_type))
+
+    np.testing.assert_allclose(pose[:3, 2], viewing_direction, atol=1e-2)
+    np.testing.assert_allclose(pose[:3, 0], right_direction, atol=1e-2)
+
+
+def test_the_head_stereo_cameras_are_a_pair_6_4_cm_apart(walker_s2_world_copy: World):
+    """
+    Seen from the pelvis, the left eye is to the left of the right one, at its height.
+    """
+    robot = walker_s2_of(walker_s2_world_copy)
+    left = pelvis_T_optical(robot, camera_of(robot, WalkerS2HeadStereoLeftCamera))
+    right = pelvis_T_optical(robot, camera_of(robot, WalkerS2HeadStereoRightCamera))
+
+    assert left[1, 3] - right[1, 3] == pytest.approx(0.064, abs=1e-3)
+    assert left[2, 3] == pytest.approx(right[2, 3], abs=1e-3)
+
+
+def test_the_default_camera_sees_from_about_eye_height_as_the_waist_bends(
+    walker_s2_world_copy: World,
+):
+    """
+    Upright, the left eye is about 1.69 m above the soles; as it sits ahead of the
+    waist's axis, leaning back raises it a little and bending forward lowers it a lot.
+    """
+    camera = walker_s2_of(walker_s2_world_copy).get_default_camera()
+
+    assert 1.69 < camera.maximal_height < 1.71
+    assert camera.minimal_height < 1.69 - 0.3
 
 
 # %% the base

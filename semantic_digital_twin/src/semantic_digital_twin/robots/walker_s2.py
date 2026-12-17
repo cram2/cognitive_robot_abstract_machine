@@ -1,6 +1,6 @@
 """
-UBTECH's Walker S2 humanoid with its dexterous hands: its joints, hands, arms, torso and
-base, as UBTECH publishes its description in ``WalkerS2-Model``.
+UBTECH's Walker S2 humanoid with its dexterous hands: its joints, hands, arms, torso,
+base and cameras, as UBTECH publishes its description in ``WalkerS2-Model``.
 """
 
 from __future__ import annotations
@@ -14,11 +14,14 @@ from enum import StrEnum
 from importlib.resources import files
 from pathlib import Path
 
+import numpy as np
 from typing_extensions import Generic, Self
 
 from krrood.patterns.classproperty import classproperty
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+    RotationMatrix,
     Vector3Dimensional,
 )
 from semantic_digital_twin.adapters.srdf import CollisionSRDF
@@ -26,17 +29,20 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidExternalCollisions,
     AvoidSelfCollisions,
 )
+from semantic_digital_twin.datastructures.camera_model import FieldOfViewCameraModel
 from semantic_digital_twin.datastructures.definitions import (
     GripperState,
     JointName,
     StaticJointState,
 )
+from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_part_mixins import (
     HasFingers,
     HasLeftRightArm,
     HasMobileBase,
+    HasSensors,
     HasTorso,
     TGenericEndEffector,
 )
@@ -46,6 +52,7 @@ from semantic_digital_twin.robots.robot_parts import (
     EndEffector,
     Finger,
     MobileBase,
+    RobotCamera,
     Torso,
 )
 from semantic_digital_twin.world_description.connections import (
@@ -137,6 +144,11 @@ class WalkerS2Body(StrEnum):
     WAIST = "waist_pitch_link"
     """
     The upper body beyond the waist's two joints, which carries the arms.
+    """
+
+    HEAD = "head_pitch_link"
+    """
+    The head, fixed on the upper body, which carries four of the cameras.
     """
 
 
@@ -657,16 +669,391 @@ class WalkerS2MobileBase(MobileBase[OmniDrive]):
         )
 
 
+# %% Cameras
+
+
+class WalkerS2Camera(RobotCamera[FieldOfViewCameraModel], ABC):
+    """
+    A camera of the Walker S2, which the URDF lacks, placed as UBTECH's USD stage of the
+    robot in the same repository, ``Collected_WalkerS2/s2_v1.usd``, places it: within
+    about a centimetre, the stage being a slightly different version of the robot.
+    """
+
+    @classproperty
+    @abstractmethod
+    def name_in_stage(cls) -> str:
+        """
+        The name the USD stage gives the camera's frame, which names the optical frame.
+        """
+
+    @classproperty
+    @abstractmethod
+    def mounting_body(cls) -> WalkerS2Body:
+        """
+        The link the camera is fixed to.
+        """
+
+    @classproperty
+    @abstractmethod
+    def mount_P_camera(cls) -> tuple[float, float, float]:
+        """
+        Where the camera sits in the frame of :attr:`mounting_body`, in metres.
+        """
+
+    @classproperty
+    @abstractmethod
+    def mount_viewing_direction(cls) -> tuple[float, float, float]:
+        """
+        The unit vector the camera looks along, in the frame of :attr:`mounting_body`.
+        """
+
+    @classproperty
+    @abstractmethod
+    def mount_right_direction(cls) -> tuple[float, float, float]:
+        """
+        The unit vector towards its image's right, in the frame of
+        :attr:`mounting_body`.
+        """
+
+    @classproperty
+    def is_default_camera(cls) -> bool:
+        """
+        Whether the robot sees through this camera by default.
+        """
+        return False
+
+    @classproperty
+    def image_field_of_view(cls) -> FieldOfView:
+        """
+        The angles the image spans, from the optics the stage gives all six cameras, an
+        18.14756 mm focal length over a 20.955 by 15.2908 mm aperture.
+
+        These are Isaac Sim's default camera, not UBTECH's: an assumption until the real
+        ones are known.
+        """
+        return FieldOfView(
+            horizontal_angle=2 * math.atan(20.955 / 2 / 18.14756),
+            vertical_angle=2 * math.atan(15.2908 / 2 / 18.14756),
+        )
+
+    def setup_hardware_interfaces(self) -> None:
+        """
+        No hardware interface: the camera is fixed to its link.
+        """
+
+    def setup_joint_states(self) -> list[JointState]:
+        """
+        No joint states: the camera is fixed to its link.
+        """
+        return []
+
+    @classmethod
+    def setup_default_configuration_in_world_below_robot_root(
+        cls, *, robot_root: KinematicStructureEntity
+    ) -> Self:
+        world = robot_root._world
+        mount = world.get_body_in_branch_by_name(
+            branch_root=robot_root, name=cls.mounting_body
+        )
+        minimal_height, maximal_height = cls.heights_above_the_soles(
+            mount=mount, robot_root=robot_root
+        )
+        return cls(
+            root=cls.create_optical_frame(mount=mount),
+            camera_model=FieldOfViewCameraModel(angular_extent=cls.image_field_of_view),
+            minimal_height=minimal_height,
+            maximal_height=maximal_height,
+            default_camera=cls.is_default_camera,
+        )
+
+    @classmethod
+    def create_optical_frame(cls, *, mount: Body) -> Body:
+        """
+        :param mount: The robot's :attr:`mounting_body`.
+        :return: A new geometry-free optical frame fixed to `mount`, looking along its z
+            axis with its x axis to the image's right and its y axis down.
+        """
+        optical_frame = Body(
+            name=PrefixedName(
+                name=f"{cls.name_in_stage}_optical_frame", prefix=mount.name.prefix
+            )
+        )
+        mount_T_optical = (
+            HomogeneousTransformationMatrix3Dimensional.from_point_rotation_matrix(
+                point=Point3Dimensional(*cls.mount_P_camera),
+                rotation_matrix=RotationMatrix.from_vectors(
+                    x=Vector3Dimensional(*cls.mount_right_direction),
+                    z=Vector3Dimensional(*cls.mount_viewing_direction),
+                ),
+            )
+        )
+        with mount._world.modify_world():
+            mount._world.add_connection(
+                connection=FixedConnection(
+                    parent=mount,
+                    child=optical_frame,
+                    parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional(
+                        data=mount_T_optical,
+                        reference_frame=mount,
+                        child_frame=optical_frame,
+                    ),
+                )
+            )
+        return optical_frame
+
+    @classmethod
+    def heights_above_the_soles(
+        cls, *, mount: Body, robot_root: KinematicStructureEntity
+    ) -> tuple[float, float]:
+        """
+        :return: The lowest and the highest the camera gets above the robot's soles as
+            the waist pitches through its range, the legs straight, in metres.
+        """
+        world = robot_root._world
+        soles = min(
+            body.collision.bounding_box_collection_in_frame(reference_frame=robot_root)
+            .bounding_box()
+            .min_z
+            for body in world.get_kinematic_structure_entities_of_branch(
+                root=robot_root
+            )
+            if isinstance(body, Body) and body.collision
+        )
+        root_T_mount = world.compute_forward_kinematics_np(root=robot_root, tip=mount)
+        camera = (root_T_mount @ [*cls.mount_P_camera, 1.0])[:3]
+        waist = world.get_connection_by_name(name=WalkerS2Joint.WAIST_PITCH)
+        if mount not in world.get_kinematic_structure_entities_of_branch(
+            root=waist.child
+        ):
+            return camera[2] - soles, camera[2] - soles
+        root_T_waist = world.compute_forward_kinematics_np(
+            root=robot_root, tip=waist.child
+        )
+        axis = (
+            root_T_waist[:3, :3]
+            @ (waist.screw_axis.rotation_per_unit_position.to_np()[:3])
+        )
+        lever = camera - root_T_waist[:3, 3]
+        heights = [
+            root_T_waist[2, 3]
+            + cls.rotated_about(vector=lever, axis=axis, angle=angle)[2]
+            - soles
+            for angle in np.linspace(
+                waist.dof.limits.lower.position - waist.position,
+                waist.dof.limits.upper.position - waist.position,
+                61,
+            )
+        ]
+        return min(heights), max(camera[2] - soles, *heights)
+
+    @staticmethod
+    def rotated_about(
+        *, vector: np.ndarray, axis: np.ndarray, angle: float
+    ) -> np.ndarray:
+        """
+        :return: `vector` turned by `angle` radians about the unit vector `axis`, by
+            Rodrigues' rotation formula.
+        """
+        return (
+            vector * math.cos(angle)
+            + np.cross(axis, vector) * math.sin(angle)
+            + axis * (axis @ vector) * (1 - math.cos(angle))
+        )
+
+
+@dataclass(eq=False, kw_only=True)
+class WalkerS2HeadStereoLeftCamera(WalkerS2Camera):
+    """
+    The left camera of the stereo pair in the face, looking ahead: the default camera.
+
+    The stage puts it 1.2 cm further forward than the right one.
+    """
+
+    @classproperty
+    def name_in_stage(cls) -> str:
+        return "head_stereo_left"
+
+    @classproperty
+    def mounting_body(cls) -> WalkerS2Body:
+        return WalkerS2Body.HEAD
+
+    @classproperty
+    def mount_P_camera(cls) -> tuple[float, float, float]:
+        return 0.127, 0.032, 0.1325
+
+    @classproperty
+    def mount_viewing_direction(cls) -> tuple[float, float, float]:
+        return 1.0, 0.0, 0.0
+
+    @classproperty
+    def mount_right_direction(cls) -> tuple[float, float, float]:
+        return 0.0, -1.0, 0.0
+
+    @classproperty
+    def is_default_camera(cls) -> bool:
+        """
+        The robot sees through its left eye by default.
+        """
+        return True
+
+
+@dataclass(eq=False, kw_only=True)
+class WalkerS2HeadStereoRightCamera(WalkerS2Camera):
+    """
+    The right camera of the stereo pair in the face, 6.4 cm to the right of the left.
+    """
+
+    @classproperty
+    def name_in_stage(cls) -> str:
+        return "head_stereo_right"
+
+    @classproperty
+    def mounting_body(cls) -> WalkerS2Body:
+        return WalkerS2Body.HEAD
+
+    @classproperty
+    def mount_P_camera(cls) -> tuple[float, float, float]:
+        return 0.115, -0.032, 0.1325
+
+    @classproperty
+    def mount_viewing_direction(cls) -> tuple[float, float, float]:
+        return 1.0, 0.0, 0.0
+
+    @classproperty
+    def mount_right_direction(cls) -> tuple[float, float, float]:
+        return 0.0, -1.0, 0.0
+
+
+@dataclass(eq=False, kw_only=True)
+class WalkerS2HeadFisheyeLeftCamera(WalkerS2Camera):
+    """
+    The fisheye camera on the left side of the head, looking to the robot's left.
+    """
+
+    @classproperty
+    def name_in_stage(cls) -> str:
+        return "head_fisheye_left"
+
+    @classproperty
+    def mounting_body(cls) -> WalkerS2Body:
+        return WalkerS2Body.HEAD
+
+    @classproperty
+    def mount_P_camera(cls) -> tuple[float, float, float]:
+        return 0.027, 0.0797, 0.1046
+
+    @classproperty
+    def mount_viewing_direction(cls) -> tuple[float, float, float]:
+        return 0.0, 1.0, 0.0
+
+    @classproperty
+    def mount_right_direction(cls) -> tuple[float, float, float]:
+        return 1.0, 0.0, 0.0
+
+
+@dataclass(eq=False, kw_only=True)
+class WalkerS2HeadFisheyeRightCamera(WalkerS2Camera):
+    """
+    The fisheye camera on the right side of the head, looking to the robot's right.
+    """
+
+    @classproperty
+    def name_in_stage(cls) -> str:
+        return "head_fisheye_right"
+
+    @classproperty
+    def mounting_body(cls) -> WalkerS2Body:
+        return WalkerS2Body.HEAD
+
+    @classproperty
+    def mount_P_camera(cls) -> tuple[float, float, float]:
+        return 0.027, -0.0797, 0.1046
+
+    @classproperty
+    def mount_viewing_direction(cls) -> tuple[float, float, float]:
+        return 0.0, -1.0, 0.0
+
+    @classproperty
+    def mount_right_direction(cls) -> tuple[float, float, float]:
+        return -1.0, 0.0, 0.0
+
+
+@dataclass(eq=False, kw_only=True)
+class WalkerS2WaistFrontCamera(WalkerS2Camera):
+    """
+    The camera in the front of the pelvis, looking ahead and 0.7964 rad down.
+    """
+
+    @classproperty
+    def name_in_stage(cls) -> str:
+        return "waist_front_cam"
+
+    @classproperty
+    def mounting_body(cls) -> WalkerS2Body:
+        return WalkerS2Body.BASE
+
+    @classproperty
+    def mount_P_camera(cls) -> tuple[float, float, float]:
+        return 0.0768, 0.0, -0.0075
+
+    @classproperty
+    def mount_viewing_direction(cls) -> tuple[float, float, float]:
+        return math.cos(0.7964), 0.0, -math.sin(0.7964)
+
+    @classproperty
+    def mount_right_direction(cls) -> tuple[float, float, float]:
+        return 0.0, -1.0, 0.0
+
+
+@dataclass(eq=False, kw_only=True)
+class WalkerS2BackRearCamera(WalkerS2Camera):
+    """
+    The camera in the back of the upper body, looking behind the robot and 0.7966 rad
+    down.
+    """
+
+    @classproperty
+    def name_in_stage(cls) -> str:
+        return "back_rear_cam"
+
+    @classproperty
+    def mounting_body(cls) -> WalkerS2Body:
+        return WalkerS2Body.WAIST
+
+    @classproperty
+    def mount_P_camera(cls) -> tuple[float, float, float]:
+        return -0.1544, 0.0, 0.3124
+
+    @classproperty
+    def mount_viewing_direction(cls) -> tuple[float, float, float]:
+        return -math.cos(0.7966), 0.0, -math.sin(0.7966)
+
+    @classproperty
+    def mount_right_direction(cls) -> tuple[float, float, float]:
+        return 0.0, 1.0, 0.0
+
+
 # %% The robot
 
 
 @dataclass(eq=False, kw_only=True)
 class WalkerS2(
-    AbstractRobot, HasMobileBase[WalkerS2MobileBase], HasTorso[WalkerS2Torso]
+    AbstractRobot,
+    HasMobileBase[WalkerS2MobileBase],
+    HasTorso[WalkerS2Torso],
+    HasSensors[
+        WalkerS2HeadStereoLeftCamera,
+        WalkerS2HeadStereoRightCamera,
+        WalkerS2HeadFisheyeLeftCamera,
+        WalkerS2HeadFisheyeRightCamera,
+        WalkerS2WaistFrontCamera,
+        WalkerS2BackRearCamera,
+    ],
 ):
     """
     UBTECH's Walker S2, a humanoid with a turning and bending waist, two seven-joint
-    arms and five-fingered hands, read from the description UBTECH publishes.
+    arms, five-fingered hands and six cameras, read from the description UBTECH
+    publishes.
 
     https://github.com/UBTECH-Robot/WalkerS2-Model
     """
