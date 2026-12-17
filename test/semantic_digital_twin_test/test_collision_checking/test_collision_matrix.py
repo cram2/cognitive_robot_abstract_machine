@@ -1678,3 +1678,33 @@ class TestDefaultStateOfRobot:
             for degree_of_freedom in degrees_of_freedom
         }
         assert positions == pytest.approx(expected_positions)
+
+
+# %% a rule that allows nothing leaves the matrix alone
+
+
+@dataclass(kw_only=True)
+class RuleAllowingNothing(AllowCollisionRule):
+    """
+    An allow rule that has found no pair and no body to allow.
+    """
+
+    def _update(self, *, world: World) -> None:
+        return None
+
+
+def test_a_rule_allowing_nothing_does_not_rebuild_the_checks_of_the_matrix():
+    """
+    Applying a rule that has no allowed pair and no allowed body keeps the very set of
+    checks the matrix holds, instead of copying every check into a new one.
+    """
+    body_a = Body(name=PrefixedName(name="a"))
+    body_b = Body(name=PrefixedName(name="b"))
+    check = CollisionCheck(body_a=body_a, body_b=body_b, distance=0.1)
+    collision_matrix = CollisionMatrix(collision_checks={check})
+    checks_before = collision_matrix.collision_checks
+
+    RuleAllowingNothing().apply_to_collision_matrix(collision_matrix=collision_matrix)
+
+    assert collision_matrix.collision_checks is checks_before
+    assert collision_matrix.collision_checks == {check}
