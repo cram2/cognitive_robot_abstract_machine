@@ -93,6 +93,33 @@ class ScrewJointUnsupportedByMujocoError(UsageError):
 
 
 @dataclass(kw_only=True)
+class SimulatedCameraNameTakenError(UsageError):
+    """
+    Raised when the simulation builds a camera of the world, named as its optical frame,
+    and another body already holds a camera of that name.
+    """
+
+    camera_name: str
+    """
+    The name of the camera the simulation builds.
+    """
+
+    body_name: str
+    """
+    The name of the body that holds a camera of that name.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The simulation builds the camera '{self.camera_name}' on the optical frame "
+            f"of that name, but the body '{self.body_name}' holds a camera of that name."
+        )
+
+    def suggest_correction(self) -> str:
+        return "rename the camera that body carries as a simulator property."
+
+
+@dataclass(kw_only=True)
 class DisabledPairsWithoutMatchingReasons(UsageError):
     """
     Raised when a self-collision matrix is saved with reasons that are not for exactly
