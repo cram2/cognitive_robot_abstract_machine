@@ -52,7 +52,7 @@ def is_attribute_of_variable(reference: Any) -> bool:
 
 
 @dataclass(kw_only=True)
-class _AggregationStatisticDescriptor:
+class AggregationStatisticDescriptor:
     """
     What :func:`aggregation_statistic` puts in place of the method it marks, until
     Python names it: it then registers the method with the class that defines it and
@@ -64,7 +64,7 @@ class _AggregationStatisticDescriptor:
     The exchangeable-part field this statistic aggregates over.
     """
 
-    func: Callable
+    method: Callable
     """
     The wrapped statistic method.
     """
@@ -78,13 +78,13 @@ class _AggregationStatisticDescriptor:
         """
         if "aggregation_registry" not in owner.__dict__:
             owner.aggregation_registry = defaultdict(list)
-        owner.aggregation_registry[self.field_name].append(self.func)
-        setattr(owner, name, self.func)
+        owner.aggregation_registry[self.field_name].append(self.method)
+        setattr(owner, name, self.method)
 
 
 def aggregation_statistic(
     aggregated_field: Attribute,
-) -> Callable[[Callable], _AggregationStatisticDescriptor]:
+) -> Callable[[Callable], AggregationStatisticDescriptor]:
     """
     Marks a method of a :class:`FeatureDefinition` as an aggregation statistic for an
     exchangeable-part field.
@@ -100,13 +100,13 @@ def aggregation_statistic(
     if not is_attribute_of_variable(aggregated_field):
         raise InvalidAggregatedFieldError(aggregated_field=aggregated_field)
 
-    def decorator(func: Callable) -> _AggregationStatisticDescriptor:
+    def decorator(method: Callable) -> AggregationStatisticDescriptor:
         """
-        :param func: The method computing the statistic.
+        :param method: The method computing the statistic.
         :return: The descriptor that registers the method.
         """
-        return _AggregationStatisticDescriptor(
-            field_name=aggregated_field._attribute_name_, func=func
+        return AggregationStatisticDescriptor(
+            field_name=aggregated_field._attribute_name_, method=method
         )
 
     return decorator
