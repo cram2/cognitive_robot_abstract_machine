@@ -62,7 +62,6 @@ from krrood.entity_query_language.exceptions import (
 from krrood.entity_query_language.operators.core_logical_operators import (
     AND,
     chained_logic,
-    flatten_operands,
 )
 from krrood.entity_query_language.predicate import HasType
 from krrood.entity_query_language.query.quantifiers import An, ResultQuantifier
@@ -74,7 +73,11 @@ from krrood.rustworkx_utils.rxnode import RWXNode
 from krrood.entity_query_language.class_diagram_lookup import (
     get_field_type_endpoint,
 )
-from krrood.entity_query_language.query.implied_domain import ImpliedDomain
+from krrood.entity_query_language.query.implied_domain import (
+    ImpliedDomain,
+    ImpliedDomainOfPatterns,
+)
+from krrood.entity_query_language.query.operations import Where
 from krrood.entity_query_language.query.match_expression import (
     AbstractMatchExpression,
 )
@@ -225,10 +228,16 @@ class Match(
         if args:
             raise PositionalArgumentsInMatchPattern(match=self, arguments=args)
         self._state_pattern_(
-            kwargs={name: value for name, value in kwargs.items() if value is not ...}
+            kwargs={
+                name: value
+                for name, value in kwargs.items()
+                if not StatedValue.is_left_open(value=value)
+            }
         )
         self._fields_asked_for_ = {
-            name for name, value in kwargs.items() if value is ...
+            name
+            for name, value in kwargs.items()
+            if StatedValue.is_left_open(value=value)
         }
         misplaced_ellipsis = next(
             (
@@ -272,7 +281,7 @@ class Match(
         generation: UnstatedFieldGeneration,
         enclosing_treatment: UnstatedFieldTreatment | None = None,
         enclosing_types: tuple[type, ...] = (),
-        enclosing_domains: tuple[ImpliedDomain, ...] = (),
+        enclosing_domains: tuple[ImpliedDomainOfPatterns, ...] = (),
     ) -> None:
         """
         Leave every field this pattern and the patterns nested in it do not state, and
@@ -308,7 +317,7 @@ class Match(
         *,
         generation: UnstatedFieldGeneration,
         built_types: tuple[type, ...],
-        domains: tuple[ImpliedDomain, ...],
+        domains: tuple[ImpliedDomainOfPatterns, ...],
     ) -> None:
         """
         State every field this pattern does not state and that the generation generates
@@ -336,9 +345,10 @@ class Match(
                         _type_=unstated_field.type_endpoint,
                         _domain_=[
                             value
-                            for value in domains_of_field[0].values
+                            for value in domains_of_field[0].domain.values
                             if all(
-                                value in domain.values for domain in domains_of_field
+                                value in implied.domain.values
+                                for implied in domains_of_field
                             )
                         ],
                     ),
@@ -396,25 +406,16 @@ class Match(
                     yield stated
 
     @property
-    def _implied_domains_(self) -> list[ImpliedDomain]:
+    def _implied_domains_(self) -> list[ImpliedDomainOfPatterns]:
         """
-        The domains the :meth:`where` conditions imply for fields of the parts.
-        """
-        domains = (
-            ImpliedDomain.from_condition(pattern=self, condition=conjunct)
-            for conjunct in self._where_conjuncts_
-        )
-        return [domain for domain in domains if domain is not None]
-
-    @property
-    def _where_conjuncts_(self) -> list[ConditionType]:
-        """
-        The :meth:`where` conditions, with every conjunction split into its operands.
+        The domains the :meth:`where` conditions imply for fields of the patterns nested
+        in this one.
         """
         return [
-            conjunct
-            for condition in self._where_conditions_
-            for conjunct in flatten_operands(condition, AND)
+            ImpliedDomainOfPatterns.from_pattern(pattern=self, domain=domain)
+            for domain in ImpliedDomain.from_conditions(
+                conditions=self._where_conditions_
+            )
         ]
 
     @property
@@ -424,9 +425,13 @@ class Match(
         for an implied domain already satisfy.
         """
         remaining = []
-        for conjunct in self._where_conjuncts_:
-            domain = ImpliedDomain.from_condition(pattern=self, condition=conjunct)
-            if domain is None or not domain.is_satisfied_by_stated_values():
+        for conjunct in Where.split_conjunctions(conditions=self._where_conditions_):
+            domain = ImpliedDomain.from_condition(condition=conjunct)
+            if domain is None or not (
+                ImpliedDomainOfPatterns.from_pattern(
+                    pattern=self, domain=domain
+                ).is_satisfied_by_stated_values()
+            ):
                 remaining.append(conjunct)
         return remaining
 
@@ -740,7 +745,9 @@ class Match(
         """
         for attribute_match in self._matches_with_variables_:
             value = attribute_match.assigned_value
-            if isinstance(value, MatchAssignedValue) or value is ...:
+            if isinstance(value, MatchAssignedValue) or StatedValue.is_left_open(
+                value=value
+            ):
                 continue
             if attribute_match._stating_match_._is_factory_parameter_(
                 keyword=attribute_match.attribute_name
@@ -1006,7 +1013,7 @@ class AttributeMatch(AbstractMatchExpression[T]):
 
         A pattern evaluated before it was nested still restricts the attribute.
         """
-        if self.assigned_value is ...:
+        if StatedValue.is_left_open(value=self.assigned_value):
             return
 
         if not isinstance(self.assigned_value, AbstractMatchExpression):
@@ -1065,7 +1072,7 @@ class AttributeMatch(AbstractMatchExpression[T]):
         Whether the attribute is assigned ``...`` itself; a collection holding ``...``
         as an element does not count.
         """
-        return self.assigned_value is ...
+        return StatedValue.is_left_open(value=self.assigned_value)
 
     @cached_property
     def is_type_filter_needed(self):

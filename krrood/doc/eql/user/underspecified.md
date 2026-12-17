@@ -142,7 +142,7 @@ as a **truncation constraint** to the model.  All other dimensions remain unaffe
 ### A domain for a field that only some parts have
 
 A condition can give the same domain to a field that only some parts of a pattern have. It is a type
-check that implies, with `>>`, that the field is in a literal collection:
+check that implies, with `>>`, that the field is in a literal collection, such as a list, tuple or set:
 
 ```python
 plan = a(WorkPlan)(steps=[a(DrillStep)(), a(WaitStep)()])

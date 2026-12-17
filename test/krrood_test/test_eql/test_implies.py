@@ -15,6 +15,7 @@ from krrood.entity_query_language.backends import (
 from krrood.entity_query_language.exceptions import UnstatedFieldCannotBeGenerated
 from krrood.entity_query_language.factories import (
     a,
+    an,
     and_,
     contains,
     entity,
@@ -28,6 +29,7 @@ from krrood.entity_query_language.factories import (
 )
 from krrood.entity_query_language.operators.core_logical_operators import Implies
 from krrood.entity_query_language.predicate import HasType
+from krrood.entity_query_language.query.implied_domain import ImpliedDomain
 from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.source_emission import (
     ConditionEmissionContext,
@@ -216,7 +218,7 @@ def test_two_implications_for_one_field_leave_the_values_both_allow(tools):
 
 
 def test_an_optional_field_is_chosen_among_the_collection(tools):
-    inspection = a(InspectionStep)()
+    inspection = an(InspectionStep)()
     inspection.where(
         HasType(variable=inspection, types_=InspectionStep)
         >> in_(inspection.spare_tool, [None, *tools])
@@ -241,6 +243,26 @@ def test_a_disjunction_gives_no_domain(tools):
         generated(plan)
 
 
+def test_any_iterable_is_a_collection_to_choose_among(tools):
+    plans = generated(choosing_tools(a(WorkPlan)(steps=[a(DrillStep)()]), tuple(tools)))
+    assert [plan.steps[0].tool for plan in plans] == tools
+
+
+def test_the_where_conditions_of_any_query_imply_the_domain(tools, steps):
+    step = variable(WorkStep, steps)
+    query = entity(step).where(
+        HasType(variable=step, types_=DrillStep) >> in_(step.tool, tools)
+    )
+    query.build()
+    [domain] = ImpliedDomain.from_conditions(
+        conditions=query._where_expression_.conjuncts
+    )
+    assert domain.checked_variable._id_ == step._id_
+    assert domain.checked_types is DrillStep
+    assert domain.field_name == "tool"
+    assert domain.values is tools
+
+
 # %% selecting
 
 
@@ -255,7 +277,7 @@ def test_a_selecting_backend_reads_the_implication_as_a_condition(tools, steps):
 
 def test_an_implied_domain_truncates_the_model_like_a_stated_one():
     magnifications = [2.0, 3.0]
-    implied = a(WorkPlan)(steps=[a(InspectionStep)(spare_tool=None)])
+    implied = a(WorkPlan)(steps=[an(InspectionStep)(spare_tool=None)])
     step = variable_from(implied.steps)
     implied.where(
         for_all(
@@ -266,7 +288,7 @@ def test_an_implied_domain_truncates_the_model_like_a_stated_one():
     )
     stated = a(WorkPlan)(
         steps=[
-            a(InspectionStep)(
+            an(InspectionStep)(
                 spare_tool=None, magnification=variable(float, magnifications)
             )
         ]
