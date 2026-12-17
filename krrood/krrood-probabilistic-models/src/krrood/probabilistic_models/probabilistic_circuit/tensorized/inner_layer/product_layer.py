@@ -36,9 +36,8 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.ba
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     ChildColumnSelection,
-    CrossProductRanges,
-    CrossProducts,
     EdgeMatrix,
+    ReadChildNodes,
     RowReduction,
     SparseEdgeMatrix,
 )
@@ -287,13 +286,6 @@ class ProductLayer(InnerLayer):
             )
         )
 
-    @property
-    def cross_product_ranges(self) -> CrossProductRanges | None:
-        """
-        :attr:`Layer.cross_product_ranges` of the child nodes the edges read.
-        """
-        return self.child_column_selection.edges.cross_product_ranges
-
     @memoized
     def log_factors_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
@@ -304,29 +296,41 @@ class ProductLayer(InnerLayer):
         :return: The log-likelihoods of the child nodes the edges read, in the order of
             :attr:`child_column_selection`, in the last axis.
         """
-        return self.child_column_selection.read_child_values(
-            child_values=[
-                child_layer.log_likelihood_of_nodes(events=events, cache=cache)
-                for child_layer in self.child_layers
+        selection = self.child_column_selection
+        return selection.edges.joined_along_last_axis(
+            parts=[
+                child_layer.log_likelihood_of_read_nodes(
+                    read_nodes=read_nodes, events=events, cache=cache
+                )
+                for child_layer, read_nodes in zip(
+                    self.child_layers, selection.read_child_nodes
+                )
             ]
         )
 
-    def log_likelihoods_as_cross_products(
-        self, *, events: SampleArray, cache: QueryCache
-    ) -> CrossProducts | None:
+    def log_likelihood_of_read_nodes(
+        self, *, read_nodes: ReadChildNodes, events: SampleArray, cache: QueryCache
+    ) -> SampleNodeValues:
         """
-        :meth:`Layer.log_likelihoods_as_cross_products`, unless the pass changes the
-        likelihoods of this layer.
+        :meth:`Layer.log_likelihood_of_read_nodes`, which multiplies the factors of only
+        the read nodes unless the pass has or changes the likelihoods of all nodes.
         """
-        ranges = self.cross_product_ranges
+        edges = self.child_column_selection.edges
+        edges_of_read_nodes = read_nodes.edges_of_read_nodes(edges=edges)
         key = QueryCacheKey.from_query(
             query=type(self).log_likelihood_of_nodes, layer=self
         )
-        if ranges is None or cache.changes_result(key=key):
-            return None
-        return CrossProducts(
-            ranges=ranges,
-            log_factors=self.log_factors_of_nodes(events=events, cache=cache),
+        if (
+            edges_of_read_nodes is edges
+            or key in cache.results
+            or cache.changes_result(key=key)
+        ):
+            return super().log_likelihood_of_read_nodes(
+                read_nodes=read_nodes, events=events, cache=cache
+            )
+        return edges_of_read_nodes.reduce_child_values_by_row(
+            values=self.log_factors_of_nodes(events=events, cache=cache),
+            reduction=RowReduction.SUM,
         )
 
     def combine_factors(

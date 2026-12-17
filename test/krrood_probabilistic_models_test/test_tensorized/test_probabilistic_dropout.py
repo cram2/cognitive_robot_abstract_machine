@@ -56,6 +56,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.ed
     BlockEdgeMatrix,
     SparseEdgeMatrix,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.product_layer import (
+    ProductLayer,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.multivariate_gaussian.multivariate_gaussian_layer import (
     MultivariateGaussianLayer,
 )
@@ -433,7 +436,7 @@ def test_dropped_products_are_excluded_from_sums_of_cross_products(
         sum_children_kept={
             position: generator.uniform(size=(1, layer.number_of_nodes)) < 0.5
             for position, layer in enumerate(layers)
-            if layer.cross_product_ranges is not None
+            if isinstance(layer, ProductLayer)
         }
     )
     assert dropped_nodes.sum_children_kept

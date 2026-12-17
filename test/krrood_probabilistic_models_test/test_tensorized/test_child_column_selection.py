@@ -5,9 +5,15 @@ Tests of combining the factors of product layers from only the child nodes they 
 from __future__ import annotations
 
 # %% imports
+from dataclasses import dataclass
+
 import numpy as np
 import pytest
+from typing_extensions import Any
 
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
+    Layer,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     EveryChildNode,
     SelectedChildNodes,
@@ -21,7 +27,10 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.pr
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.gaussian_layer import (
     GaussianLayer,
 )
-
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
+    QueryCache,
+    QueryCacheKey,
+)
 
 # %% fixtures
 
@@ -125,3 +134,103 @@ def test_products_multiply_the_read_child_nodes(product, wide_layer, narrow_laye
         [wide[:, 5] + narrow[:, 0], wide[:, 900] + narrow[:, 1]], axis=1
     )
     assert np.allclose(log_likelihoods, expected)
+
+
+# %% products of products
+
+
+@pytest.fixture
+def product_of_one_product(product: ProductLayer) -> ProductLayer:
+    """
+    One node that multiplies a Gaussian over the third variable with the second node of
+    :func:`product`.
+    """
+    return ProductLayer.from_edges(
+        child_layers=[
+            product,
+            GaussianLayer(
+                node_variables=np.full(1, 2),
+                location=np.zeros(1),
+                log_scale=np.zeros(1),
+            ),
+        ],
+        edges=InnerLayerEdges(
+            nodes=np.array([0, 0]),
+            child_layer_indices=np.array([0, 1]),
+            child_nodes=np.array([1, 0]),
+        ),
+        number_of_nodes=1,
+    )
+
+
+@dataclass(kw_only=True)
+class OffsetQueryCache(QueryCache):
+    """
+    A cache that adds one to the log-likelihoods of one layer.
+    """
+
+    changed_layer: Layer
+    """
+    The layer whose log-likelihoods are changed.
+    """
+
+    def changes_result(self, *, key: QueryCacheKey) -> bool:
+        """
+        Whether the result is the log-likelihood of :attr:`changed_layer`, see
+        :meth:`QueryCache.changes_result`.
+        """
+        return key == QueryCacheKey.from_query(
+            query=type(self.changed_layer).log_likelihood_of_nodes,
+            layer=self.changed_layer,
+        )
+
+    def stored_result(self, *, key: QueryCacheKey, result: Any) -> Any:
+        """
+        The result, one added where :meth:`changes_result`, see
+        :meth:`QueryCache.stored_result`.
+        """
+        return result + 1.0 if self.changes_result(key=key) else result
+
+
+def test_only_the_read_products_are_multiplied(
+    product_of_one_product: ProductLayer, product: ProductLayer
+):
+    """
+    A product that reads one of two products gets its log-likelihood without the pass
+    evaluating both.
+    """
+    events = np.array([[0.3, 0.2, 0.1], [-2.0, 1.5, 0.4]])
+    cache = QueryCache()
+
+    log_likelihoods = product_of_one_product.log_likelihood_of_nodes(
+        events=events, cache=cache
+    )
+
+    key = QueryCacheKey.from_query(
+        query=ProductLayer.log_likelihood_of_nodes, layer=product
+    )
+    assert key not in cache.results
+    [_, leaf] = product_of_one_product.child_layers
+    np.testing.assert_allclose(
+        log_likelihoods,
+        product.log_likelihood_of_nodes(events=events)[:, 1:]
+        + leaf.log_likelihood_of_nodes(events=events),
+    )
+
+
+def test_read_products_are_those_a_pass_changes(
+    product_of_one_product: ProductLayer, product: ProductLayer
+):
+    """
+    Where the pass changes the log-likelihoods of the products, the changed ones are
+    read.
+    """
+    events = np.array([[0.3, 0.2, 0.1], [-2.0, 1.5, 0.4]])
+
+    changed = product_of_one_product.log_likelihood_of_nodes(
+        events=events, cache=OffsetQueryCache(changed_layer=product)
+    )
+
+    np.testing.assert_allclose(
+        changed, product_of_one_product.log_likelihood_of_nodes(events=events) + 1.0
+    )

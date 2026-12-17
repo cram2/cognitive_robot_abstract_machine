@@ -245,14 +245,17 @@ class ReadChildNodes(ABC):
     """
 
     @abstractmethod
-    def values_of_read_nodes(
-        self, *, values: BackendArray, structure_array_copies: StructureArrayCopies
-    ) -> BackendArray:
+    def values_of_read_nodes(self, *, values: BackendArray) -> BackendArray:
         """
         :param values: The values of the child layer, its nodes in the last axis.
-        :param structure_array_copies: The copies of the arrays of the matrix on the
-            devices of the values.
         :return: The values of the read nodes, in increasing order, in the last axis.
+        """
+
+    @abstractmethod
+    def edges_of_read_nodes(self, *, edges: EdgeMatrix) -> EdgeMatrix:
+        """
+        :param edges: The edges from the nodes of the child layer into its own children.
+        :return: The edges of the read nodes, which become the rows in increasing order.
         """
 
 
@@ -262,13 +265,14 @@ class EveryChildNode(ReadChildNodes):
     Every node of the child layer is read.
     """
 
-    def values_of_read_nodes(
-        self, *, values: BackendArray, structure_array_copies: StructureArrayCopies
-    ) -> BackendArray:
+    def values_of_read_nodes(self, *, values: BackendArray) -> BackendArray:
         return values
 
+    def edges_of_read_nodes(self, *, edges: EdgeMatrix) -> EdgeMatrix:
+        return edges
 
-@dataclass(kw_only=True)
+
+@dataclass(kw_only=True, eq=False)
 class SelectedChildNodes(ReadChildNodes):
     """
     Only some nodes of the child layer are read.
@@ -279,12 +283,38 @@ class SelectedChildNodes(ReadChildNodes):
     The read nodes, in increasing order.
     """
 
-    def values_of_read_nodes(
-        self, *, values: BackendArray, structure_array_copies: StructureArrayCopies
-    ) -> BackendArray:
-        return structure_array_copies.values_at_positions(
+    @functools.cached_property
+    def structure_array_copies(self) -> StructureArrayCopies:
+        """
+        :return: The copies of the nodes on the devices of the values they index.
+        """
+        return StructureArrayCopies()
+
+    @functools.cached_property
+    def selected_edges(self) -> dict[EdgeMatrix, EdgeMatrix]:
+        """
+        :return: The results of :meth:`edges_of_read_nodes` so far, by the edges of all
+            nodes.
+        """
+        return {}
+
+    def values_of_read_nodes(self, *, values: BackendArray) -> BackendArray:
+        return self.structure_array_copies.values_at_positions(
             values=values, positions=self.nodes
         )
+
+    def edges_of_read_nodes(self, *, edges: EdgeMatrix) -> EdgeMatrix:
+        if edges not in self.selected_edges:
+            is_read = np.isin(edges.rows, self.nodes)
+            self.selected_edges[edges] = type(edges).from_edge_positions(
+                rows=np.searchsorted(self.nodes, edges.rows[is_read]),
+                columns=edges.columns[is_read],
+                shape=MatrixShape2D(
+                    number_of_rows=len(self.nodes),
+                    number_of_columns=edges.shape.number_of_columns,
+                ),
+            )
+        return self.selected_edges[edges]
 
 
 @dataclass(kw_only=True, eq=False)
@@ -314,10 +344,7 @@ class ChildColumnSelection:
         """
         return self.edges.joined_along_last_axis(
             parts=[
-                read_nodes.values_of_read_nodes(
-                    values=values,
-                    structure_array_copies=self.edges.structure_array_copies,
-                )
+                read_nodes.values_of_read_nodes(values=values)
                 for values, read_nodes in zip(child_values, self.read_child_nodes)
             ]
         )
@@ -494,39 +521,33 @@ class EdgeMatrix(ABC):
         )
         return log_sums - namespace.where(log_totals > -np.inf, log_totals, 0.0)
 
-    @property
-    def cross_product_ranges(self) -> CrossProductRanges | None:
+    def mixture_of_cross_products(
+        self, *, factor_edges: EdgeMatrix
+    ) -> MixtureOfCrossProducts | None:
         """
-        :return: The ranges of all columns whose cross products the rows are, in the
-            order of the rows, ``None`` if they are none or this matrix does not know.
+        :param factor_edges: The edges from the products that are the columns of this
+            matrix into their factors.
+        :return: The nodes of this matrix as mixtures of cross products of ranges of
+            factors, ``None`` if they are none or this matrix does not know.
         """
         return None
 
-    def mixes_cross_products(self, *, ranges: CrossProductRanges) -> bool:
+    def columns_of_rows(
+        self, *, rows: npt.NDArray[np.int64]
+    ) -> npt.NDArray[np.int64] | None:
         """
-        :param ranges: Ranges of factors whose products are the columns of this matrix.
-        :return: Whether :meth:`log_weighted_means_of_cross_products` mixes them without
-            the logarithm of every product.
+        :param rows: Some rows of this matrix.
+        :return: The columns of the edges of every row in increasing order, shape
+            (#rows, #edges per row), ``None`` if the rows have different numbers of
+            edges or none.
         """
-        return False
-
-    def log_weighted_means_of_cross_products(
-        self, *, products: CrossProducts, log_weights: BackendArray
-    ) -> BackendArray:
-        """
-        :meth:`log_weighted_means_by_row` of cross products.
-
-        :param products: The products, one per column.
-        :param log_weights: The logarithm of the weight of every edge, as this matrix
-            stores them, which need not be normalized.
-        :return: The logarithm of the weighted mean of the products of every node.
-        """
-        return self.log_weighted_means_by_row(
-            values=products.ranges.combine_ranges(
-                values=products.log_factors, reduction=RowReduction.SUM
-            ),
-            log_weights=log_weights,
-        )
+        edges_per_row = np.bincount(self.rows, minlength=self.shape.number_of_rows)
+        counts = np.unique(edges_per_row[rows])
+        if len(counts) != 1 or counts[0] == 0:
+            return None
+        first_edges = np.cumsum(edges_per_row) - edges_per_row
+        sorted_columns = self.columns[np.lexsort((self.columns, self.rows))]
+        return sorted_columns[first_edges[rows][:, None] + np.arange(counts[0])]
 
     @functools.cached_property
     def transposed(self) -> SparseEdgeMatrix:
@@ -941,27 +962,19 @@ class EdgeBlockStackShape:
         return self.number_of_blocks, self.rows_per_block, self.columns_per_block
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, eq=False)
 class CrossProductRanges:
     """
-    Groups of equally long ranges of columns, one group after another without gaps,
-    whose blocks each have one row that combines one column of every range of a group,
-    every combination once.
+    Groups of equally long ranges of columns, whose blocks each have one row that
+    combines one column of every range of a group, every combination once.
+
+    The ranges may start at any column, and groups may share them.
     """
 
-    first_column: int
+    first_columns: npt.NDArray[np.int64]
     """
-    The first column of the first range of the first group.
-    """
-
-    number_of_groups: int
-    """
-    The number of groups of ranges.
-    """
-
-    ranges_per_group: int
-    """
-    The number of ranges in every group, the columns every block combines.
+    The first column of every range, shape (#groups, #ranges of a group), the range
+    whose column changes last from block to block first.
     """
 
     columns_per_range: int
@@ -970,11 +983,18 @@ class CrossProductRanges:
     """
 
     @property
-    def number_of_columns(self) -> int:
+    def number_of_groups(self) -> int:
         """
-        :return: The number of columns of all ranges together.
+        :return: The number of groups of ranges.
         """
-        return self.number_of_groups * self.ranges_per_group * self.columns_per_range
+        return int(self.first_columns.shape[0])
+
+    @property
+    def ranges_per_group(self) -> int:
+        """
+        :return: The number of ranges in every group, the columns every block combines.
+        """
+        return int(self.first_columns.shape[1])
 
     @property
     def combinations_per_group(self) -> int:
@@ -983,29 +1003,43 @@ class CrossProductRanges:
         """
         return self.columns_per_range**self.ranges_per_group
 
+    @functools.cached_property
+    def columns(self) -> npt.NDArray[np.int64]:
+        """
+        :return: The columns of every range, the ranges one after another.
+        """
+        return (
+            self.first_columns[..., None] + np.arange(self.columns_per_range)
+        ).reshape(-1)
+
+    @functools.cached_property
+    def has_contiguous_columns(self) -> bool:
+        """
+        :return: Whether every range starts where the range before it ends.
+        """
+        return bool(
+            np.array_equal(self.columns, self.columns[0] + np.arange(len(self.columns)))
+        )
+
+    @functools.cached_property
+    def structure_array_copies(self) -> StructureArrayCopies:
+        """
+        :return: The copies of the columns on the devices of the values they index.
+        """
+        return StructureArrayCopies()
+
     @property
     def block_columns(self) -> npt.NDArray[np.int64]:
         """
-        :return: The columns of every block, shape (#blocks, :attr:`ranges_per_group`),
-            the blocks in the order of their group and then of their columns.
+        :return: The columns of every block in the order of their ranges, shape
+            (#blocks, :attr:`ranges_per_group`), the blocks in the order of their group
+            and then of their columns.
         """
         grids = np.meshgrid(
             *[np.arange(self.columns_per_range)] * self.ranges_per_group, indexing="ij"
         )
-        offsets = np.stack(
-            [
-                range_index * self.columns_per_range + grid.reshape(-1)
-                for range_index, grid in enumerate(grids)
-            ],
-            axis=-1,
-        )
-        group_starts = (
-            self.first_column
-            + np.arange(self.number_of_groups)
-            * self.ranges_per_group
-            * self.columns_per_range
-        )
-        return (group_starts[:, None, None] + offsets[None]).reshape(
+        offsets = np.stack([grid.reshape(-1) for grid in grids], axis=-1)
+        return (self.first_columns[:, None, :] + offsets[None]).reshape(
             -1, self.ranges_per_group
         )
 
@@ -1014,32 +1048,35 @@ class CrossProductRanges:
         cls, *, block_columns: npt.NDArray[np.int64]
     ) -> CrossProductRanges | None:
         """
-        :param block_columns: The columns of every block of one row, shape (#blocks,
-            #columns of a block).
+        :param block_columns: The columns of every block of one row in any order, shape
+            (#blocks, #columns of a block).
         :return: The ranges of at least two columns whose cross products the blocks
             are, in the order of :attr:`block_columns`, or ``None`` if they are none.
         """
         number_of_blocks, ranges_per_group = block_columns.shape
-        if ranges_per_group < 2:
+        if ranges_per_group < 2 or number_of_blocks < 2:
             return None
-        first_column = int(block_columns.min())
-        width = int(block_columns.max()) - first_column + 1
-        columns_per_range = round(
-            (number_of_blocks * ranges_per_group / width)
-            ** (1 / (ranges_per_group - 1))
-        )
-        if columns_per_range < 2 or width % (ranges_per_group * columns_per_range):
+        # from the first block to the second only the range that changes first does, and
+        # its first column returns after one pass over the range
+        changed = np.flatnonzero(block_columns[1] != block_columns[0])
+        if len(changed) != 1:
             return None
+        fastest = block_columns[:, changed[0]]
+        returns = np.flatnonzero(fastest[1:] == fastest[0])
+        columns_per_range = int(returns[0]) + 1 if len(returns) else 0
+        combinations_per_group = columns_per_range**ranges_per_group
+        if columns_per_range < 2 or number_of_blocks % combinations_per_group:
+            return None
+        groups = block_columns.reshape(-1, combinations_per_group, ranges_per_group)
+        first_changes = np.argmax(groups != groups[:, :1], axis=1)
+        order = np.argsort(-first_changes, axis=1)
         candidate = cls(
-            first_column=first_column,
-            number_of_groups=width // (ranges_per_group * columns_per_range),
-            ranges_per_group=ranges_per_group,
+            first_columns=np.take_along_axis(groups[:, 0], order, axis=1),
             columns_per_range=columns_per_range,
         )
-        if (
-            candidate.number_of_groups * candidate.combinations_per_group
-            != number_of_blocks
-            or not np.array_equal(candidate.block_columns, block_columns)
+        ordered = np.take_along_axis(groups, order[:, None], axis=2)
+        if not np.array_equal(
+            candidate.block_columns, ordered.reshape(-1, ranges_per_group)
         ):
             return None
         return candidate
@@ -1053,16 +1090,25 @@ class CrossProductRanges:
         :return: The combined values of every block in the order of
             :attr:`block_columns`, in the last axis.
         """
+        return self.combine_values_by_range(
+            values=self.values_by_range(values=values), reduction=reduction
+        )
+
+    def combine_values_by_range(
+        self, *, values: BackendArray, reduction: RowReduction
+    ) -> BackendArray:
+        """
+        :meth:`combine_ranges` for values that :meth:`values_by_range` read.
+        """
         namespace = array_namespace(values)
-        batch_shape = tuple(values.shape[:-1])
-        ranges = self.values_by_range(values=values)
-        combined = ranges[..., 0, :]
+        batch_shape = tuple(values.shape[:-3])
+        combined = values[..., 0, :]
         for range_index in range(1, self.ranges_per_group):
             combined = namespace.reshape(
                 reduction.combine(
                     namespace=namespace,
                     first=namespace.expand_dims(combined, axis=-1),
-                    second=namespace.expand_dims(ranges[..., range_index, :], axis=-2),
+                    second=namespace.expand_dims(values[..., range_index, :], axis=-2),
                 ),
                 batch_shape
                 + (
@@ -1081,8 +1127,15 @@ class CrossProductRanges:
         :return: The values of the columns of every range, shape (..., #groups, #ranges
             of a group, #columns of a range).
         """
+        if self.has_contiguous_columns:
+            first_column = int(self.columns[0])
+            read = values[..., first_column : first_column + len(self.columns)]
+        else:
+            read = self.structure_array_copies.values_at_positions(
+                values=values, positions=self.columns
+            )
         return array_namespace(values).reshape(
-            values[..., self.first_column : self.first_column + self.number_of_columns],
+            read,
             tuple(values.shape[:-1])
             + (self.number_of_groups, self.ranges_per_group, self.columns_per_range),
         )
@@ -1096,7 +1149,7 @@ class CrossProducts:
 
     ranges: CrossProductRanges
     """
-    The ranges of factors that are combined, which start at the first factor.
+    The ranges of factors that are combined.
     """
 
     log_factors: BackendArray
@@ -1132,11 +1185,8 @@ class CrossProducts:
             logarithms = namespace.concat(
                 [logarithms[..., :1, :] + distances, logarithms[..., 1:, :]], axis=-2
             )
-        products = ranges.combine_ranges(
-            values=namespace.reshape(
-                namespace.exp(logarithms), tuple(self.log_factors.shape)
-            ),
-            reduction=RowReduction.PRODUCT,
+        products = ranges.combine_values_by_range(
+            values=namespace.exp(logarithms), reduction=RowReduction.PRODUCT
         )
         return ShiftedExponentials(
             exponentials=namespace.reshape(
@@ -1465,24 +1515,27 @@ class EdgeBlockStack:
             shift=children.shift,
         )
 
-    def number_of_groups_per_block(self, *, ranges: CrossProductRanges) -> int | None:
+    def cross_products_of_blocks(
+        self, *, factor_edges: EdgeMatrix
+    ) -> CrossProductRanges | None:
         """
-        :param ranges: Ranges of factors whose products are the columns of the matrix.
-        :return: How many groups of products every block mixes, if the blocks mix all
-            groups in their order and each a whole number of them, ``None`` otherwise.
+        :param factor_edges: The edges from the products that are the columns of the
+            blocks into their factors.
+        :return: The ranges of factors whose cross products the columns of the blocks
+            are, every block a whole number of groups, ``None`` if they are none.
         """
-        shape = self.stack_shape
-        groups_per_block, rest = divmod(
-            shape.columns_per_block, ranges.combinations_per_group
+        block_columns = factor_edges.columns_of_rows(
+            rows=self.block_columns.reshape(-1)
         )
+        if block_columns is None:
+            return None
+        ranges = CrossProductRanges.from_block_columns(block_columns=block_columns)
         if (
-            rest
-            or groups_per_block * shape.number_of_blocks != ranges.number_of_groups
-            or self.block_columns[0, 0] != 0
-            or not self.has_contiguous_columns
+            ranges is None
+            or self.stack_shape.columns_per_block % ranges.combinations_per_group
         ):
             return None
-        return groups_per_block
+        return ranges
 
 
 @dataclass(eq=False, kw_only=True)
@@ -1711,57 +1764,36 @@ class BlockEdgeMatrix(EdgeMatrix):
             values=values,
         )
 
-    def mixes_cross_products(self, *, ranges: CrossProductRanges) -> bool:
+    @functools.cached_property
+    def mixtures_of_cross_products(
+        self,
+    ) -> dict[EdgeMatrix, MixtureOfCrossProducts | None]:
         """
-        :meth:`EdgeMatrix.mixes_cross_products`, where the blocks of a single stack mix
+        :return: The results of :meth:`mixture_of_cross_products` so far, by the edges
+            into the factors.
+        """
+        return {}
+
+    def mixture_of_cross_products(
+        self, *, factor_edges: EdgeMatrix
+    ) -> MixtureOfCrossProducts | None:
+        """
+        :meth:`EdgeMatrix.mixture_of_cross_products`, if the blocks of every stack mix
         whole groups of products in their order.
         """
-        if len(self.stacks) != 1:
-            return False
-        return self.stacks[0].number_of_groups_per_block(ranges=ranges) is not None
-
-    def log_weighted_means_of_cross_products(
-        self, *, products: CrossProducts, log_weights: BackendArray
-    ) -> BackendArray:
-        """
-        :meth:`EdgeMatrix.log_weighted_means_of_cross_products`, which multiplies the
-        factors rather than adding their logarithms.
-        """
-        if not self.mixes_cross_products(ranges=products.ranges):
-            return super().log_weighted_means_of_cross_products(
-                products=products, log_weights=log_weights
-            )
-        [stack] = self.stacks
-        return self.nodes_in_order(
-            reduced=[
-                stack.log_weighted_means(
-                    children=products.exponentiated(
-                        groups_per_sum=stack.number_of_groups_per_block(
-                            ranges=products.ranges
-                        )
-                    ),
-                    log_weights=log_weights,
+        if factor_edges not in self.mixtures_of_cross_products:
+            ranges_of_stacks = [
+                stack.cross_products_of_blocks(factor_edges=factor_edges)
+                for stack in self.stacks
+            ]
+            self.mixtures_of_cross_products[factor_edges] = (
+                None
+                if None in ranges_of_stacks or not ranges_of_stacks
+                else MixtureOfCrossProducts(
+                    edges=self, ranges_of_stacks=ranges_of_stacks
                 )
-            ],
-            reduction=RowReduction.LOG_SUM_EXP,
-            values=products.log_factors,
-        )
-
-    @functools.cached_property
-    def cross_product_ranges(self) -> CrossProductRanges | None:
-        """
-        :attr:`EdgeMatrix.cross_product_ranges`, found for the rows of a single stack.
-        """
-        if len(self.stacks) != 1 or not self.reduces_nodes_in_order:
-            return None
-        ranges = self.stacks[0].cross_product_ranges
-        if (
-            ranges is None
-            or ranges.number_of_columns != self.matrix_shape.number_of_columns
-            or len(self.stacks[0].block_rows) != self.matrix_shape.number_of_rows
-        ):
-            return None
-        return ranges
+            )
+        return self.mixtures_of_cross_products[factor_edges]
 
     @functools.cached_property
     def only_parents(self) -> npt.NDArray[np.int64] | None:
@@ -1822,4 +1854,51 @@ class BlockEdgeMatrix(EdgeMatrix):
             return result
         return self.structure_array_copies.values_at_positions(
             values=result, positions=self.node_positions
+        )
+
+
+@dataclass(eq=False, kw_only=True)
+class MixtureOfCrossProducts:
+    """
+    Nodes that each mix the cross products of ranges of factors, which multiply the
+    factors rather than adding their logarithms.
+    """
+
+    edges: BlockEdgeMatrix
+    """
+    The edges from the nodes into the products.
+    """
+
+    ranges_of_stacks: list[CrossProductRanges]
+    """
+    The ranges of factors whose cross products the blocks of every stack of
+    :attr:`edges` mix.
+    """
+
+    def log_weighted_means(
+        self, *, log_factors: BackendArray, log_weights: BackendArray
+    ) -> BackendArray:
+        """
+        :meth:`EdgeMatrix.log_weighted_means_by_row` of the products.
+
+        :param log_factors: The logarithm of every factor, the factors in the last axis.
+        :param log_weights: The logarithm of the weight of every edge of :attr:`edges`,
+            which need not be normalized.
+        :return: The logarithm of the weighted mean of the products of every node.
+        """
+        return self.edges.nodes_in_order(
+            reduced=[
+                stack.log_weighted_means(
+                    children=CrossProducts(
+                        ranges=ranges, log_factors=log_factors
+                    ).exponentiated(
+                        groups_per_sum=ranges.number_of_groups
+                        // stack.stack_shape.number_of_blocks
+                    ),
+                    log_weights=log_weights,
+                )
+                for stack, ranges in zip(self.edges.stacks, self.ranges_of_stacks)
+            ],
+            reduction=RowReduction.LOG_SUM_EXP,
+            values=log_factors,
         )

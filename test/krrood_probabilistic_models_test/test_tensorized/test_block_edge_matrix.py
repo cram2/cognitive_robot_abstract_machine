@@ -18,7 +18,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.matrix_shape i
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     BlockEdgeMatrix,
     CrossProductRanges,
-    CrossProducts,
     DenseEdgeMatrix,
     EdgeBlockStackShape,
     EdgeMatrix,
@@ -272,8 +271,7 @@ def cross_product_edges(*, ranges: CrossProductRanges) -> BlockEdgeMatrix:
     """
     :param ranges: The ranges whose cross products the rows are.
     :return: The matrix with one row per combination of one column of every range of a
-        group, the rows in the order of the groups and the combinations, two columns
-        before the first range that no row has an edge to.
+        group, the rows in the order of the groups and the combinations.
     """
     block_columns = ranges.block_columns
     number_of_blocks, ranges_per_group = block_columns.shape
@@ -282,7 +280,7 @@ def cross_product_edges(*, ranges: CrossProductRanges) -> BlockEdgeMatrix:
         columns=block_columns.reshape(-1),
         shape=MatrixShape2D(
             number_of_rows=number_of_blocks,
-            number_of_columns=ranges.first_column + ranges.number_of_columns,
+            number_of_columns=int(block_columns.max()) + 1,
         ),
     )
 
@@ -295,7 +293,7 @@ def products_of_three_ranges() -> BlockEdgeMatrix:
     """
     return cross_product_edges(
         ranges=CrossProductRanges(
-            first_column=2, number_of_groups=2, ranges_per_group=3, columns_per_range=2
+            first_columns=np.array([[2, 4, 6], [8, 10, 12]]), columns_per_range=2
         )
     )
 
@@ -306,7 +304,7 @@ def test_cross_products_of_ranges_list_every_combination_in_order():
     column of the first range of a group with every column of its second range.
     """
     ranges = CrossProductRanges(
-        first_column=1, number_of_groups=2, ranges_per_group=2, columns_per_range=2
+        first_columns=np.array([[1, 3], [5, 7]]), columns_per_range=2
     )
     assert ranges.block_columns.tolist() == [
         [1, 3],
@@ -320,22 +318,38 @@ def test_cross_products_of_ranges_list_every_combination_in_order():
     ]
 
 
-@pytest.mark.parametrize("ranges_per_group", [2, 3])
+@pytest.mark.parametrize(
+    "first_columns",
+    [
+        np.array([[2, 6], [10, 14], [18, 22]]),
+        np.array([[2, 6, 10], [14, 18, 22], [26, 30, 34]]),
+        np.array([[20, 0], [5, 9], [0, 9]]),
+        np.array([[20, 0, 9], [0, 9, 24]]),
+    ],
+    ids=["adjacent_pairs", "adjacent_triples", "scattered_pairs", "scattered_triples"],
+)
 def test_rows_that_combine_every_column_of_ranges_are_found_as_cross_products(
-    ranges_per_group: int,
+    first_columns: np.ndarray, array_backend: ModuleType
 ):
     """
     A stack of single rows that combine one column of every range of a group, every
-    combination once, reports those ranges.
+    combination once, reports those ranges, wherever they start and whether or not
+    groups share them, and adds up the values of their columns.
     """
-    ranges = CrossProductRanges(
-        first_column=2,
-        number_of_groups=3,
-        ranges_per_group=ranges_per_group,
-        columns_per_range=4,
+    ranges = CrossProductRanges(first_columns=first_columns, columns_per_range=4)
+    matrix = cross_product_edges(ranges=ranges)
+    [stack] = matrix.stacks
+    found = stack.cross_product_ranges
+    assert found.columns_per_range == ranges.columns_per_range
+    np.testing.assert_array_equal(found.first_columns, ranges.first_columns)
+
+    values = np.random.default_rng(0).normal(size=(5, matrix.shape.number_of_columns))
+    sums = matrix.reduce_child_values_by_row(
+        values=array_backend.asarray(values), reduction=RowReduction.SUM
     )
-    [stack] = cross_product_edges(ranges=ranges).stacks
-    assert stack.cross_product_ranges == ranges
+    np.testing.assert_allclose(
+        np.asarray(sums), values[:, ranges.block_columns].sum(axis=-1), rtol=1e-5
+    )
 
 
 def test_blocks_that_are_not_cross_products_report_none(
@@ -664,17 +678,20 @@ def mixtures_of_groups(
     )
 
 
-@pytest.fixture(params=[2, 3], ids=["pairs", "triples"])
+@pytest.fixture(
+    params=[
+        np.arange(0, 24, 3).reshape(4, 2),
+        np.arange(0, 36, 3).reshape(4, 3),
+        np.array([[12, 0], [3, 6], [6, 15], [20, 9]]),
+    ],
+    ids=["pairs", "triples", "scattered_pairs"],
+)
 def ranges_of_factors(request) -> CrossProductRanges:
     """
-    Four groups of two or three ranges of three factors.
+    Four groups of two or three ranges of three factors, the ranges one after another or
+    anywhere.
     """
-    return CrossProductRanges(
-        first_column=0,
-        number_of_groups=4,
-        ranges_per_group=request.param,
-        columns_per_range=3,
-    )
+    return CrossProductRanges(first_columns=request.param, columns_per_range=3)
 
 
 @pytest.fixture
@@ -685,12 +702,13 @@ def log_factors(ranges_of_factors: CrossProductRanges) -> np.ndarray:
     range; only impossible factors.
     """
     factors = np.random.default_rng(7).normal(
-        size=(4, ranges_of_factors.number_of_columns)
+        size=(4, int(ranges_of_factors.columns.max()) + 1)
     )
-    factors_per_group = 3 * ranges_of_factors.ranges_per_group
-    factors[1, :factors_per_group] -= 2000.0
-    factors[2, 0] = -np.inf
-    factors[2, factors_per_group : factors_per_group + 3] = -np.inf
+    first_group, second_group = ranges_of_factors.first_columns[:2]
+    for first_column in first_group:
+        factors[1, first_column : first_column + 3] -= 2000.0
+    factors[2, first_group[0]] = -np.inf
+    factors[2, second_group[0] : second_group[0] + 3] = -np.inf
     factors[3] = -np.inf
     return factors
 
@@ -706,22 +724,20 @@ def test_log_weighted_means_of_cross_products_are_those_of_the_products(
     Multiplying the factors gives the log-weighted means of the products, whether a
     block mixes one group of products or several.
     """
+    products = cross_product_edges(ranges=ranges_of_factors)
     matrix = mixtures_of_groups(
         ranges=ranges_of_factors, groups_per_block=groups_per_block
     )
     log_weights = np.random.default_rng(8).normal(size=matrix.number_of_edges)
     log_weights[:2] = -np.inf
-    assert matrix.mixes_cross_products(ranges=ranges_of_factors)
 
-    result = matrix.log_weighted_means_of_cross_products(
-        products=CrossProducts(
-            ranges=ranges_of_factors, log_factors=array_backend.asarray(log_factors)
-        ),
+    result = matrix.mixture_of_cross_products(factor_edges=products).log_weighted_means(
+        log_factors=array_backend.asarray(log_factors),
         log_weights=array_backend.asarray(log_weights),
     )
 
     expected = matrix.log_weighted_means_by_row(
-        values=ranges_of_factors.combine_ranges(
+        values=products.reduce_child_values_by_row(
             values=log_factors, reduction=RowReduction.SUM
         ),
         log_weights=log_weights,
@@ -736,7 +752,9 @@ def test_gradients_of_means_of_cross_products_are_those_of_the_products(
     The gradients by the factors and the weights are those of the means of the products,
     impossible factors included.
     """
+    products = cross_product_edges(ranges=ranges_of_factors)
     matrix = mixtures_of_groups(ranges=ranges_of_factors, groups_per_block=2)
+    mixture = matrix.mixture_of_cross_products(factor_edges=products)
     log_weights = np.random.default_rng(8).normal(size=matrix.number_of_edges)
 
     def total_by_factors(
@@ -745,9 +763,8 @@ def test_gradients_of_means_of_cross_products_are_those_of_the_products(
         """
         :return: The sum of the possible means, the factors multiplied.
         """
-        means = matrix.log_weighted_means_of_cross_products(
-            products=CrossProducts(ranges=ranges_of_factors, log_factors=log_factors),
-            log_weights=log_weights,
+        means = mixture.log_weighted_means(
+            log_factors=log_factors, log_weights=log_weights
         )
         return jnp.sum(jnp.where(jnp.isfinite(means), means, 0.0))
 
@@ -758,7 +775,7 @@ def test_gradients_of_means_of_cross_products_are_those_of_the_products(
         :return: The sum of the possible means, the logarithms of the factors added.
         """
         means = matrix.log_weighted_means_by_row(
-            values=ranges_of_factors.combine_ranges(
+            values=products.reduce_child_values_by_row(
                 values=log_factors, reduction=RowReduction.SUM
             ),
             log_weights=log_weights,
@@ -779,15 +796,61 @@ def test_gradients_of_means_of_cross_products_are_those_of_the_products(
             )
 
 
+@pytest.mark.parametrize("factor_edges_type", [SparseEdgeMatrix, BlockEdgeMatrix])
+def test_mixtures_read_only_the_cross_products_they_mix(
+    factor_edges_type: type[EdgeMatrix], array_backend: ModuleType
+):
+    """
+    Nodes that mix one or two groups of cross products multiply the factors of those,
+    though other products with another number of factors are between them.
+    """
+    ranges = CrossProductRanges(
+        first_columns=np.array([[6, 0], [3, 9], [0, 9]]), columns_per_range=3
+    )
+    factors_of_products = ranges.block_columns.tolist()
+    factors_of_products.insert(9, [1, 4, 7])
+    factors_of_products.append([2, 5])
+    products = factor_edges_type.from_edge_positions(
+        rows=np.repeat(
+            np.arange(len(factors_of_products)), [len(f) for f in factors_of_products]
+        ),
+        columns=np.concatenate(factors_of_products),
+        shape=MatrixShape2D(
+            number_of_rows=len(factors_of_products), number_of_columns=12
+        ),
+    )
+    matrix = BlockEdgeMatrix.from_edge_positions(
+        rows=np.repeat([0, 1], [18, 9]),
+        columns=np.concatenate([np.arange(10, 28), np.arange(9)]),
+        shape=MatrixShape2D(
+            number_of_rows=2, number_of_columns=len(factors_of_products)
+        ),
+    )
+    log_factors = np.random.default_rng(3).normal(size=(5, 12))
+    log_weights = np.random.default_rng(4).normal(size=matrix.number_of_edges)
+
+    result = matrix.mixture_of_cross_products(factor_edges=products).log_weighted_means(
+        log_factors=array_backend.asarray(log_factors),
+        log_weights=array_backend.asarray(log_weights),
+    )
+
+    expected = matrix.log_weighted_means_by_row(
+        values=products.reduce_child_values_by_row(
+            values=log_factors, reduction=RowReduction.SUM
+        ),
+        log_weights=log_weights,
+    )
+    np.testing.assert_allclose(np.asarray(result), expected, rtol=1e-5)
+
+
 def test_a_matrix_that_mixes_parts_of_groups_mixes_no_cross_products(
     ranges_of_factors: CrossProductRanges,
 ):
     """
     A block that mixes less than a whole group of products needs every product.
     """
-    number_of_products = (
-        ranges_of_factors.number_of_groups * ranges_of_factors.combinations_per_group
-    )
+    products = cross_product_edges(ranges=ranges_of_factors)
+    number_of_products = products.shape.number_of_rows
     matrix = BlockEdgeMatrix.from_edge_positions(
         rows=np.arange(number_of_products) // 3,
         columns=np.arange(number_of_products),
@@ -796,31 +859,4 @@ def test_a_matrix_that_mixes_parts_of_groups_mixes_no_cross_products(
             number_of_columns=number_of_products,
         ),
     )
-    assert not matrix.mixes_cross_products(ranges=ranges_of_factors)
-
-
-# %% shapes of stacks
-
-
-def test_stack_shape_counts_the_blocks_and_their_rows_and_columns(
-    rows_of_two_blocks_and_a_row_without_edges: SparseEntries,
-):
-    """
-    Every stack reports how many blocks it holds and how many rows and columns each
-    block has, and its number of edges is their product.
-    """
-    entries = rows_of_two_blocks_and_a_row_without_edges
-    matrix = BlockEdgeMatrix.from_edge_positions(
-        rows=entries.rows,
-        columns=entries.columns,
-        shape=MatrixShape2D(number_of_rows=5, number_of_columns=5),
-    )
-    shapes = sorted(
-        (stack.stack_shape for stack in matrix.stacks),
-        key=lambda shape: shape.columns_per_block,
-    )
-    assert shapes == [
-        EdgeBlockStackShape(number_of_blocks=1, rows_per_block=2, columns_per_block=2),
-        EdgeBlockStackShape(number_of_blocks=1, rows_per_block=2, columns_per_block=3),
-    ]
-    assert sum(stack.number_of_edges for stack in matrix.stacks) == len(entries.rows)
+    assert matrix.mixture_of_cross_products(factor_edges=products) is None

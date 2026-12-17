@@ -38,9 +38,8 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.forward_sample
     ForwardSampleAssignment,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
-    CrossProductRanges,
-    CrossProducts,
     EdgeMatrix,
+    ReadChildNodes,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.inner_layer_edge import (
     InnerLayerEdge,
@@ -295,24 +294,18 @@ class Layer(DataclassDeepcopyMixin, Interface):
 
     # %% queries
 
-    @property
-    def cross_product_ranges(self) -> CrossProductRanges | None:
+    def log_likelihood_of_read_nodes(
+        self, *, read_nodes: ReadChildNodes, events: SampleArray, cache: QueryCache
+    ) -> SampleNodeValues:
         """
-        :return: The ranges of factors whose cross products the nodes are, in the order
-            of the nodes, ``None`` if they are none.
-        """
-        return None
-
-    def log_likelihoods_as_cross_products(
-        self, *, events: SampleArray, cache: QueryCache
-    ) -> CrossProducts | None:
-        """
+        :param read_nodes: The nodes of this layer a parent layer reads.
         :param events: The events, as :meth:`log_likelihood_of_nodes` takes them.
         :param cache: The results of the pass.
-        :return: The factors whose cross products the likelihoods of the nodes are, in
-            the order of the nodes, ``None`` if they are none.
+        :return: :meth:`log_likelihood_of_nodes` of only the read nodes.
         """
-        return None
+        return read_nodes.values_of_read_nodes(
+            values=self.log_likelihood_of_nodes(events=events, cache=cache)
+        )
 
     @property
     def log_normalization_constants(self) -> NodeValues:
