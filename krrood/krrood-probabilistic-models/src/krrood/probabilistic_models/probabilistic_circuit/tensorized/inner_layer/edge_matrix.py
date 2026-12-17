@@ -25,6 +25,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.matrix_shape i
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.gradient_stop import (
     GradientStop,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.scatter_addition import (
+    ScatterAddition,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structure_array_copies import (
     StructureArrayCopies,
 )
@@ -1496,8 +1499,23 @@ class BlockEdgeMatrix(EdgeMatrix):
     ) -> BackendArray:
         """
         Read the values of the children of every block once and combine them one stack
-        at a time, see :meth:`EdgeMatrix.reduce_child_values_by_row`.
+        at a time, or add every child to its only parent where that is faster, see
+        :meth:`EdgeMatrix.reduce_child_values_by_row`.
         """
+        addition = ScatterAddition.from_arrays(arrays=[values])
+        if (
+            weighting is None
+            and reduction is RowReduction.SUM
+            and addition.is_faster_than_gathering
+            and self.only_parents is not None
+        ):
+            return addition.sums_of_groups(
+                values=values,
+                groups=self.structure_array_copies.placed(
+                    array=self.only_parents, values=values
+                ),
+                number_of_groups=self.matrix_shape.number_of_rows,
+            )
         return self.nodes_in_order(
             reduced=[
                 stack.reduce_child_values_by_row(
@@ -1524,6 +1542,20 @@ class BlockEdgeMatrix(EdgeMatrix):
             reduction=RowReduction.LOG_SUM_EXP,
             values=values,
         )
+
+    @functools.cached_property
+    def only_parents(self) -> npt.NDArray[np.int64] | None:
+        """
+        :return: The node of the one edge of every column, ``None`` if a column has
+            several edges or none.
+        """
+        number_of_columns = self.matrix_shape.number_of_columns
+        edges_per_column = np.bincount(self.columns, minlength=number_of_columns)
+        if not np.all(edges_per_column == 1):
+            return None
+        parents = np.empty(number_of_columns, dtype=np.int64)
+        parents[self.columns] = self.rows
+        return parents
 
     @functools.cached_property
     def reduces_nodes_in_order(self) -> bool:

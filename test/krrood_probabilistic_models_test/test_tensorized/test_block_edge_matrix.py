@@ -411,6 +411,79 @@ def test_log_weighted_sums_of_impossible_children_or_edges_are_impossible(
     np.testing.assert_allclose(results[1], results[0])
 
 
+# %% children with one parent
+
+
+@pytest.fixture
+def products_with_children_of_their_own() -> BlockEdgeMatrix:
+    """
+    Nodes 2 and 0 have two children, node 3 has three and node 1 has none, their
+    children scattered over the columns and none of them shared.
+    """
+    return BlockEdgeMatrix.from_edge_positions(
+        rows=np.array([2, 0, 3, 3, 0, 2, 3]),
+        columns=np.arange(7),
+        shape=MatrixShape2D(number_of_rows=4, number_of_columns=7),
+    )
+
+
+def test_every_child_knows_its_only_parent(
+    products_with_children_of_their_own: BlockEdgeMatrix,
+):
+    """
+    The only parent of every column is the row of its one edge.
+    """
+    matrix = products_with_children_of_their_own
+    np.testing.assert_array_equal(matrix.only_parents[matrix.columns], matrix.rows)
+
+
+def test_shared_children_have_no_only_parent(sums_of_a_region_graph: BlockEdgeMatrix):
+    """
+    A matrix with a column of several edges reports no only parents.
+    """
+    assert sums_of_a_region_graph.only_parents is None
+
+
+def test_a_column_without_an_edge_has_no_only_parent():
+    """
+    A matrix with a column without an edge reports no only parents.
+    """
+    matrix = BlockEdgeMatrix.from_edge_positions(
+        rows=np.array([0, 0]),
+        columns=np.array([0, 2]),
+        shape=MatrixShape2D(number_of_rows=1, number_of_columns=3),
+    )
+    assert matrix.only_parents is None
+
+
+@pytest.mark.parametrize("batch_shape", [(), (5,)], ids=["one row", "rows"])
+def test_sums_of_children_with_one_parent_are_the_sparse_reduction(
+    products_with_children_of_their_own: BlockEdgeMatrix,
+    batch_shape: tuple[int, ...],
+    array_backend: ModuleType,
+):
+    """
+    Adding children to their only parent gives the sums of the sparse matrix, impossible
+    for a node with an impossible child and zero for a node without children.
+    """
+    block = products_with_children_of_their_own
+    sparse = SparseEdgeMatrix.from_edge_positions(
+        rows=block.rows, columns=block.columns, shape=block.shape
+    )
+    values = np.random.default_rng(5).normal(size=batch_shape + (7,))
+    values[..., 3] = -np.inf
+
+    result = block.reduce_child_values_by_row(
+        values=array_backend.asarray(values), reduction=RowReduction.SUM
+    )
+
+    np.testing.assert_allclose(
+        np.asarray(result),
+        sparse.reduce_child_values_by_row(values=values, reduction=RowReduction.SUM),
+        rtol=1e-5,
+    )
+
+
 # %% log-weighted means
 
 
