@@ -1,6 +1,6 @@
 """
-Tests of the Walker S2's annotation: where its hands grasp and which of its joints the
-controller moves.
+Tests of the Walker S2's annotation: where its hands grasp, where it stands on the floor
+and which of its joints the controller moves.
 """
 
 from __future__ import annotations
@@ -8,12 +8,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from krrood_spatial_math.spatial_types import Point3Dimensional
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+    Point3Dimensional,
+)
 from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.robots.walker_s2 import (
     WalkerS2,
     WalkerS2Hand,
     WalkerS2Joint,
+    WalkerS2Side,
 )
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
@@ -117,6 +121,103 @@ def test_the_pelvis_is_a_mobile_base_driving_forward_along_its_x_axis(
 
     assert robot.mobile_base.root.name.name == "base_link"
     assert robot.mobile_base.forward_axis.to_np()[:3].tolist() == [1.0, 0.0, 0.0]
+
+
+def test_each_sole_lies_flat_under_its_foot_as_rep_120_places_it(
+    walker_s2_world_copy: World,
+):
+    """
+    REP 120's sole frame is the foot's origin projected onto the surface the foot
+    stands on: the lowest point of the foot lies in the sole's x-y plane, and the sole
+    is turned like the foot.
+    """
+    base = walker_s2_of(walker_s2_world_copy).mobile_base
+    for side in WalkerS2Side:
+        sole = base.sole(side=side)
+        foot = sole.parent_connection.parent
+        foot_T_sole = walker_s2_world_copy.compute_forward_kinematics_np(
+            root=foot, tip=sole
+        )
+
+        assert sole.name.name == side.sole_frame_name
+        assert foot.name.name == side.foot_name
+        assert foot_T_sole[:2, 3].tolist() == [0.0, 0.0]
+        assert np.allclose(foot_T_sole[:3, :3], np.eye(3))
+        assert foot.collision.bounding_box_collection_in_frame(
+            reference_frame=sole
+        ).bounding_box().min_z == pytest.approx(0.0, abs=1e-9)
+
+
+def test_the_soles_are_level_when_the_robot_stands_straight(
+    walker_s2_world_copy: World,
+):
+    """
+    Standing straight, both feet are on the same floor, a millimetre apart at most as
+    the two feet's meshes differ.
+    """
+    base = walker_s2_of(walker_s2_world_copy).mobile_base
+    left, right = (
+        walker_s2_world_copy.compute_forward_kinematics_np(
+            root=base.root, tip=base.sole(side=side)
+        )
+        for side in (WalkerS2Side.LEFT, WalkerS2Side.RIGHT)
+    )
+
+    assert left[2, 3] == pytest.approx(right[2, 3], abs=1e-3)
+
+
+def test_the_base_footprint_lies_midway_between_the_soles_turned_like_the_pelvis(
+    walker_s2_world_copy: World,
+):
+    """
+    REP 120's ``base_footprint``: midway between the feet, on the floor and upright,
+    turned the way the pelvis faces.
+    """
+    robot = walker_s2_of(walker_s2_world_copy)
+    robot.drive.origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        x=1.0, y=-2.0, yaw=0.7, reference_frame=robot.drive.parent
+    )
+    soles = [
+        walker_s2_world_copy.compute_forward_kinematics_np(
+            root=walker_s2_world_copy.root, tip=robot.mobile_base.sole(side=side)
+        )
+        for side in WalkerS2Side
+    ]
+
+    footprint = robot.mobile_base.base_footprint.to_np()
+
+    assert np.allclose(footprint[:2, 3], np.mean([sole[:2, 3] for sole in soles], 0))
+    assert footprint[2, 3] == pytest.approx(min(sole[2, 3] for sole in soles))
+    assert np.allclose(
+        footprint[:3, :3],
+        HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(yaw=0.7).to_np()[
+            :3, :3
+        ],
+    )
+
+
+def test_the_base_footprint_stays_on_the_floor_when_a_foot_is_lifted(
+    walker_s2_world_copy: World,
+):
+    """
+    The floor is where the supporting leg rests: lifting the left foot leaves the
+    ``base_footprint`` at the height of the right sole.
+    """
+    base = walker_s2_of(walker_s2_world_copy).mobile_base
+    right_sole = base.sole(side=WalkerS2Side.RIGHT)
+    standing_height = base.base_footprint.to_np()[2, 3]
+    for joint, position in (
+        (WalkerS2Joint.LEFT_HIP_PITCH, 0.6),
+        (WalkerS2Joint.LEFT_KNEE_PITCH, -1.2),
+    ):
+        walker_s2_world_copy.get_connection_by_name(name=joint).position = position
+
+    assert base.base_footprint.to_np()[2, 3] == pytest.approx(
+        walker_s2_world_copy.compute_forward_kinematics_np(
+            root=walker_s2_world_copy.root, tip=right_sole
+        )[2, 3]
+    )
+    assert base.base_footprint.to_np()[2, 3] == pytest.approx(standing_height, abs=1e-3)
 
 
 # %% the controlled joints

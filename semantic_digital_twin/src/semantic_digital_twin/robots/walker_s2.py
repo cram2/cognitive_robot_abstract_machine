@@ -1,6 +1,7 @@
 """
 UBTECH's Walker S2 humanoid with its dexterous hands: its joints, hands, arms, torso and
-base, as UBTECH publishes its description in ``WalkerS2-Model``.
+base with the soles of its feet, as UBTECH publishes its description in
+``WalkerS2-Model``.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from enum import StrEnum
 from importlib.resources import files
 from pathlib import Path
 
+import numpy as np
 from typing_extensions import Generic, Self
 
 from krrood.patterns.classproperty import classproperty
@@ -155,6 +157,20 @@ class WalkerS2Side(StrEnum):
         The name REP 120 gives the gripper frame of the hand on this side.
         """
         return f"{self.value.lower()}_gripper"
+
+    @property
+    def sole_frame_name(self) -> str:
+        """
+        The name REP 120 gives the sole frame of the foot on this side.
+        """
+        return f"{self.value.lower()}_sole"
+
+    @property
+    def foot_name(self) -> str:
+        """
+        The name of the link on this side that stands on the floor.
+        """
+        return self.body_name(body="ankle_roll_link")
 
     def body_name(self, *, body: str) -> str:
         """
@@ -629,6 +645,13 @@ class WalkerS2MobileBase(MobileBase[OmniDrive]):
     """
     The legs of the Walker S2, moved as an omnidirectional drive of its pelvis; the leg
     joints themselves are never commanded.
+
+    It carries the frames REP 120 gives a humanoid's legs: a sole frame under each
+    foot, see :meth:`sole`, and the ``base_footprint``, see :attr:`base_footprint`.
+
+    .. note:: The base walks on legs, but UBTECH publishes no walking controller for
+        the robot, so :attr:`walking_controller_type` stays ``None``: a physical
+        simulation moves the base like any other driven base.
     """
 
     @classproperty
@@ -650,10 +673,90 @@ class WalkerS2MobileBase(MobileBase[OmniDrive]):
     def setup_default_configuration_in_world_below_robot_root(
         cls, *, robot_root: KinematicStructureEntity
     ) -> Self:
+        world = robot_root._world
+        for side in WalkerS2Side:
+            cls._create_sole_frame(
+                foot=world.get_body_in_branch_by_name(
+                    branch_root=robot_root, name=side.foot_name
+                ),
+                side=side,
+            )
         return cls(
-            root=robot_root._world.get_body_in_branch_by_name(
+            root=world.get_body_in_branch_by_name(
                 branch_root=robot_root, name=WalkerS2Body.BASE
             ),
+        )
+
+    @classmethod
+    def _create_sole_frame(cls, *, foot: Body, side: WalkerS2Side) -> Body:
+        """
+        Called while :meth:`~AbstractRobot.from_world` modifies the world.
+
+        As REP 120 recommends, the sole frame is the origin of the foot projected onto
+        the surface it stands on: the plane through the lowest point of the foot's
+        collision geometry, parallel to the foot's own x-y plane, which the description
+        keeps level when the legs stand straight.
+
+        :param foot: The link of the foot on `side`.
+        :param side: The side of the foot.
+        :return: A new geometry-free body below `foot`, fixed to it.
+        """
+        sole = Body(
+            name=PrefixedName(name=side.sole_frame_name, prefix=foot.name.prefix)
+        )
+        lowest_point_height = (
+            foot.collision.bounding_box_collection_in_frame(reference_frame=foot)
+            .bounding_box()
+            .min_z
+        )
+        foot._world.add_connection(
+            connection=FixedConnection(
+                parent=foot,
+                child=sole,
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                    z=lowest_point_height, reference_frame=foot, child_frame=sole
+                ),
+            )
+        )
+        return sole
+
+    def sole(self, *, side: WalkerS2Side) -> Body:
+        """
+        :param side: The side of the foot.
+        :return: The REP 120 sole frame of the foot on `side`: on the floor below the
+            foot when the robot stands, its x axis along the foot.
+        """
+        return self._world.get_body_in_branch_by_name(
+            branch_root=self.root, name=side.sole_frame_name
+        )
+
+    @property
+    def base_footprint(self) -> HomogeneousTransformationMatrix3Dimensional:
+        """
+        The robot's position on the floor as REP 120 defines the ``base_footprint``, in
+        the world's root frame, at the world's current state: midway between the soles,
+        at the height of the lower one, upright, and turned like the pelvis.
+
+        REP 120 has it follow the legs as they move, so it is computed here rather than
+        fixed to a link.
+        """
+        world = self._world
+        soles = [
+            world.compute_forward_kinematics_np(
+                root=world.root, tip=self.sole(side=side)
+            )
+            for side in WalkerS2Side
+        ]
+        world_T_base = world.compute_forward_kinematics_np(
+            root=world.root, tip=self.root
+        )
+        midway = np.mean([sole[:2, 3] for sole in soles], axis=0)
+        return HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=midway[0],
+            y=midway[1],
+            z=min(sole[2, 3] for sole in soles),
+            yaw=math.atan2(world_T_base[1, 0], world_T_base[0, 0]),
+            reference_frame=world.root,
         )
 
 
