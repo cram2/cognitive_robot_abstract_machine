@@ -13,12 +13,10 @@ from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.plane import DominantPlaneDetector, PlaneParameters
 from robokudo.cas import CASViews
-from robokudo.statechart.nodes import (
-    AnnotatorVisualizationBuffer,
-    ThreadedAnnotatorNode,
-)
+from robokudo.statechart.nodes import ThreadedAnnotatorNode
 
 if TYPE_CHECKING:
+    from robokudo.annotators.outputs import AnnotatorOutputStruct
     from robokudo.cas import CAS
 
 # %% Plane annotator
@@ -36,7 +34,7 @@ class PlaneAnnotator(ThreadedAnnotatorNode):
     """
 
     def annotate(
-        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
     ) -> bool:
         point_count = len(cas.get(view_name=CASViews.CLOUD).points)
         if point_count < DominantPlaneDetector.minimum_point_count:
@@ -44,10 +42,8 @@ class PlaneAnnotator(ThreadedAnnotatorNode):
             return False
         DominantPlaneDetector(parameters=self.parameters).detect(
             cas=cas,
-            output=(
-                visualization_buffer.get_or_create_output()
-                if self.parameters.visualize_plane_model
-                else None
-            ),
+            output=visualization_output
+            if self.parameters.visualize_plane_model
+            else None,
         )
         return True

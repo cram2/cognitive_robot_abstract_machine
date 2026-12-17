@@ -31,7 +31,6 @@ from robokudo.statechart.executor_extensions import (
 )
 from robokudo.statechart.nodes import (
     AnnotatorNode,
-    AnnotatorVisualizationBuffer,
     PerceptionPipeline,
     PerceptionStatechartNode,
     ThreadedAnnotatorNode,
@@ -39,9 +38,12 @@ from robokudo.statechart.nodes import (
 from robokudo.statechart.perception_context import PerceptionVisualizationContext
 from robokudo.types.core import Query
 from semantic_digital_twin.world import World
-from typing_extensions import Callable
+from typing_extensions import TYPE_CHECKING, Callable
 
 from ..dataset.camera_mimics import CameraName
+
+if TYPE_CHECKING:
+    from robokudo.annotators.outputs import AnnotatorOutputStruct
 
 # %% errors the annotators raise
 
@@ -78,7 +80,7 @@ class AnnotatorRecordingItsCAS(AnnotatorNode):
     """
 
     def annotate(
-        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
     ) -> bool:
         self.annotated_cas_instances.append(cas)
         self.annotating_threads.append(threading.current_thread())
@@ -92,7 +94,7 @@ class AnnotatorAddingAQuery(AnnotatorNode):
     """
 
     def annotate(
-        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
     ) -> bool:
         cas.query = Query()
         return True
@@ -105,7 +107,7 @@ class AnnotatorRaising(AnnotatorNode):
     """
 
     def annotate(
-        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
     ) -> bool:
         raise AnnotationError()
 
@@ -170,7 +172,7 @@ class ThreadedAnnotatorReleasedByTheTest(ThreadedAnnotatorNode):
     """
 
     def annotate(
-        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
     ) -> bool:
         annotation = self.annotations[self.started_annotations]
         self.started_annotations += 1

@@ -17,12 +17,10 @@ from robokudo.annotators.pointcloud_cluster_extractor import (
     PointCloudClustering,
 )
 from robokudo.exceptions import PlaneModelMissing, PointCloudTooSmallForClustering
-from robokudo.statechart.nodes import (
-    AnnotatorVisualizationBuffer,
-    ThreadedAnnotatorNode,
-)
+from robokudo.statechart.nodes import ThreadedAnnotatorNode
 
 if TYPE_CHECKING:
+    from robokudo.annotators.outputs import AnnotatorOutputStruct
     from robokudo.cas import CAS
 
 # %% Point cloud cluster extractor
@@ -42,12 +40,12 @@ class PointCloudClusterExtractor(ThreadedAnnotatorNode):
     """
 
     def annotate(
-        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
     ) -> bool:
         with suppress(PlaneModelMissing, PointCloudTooSmallForClustering):
             return PointCloudClustering(parameters=self.parameters).extract(
                 cas=cas,
-                get_output=visualization_buffer.get_or_create_output,
+                get_output=lambda: visualization_output,
                 annotation_source=type(self).__name__,
             )
         logging.getLogger(__name__).warning(

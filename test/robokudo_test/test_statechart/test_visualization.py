@@ -25,7 +25,6 @@ from robokudo.io.camera_interface import CameraInterface
 from robokudo.scripts.statechart_main import MainOption, parse_options
 from robokudo.statechart.nodes import (
     AnnotatorNode,
-    AnnotatorVisualizationBuffer,
     CameraReaderNode,
     PerceptionPipeline,
     ThreadedAnnotatorNode,
@@ -97,23 +96,27 @@ class DisplaysCameraImage(AnnotatorNode):
     Whether a keyboard event selected the alternate color order.
     """
 
-    visualization_buffers: list[AnnotatorVisualizationBuffer] = field(
-        default_factory=list
-    )
+    draws_visualization: bool = True
+    """Whether the annotation writes to its visualization output."""
+
+    visualization_outputs: list[AnnotatorOutputStruct] = field(default_factory=list)
     """
-    The visualization buffer of every annotation, in order.
+    The visualization output of every annotation, in order.
     """
 
     def annotate(
-        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
     ) -> bool:
-        self.visualization_buffers.append(visualization_buffer)
-        output = visualization_buffer.get_or_create_output()
+        self.visualization_outputs.append(visualization_output)
+        if not self.draws_visualization:
+            return True
         image = cas.get(view_name=CASViews.COLOR_IMAGE)
-        output.set_image(img=image[:, :, ::-1] if self.alternate_color else image)
+        visualization_output.set_image(
+            img=image[:, :, ::-1] if self.alternate_color else image
+        )
         cloud = PointCloud()
         cloud.points = Vector3dVector([[1.0, 0.0, 1.0]])
-        output.set_geometries(geometries=[cloud])
+        visualization_output.set_geometries(geometries=[cloud])
         return True
 
     def key_callback(self, *, key: int) -> None:
@@ -216,6 +219,24 @@ def tick_to_publication(
         ):
             return
     pytest.fail("The executor did not publish the requested run.")
+
+
+def test_snapshot_omits_annotator_that_draws_nothing(
+    compile_chart: Callable[..., StatechartExecutor],
+    engine: StatechartEngine,
+    visualization: PerceptionVisualizationContext,
+) -> None:
+    """Only an annotator that writes viewer data appears in a successful snapshot."""
+    visible_annotator = DisplaysCameraImage()
+    engine.pipeline.nodes[1:] = [
+        DisplaysCameraImage(draws_visualization=False),
+        visible_annotator,
+    ]
+    executor = compile_chart()
+    tick_to_publication(executor=executor, visualization=visualization)
+
+    (snapshot,) = visualization.snapshots
+    assert [entry.name for entry in snapshot.visualizations] == [visible_annotator.name]
 
 
 # %% Single-pass execution
@@ -364,7 +385,7 @@ def test_a_successful_pipeline_publishes_detached_outputs(
     tick_to_publication(executor=executor, visualization=visualization)
     (snapshot,) = visualization.snapshots
     annotator_snapshot, *_ = snapshot.visualizations
-    source = engine.pipeline.nodes[1].visualization_buffers[-1].output
+    source = engine.pipeline.nodes[1].visualization_outputs[-1]
     expected_pixels = source.image.copy()
     expected_points = np.asarray(source.geometries[0].points).copy()
 
@@ -517,12 +538,10 @@ class ReportsFrameNumber(ThreadedAnnotatorNode):
     """
 
     def annotate(
-        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
     ) -> bool:
         self.frames.append(cas)
-        visualization_buffer.get_or_create_output().set_image(
-            img=np.full((2, 2), cas.cas_id, dtype=np.uint8)
-        )
+        visualization_output.set_image(img=np.full((2, 2), cas.cas_id, dtype=np.uint8))
         return True
 
 

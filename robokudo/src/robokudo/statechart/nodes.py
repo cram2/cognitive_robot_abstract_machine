@@ -259,26 +259,6 @@ class CameraReaderNode(SucceedsOnObservingTrue, PerceptionStatechartNode):
 # %% annotators
 
 
-@dataclass(kw_only=True)
-class AnnotatorVisualizationBuffer:
-    """
-    Holds the viewer data for a single annotator invocation, if requested.
-    """
-
-    output: AnnotatorOutputStruct | None = None
-    """
-    Image and geometry allocated the first time the invocation needs them.
-    """
-
-    def get_or_create_output(self) -> AnnotatorOutputStruct:
-        """
-        Allocate viewer data only when the annotator asks for it.
-        """
-        if self.output is None:
-            self.output = AnnotatorOutputStruct()
-        return self.output
-
-
 @dataclass(eq=False, repr=False, kw_only=True)
 class AnnotatorNode(
     SucceedsOnObservingTrue, FailsOnObservingFalse, PerceptionStatechartNode, ABC
@@ -287,7 +267,7 @@ class AnnotatorNode(
     Annotates the CAS of its pipeline once when it is ticked, on the tick thread.
 
     Besides the CAS, it may draw an image or geometry for the viewers into the
-    visualization buffer of its annotation, which the viewers get once it succeeded.
+    visualization output of its annotation, which the viewers get once it succeeded.
     """
 
     def key_callback(self, *, key: int) -> None:
@@ -307,34 +287,33 @@ class AnnotatorNode(
         return False
 
     def _store_visualization(
-        self, *, visualization_buffer: AnnotatorVisualizationBuffer
+        self, *, visualization_output: AnnotatorOutputStruct
     ) -> None:
         """
         Give the current run of this node's pipeline what a successful annotation drew,
         which its viewers receive at the next redraw.
 
-        :param visualization_buffer: The buffer the annotation drew into.
+        :param visualization_output: The output the annotation drew into.
         """
-        output = visualization_buffer.output
-        if output is None:
+        if not visualization_output.has_visualization:
             return
         pipeline = self.find_perception_pipeline()
         visualization = pipeline.visualization_context
         if visualization is not None:
             visualization.store_annotator_visualization(
-                pipeline=pipeline, annotator=self, buffer=output
+                pipeline=pipeline, annotator=self, buffer=visualization_output
             )
 
     @abstractmethod
     def annotate(
-        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
     ) -> bool:
         """
-        Reads from `cas` and adds what this annotator finds to it.
+        Read and annotate the current CAS.
 
         :param cas: The CAS to annotate.
-        :param visualization_buffer: The buffer of this annotation, into which it may
-            draw for the viewers.
+        :param visualization_output: The output for this invocation. Set an image or
+            geometry to include the annotator in the next viewer snapshot.
         :return: Whether the annotation succeeded, which this node observes. Finding
             nothing to annotate, such as no matching object hypotheses, is a success;
             :obj:`False` makes this node fail.
@@ -355,12 +334,12 @@ class AnnotatorNode(
         Annotate the CAS of this node's pipeline, store what a successful annotation
         drew and observe whether it succeeded.
         """
-        visualization_buffer = AnnotatorVisualizationBuffer()
+        visualization_output = AnnotatorOutputStruct()
         succeeded = self.annotate(
-            cas=self.cas, visualization_buffer=visualization_buffer
+            cas=self.cas, visualization_output=visualization_output
         )
         if succeeded:
-            self._store_visualization(visualization_buffer=visualization_buffer)
+            self._store_visualization(visualization_output=visualization_output)
         return self.outcome_observation(succeeded=succeeded)
 
 
@@ -375,9 +354,9 @@ class AnnotationInput:
     The CAS of the pipeline when the annotator started.
     """
 
-    visualization_buffer: AnnotatorVisualizationBuffer
+    visualization_output: AnnotatorOutputStruct
     """
-    The buffer the annotation of this start draws into for the viewers.
+    The output this invocation draws into for the viewers.
     """
 
 
@@ -388,25 +367,25 @@ class ThreadedAnnotatorNode(AnnotatorNode, ThreadedNode[AnnotationInput], ABC):
     returned, so a slow annotator does not hold up the ticks.
 
     A restart supersedes a running annotation: it finishes on the CAS and the
-    visualization buffer of its own start, and its outcome and drawing are discarded.
+    visualization output of its own start, and its outcome and drawing are discarded.
     """
 
-    _started_visualization_buffer: AnnotatorVisualizationBuffer | None = field(
+    _started_visualization_output: AnnotatorOutputStruct | None = field(
         default=None, init=False, repr=False
     )
     """
-    The visualization buffer of the annotation of this node's latest start.
+    The visualization output belonging to this node's latest invocation.
     """
 
     def capture_work_input(self) -> AnnotationInput:
-        self._started_visualization_buffer = AnnotatorVisualizationBuffer()
+        self._started_visualization_output = AnnotatorOutputStruct()
         return AnnotationInput(
-            cas=self.cas, visualization_buffer=self._started_visualization_buffer
+            cas=self.cas, visualization_output=self._started_visualization_output
         )
 
     def run(self, *, work_input: AnnotationInput) -> bool:
         return self.annotate(
-            cas=work_input.cas, visualization_buffer=work_input.visualization_buffer
+            cas=work_input.cas, visualization_output=work_input.visualization_output
         )
 
     def on_tick(self) -> ObservationStateValue:
@@ -420,8 +399,7 @@ class ThreadedAnnotatorNode(AnnotatorNode, ThreadedNode[AnnotationInput], ABC):
             return ObservationStateValue.UNKNOWN
         if self._error is not None:
             raise self._error
-        if self._result:
-            self._store_visualization(
-                visualization_buffer=self._started_visualization_buffer
-            )
+        visualization_output = self._started_visualization_output
+        if self._result and visualization_output is not None:
+            self._store_visualization(visualization_output=visualization_output)
         return self.outcome_observation(succeeded=self._result)

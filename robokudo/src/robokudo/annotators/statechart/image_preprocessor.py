@@ -16,9 +16,10 @@ from robokudo.annotators.image_preprocessor import (
     ImagePreprocessorParameters,
     RGBDPointCloudBuilder,
 )
-from robokudo.statechart.nodes import AnnotatorNode, AnnotatorVisualizationBuffer
+from robokudo.statechart.nodes import AnnotatorNode
 
 if TYPE_CHECKING:
+    from robokudo.annotators.outputs import AnnotatorOutputStruct
     from robokudo.cas import CAS
 
 # %% Image preprocessor
@@ -57,18 +58,17 @@ class ImagePreprocessorAnnotator(AnnotatorNode):
         return key in (ImageViewKey.COLOR, ImageViewKey.DEPTH)
 
     def annotate(
-        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
     ) -> bool:
         frame = RGBDPointCloudBuilder(
             depth_truncation=self.parameters.depth_truncation
         ).populate_cas(cas=cas)
-        output = visualization_buffer.get_or_create_output()
-        output.set_image(
+        visualization_output.set_image(
             img=(
                 frame.depth
                 if self.display_mode is LegacyImagePreprocessorAnnotator.ViewMode.DEPTH
                 else frame.color
             )
         )
-        output.set_geometries(geometries=frame.cloud)
+        visualization_output.set_geometries(geometries=frame.cloud)
         return True

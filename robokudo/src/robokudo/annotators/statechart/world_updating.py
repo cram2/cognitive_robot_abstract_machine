@@ -11,9 +11,10 @@ from dataclasses import dataclass
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.world_updating import PerceptionWorldUpdater
-from robokudo.statechart.nodes import AnnotatorNode, AnnotatorVisualizationBuffer
+from robokudo.statechart.nodes import AnnotatorNode
 
 if TYPE_CHECKING:
+    from robokudo.annotators.outputs import AnnotatorOutputStruct
     from robokudo.cas import CAS
 
 # %% World updating annotator
@@ -31,7 +32,7 @@ class WorldUpdatingAnnotator(AnnotatorNode):
     """
 
     def annotate(
-        self, *, cas: CAS, visualization_buffer: AnnotatorVisualizationBuffer
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
     ) -> bool:
         PerceptionWorldUpdater(
             minimum_class_confidence=self.minimum_class_confidence
