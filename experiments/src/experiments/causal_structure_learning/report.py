@@ -185,7 +185,7 @@ class RunGroup:
 
     runs: pd.DataFrame
     """
-    The runs, as :meth:`ExperimentsTable.as_json_rows` records them.
+    The runs, as :meth:`ExperimentsTable.to_json_rows` records them.
     """
 
     def finished(self) -> str:
@@ -210,7 +210,7 @@ class RunGroup:
         values = measurement.values(runs=finished).dropna().tolist()
         if not values:
             return None
-        return MeanAndStandardDeviation.from_measurements(values)
+        return MeanAndStandardDeviation.from_measurements(measurements=values)
 
 
 @dataclass(kw_only=True)
@@ -500,9 +500,9 @@ class BenchmarkReport:
     @property
     def runs(self) -> pd.DataFrame:
         """
-        :return: The rows as :meth:`ExperimentsTable.as_json_rows` records them.
+        :return: The rows as :meth:`ExperimentsTable.to_json_rows` records them.
         """
-        return pd.DataFrame(ExperimentsTable(self.rows).as_json_rows())
+        return pd.DataFrame(ExperimentsTable(experiments=self.rows).to_json_rows())
 
     def groups(self, *, assumptions_hold: bool) -> list[RunGroup]:
         """
@@ -626,10 +626,10 @@ class BenchmarkReport:
                 SortabilityRow(
                     mechanism=mechanism,
                     variance_sortability=MeanAndStandardDeviation.from_measurements(
-                        variance.dropna().tolist()
+                        measurements=variance.dropna().tolist()
                     ),
                     coefficient_of_determination_sortability=MeanAndStandardDeviation.from_measurements(
-                        Measurement.COEFFICIENT_OF_DETERMINATION_SORTABILITY.values(
+                        measurements=Measurement.COEFFICIENT_OF_DETERMINATION_SORTABILITY.values(
                             runs=of_mechanism
                         )
                         .dropna()
@@ -661,7 +661,8 @@ class BenchmarkReport:
                 if rows:
                     sections.append(
                         ReportSection(
-                            heading=f"{heading}, {title}", table=ExperimentsTable(rows)
+                            heading=f"{heading}, {title}",
+                            table=ExperimentsTable(experiments=rows),
                         )
                     )
         tests = self.paired_tests()
@@ -669,7 +670,7 @@ class BenchmarkReport:
             sections.append(
                 ReportSection(
                     heading="Paired tests, assumptions hold",
-                    table=ExperimentsTable(tests),
+                    table=ExperimentsTable(experiments=tests),
                     reported_decimals=4,
                 )
             )
@@ -678,7 +679,7 @@ class BenchmarkReport:
             sections.append(
                 ReportSection(
                     heading="Sortability of the continuous datasets",
-                    table=ExperimentsTable(sortability),
+                    table=ExperimentsTable(experiments=sortability),
                 )
             )
         return sections
@@ -690,7 +691,8 @@ class BenchmarkReport:
         path.write_text(
             "\n\n".join(
                 TypstRenderer(
-                    section.table, reported_decimals=section.reported_decimals
+                    experiments_table=section.table,
+                    reported_decimals=section.reported_decimals,
                 ).render_figure(caption=section.heading)
                 for section in self.sections()
             )

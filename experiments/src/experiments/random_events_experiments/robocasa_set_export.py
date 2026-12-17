@@ -35,11 +35,13 @@ from semantic_digital_twin.adapters.robocasa_dataset.loader import (
     RoboCasaDatasetLoader,
 )
 from semantic_digital_twin.adapters.robocasa_dataset.region_extraction import (
+    GripperExclusionZoneData,
     GripperExclusionZoneReader,
     PlacementSamplerRegion,
     PlacementSamplerRegionReader,
 )
 from semantic_digital_twin.datastructures.variables import SpatialVariables
+from semantic_digital_twin.world import World
 from krrood_spatial_math.spatial_types import Point3Dimensional
 
 ALL_LAYOUTS_AND_STYLES = -3
@@ -95,7 +97,7 @@ the gripper away from.
 """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AttachedPlacementRegion(ExperimentResult):
     """
     One placement region attached to a task's world as a Region, with the summary
@@ -138,7 +140,7 @@ class AttachedPlacementRegion(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PlacementRegionAttacher:
     """
     Reads the placement regions a set of RoboCasa tasks resolve and attaches each as a
@@ -157,11 +159,11 @@ class PlacementRegionAttacher:
         loader = RoboCasaDatasetLoader()
         records = []
         for task_name in self.task_names:
-            records.extend(self.run_task(loader, task_name))
+            records.extend(self.run_task(loader=loader, task_name=task_name))
         return records
 
     def run_task(
-        self, loader: RoboCasaDatasetLoader, task_name: str
+        self, *, loader: RoboCasaDatasetLoader, task_name: str
     ) -> list[AttachedPlacementRegion]:
         """
         :param loader: Loader used to build the task's environment and parse its world.
@@ -177,12 +179,16 @@ class PlacementRegionAttacher:
         region_data = PlacementSamplerRegionReader().read_all(
             environment=environment, name_prefix=task_name
         )
-        records = [self.attach(task.world, data) for data in region_data]
+        records = [
+            self.attach(world=task.world, region_data=data) for data in region_data
+        ]
         environment.close()
         return records
 
     @staticmethod
-    def attach(world, region_data: PlacementSamplerRegion) -> AttachedPlacementRegion:
+    def attach(
+        *, world: World, region_data: PlacementSamplerRegion
+    ) -> AttachedPlacementRegion:
         """
         :param world: The task's world to attach the region to.
         :param region_data: The region to attach.
@@ -201,7 +207,7 @@ class PlacementRegionAttacher:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PlacementRegionFidelity(ExperimentResult):
     """
     How closely a placement region's axis-aligned random_events representation matches
@@ -245,7 +251,7 @@ class PlacementRegionFidelity(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PlacementRegionFidelityMeasurer:
     """
     Measures how faithfully an axis-aligned random_events representation captures the
@@ -265,11 +271,11 @@ class PlacementRegionFidelityMeasurer:
         loader = RoboCasaDatasetLoader()
         records = []
         for task_name in self.task_names:
-            records.extend(self.run_task(loader, task_name))
+            records.extend(self.run_task(loader=loader, task_name=task_name))
         return records
 
     def run_task(
-        self, loader: RoboCasaDatasetLoader, task_name: str
+        self, *, loader: RoboCasaDatasetLoader, task_name: str
     ) -> list[PlacementRegionFidelity]:
         """
         :param loader: Loader used to build the task's environment.
@@ -284,12 +290,12 @@ class PlacementRegionFidelityMeasurer:
         region_data = PlacementSamplerRegionReader().read_all(
             environment=environment, name_prefix=task_name
         )
-        records = [self.measure(data) for data in region_data]
+        records = [self.measure(region=data) for data in region_data]
         environment.close()
         return records
 
     @staticmethod
-    def measure(region: PlacementSamplerRegion) -> PlacementRegionFidelity:
+    def measure(*, region: PlacementSamplerRegion) -> PlacementRegionFidelity:
         """
         :param region: The placement region to measure the fidelity of.
         :return: The region's random_events representation size and its intersection
@@ -356,7 +362,7 @@ class PlacementRegionFidelityMeasurer:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AttachedForbiddenZone(ExperimentResult):
     """
     One gripper exclusion zone attached to a task's world as a Region, with the summary
@@ -394,7 +400,7 @@ class AttachedForbiddenZone(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ForbiddenZoneAttacher:
     """
     Reads the gripper exclusion zones a set of RoboCasa tasks' success conditions
@@ -414,11 +420,14 @@ class ForbiddenZoneAttacher:
         loader = RoboCasaDatasetLoader()
         records = []
         for task_name, zones in self.task_zones.items():
-            records.extend(self.run_task(loader, task_name, zones))
+            records.extend(
+                self.run_task(loader=loader, task_name=task_name, zones=zones)
+            )
         return records
 
     def run_task(
         self,
+        *,
         loader: RoboCasaDatasetLoader,
         task_name: str,
         zones: list[tuple[str, float]],
@@ -437,8 +446,8 @@ class ForbiddenZoneAttacher:
         task = loader.load_task_from_environment(environment=environment)
         records = [
             self.attach(
-                task.world,
-                GripperExclusionZoneReader.read(
+                world=task.world,
+                zone_data=GripperExclusionZoneReader.read(
                     environment=environment,
                     name_prefix=task_name,
                     object_name=object_name,
@@ -451,7 +460,9 @@ class ForbiddenZoneAttacher:
         return records
 
     @staticmethod
-    def attach(world, zone_data) -> AttachedForbiddenZone:
+    def attach(
+        *, world: World, zone_data: GripperExclusionZoneData
+    ) -> AttachedForbiddenZone:
         """
         :param world: The task's world to attach the zone to.
         :param zone_data: The zone to attach.
@@ -468,7 +479,7 @@ class ForbiddenZoneAttacher:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class JointOpennessInterval(ExperimentResult):
     """
     The physical range of a fixture's door joint, with the sub intervals of it RoboCasa
@@ -533,7 +544,7 @@ class JointOpennessInterval(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ScalarStateExporter:
     """
     Exports the physical open and closed intervals of the door joints a set of RoboCasa
@@ -552,11 +563,11 @@ class ScalarStateExporter:
         loader = RoboCasaDatasetLoader()
         records = []
         for task_name in self.task_names:
-            records.extend(self.export_task(loader, task_name))
+            records.extend(self.export_task(loader=loader, task_name=task_name))
         return records
 
     def export_task(
-        self, loader: RoboCasaDatasetLoader, task_name: str
+        self, *, loader: RoboCasaDatasetLoader, task_name: str
     ) -> list[JointOpennessInterval]:
         """
         :param loader: Loader used to build the task's environment.
@@ -570,7 +581,12 @@ class ScalarStateExporter:
         )
         fixture = environment.fxtr
         records = [
-            self.joint_interval_of(environment, task_name, fixture, joint_name)
+            self.joint_interval_of(
+                environment=environment,
+                task_name=task_name,
+                fixture=fixture,
+                joint_name=joint_name,
+            )
             for joint_name in fixture.door_joint_names
         ]
         environment.close()
@@ -578,7 +594,7 @@ class ScalarStateExporter:
 
     @staticmethod
     def joint_interval_of(
-        environment, task_name: str, fixture, joint_name: str
+        *, environment: Any, task_name: str, fixture: Any, joint_name: str
     ) -> JointOpennessInterval:
         """
         :param environment: The scene the fixture was resolved in.
@@ -627,7 +643,7 @@ class StateValueKind(enum.Enum):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class DiscreteFixtureState(ExperimentResult):
     """
     One entry of a fixture's device state, as returned by its own ``get_state``.
@@ -659,7 +675,7 @@ class DiscreteFixtureState(ExperimentResult):
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SymbolicStateExporter:
     """
     Exports the discrete device state a set of RoboCasa tasks' fixtures resolve.
@@ -678,11 +694,15 @@ class SymbolicStateExporter:
         loader = RoboCasaDatasetLoader()
         records = []
         for task_name, attribute_name in self.task_fixture_attribute.items():
-            records.extend(self.export_task(loader, task_name, attribute_name))
+            records.extend(
+                self.export_task(
+                    loader=loader, task_name=task_name, attribute_name=attribute_name
+                )
+            )
         return records
 
     def export_task(
-        self, loader: RoboCasaDatasetLoader, task_name: str, attribute_name: str
+        self, *, loader: RoboCasaDatasetLoader, task_name: str, attribute_name: str
     ) -> list[DiscreteFixtureState]:
         """
         :param loader: Loader used to build the task's environment.
@@ -697,16 +717,23 @@ class SymbolicStateExporter:
             style_id=ALL_LAYOUTS_AND_STYLES,
         )
         fixture = getattr(environment, attribute_name)
-        state = self.flatten(self.state_of(fixture, environment))
+        state = self.flatten(
+            state=self.state_of(fixture=fixture, environment=environment)
+        )
         records = [
-            self.classify(task_name, type(fixture).__name__, key, value)
+            self.classify(
+                task_name=task_name,
+                fixture_type=type(fixture).__name__,
+                state_key=key,
+                value=value,
+            )
             for key, value in state.items()
         ]
         environment.close()
         return records
 
     @staticmethod
-    def state_of(fixture, environment) -> dict[str, Any]:
+    def state_of(*, fixture: Any, environment: Any) -> dict[str, Any]:
         """
         A fixture's ``get_state`` does not take the same parameters everywhere in
         RoboCasa: some read the scene they were resolved in, most do not need it.
@@ -721,7 +748,7 @@ class SymbolicStateExporter:
         return fixture.get_state()
 
     @classmethod
-    def flatten(cls, state: dict[Any, Any], prefix: str = "") -> dict[str, Any]:
+    def flatten(cls, *, state: dict[Any, Any], prefix: str = "") -> dict[str, Any]:
         """
         :param state: A fixture's state dictionary, possibly nested (for instance one
             entry per slot of a multi slot appliance).
@@ -733,14 +760,14 @@ class SymbolicStateExporter:
         for key, value in state.items():
             path = f"{prefix}.{key}" if prefix else str(key)
             if isinstance(value, dict):
-                flattened.update(cls.flatten(value, path))
+                flattened.update(cls.flatten(state=value, prefix=path))
             else:
                 flattened[path] = value
         return flattened
 
     @staticmethod
     def classify(
-        task_name: str, fixture_type: str, state_key: str, value: Any
+        *, task_name: str, fixture_type: str, state_key: str, value: Any
     ) -> DiscreteFixtureState:
         """
         :param task_name: Task the fixture belongs to.
@@ -807,8 +834,10 @@ def main() -> None:
     write_manifest(placements, output_directory, "placement_regions.json")
     print(f"attached {len(placements)} placement regions")
     print(
-        TypstRenderer(ExperimentsTable(placements)).render_figure(
-            "Placement regions RoboCasa resolved for the surveyed tasks, attached to "
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=placements)
+        ).render_figure(
+            caption="Placement regions RoboCasa resolved for the surveyed tasks, attached to "
             "each task's world as semantic_digital_twin Regions."
         )
     )
@@ -821,8 +850,10 @@ def main() -> None:
     )
     print(f"measured {len(placement_fidelity)} placement region fidelities")
     print(
-        TypstRenderer(ExperimentsTable(placement_fidelity)).render_figure(
-            "Intersection over union between each placement region's oriented "
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=placement_fidelity)
+        ).render_figure(
+            caption="Intersection over union between each placement region's oriented "
             "footprint and its axis-aligned random_events representation, for the "
             "surveyed tasks."
         )
@@ -832,8 +863,10 @@ def main() -> None:
     write_manifest(forbidden_zones, output_directory, "forbidden_zones.json")
     print(f"attached {len(forbidden_zones)} forbidden zones")
     print(
-        TypstRenderer(ExperimentsTable(forbidden_zones)).render_figure(
-            "Gripper exclusion zones RoboCasa's success conditions resolved for the "
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=forbidden_zones)
+        ).render_figure(
+            caption="Gripper exclusion zones RoboCasa's success conditions resolved for the "
             "surveyed tasks, attached to each task's world as semantic_digital_twin "
             "Regions."
         )
@@ -843,8 +876,10 @@ def main() -> None:
     write_manifest(joint_intervals, output_directory, "joint_openness.json")
     print(f"wrote {len(joint_intervals)} joint openness intervals")
     print(
-        TypstRenderer(ExperimentsTable(joint_intervals)).render_figure(
-            "Physical open and closed intervals of the door joints RoboCasa resolved "
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=joint_intervals)
+        ).render_figure(
+            caption="Physical open and closed intervals of the door joints RoboCasa resolved "
             "for the surveyed tasks."
         )
     )
@@ -855,8 +890,10 @@ def main() -> None:
     write_manifest(device_states, output_directory, "discrete_state.json")
     print(f"wrote {len(device_states)} discrete device state entries")
     print(
-        TypstRenderer(ExperimentsTable(device_states)).render_figure(
-            "Discrete device state RoboCasa resolved for the surveyed tasks."
+        TypstRenderer(
+            experiments_table=ExperimentsTable(experiments=device_states)
+        ).render_figure(
+            caption="Discrete device state RoboCasa resolved for the surveyed tasks."
         )
     )
 

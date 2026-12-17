@@ -33,7 +33,7 @@ generator itself wrote.
 # %% what a run reports about itself
 
 
-@dataclass
+@dataclass(kw_only=True)
 class GeneratorStarted:
     """
     The generator of one package, about to run.
@@ -45,7 +45,7 @@ class GeneratorStarted:
     """
 
     @classmethod
-    def from_line(cls, line: str) -> GeneratorStarted | None:
+    def from_line(cls, *, line: str) -> GeneratorStarted | None:
         """
         Read a report back from a line of this run's output.
 
@@ -54,7 +54,7 @@ class GeneratorStarted:
         """
         if not line.startswith(LINE_PREFIX):
             return None
-        return cls(line[len(LINE_PREFIX) :].strip())
+        return cls(package_name=line[len(LINE_PREFIX) :].strip())
 
     def to_line(self) -> str:
         """
@@ -92,7 +92,10 @@ def run_generator(generator: Path) -> None:
     :param generator: The package's ``generate_orm.py``.
     """
     if is_progress_wanted():
-        print(GeneratorStarted(generator.parents[1].name).to_line(), flush=True)
+        print(
+            GeneratorStarted(package_name=generator.parents[1].name).to_line(),
+            flush=True,
+        )
     with chdir(generator.parent), restored_root_logging():
         runpy.run_path(str(generator), run_name="__main__")
     # The interfaces are deleted before a build, so this one is a file that did not

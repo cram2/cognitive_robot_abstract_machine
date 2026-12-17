@@ -65,10 +65,12 @@ def test_marker_marks_the_text_it_occurs_in():
     A suite writes its measure as part of a longer name, so a marker marks whatever text
     it occurs in rather than only the text it equals.
     """
-    marker = GeometryMarker("norm", PredicateGeometry.EUCLIDEAN_DISC)
+    marker = GeometryMarker(
+        source_text="norm", geometry=PredicateGeometry.EUCLIDEAN_DISC
+    )
 
-    assert marker.marks("np.linalg.norm")
-    assert not marker.marks("np.linalg.det")
+    assert marker.marks(written_as="np.linalg.norm")
+    assert not marker.marks(written_as="np.linalg.det")
 
 
 def test_predicate_over_a_finite_domain_is_represented_exactly():
@@ -76,7 +78,9 @@ def test_predicate_over_a_finite_domain_is_represented_exactly():
     A discrete predicate holds on a set of states rather than a region, so no shape is
     approximated and the representation captures all of it.
     """
-    geometry = RoboCasaPredicateGeometry().geometry_of(proposition("OU.door_is_open"))
+    geometry = RoboCasaPredicateGeometry().geometry_of(
+        proposition=proposition("OU.door_is_open")
+    )
 
     assert geometry is PredicateGeometry.SYMBOLIC
     assert geometry.intersection_over_union == 1.0
@@ -88,7 +92,7 @@ def test_threshold_on_a_three_dimensional_distance_is_a_ball():
     of the box representing it.
     """
     geometry = RoboCasaPredicateGeometry().geometry_of(
-        proposition("OU.gripper_obj_far", kind=PredicateKind.CONTINUOUS)
+        proposition=proposition("OU.gripper_obj_far", kind=PredicateKind.CONTINUOUS)
     )
 
     assert geometry is PredicateGeometry.EUCLIDEAN_BALL
@@ -101,7 +105,7 @@ def test_threshold_on_a_horizontal_distance_is_a_disc():
     which fills more of its bounding box than a ball does of its own.
     """
     geometry = RoboCasaPredicateGeometry().geometry_of(
-        proposition("np.linalg.norm", kind=PredicateKind.CONTINUOUS)
+        proposition=proposition("np.linalg.norm", kind=PredicateKind.CONTINUOUS)
     )
 
     assert geometry is PredicateGeometry.EUCLIDEAN_DISC
@@ -114,7 +118,9 @@ def test_bound_taken_per_axis_is_represented_exactly():
     as one loses nothing.
     """
     geometry = RoboCasaPredicateGeometry().geometry_of(
-        proposition("OU.obj_fixture_bbox_min_dist", kind=PredicateKind.CONTINUOUS)
+        proposition=proposition(
+            "OU.obj_fixture_bbox_min_dist", kind=PredicateKind.CONTINUOUS
+        )
     )
 
     assert geometry is PredicateGeometry.AXIS_ALIGNED
@@ -130,13 +136,17 @@ def test_unrecognised_predicate_is_assigned_no_shape():
 
     assert (
         vocabulary.geometry_of(
-            proposition("some.unknown.measure", kind=PredicateKind.CONTINUOUS)
+            proposition=proposition(
+                "some.unknown.measure", kind=PredicateKind.CONTINUOUS
+            )
         )
         is PredicateGeometry.UNCLASSIFIED
     )
     assert (
         vocabulary.geometry_of(
-            proposition("some.unknown.check", kind=PredicateKind.UNCLASSIFIED)
+            proposition=proposition(
+                "some.unknown.check", kind=PredicateKind.UNCLASSIFIED
+            )
         )
         is PredicateGeometry.UNCLASSIFIED
     )
@@ -152,7 +162,7 @@ def test_vocabulary_of_no_suite_establishes_no_shape():
 
     assert (
         vocabulary.geometry_of(
-            proposition("OU.gripper_obj_far", kind=PredicateKind.CONTINUOUS)
+            proposition=proposition("OU.gripper_obj_far", kind=PredicateKind.CONTINUOUS)
         )
         is PredicateGeometry.UNCLASSIFIED
     )

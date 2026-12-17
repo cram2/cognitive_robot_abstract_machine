@@ -18,6 +18,7 @@ from rclpy.action import ActionServer
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from robokudo_msgs.action import Query
+from krrood.patterns.called_positionally import called_positionally
 from robokudo_msgs.msg import ObjectDesignator
 from std_msgs.msg import Header
 
@@ -27,7 +28,7 @@ Action this pipeline answers queries on.
 """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CannedDetectionPipeline:
     """
     Answers every query with the same single object.
@@ -59,6 +60,7 @@ class CannedDetectionPipeline:
     def __post_init__(self):
         ActionServer(self.node, Query, QUERY_ACTION_NAME, self.answer_query)
 
+    @called_positionally
     def answer_query(self, goal_handle) -> Query.Result:
         """
         Report the configured object, whatever was asked for.
@@ -81,10 +83,7 @@ class CannedDetectionPipeline:
 
 def main() -> None:
     """
-    Serve queries until interrupted.
-
-    SIGINT stops the executor rather than raising out of the spin, so the process exits
-    cleanly when the test that launched it is done.
+    Serve queries until SIGINT ends the process.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -106,7 +105,7 @@ def main() -> None:
     )
     executor = SingleThreadedExecutor()
     executor.add_node(node)
-    signal.signal(signal.SIGINT, lambda signal_number, frame: executor.shutdown())
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
     executor.spin()
 
 

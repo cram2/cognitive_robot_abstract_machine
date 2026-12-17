@@ -188,7 +188,7 @@ def learned_structure(
         for column in rows.columns
     ]
     graph = FastCausalInferenceStructureLearner().learn(
-        rows, nodes, DomainCausalKnowledge()
+        rows=rows, nodes=nodes, domain_knowledge=DomainCausalKnowledge()
     )
     class_diagram = ClassDiagram(classes=[clazz])
     owner = class_diagram.get_wrapped_class(clazz=clazz)
@@ -214,7 +214,10 @@ def learned_structure(
     )
     return {
         clazz: LearnedCausalStructure(
-            relations, nodes, rows, graph_class=AncestralGraph
+            relations=relations,
+            nodes=nodes,
+            training_rows=rows,
+            graph_class=AncestralGraph,
         )
     }
 
@@ -234,14 +237,16 @@ def recorded_tremor_registry() -> CausalCircuitRegistry:
     circuit = StratifiedLearning(
         variables=[variable.name for variable in causes],
         method=JointProbabilityTree(),
-    ).fit(rows, variables)
+    ).fit(data=rows, variables=variables)
     return CausalCircuitRegistry(
         circuits={
             PourWithRecordedTremor: CausalCircuit.from_probabilistic_circuit(
-                circuit,
-                MarginalDeterminismTreeNode.from_variable_order(causes),
-                causes,
-                [by_name["PourWithRecordedTremor.spill"]],
+                circuit=circuit,
+                marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+                    causal_variables=causes
+                ),
+                causal_variables=causes,
+                effect_variables=[by_name["PourWithRecordedTremor.spill"]],
             )
         }
     )
@@ -254,12 +259,8 @@ def recorded_tremor_query(
     :param declares_the_nozzle: Whether the nozzle is marked ``confounder``.
     :return: Does the speed cause the spill?
     """
-    query = a(PourWithRecordedTremor)(
-        nozzle=confounder if declares_the_nozzle else ...,
-        tremor=...,
-        speed=cause,
-        spill=...,
-    )
+    declared = {"nozzle": confounder} if declares_the_nozzle else {}
+    query = a(PourWithRecordedTremor)(speed=cause, **declared)
     query.causes_effect(query.spill == 1)
     return query
 
@@ -268,7 +269,7 @@ def hidden_tremor_query() -> Match[PourWithHiddenTremor]:
     """
     :return: Does the speed cause the spill, the tremor unrecorded?
     """
-    query = a(PourWithHiddenTremor)(nozzle=..., speed=cause, spill=...)
+    query = a(PourWithHiddenTremor)(speed=cause)
     query.causes_effect(query.spill == 1)
     return query
 
@@ -370,7 +371,7 @@ def test_every_possible_ancestor_of_the_effect_is_a_possible_cause():
     """
     Every possible ancestor of the effect is a possible cause.
     """
-    query = a(PourWithRecordedTremor)(nozzle=..., tremor=..., speed=..., spill=...)
+    query = a(PourWithRecordedTremor)
     query.causes_effect(query.spill == 1)
     backend = ProbabilisticBackend(
         causal_structures=learned_structure(
@@ -432,7 +433,7 @@ def test_a_cause_linked_to_the_effect_only_by_a_hidden_confounder_is_no_possible
     """
     A cause linked to the effect only by a hidden confounder is no possible cause.
     """
-    query = a(PourWithHiddenTremor)(nozzle=..., speed=..., spill=...)
+    query = a(PourWithHiddenTremor)
     query.causes_effect(query.spill == 1)
     backend = ProbabilisticBackend(
         causal_structures=learned_structure(
@@ -498,7 +499,7 @@ def structure_of_pours(
     structure = RelationalCausalStructureLearner(
         class_diagram=ClassDiagram(classes=[ConfoundedPour, PouredDrop]),
         learner=FastCausalInferenceStructureLearner(),
-    ).learn(circuit, pours)
+    ).learn(circuit=circuit, instances=pours)
     return circuit, structure
 
 
@@ -516,9 +517,7 @@ def spill_query() -> Match[ConfoundedPour]:
     """
     :return: Does the speed cause the first drop to spill?
     """
-    query = a(ConfoundedPour)(
-        nozzle=..., tremor=..., speed=cause, drops=[a(PouredDrop)(spilled=...)]
-    )
+    query = a(ConfoundedPour)(speed=cause, drops=[a(PouredDrop)])
     query.causes_effect(query.drops[0].spilled == 1)
     return query
 
@@ -659,6 +658,6 @@ def test_an_example_to_part_check_is_refused_with_a_learner_per_scope():
             class_diagram=ClassDiagram(classes=[ConfoundedPour, PouredDrop]),
             learner=FastCausalInferenceStructureLearner(),
             example_to_part_check=ExampleToPartCheck(),
-        ).learn(circuit, pours)
+        ).learn(circuit=circuit, instances=pours)
 
     assert refusal.value.kind is KnowledgeKind.EXAMPLE_TO_PART_CHECK

@@ -6,11 +6,8 @@ in, shared by every process of the run.
 from __future__ import annotations
 
 # %% imports
-import json
 from dataclasses import dataclass
 from pathlib import Path
-
-from krrood.adapters.json_serializer import from_json, to_json
 
 from experiments.circuit_learning.records import BenchmarkRun, RunRecord
 from experiments.experiment_definitions import ExperimentDatabase
@@ -40,8 +37,9 @@ class BenchmarkDatabase(ExperimentDatabase):
 @dataclass(kw_only=True)
 class TrainedCircuitFiles:
     """
-    The circuits training runs learned, one JSON file per run, kept for the runs that
-    measure their queries.
+    The circuits training runs learned, one database per run through the ORM of the
+    experiments, apart from the measurements, kept for the runs that measure their
+    queries.
     """
 
     directory: Path
@@ -52,25 +50,28 @@ class TrainedCircuitFiles:
     def path(self, *, training_run: BenchmarkRun) -> Path:
         """
         :param training_run: A training run.
-        :return: The file of the circuit it learned.
+        :return: The database of the circuit it learned.
         """
-        return self.directory / f"{training_run.key}.json"
+        return self.directory / f"{training_run.key}.sqlite"
 
     def write(
         self, *, training_run: BenchmarkRun, circuit: LayeredProbabilisticCircuit
     ) -> None:
         """
         :param training_run: The training run that learned the circuit.
-        :param circuit: The learned circuit, with host parameters.
+        :param circuit: The learned circuit, with host parameters. It replaces the
+            circuit an earlier attempt of the run stored.
         """
-        self.directory.mkdir(parents=True, exist_ok=True)
-        with self.path(training_run=training_run).open("w") as file:
-            json.dump(to_json(circuit), file)
+        path = self.path(training_run=training_run)
+        path.unlink(missing_ok=True)
+        ExperimentDatabase(path=path).store(records=[circuit])
 
     def read(self, *, training_run: BenchmarkRun) -> LayeredProbabilisticCircuit:
         """
         :param training_run: A training run that finished.
         :return: The circuit it learned.
         """
-        with self.path(training_run=training_run).open() as file:
-            return from_json(json.load(file))
+        [circuit] = ExperimentDatabase(
+            path=self.path(training_run=training_run)
+        ).stored(record_type=LayeredProbabilisticCircuit)
+        return circuit

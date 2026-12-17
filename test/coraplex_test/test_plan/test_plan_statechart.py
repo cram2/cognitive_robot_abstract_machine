@@ -333,7 +333,9 @@ def test_a_sent_plan_compiles_without_what_its_actions_read_to_expand(
     receiver = StatechartExecutor(
         context=StatechartContext(world=world), extensions=[MotionControl()]
     )
-    received = StatechartSentThroughJSON.received_in(sent, receiver.context).received
+    received = StatechartSentThroughJSON.received_in(
+        sent=sent, context=receiver.context
+    ).received
 
     receiver.compile(statechart=received)
 
@@ -348,7 +350,7 @@ def test_an_underspecified_node_is_sent_as_a_node_choosing_its_child(
     itself, and not the statement it is grounded from.
     """
     world, robot, extensions = pr2_apartment_context
-    node = StatementNode(statement=a(NavigateAction)(planar_goal_pose=...))
+    node = StatementNode(statement=a(NavigateAction))
 
     received = from_json(json.loads(json.dumps(to_json(node))))
 

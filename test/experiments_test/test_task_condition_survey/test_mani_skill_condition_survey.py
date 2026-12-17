@@ -111,7 +111,7 @@ def test_threshold_written_by_the_task_bounds_a_continuous_quantity():
     """
     vocabulary = ManiSkillPredicateVocabulary()
 
-    assert vocabulary.classify("self.agent.is_static") is PredicateKind.CONTINUOUS
+    assert vocabulary.classify(name="self.agent.is_static") is PredicateKind.CONTINUOUS
 
 
 def test_relation_named_without_a_threshold_states_a_finite_domain():
@@ -121,7 +121,7 @@ def test_relation_named_without_a_threshold_states_a_finite_domain():
     """
     vocabulary = ManiSkillPredicateVocabulary()
 
-    assert vocabulary.classify("self.agent.is_grasping") is PredicateKind.DISCRETE
+    assert vocabulary.classify(name="self.agent.is_grasping") is PredicateKind.DISCRETE
 
 
 def test_position_compared_against_another_quantity_is_continuous():
@@ -131,8 +131,8 @@ def test_position_compared_against_another_quantity_is_continuous():
     """
     vocabulary = ManiSkillPredicateVocabulary()
 
-    assert vocabulary.classify("self.box.pose.p") is PredicateKind.CONTINUOUS
-    assert vocabulary.classify("self.valve.qpos") is PredicateKind.CONTINUOUS
+    assert vocabulary.classify(name="self.box.pose.p") is PredicateKind.CONTINUOUS
+    assert vocabulary.classify(name="self.valve.qpos") is PredicateKind.CONTINUOUS
 
 
 # %% what shape those predicates describe
@@ -150,7 +150,7 @@ def shape_of(source: str, task_root: pathlib.Path) -> PredicateGeometry:
     """
     [condition] = read(source, task_root).values()
     [proposition] = condition.propositions()
-    return ManiSkillPredicateGeometry().geometry_of(proposition)
+    return ManiSkillPredicateGeometry().geometry_of(proposition=proposition)
 
 
 def test_distance_taken_over_a_whole_position_is_a_ball(tmp_path: pathlib.Path):

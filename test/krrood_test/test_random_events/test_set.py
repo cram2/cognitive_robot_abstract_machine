@@ -114,12 +114,6 @@ class SetTestCase(unittest.TestCase):
         s = Set.from_iterable(iterable=TestEnum)
         self.assertIsNotNone(s.__str__())
 
-    def test_hashmap(self):
-        a = SetElement.from_data(element="a", all_elements=str_set)
-        b = SetElement.from_data(element="b", all_elements=str_set)
-        s = Set.from_simple_sets(a, b)
-        self.assertEqual(s.hash_map, {hash(a): "a", hash(b): "b", hash("c"): "c"})
-
     def test_one_element_is_a_singleton(self):
         a = SetElement.from_data(element="a", all_elements=str_set)
         b = SetElement.from_data(element="b", all_elements=str_set)
@@ -177,5 +171,99 @@ def test_simple_sets_of_a_set_follow_its_elements():
     assert tuple(simple_set.element for simple_set in domain.simple_sets) == elements
 
 
+# %% the set element of a value
+
+
+def test_the_set_element_of_a_held_value_is_its_element():
+    domain = Set.from_iterable(iterable=("red", "green", "blue"))
+    element = domain.set_element_of(element="green")
+    assert element == SetElement.from_data(
+        element="green", all_elements=domain.all_elements
+    )
+
+
+def test_a_value_the_set_does_not_hold_has_no_set_element():
+    all_elements = ("red", "green", "blue")
+    domain = Set.from_simple_sets(
+        SetElement.from_data(element="red", all_elements=all_elements)
+    )
+    assert domain.set_element_of(element="green") is None
+
+
+def test_a_set_holding_an_empty_set_element_finds_its_other_elements():
+    all_elements = ("red", "green", "blue")
+    green = SetElement.from_data(element="green", all_elements=all_elements)
+    domain = Set.from_simple_sets(
+        SetElement.from_data(element=None, all_elements=all_elements), green
+    )
+    assert domain.set_element_of(element="green") == green
+    assert domain.set_element_of(element="blue") is None
+
+
+def test_a_set_from_values_that_include_none_holds_none_at_its_position():
+    domain = Set.from_iterable(iterable=(None, "red", "green"))
+    assert (
+        domain.set_element_of(element=None).element_index
+        == domain.element_indices[None]
+    )
+
+
+# %% elements with equal hashes
+
+
+def test_a_set_holds_elements_whose_hashes_are_equal():
+    assert hash(-1) == hash(-2)
+    domain = Set.from_iterable(iterable=(-2, -1))
+    assert [simple_set.element for simple_set in domain.simple_sets] == [-2, -1]
+
+
+def test_the_complement_of_an_element_holds_an_element_with_an_equal_hash():
+    element = SetElement.from_data(element=-1, all_elements=(-2, -1))
+    assert element.complement() == (
+        SetElement.from_data(element=-2, all_elements=(-2, -1)),
+    )
+
+
+def test_the_empty_set_element_has_no_element():
+    assert SetElement.from_data(element=None, all_elements=("red",)).element is None
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+# %% positions of elements
+
+
+def test_element_indices_hold_the_position_of_every_element():
+    assert Set.from_iterable(iterable=(-1, -2, "c")).element_indices == {
+        -1: 0,
+        -2: 1,
+        "c": 2,
+    }
+
+
+def test_a_set_element_knows_the_position_of_its_element():
+    all_elements = (-1, -2)
+    assert (
+        SetElement.from_data(element=-2, all_elements=all_elements).element_index == 1
+    )
+
+
+def test_the_empty_set_element_has_no_position():
+    assert SetElement.from_data(element=None, all_elements=(1, 2)).element_index == -1
+
+
+# %% equality of set elements over different elements
+
+
+def test_set_elements_at_the_same_position_of_other_elements_differ():
+    assert SetElement.from_data(
+        element="red", all_elements=("red", "green")
+    ) != SetElement.from_data(element="cat", all_elements=("cat", "dog"))
+
+
+def test_set_elements_of_equal_tuples_of_all_elements_are_equal():
+    assert SetElement.from_data(
+        element="green", all_elements=("red", "green")
+    ) == SetElement.from_data(element="green", all_elements=("red", "green"))

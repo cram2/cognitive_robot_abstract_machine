@@ -39,7 +39,7 @@ from krrood.entity_query_language.core.base_expressions import (
 )
 from krrood.entity_query_language.core.variable import Literal
 from krrood.entity_query_language.exceptions import (
-    SelectiveBackendCannotResolveEllipsisMatch,
+    StatedElementsBetweenEllipsesInPattern,
 )
 from krrood.entity_query_language.factories import (
     variable,
@@ -76,17 +76,15 @@ def test_nested_action():
 
     apple = Apple(name="apple", size=7)
 
-    prob_q = a(NestedAction)(
+    query = a(NestedAction)(
         obj=variable(Apple, domain=[apple]),
         pose=a(KRROODPose)(
-            position=a(KRROODPosition)(x=0.02, y=..., z=...),
-            orientation=a(KRROODOrientation)(
-                x=..., y=..., z=..., w=variable(float, domain=[0.0, 1.0])
-            ),
+            position=a(KRROODPosition)(x=0.02),
+            orientation=a(KRROODOrientation)(w=variable(float, domain=[0.0, 1.0])),
         ),
     )
 
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    parameters = UnderspecifiedParameters(statement=query)
     variables = parameters.variables
     names_of_actual_specified_parameters = [
         match.name_from_variable_access_path
@@ -119,34 +117,36 @@ def test_nested_action():
 
 def test_selective_query_multiple_backends(session, database):
 
-    p1 = KRROODPose(
+    first_pose = KRROODPose(
         position=KRROODPosition(x=1, y=0, z=0),
         orientation=KRROODOrientation(x=0, y=0, z=0, w=1),
     )
-    p2 = KRROODPose(
+    second_pose = KRROODPose(
         position=KRROODPosition(x=0, y=1, z=0),
         orientation=KRROODOrientation(x=0, y=0, z=0, w=1),
     )
 
-    python_domain = [p1, p2]
+    python_domain = [first_pose, second_pose]
 
-    daos = [to_dao(p1), to_dao(p2)]
+    daos = [to_dao(first_pose), to_dao(second_pose)]
     session.add_all(daos)
     session.commit()
     session_maker = sessionmaker(session.bind)
 
     pose_variable = variable(KRROODPose, python_domain)
 
-    q = an(
+    query = an(
         entity(pose_variable).where(
             pose_variable.position.x > 0.5,
         )
     )
 
-    result = list(q.evaluate(backend=EntityQueryLanguageBackend()))
+    result = list(query.evaluate(backend=EntityQueryLanguageBackend()))
     assert len(result) == 1
 
-    result = list(q.evaluate(backend=SQLAlchemyBackend(session_maker=session_maker)))
+    result = list(
+        query.evaluate(backend=SQLAlchemyBackend(session_maker=session_maker))
+    )
     assert len(result) == 1
 
 
@@ -175,16 +175,16 @@ def test_the_collections_of_objects_the_database_backend_returns_stay_readable(
 
 
 def test_probabilistic_backend_with_symbolic_expression():
-    prob_q = a(KRROODPosition)(x=..., y=..., z=variable(int, domain=[1, 2, 3]))
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    query = a(KRROODPosition)(z=variable(int, domain=[1, 2, 3]))
+    parameters = UnderspecifiedParameters(statement=query)
     assert parameters.variables["KRROODPosition.z"] == Symbolic(
         name="KRROODPosition.z", domain=Set.from_iterable(iterable=[1, 2, 3])
     )
 
 
 def test_underspecified_parameters_with_partly_symbolic_expression():
-    prob_q = a(KRROODPosition)(x=..., y=..., z=variable(int, domain=[1, 2, 3]))
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    query = a(KRROODPosition)(z=variable(int, domain=[1, 2, 3]))
+    parameters = UnderspecifiedParameters(statement=query)
     variables = parameters.variables
     assert len(variables) == 3
     assert variables["KRROODPosition.x"].domain == reals()
@@ -207,29 +207,29 @@ def test_underspecified_parameters_with_partly_symbolic_expression():
 
 
 def test_underspecified_parameters_with_full_symbolic_expression():
-    prob_q = variable(KRROODPosition, domain=[KRROODPosition(x=1, y=2, z=3)])
+    query = variable(KRROODPosition, domain=[KRROODPosition(x=1, y=2, z=3)])
 
     with pytest.raises(TypeError):
-        UnderspecifiedParameters(statement=prob_q)
+        UnderspecifiedParameters(statement=query)
 
 
 def test_underspecified_parameters_with_only_underspecified():
-    prob_q = a(KRROODPose)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
+    query = a(KRROODPose)(
+        position=a(KRROODPosition),
+        orientation=a(KRROODOrientation),
     )
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    parameters = UnderspecifiedParameters(statement=query)
     variables = parameters.variables
 
     assert len(variables) == 7
 
 
 def test_underspecified_parameters_with_only_literals():
-    prob_q = a(KRROODPose)(
+    query = a(KRROODPose)(
         position=KRROODPosition(x=1, y=2, z=3),
         orientation=KRROODOrientation(x=0, y=0, z=0, w=1),
     )
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    parameters = UnderspecifiedParameters(statement=query)
     variables = parameters.variables
 
     assert len(variables) == 7
@@ -238,31 +238,33 @@ def test_underspecified_parameters_with_only_literals():
 
 
 def test_enum_value_as_literal():
-    prob_q = an(EnumAction)(
+    query = an(EnumAction)(
         obj=Body(
             name="x",
         ),
         enum=TestEnum.OPTION_A,
     )
-    pm_backend = ProbabilisticBackend(number_of_samples=10)
-    values = list(prob_q.evaluate(backend=pm_backend))
+    probabilistic_backend = ProbabilisticBackend(number_of_samples=10)
+    values = list(query.evaluate(backend=probabilistic_backend))
     for value in values:
         assert value.enum == TestEnum.OPTION_A
 
 
 def test_probabilistic_query_backend():
-    prob_q = a(KRROODPose)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
+    query = a(KRROODPose)(
+        position=a(KRROODPosition),
         orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),
     )
-    prob_q.where(prob_q.position.x > 0.5)
+    query.where(query.position.x > 0.5)
 
-    pm_backend = ProbabilisticBackend(number_of_samples=10)
-    values = list(prob_q.evaluate(backend=pm_backend))
+    probabilistic_backend = ProbabilisticBackend(number_of_samples=10)
+    values = list(query.evaluate(backend=probabilistic_backend))
     for value in values:
         assert value.position.x > 0.5
 
-    assert pm_backend.number_of_samples == len({v.position for v in values})
+    assert probabilistic_backend.number_of_samples == len(
+        {sampled_pose.position for sampled_pose in values}
+    )
 
 
 def test_generative_eql_backend():
@@ -270,16 +272,15 @@ def test_generative_eql_backend():
     The generative backend yields one atom for every pair of a type and a charge the
     condition admits.
     """
-    q = an(Atom)(
-        element=...,
+    query = an(Atom)(
         type=variable_from([0, 1, 2]),
         charge=variable_from([0.0, 1.0, 2.0]),
         timestamp=datetime.now(),
     )
     # No explicit resolve(): the subject variable is available as soon as the pattern is
     # specified, so where() can reference it directly.
-    q.where(q.type > q.charge)
-    results = list(q.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
+    query.where(query.type > query.charge)
+    results = list(query.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
     assert len(results) == 6
     for result in results:
         assert isinstance(result.element, Element)
@@ -300,7 +301,10 @@ def test_generative_backend_grounds_a_predicate_over_two_attributes_of_the_match
     results = list(position.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
 
     assert {(result.x, result.y) for result in results} == {
-        (x, y) for x in values for y in values if x > y
+        (x_coordinate, y_coordinate)
+        for x_coordinate in values
+        for y_coordinate in values
+        if x_coordinate > y_coordinate
     }
 
 
@@ -336,34 +340,102 @@ def test_generative_backend_grounds_a_comparison_of_an_attribute_of_the_match_wi
     assert results == []
 
 
-def test_selective_backend_rejects_match_with_ellipsis_attribute():
-    q = a(KRROODPosition)(x=..., y=1.0, z=2.0)
-    with pytest.raises(SelectiveBackendCannotResolveEllipsisMatch):
-        list(q.evaluate(backend=EntityQueryLanguageBackend()))
+def test_selective_backend_reads_an_unstated_attribute_as_any_value():
+    kept = [KRROODPosition(x=0.0, y=1.0, z=2.0), KRROODPosition(x=5.0, y=1.0, z=2.0)]
+    domain = [*kept, KRROODPosition(x=0.0, y=3.0, z=2.0)]
+    query = a(KRROODPosition)(y=1.0, z=2.0).from_(domain=domain)
+    assert list(query.evaluate(backend=EntityQueryLanguageBackend())) == kept
 
 
-def test_selective_backend_rejects_match_with_nested_ellipsis_attribute():
-    q = a(KRROODPose)(
-        position=a(KRROODPosition)(x=..., y=1.0, z=2.0),
-        orientation=KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0),
+def test_selective_backend_reads_a_nested_unstated_attribute_as_any_value():
+    orientation = KRROODOrientation(x=0.0, y=0.0, z=0.0, w=1.0)
+    kept = KRROODPose(
+        position=KRROODPosition(x=7.0, y=1.0, z=2.0), orientation=orientation
     )
-    with pytest.raises(SelectiveBackendCannotResolveEllipsisMatch):
-        list(q.evaluate(backend=EntityQueryLanguageBackend()))
-
-
-def test_selective_backend_rejects_match_with_ellipsis_element_in_plain_list():
-    q = a(KRROODPositions)(
-        positions=[KRROODPosition(x=1, y=2, z=3)],
-        some_strings=["a", ..., "c"],
+    dropped = KRROODPose(
+        position=KRROODPosition(x=7.0, y=3.0, z=2.0), orientation=orientation
     )
-    with pytest.raises(SelectiveBackendCannotResolveEllipsisMatch):
-        list(q.evaluate(backend=EntityQueryLanguageBackend()))
+    query = a(KRROODPose)(position=a(KRROODPosition)(y=1.0, z=2.0)).from_(
+        domain=[kept, dropped]
+    )
+    assert list(query.evaluate(backend=EntityQueryLanguageBackend())) == [kept]
+
+
+def test_selective_backend_reads_an_ellipsis_element_as_any_elements_at_its_place():
+    def positions(*, strings: list[str]) -> KRROODPositions:
+        return KRROODPositions(positions=[], some_strings=strings)
+
+    kept = [
+        positions(strings=["a", "c"]),
+        positions(strings=["a", "b", "c"]),
+        positions(strings=["a", "b", "x", "c"]),
+    ]
+    domain = [*kept, positions(strings=["b", "c"]), positions(strings=["a", "b"])]
+    query = a(KRROODPositions)(some_strings=["a", ..., "c"]).from_(domain=domain)
+    assert list(query.evaluate(backend=EntityQueryLanguageBackend())) == kept
+
+
+def positions_at_x_coordinates(*, x_coordinates: list[float]) -> KRROODPositions:
+    """
+    :param x_coordinates: The x coordinate of every position, in order.
+    :return: Positions with these x coordinates and no strings.
+    """
+    return KRROODPositions(
+        positions=[
+            KRROODPosition(x=x_coordinate, y=0.0, z=0.0)
+            for x_coordinate in x_coordinates
+        ],
+        some_strings=[],
+    )
+
+
+def test_selective_backend_reads_an_ellipsis_after_patterns_as_any_later_elements():
+    kept = [
+        positions_at_x_coordinates(x_coordinates=[1.0]),
+        positions_at_x_coordinates(x_coordinates=[1.0, 2.0, 3.0]),
+    ]
+    domain = [*kept, positions_at_x_coordinates(x_coordinates=[2.0, 1.0])]
+    query = a(KRROODPositions)(positions=[a(KRROODPosition)(x=1.0), ...]).from_(
+        domain=domain
+    )
+    assert list(query.evaluate(backend=EntityQueryLanguageBackend())) == kept
+
+
+def test_selective_backend_reads_an_ellipsis_before_patterns_as_any_earlier_elements():
+    kept = [
+        positions_at_x_coordinates(x_coordinates=[3.0]),
+        positions_at_x_coordinates(x_coordinates=[1.0, 2.0, 3.0]),
+    ]
+    domain = [*kept, positions_at_x_coordinates(x_coordinates=[3.0, 1.0])]
+    query = a(KRROODPositions)(positions=[..., a(KRROODPosition)(x=3.0)]).from_(
+        domain=domain
+    )
+    assert list(query.evaluate(backend=EntityQueryLanguageBackend())) == kept
+
+
+def test_selective_backend_needs_room_for_the_patterns_around_an_ellipsis():
+    kept = positions_at_x_coordinates(x_coordinates=[1.0, 1.0])
+    domain = [kept, positions_at_x_coordinates(x_coordinates=[1.0])]
+    query = a(KRROODPositions)(
+        positions=[
+            a(KRROODPosition)(x=1.0),
+            ...,
+            a(KRROODPosition)(x=1.0),
+        ]
+    ).from_(domain=domain)
+    assert list(query.evaluate(backend=EntityQueryLanguageBackend())) == [kept]
+
+
+def test_elements_between_two_ellipses_are_rejected():
+    query = a(KRROODPositions)(some_strings=[..., "b", ...])
+    with pytest.raises(StatedElementsBetweenEllipsesInPattern):
+        query.resolve()
 
 
 def test_selective_backend_accepts_match_without_ellipsis_attribute():
     apple = Apple(name="apple", size=7)
-    q = an(Apple)(name="apple", size=7).from_(domain=[apple])
-    assert list(q.evaluate(backend=EntityQueryLanguageBackend())) == [apple]
+    query = an(Apple)(name="apple", size=7).from_(domain=[apple])
+    assert list(query.evaluate(backend=EntityQueryLanguageBackend())) == [apple]
 
 
 # %% generated instances satisfy the pattern they were generated from
@@ -389,7 +461,7 @@ def rectangle_model() -> ProbabilisticCircuit:
     for rectangle_width, rectangle_height in RECTANGLE_SIDES:
         sides = ProductUnit(probabilistic_circuit=model)
         sides.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 DiracDeltaDistribution(
                     variable=width, location=rectangle_width, density_cap=1.0
                 ),
@@ -397,14 +469,16 @@ def rectangle_model() -> ProbabilisticCircuit:
             )
         )
         sides.add_subcircuit(
-            leaf(
+            subcircuit=leaf(
                 DiracDeltaDistribution(
                     variable=height, location=rectangle_height, density_cap=1.0
                 ),
                 model,
             )
         )
-        root.add_subcircuit(sides, np.log(1 / len(RECTANGLE_SIDES)))
+        root.add_subcircuit(
+            subcircuit=sides, log_weight=np.log(1 / len(RECTANGLE_SIDES))
+        )
     return model
 
 
@@ -412,7 +486,7 @@ def test_probabilistic_backend_rejects_samples_contradicting_a_derived_attribute
     rectangle_model,
 ):
     first_width, first_height = RECTANGLE_SIDES[0]
-    query = a(Rectangle)(width=..., height=..., area=first_width * first_height)
+    query = a(Rectangle)(area=first_width * first_height)
     backend = ProbabilisticBackend(
         number_of_samples=20,
         model_registry=DictRegistry(models={Rectangle: rectangle_model}),
@@ -585,13 +659,13 @@ def test_enumerating_backend_leaves_the_pattern_unchanged():
 def test_probabilistic_backend_leaves_the_pattern_unchanged(rectangle_model):
     first_width, first_height = RECTANGLE_SIDES[0]
     area = first_width * first_height
-    query = a(Rectangle)(width=..., height=..., area=area)
+    query = a(Rectangle)(area=area)
     backend = ProbabilisticBackend(
         number_of_samples=20,
         model_registry=DictRegistry(models={Rectangle: rectangle_model}),
     )
     list(query.evaluate(backend=backend))
-    assert query._kwargs_ == {"width": ..., "height": ..., "area": area}
+    assert query._kwargs_ == {"area": area, "width": ..., "height": ..., "layer": ...}
     assert [
         attribute_match.assigned_variable._value_
         for attribute_match in query._matches_with_variables_
@@ -618,7 +692,8 @@ def rectangle_backend(rectangle_model) -> ProbabilisticBackend:
 def test_probabilistic_backend_samples_bindings_with_their_log_likelihood(
     rectangle_backend,
 ):
-    query = a(Rectangle)(width=..., height=...)
+    query = a(Rectangle)
+    rectangle_backend.state_fields_to_generate(expression=query)
     width = query._find_assigned_variable_(access_path_name="Rectangle.width")
     height = query._find_assigned_variable_(access_path_name="Rectangle.height")
     rows = list(rectangle_backend.sample_bindings(expression=query))
@@ -634,7 +709,8 @@ def test_probabilistic_backend_samples_bindings_with_their_log_likelihood(
 def test_probabilistic_backend_computes_the_log_likelihood_of_given_bindings(
     rectangle_backend,
 ):
-    query = a(Rectangle)(width=..., height=...)
+    query = a(Rectangle)
+    rectangle_backend.state_fields_to_generate(expression=query)
     width = query._find_assigned_variable_(access_path_name="Rectangle.width")
     height = query._find_assigned_variable_(access_path_name="Rectangle.height")
     rectangle_width, rectangle_height = RECTANGLE_SIDES[1]
@@ -645,7 +721,8 @@ def test_probabilistic_backend_computes_the_log_likelihood_of_given_bindings(
 
 
 def test_bindings_the_model_cannot_produce_have_no_likelihood(rectangle_backend):
-    query = a(Rectangle)(width=..., height=...)
+    query = a(Rectangle)
+    rectangle_backend.state_fields_to_generate(expression=query)
     width = query._find_assigned_variable_(access_path_name="Rectangle.width")
     height = query._find_assigned_variable_(access_path_name="Rectangle.height")
     first_width, _ = RECTANGLE_SIDES[0]
@@ -659,7 +736,7 @@ def test_bindings_the_model_cannot_produce_have_no_likelihood(rectangle_backend)
 def test_a_sampled_row_is_a_role_of_the_operation_result_of_its_bindings(
     rectangle_backend,
 ):
-    query = a(Rectangle)(width=..., height=...)
+    query = a(Rectangle)
     row = next(rectangle_backend.sample_bindings(expression=query))
     assert isinstance(row.role_taker, OperationResult)
     assert Role.roles_for(

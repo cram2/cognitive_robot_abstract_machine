@@ -25,6 +25,7 @@ from krrood.patterns.classproperty import classproperty
 from krrood.random_events.variable import Variable
 from typing_extensions import Any, Iterable, Self, TypeVar
 
+from krrood.probabilistic_models.exceptions import ProbabilisticModelException
 from krrood.probabilistic_models.graph import DirectedAcyclicGraph, Graph
 from krrood.probabilistic_models.causal_structure.exceptions import (
     EquivalenceClassTooLarge,
@@ -107,7 +108,7 @@ class NodeLevel(StrEnum):
     """
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class GraphNode:
     """
     A node of a causal graph, standing for one variable.
@@ -142,7 +143,7 @@ class GraphNode:
         """
         return self.name < other.name
 
-    def variable_of_part(self, index: int) -> Variable:
+    def variable_of_part(self, *, index: int) -> Variable:
         """
         :param index: The position of one part in the collection.
         :return: The variable of that part's copy of the attribute, named
@@ -152,13 +153,13 @@ class GraphNode:
             parts.
         """
         if self.level is not NodeLevel.PART_ATTRIBUTE:
-            raise NotAPartAttribute(self)
+            raise NotAPartAttribute(node=self)
         return replace(
             self.variable,
             name=f"{self._part_variable_name_start}{index}{self._part_variable_name_end}",
         )
 
-    def part_index_of(self, variable_name: str) -> int | None:
+    def part_index_of(self, *, variable_name: str) -> int | None:
         """
         :param variable_name: The name of a query's variable.
         :return: The position of the part whose copy of the attribute the variable is,
@@ -189,7 +190,7 @@ class GraphNode:
         return "]." + self.name.split(f".{self.collection}.", 1)[1]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class GraphEdge:
     """
     An edge between two nodes, with what it shows at each end.
@@ -216,22 +217,32 @@ class GraphEdge:
     """
 
     @classmethod
-    def directed_edge(cls, parent: GraphNode, child: GraphNode) -> GraphEdge:
+    def directed_edge(cls, *, parent: GraphNode, child: GraphNode) -> GraphEdge:
         """
         :param parent: The cause.
         :param child: What it causes.
         :return: The edge ``parent → child``.
         """
-        return cls(parent, child, EdgeMark.TAIL, EdgeMark.ARROW)
+        return cls(
+            first=parent,
+            second=child,
+            mark_at_first=EdgeMark.TAIL,
+            mark_at_second=EdgeMark.ARROW,
+        )
 
     @classmethod
-    def undirected_edge(cls, first: GraphNode, second: GraphNode) -> GraphEdge:
+    def undirected_edge(cls, *, first: GraphNode, second: GraphNode) -> GraphEdge:
         """
         :param first: The node at one end.
         :param second: The node at the other end.
         :return: The edge ``first — second``, whose direction the data leaves open.
         """
-        return cls(first, second, EdgeMark.TAIL, EdgeMark.TAIL)
+        return cls(
+            first=first,
+            second=second,
+            mark_at_first=EdgeMark.TAIL,
+            mark_at_second=EdgeMark.TAIL,
+        )
 
     @classmethod
     def bidirected_edge(cls, *, first: GraphNode, second: GraphNode) -> GraphEdge:
@@ -241,7 +252,12 @@ class GraphEdge:
         :return: The edge ``first ↔ second``: neither causes the other, and a hidden
             variable causes both.
         """
-        return cls(first, second, EdgeMark.ARROW, EdgeMark.ARROW)
+        return cls(
+            first=first,
+            second=second,
+            mark_at_first=EdgeMark.ARROW,
+            mark_at_second=EdgeMark.ARROW,
+        )
 
     @classmethod
     def partially_directed_edge(
@@ -252,7 +268,12 @@ class GraphEdge:
         :param arrow_end: The node that does not cause the other.
         :return: The edge ``circle_end o→ arrow_end``.
         """
-        return cls(circle_end, arrow_end, EdgeMark.CIRCLE, EdgeMark.ARROW)
+        return cls(
+            first=circle_end,
+            second=arrow_end,
+            mark_at_first=EdgeMark.CIRCLE,
+            mark_at_second=EdgeMark.ARROW,
+        )
 
     @classmethod
     def nondirected_edge(cls, *, first: GraphNode, second: GraphNode) -> GraphEdge:
@@ -261,7 +282,12 @@ class GraphEdge:
         :param second: The node at the other end.
         :return: The edge ``first o–o second``, about which the data settles nothing.
         """
-        return cls(first, second, EdgeMark.CIRCLE, EdgeMark.CIRCLE)
+        return cls(
+            first=first,
+            second=second,
+            mark_at_first=EdgeMark.CIRCLE,
+            mark_at_second=EdgeMark.CIRCLE,
+        )
 
     @property
     def is_directed(self) -> bool:
@@ -371,7 +397,7 @@ class GraphEdge:
 # %% the directed acyclic graphs a causal graph stands for
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class ColliderPatternInCausalGraph:
     """
     Two nodes that both cause a third: ``first_parent → child ← second_parent``.
@@ -393,10 +419,23 @@ class ColliderPatternInCausalGraph:
     """
 
 
-@dataclass(eq=False)
-class MemberGraph(DirectedAcyclicGraph[GraphNode]):
+@dataclass(frozen=True, kw_only=True)
+class HiddenCommonCause:
     """
-    One of the directed acyclic graphs a causal graph stands for, over its nodes.
+    A hidden variable that causes the two ends of a bidirected edge and nothing else.
+    """
+
+    edge: GraphEdge
+    """
+    The bidirected edge it stands for.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class MemberGraph(DirectedAcyclicGraph[GraphNode | HiddenCommonCause]):
+    """
+    One of the directed acyclic graphs a causal graph stands for, over its nodes and the
+    hidden common causes it adds.
     """
 
     def copy(self) -> MemberGraph:
@@ -407,7 +446,7 @@ class MemberGraph(DirectedAcyclicGraph[GraphNode]):
         return MemberGraph(graph=self.graph.copy(), indices=dict(self.indices))
 
     def without_edges(
-        self, edges: Iterable[tuple[GraphNode, GraphNode]]
+        self, *, edges: Iterable[tuple[GraphNode, GraphNode]]
     ) -> MemberGraph:
         """
         :param edges: Edges of the graph, each as its parent and its child.
@@ -415,11 +454,13 @@ class MemberGraph(DirectedAcyclicGraph[GraphNode]):
         """
         result = self.copy()
         for parent, child in edges:
-            result.graph.remove_edge(self.index_of(parent), self.index_of(child))
+            result.graph.remove_edge(
+                self.index_of(node=parent), self.index_of(node=child)
+            )
         return result
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class NodeReference:
     """
     A graph node as a query's variable refers to it: a part attribute's template node
@@ -443,7 +484,7 @@ class NodeReference:
         """
         if self.part_index is None:
             return self.node.variable
-        return self.node.variable_of_part(self.part_index)
+        return self.node.variable_of_part(index=self.part_index)
 
 
 # %% the graph
@@ -465,7 +506,7 @@ class CausalGraphJSONKey(StrEnum):
     """
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, kw_only=True)
 class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
     """
     A graph over the variables of a model whose edges show at each end what the data
@@ -494,9 +535,9 @@ class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
         :param edges: Edges to add between the graph's nodes and those.
         :raises UnknownGraphNode: If an edge joins a node the graph then lacks.
         """
-        self.add_nodes_from(nodes)
+        self.add_nodes_from(nodes=nodes)
         for edge in edges:
-            self.add_edge(edge)
+            self.add_edge(edge=edge)
 
     @classproperty
     def is_closed_under_union(cls) -> bool:
@@ -506,15 +547,17 @@ class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
         """
         return True
 
-    def add_edge(self, edge: GraphEdge) -> None:
+    def add_edge(self, *, edge: GraphEdge) -> None:
         """
         :param edge: An edge between two of the graph's nodes.
         :raises UnknownGraphNode: If the graph lacks one of them.
         """
         for node in (edge.first, edge.second):
             if node not in self.indices:
-                raise UnknownGraphNode(node.name, self.node_names)
-        self.graph.add_edge(self.index_of(edge.first), self.index_of(edge.second), edge)
+                raise UnknownGraphNode(name=node.name, known_names=self.node_names)
+        self.graph.add_edge(
+            self.index_of(node=edge.first), self.index_of(node=edge.second), edge
+        )
 
     def edges(self) -> list[GraphEdge]:
         """
@@ -522,7 +565,7 @@ class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
         """
         return self.graph.edges()
 
-    def node(self, name: str) -> GraphNode:
+    def node(self, *, name: str) -> GraphNode:
         """
         :param name: The name of a node's variable.
         :return: The node.
@@ -531,9 +574,9 @@ class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
         for node in self.nodes():
             if node.name == name:
                 return node
-        raise UnknownGraphNode(name, self.node_names)
+        raise UnknownGraphNode(name=name, known_names=self.node_names)
 
-    def reference_of(self, variable_name: str) -> NodeReference | None:
+    def reference_of(self, *, variable_name: str) -> NodeReference | None:
         """
         :param variable_name: The name of a query's variable.
         :return: The node the variable stands for, with the part's position for one
@@ -541,10 +584,10 @@ class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
         """
         for node in self.nodes():
             if node.name == variable_name:
-                return NodeReference(node)
-            part_index = node.part_index_of(variable_name)
+                return NodeReference(node=node)
+            part_index = node.part_index_of(variable_name=variable_name)
             if part_index is not None:
-                return NodeReference(node, part_index)
+                return NodeReference(node=node, part_index=part_index)
         return None
 
     @property
@@ -577,7 +620,7 @@ class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
         )
         return graph
 
-    def edge_between(self, first: GraphNode, second: GraphNode) -> GraphEdge | None:
+    def edge_between(self, *, first: GraphNode, second: GraphNode) -> GraphEdge | None:
         """
         :param first: A node.
         :param second: Another node.
@@ -594,14 +637,30 @@ class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
         :param second: Another node.
         :return: Whether an edge joins them.
         """
-        return self.edge_between(first, second) is not None
+        return self.edge_between(first=first, second=second) is not None
+
+    def induced_subgraph(self, *, names: list[str]) -> Self:
+        """
+        :param names: Names of nodes of the graph.
+        :return: The graph over those nodes, in that order, with the edges between them.
+        :raises UnknownGraphNode: If a name is not a node's.
+        """
+        kept = set(names)
+        return type(self).from_edges(
+            nodes=[self.node(name=name) for name in names],
+            edges=[
+                edge
+                for edge in self.edges()
+                if {edge.first.name, edge.second.name} <= kept
+            ],
+        )
 
     def edges_at(self, *, node: GraphNode) -> list[GraphEdge]:
         """
         :param node: A node of the graph.
         :return: The edges with the node at one end.
         """
-        index = self.index_of(node)
+        index = self.index_of(node=node)
         return [edge for _, _, edge in self.graph.in_edges(index)] + [
             edge for _, _, edge in self.graph.out_edges(index)
         ]
@@ -637,10 +696,10 @@ MarkedGraphType = TypeVar("MarkedGraphType", bound=EdgeMarkedGraph)
 
 
 @dataclass(eq=False, kw_only=True)
-class CausalGraph(EdgeMarkedGraph):
+class GraphWithMembers(EdgeMarkedGraph, ABC):
     """
-    A causal graph: a directed acyclic graph, or the equivalence class of those the data
-    cannot tell apart, whose undirected edges any of them may orient either way.
+    A graph that stands for a list of directed acyclic graphs, its member graphs; a
+    subclass says which.
     """
 
     maximum_member_graphs: int = 1000
@@ -651,13 +710,72 @@ class CausalGraph(EdgeMarkedGraph):
 
     def possible_ancestors(self, *, node: GraphNode) -> set[GraphNode]:
         """
-        :return: The nodes with a directed path to it in at least one member graph.
+        :return: The nodes of the graph with a directed path to it in at least one
+            member graph.
         """
+        nodes = set(self.nodes())
         return {
             ancestor
             for member in self.member_graphs()
-            for ancestor in member.ancestors(node)
+            for ancestor in member.ancestors(node=node)
+            if ancestor in nodes
         }
+
+    def member_graphs(self) -> list[MemberGraph]:
+        """
+        :return: Every directed acyclic graph the graph stands for.
+        :raises EquivalenceClassTooLarge: If the graph stands for more than
+            :attr:`maximum_member_graphs` directed acyclic graphs.
+        :raises ProbabilisticModelException: The exception
+            :meth:`explain_missing_member_graphs` gives, if it stands for none.
+        """
+        if self.has_too_many_member_graphs:
+            raise EquivalenceClassTooLarge(
+                maximum_member_graphs=self.maximum_member_graphs
+            )
+        if not self.has_member_graphs:
+            raise self.explain_missing_member_graphs()
+        return self._member_graphs
+
+    @property
+    def has_member_graphs(self) -> bool:
+        """
+        :return: Whether the graph stands for at least one directed acyclic graph. A
+            graph learned from a finite sample may stand for none, for instance when its
+            directed edges already form a cycle.
+        """
+        return bool(self._member_graphs)
+
+    @property
+    def has_too_many_member_graphs(self) -> bool:
+        """
+        :return: Whether the graph stands for more than :attr:`maximum_member_graphs`
+            directed acyclic graphs, too many to list.
+        """
+        return len(self._member_graphs) > self.maximum_member_graphs
+
+    @property
+    @abstractmethod
+    def _member_graphs(self) -> list[MemberGraph]:
+        """
+        :return: The member graphs, each listed once, up to one more than
+            :attr:`maximum_member_graphs` of them; none if the graph stands for none.
+        """
+
+    @abstractmethod
+    def explain_missing_member_graphs(self) -> ProbabilisticModelException:
+        """
+        :return: The exception that says why the graph stands for no directed acyclic
+            graph.
+        """
+
+
+@dataclass(eq=False, kw_only=True)
+class CausalGraph(GraphWithMembers):
+    """
+    A causal graph: a directed acyclic graph, or the equivalence class of those the data
+    cannot tell apart, whose undirected edges any of them may orient either way.
+    """
 
     def unshielded_colliders(self) -> set[ColliderPatternInCausalGraph]:
         """
@@ -665,65 +783,54 @@ class CausalGraph(EdgeMarkedGraph):
             adjacent.
         """
         directed = MemberGraph()
-        directed.add_nodes_from(self.nodes())
+        directed.add_nodes_from(nodes=self.nodes())
         directed.add_edges_from(
-            (edge.parent, edge.child) for edge in self.edges() if edge.is_directed
+            edges=(
+                (edge.parent, edge.child) for edge in self.edges() if edge.is_directed
+            )
         )
-        return self.colliders_of(directed)
+        return self.colliders_of(directed=directed)
 
-    def colliders_of(self, directed: MemberGraph) -> set[ColliderPatternInCausalGraph]:
+    def colliders_of(
+        self, *, directed: MemberGraph
+    ) -> set[ColliderPatternInCausalGraph]:
         """
         :param directed: Directed edges over the graph's nodes.
         :return: Every collider among the directed edges whose two parents are not
             :meth:`adjacent` in this graph.
         """
         return {
-            ColliderPatternInCausalGraph(first_parent, child, second_parent)
+            ColliderPatternInCausalGraph(
+                first_parent=first_parent, child=child, second_parent=second_parent
+            )
             for child in directed.nodes()
             for first_parent, second_parent in itertools.combinations(
-                sorted(directed.predecessors(child)), 2
+                sorted(directed.predecessors(node=child)), 2
             )
             if not self.adjacent(first=first_parent, second=second_parent)
         }
 
-    def member_graphs(self) -> list[MemberGraph]:
-        """
-        :return: Every directed acyclic graph the graph stands for: each orientation of
-            the undirected edges that is acyclic and has exactly the graph's unshielded
-            colliders.
-        :raises EquivalenceClassTooLarge: If the graph stands for more than
-            :attr:`maximum_member_graphs` directed acyclic graphs.
-        :raises InconsistentGraph: If no orientation qualifies.
-        """
-        if not self.has_member_graphs:
-            raise InconsistentGraph(
-                len([edge for edge in self.edges() if edge.is_undirected])
+    def explain_missing_member_graphs(self) -> InconsistentGraph:
+        return InconsistentGraph(
+            undirected_edge_count=len(
+                [edge for edge in self.edges() if edge.is_undirected]
             )
-        return self._member_graphs
-
-    @property
-    def has_member_graphs(self) -> bool:
-        """
-        :return: Whether some orientation of the undirected edges qualifies as a member
-            graph, as :meth:`member_graphs` describes them. A graph learned from a
-            finite sample may have none, for instance when its directed edges already
-            form a cycle.
-        :raises EquivalenceClassTooLarge: If the graph stands for more than
-            :attr:`maximum_member_graphs` directed acyclic graphs.
-        """
-        return bool(self._member_graphs)
+        )
 
     @cached_property
     def _member_graphs(self) -> list[MemberGraph]:
         """
-        :return: The member graphs, as :meth:`member_graphs` describes them, listed
-            once; none if no orientation qualifies.
+        :return: The member graphs, as :meth:`GraphWithMembers._member_graphs` lists
+            them: each orientation of the undirected edges that is acyclic and has
+            exactly the graph's unshielded colliders.
         """
         undirected = self.undirected_edges_in_connected_order()
         directed = MemberGraph()
-        directed.add_nodes_from(self.nodes())
+        directed.add_nodes_from(nodes=self.nodes())
         directed.add_edges_from(
-            (edge.parent, edge.child) for edge in self.edges() if edge.is_directed
+            edges=(
+                (edge.parent, edge.child) for edge in self.edges() if edge.is_directed
+            )
         )
         if not directed.is_acyclic:
             return []
@@ -736,15 +843,18 @@ class CausalGraph(EdgeMarkedGraph):
             partial = partial_orientations.pop()
             oriented_count = len(partial.edges()) - len(directed.edges())
             if oriented_count == len(undirected):
-                if len(members) == self.maximum_member_graphs:
-                    raise EquivalenceClassTooLarge(self.maximum_member_graphs)
                 members.append(partial)
+                if len(members) > self.maximum_member_graphs:
+                    return members
                 continue
             edge = undirected[oriented_count]
             for parent, child in ((edge.second, edge.first), (edge.first, edge.second)):
                 extended = partial.copy()
-                extended.add_edge(parent, child)
-                if extended.is_acyclic and self.colliders_of(extended) == colliders:
+                extended.add_edge(parent=parent, child=child)
+                if (
+                    extended.is_acyclic
+                    and self.colliders_of(directed=extended) == colliders
+                ):
                     partial_orientations.append(extended)
         return members
 

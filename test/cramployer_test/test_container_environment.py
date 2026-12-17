@@ -30,33 +30,40 @@ if TYPE_CHECKING:
 
 
 # %% Compose configuration
-@dataclass
+@dataclass(kw_only=True)
 class ServiceConfiguration:
     """
     Resolved environment of the development service.
     """
 
     environment: dict[str, str]
-    """Environment variables passed into development containers."""
+    """
+    Environment variables passed into development containers.
+    """
 
     @classmethod
-    def from_json(class_type, payload: dict[str, Any]) -> Self:
+    def from_json(class_type, *, payload: dict[str, Any]) -> Self:
         """
         Parse the development service from Compose's configuration response.
         """
         return class_type(
-            payload[PayloadKey.SERVICES][PayloadKey.CRAM][PayloadKey.ENVIRONMENT]
+            environment=payload[PayloadKey.SERVICES][PayloadKey.CRAM][
+                PayloadKey.ENVIRONMENT
+            ]
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ContainerConfiguration:
     """
     An isolated Compose project whose runtime environment can be inspected.
     """
 
     project_directory: Path
-    """Directory containing Compose configuration and its optional environment file."""
+    """
+    Directory containing Compose configuration and its optional environment file.
+    """
+
     docker_executable: str
     """
     Docker executable providing the Compose configuration command.
@@ -82,7 +89,9 @@ class ContainerConfiguration:
             capture_output=True,
             text=True,
         )
-        return ServiceConfiguration.from_json(json.loads(result.stdout)).environment
+        return ServiceConfiguration.from_json(
+            payload=json.loads(result.stdout)
+        ).environment
 
 
 # %% Configuration fixture
@@ -109,7 +118,9 @@ def configuration(
     monkeypatch.setenv(EnvironmentVariable.SOURCE_CHECKOUT, str(tmp_path))
     monkeypatch.setenv(EnvironmentVariable.ROBOT_WORKSPACE_SOURCES, str(tmp_path))
     monkeypatch.delenv(FixtureEnvironment.MIDDLEWARE, raising=False)
-    return ContainerConfiguration(tmp_path, docker_executable)
+    return ContainerConfiguration(
+        project_directory=tmp_path, docker_executable=docker_executable
+    )
 
 
 # %% Runtime environment forwarding

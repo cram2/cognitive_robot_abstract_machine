@@ -21,7 +21,6 @@ from cramph.context import ContextExtension, StatechartContext
 from giskardpy.motion_statechart.tasks.gripper import MoveFingers
 from giskardpy.motion_statechart.ros2_nodes.griplink import (
     GriplinkActionServerTask,
-    GriplinkFlexActionServerTask,
     GriplinkPresetActionServerTask,
 )
 from semantic_digital_twin.datastructures.definitions import GripperState
@@ -84,11 +83,9 @@ def test_the_real_daisy_moves_its_gripper_to_a_preset_state_through_the_griplink
         real_daisy_executor(daisy_extensions),
     )
 
-    assert type(action.goal) is GriplinkPresetActionServerTask
-    assert (
-        action.goal.action_topic
-        == gripper.griplink_endpoint(state_type=GripperState.CLOSE).action_topic
-    )
+    endpoint = gripper.griplink_endpoint(state_type=GripperState.CLOSE)
+    assert type(action.goal) is GriplinkActionServerTask.task_types[endpoint.command]
+    assert action.goal.action_topic == endpoint.action_topic
 
 
 def test_the_real_daisy_moves_its_gripper_to_a_width_through_the_griplink_server(
@@ -108,7 +105,8 @@ def test_the_real_daisy_moves_its_gripper_to_a_width_through_the_griplink_server
         real_daisy_executor(daisy_extensions),
     )
 
-    assert type(action.goal) is GriplinkFlexActionServerTask
+    endpoint = gripper.griplink_endpoint(state_type=GripperState.FLEXCLOSE)
+    assert type(action.goal) is GriplinkActionServerTask.task_types[endpoint.command]
     assert action.goal.grip_position == configuration.grip_position
 
 

@@ -35,7 +35,7 @@ def two_separate_regions():
     :return: A statement allowing ``a`` between 0 and 1 or between 3 and 4, with ``b``
         between 0 and 2 and ``c`` between 0 and 1 in both.
     """
-    coin = a(Coin)(a=..., b=..., c=...)
+    coin = a(Coin)
     coin.where(
         or_(
             and_(coin.a >= 0.0, coin.a <= 1.0, coin.b >= 0.0, coin.b <= 2.0),
@@ -89,7 +89,7 @@ def test_equally_large_regions_are_equally_likely():
     ]
 
     first_region = distribution.probability(
-        SimpleEvent.from_data({variable_a: closed(0.0, 1.0)}).as_composite_set()
+        event=SimpleEvent.from_data({variable_a: closed(0.0, 1.0)}).as_composite_set()
     )
 
     assert first_region == pytest.approx(0.5)
@@ -104,7 +104,7 @@ def test_the_prior_is_a_tensorized_circuit():
 
 
 def test_a_parameter_without_conditions_is_refused():
-    coin = a(Coin)(a=..., b=..., c=...)
+    coin = a(Coin)
     coin.where(coin.a >= 0.0, coin.a <= 1.0, coin.b >= 0.0, coin.b <= 1.0)
 
     with pytest.raises(UnboundedParameterError):
@@ -112,7 +112,7 @@ def test_a_parameter_without_conditions_is_refused():
 
 
 def test_a_parameter_bounded_from_one_side_only_is_refused():
-    coin = a(Coin)(a=..., b=..., c=...)
+    coin = a(Coin)
     coin.where(
         coin.a >= 0.0, coin.a <= 1.0, coin.b >= 0.0, coin.b <= 1.0, coin.c >= 0.0
     )

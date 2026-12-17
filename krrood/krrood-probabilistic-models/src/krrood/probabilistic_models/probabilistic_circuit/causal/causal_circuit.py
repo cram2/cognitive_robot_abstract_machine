@@ -39,7 +39,7 @@ from krrood.probabilistic_models.probabilistic_circuit.causal.exceptions import 
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MarginalDeterminismTreeNode(NodeMixin):
     """
     One node of a Marginal Determinism Variable Tree.
@@ -61,7 +61,9 @@ class MarginalDeterminismTreeNode(NodeMixin):
     """
 
     variables: set[Variable]
-    """All Variables in this node's subtree."""
+    """
+    All Variables in this node's subtree.
+    """
 
     query_set: set[Variable] = field(default=None)
     """
@@ -85,7 +87,7 @@ class MarginalDeterminismTreeNode(NodeMixin):
         self.parent = self.parent_node
 
     def find_node_for_variable(
-        self, variable: Variable
+        self, *, variable: Variable
     ) -> MarginalDeterminismTreeNode | None:
         """
         Return the shallowest node whose query_set contains variable, or None.
@@ -111,6 +113,7 @@ class MarginalDeterminismTreeNode(NodeMixin):
     @classmethod
     def from_variable_order(
         cls,
+        *,
         causal_variables: list[Variable],
         causal_priority_order: list[Variable] | None = None,
     ) -> MarginalDeterminismTreeNode:
@@ -128,11 +131,12 @@ class MarginalDeterminismTreeNode(NodeMixin):
             if causal_priority_order is not None
             else causal_variables
         )
-        return cls._build_subtree(ordered, parent=None)
+        return cls._build_subtree(ordered=ordered, parent=None)
 
     @classmethod
     def _build_subtree(
         cls,
+        *,
         ordered: list[Variable],
         parent: MarginalDeterminismTreeNode | None,
     ) -> MarginalDeterminismTreeNode:
@@ -161,14 +165,14 @@ class MarginalDeterminismTreeNode(NodeMixin):
         right_vars = remaining[split:]
 
         node = cls(variables=set(ordered), query_set={primary}, parent_node=parent)
-        cls._build_subtree(left_vars, parent=node)
+        cls._build_subtree(ordered=left_vars, parent=node)
         if right_vars:
-            cls._build_subtree(right_vars, parent=node)
+            cls._build_subtree(ordered=right_vars, parent=node)
 
         return node
 
 
-@dataclass
+@dataclass(kw_only=True)
 class FailureDiagnosisResult:
     """
     Result of identifying which cause Variable is most responsible for an observed
@@ -273,7 +277,7 @@ class FailureDiagnosisResult:
         )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SupportRegion:
     """
     One support region of a variable (or several jointly), with its probability under
@@ -291,7 +295,7 @@ class SupportRegion:
     """
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
     """
     A circuit that answers what the effect's distribution becomes when the cause is
@@ -328,6 +332,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
     @classmethod
     def from_probabilistic_circuit(
         cls,
+        *,
         circuit: RepresentationType,
         marginal_determinism_tree: MarginalDeterminismTreeNode,
         causal_variables: list[Variable],
@@ -343,11 +348,14 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         :returns: A new CausalCircuit wrapping the provided circuit and tree.
         """
         return cls(
-            circuit, marginal_determinism_tree, causal_variables, effect_variables
+            probabilistic_circuit=circuit,
+            marginal_determinism_tree=marginal_determinism_tree,
+            causal_variables=causal_variables,
+            effect_variables=effect_variables,
         )
 
     def _check_query_variables_exist(
-        self, all_query_variables: set[Variable]
+        self, *, all_query_variables: set[Variable]
     ) -> list[MissingQueryVariableViolation]:
         """
         Check that every Variable in every query_set exists in the circuit.
@@ -384,6 +392,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
 
     @staticmethod
     def _components_split_on_variable(
+        *,
         component_supports: list[Event],
     ) -> bool:
         """
@@ -399,7 +408,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         return any(other != first for other in others)
 
     @staticmethod
-    def _overlapping_pair_exists(component_supports: list[Event]) -> bool:
+    def _overlapping_pair_exists(*, component_supports: list[Event]) -> bool:
         """
         Return True if any pair of component supports intersects in more than a
         boundary.
@@ -416,7 +425,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         )
 
     def _check_mixture_for_variable(
-        self, mixture: MixtureOverVariable
+        self, *, mixture: MixtureOverVariable
     ) -> OverlappingComponentsViolation | None:
         """
         Check a single mixture for disjoint components, given each component's support
@@ -429,9 +438,11 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         :param mixture: The mixture, seen through the query Variable being checked.
         :returns: A violation if overlapping components are detected, else None.
         """
-        if not self._components_split_on_variable(mixture.component_supports):
+        if not self._components_split_on_variable(
+            component_supports=mixture.component_supports
+        ):
             return None
-        if self._overlapping_pair_exists(mixture.component_supports):
+        if self._overlapping_pair_exists(component_supports=mixture.component_supports):
             return OverlappingComponentsViolation(
                 mixture=mixture.mixture,
                 query_variable=mixture.variable,
@@ -439,7 +450,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         return None
 
     def _check_support_disjointness(
-        self, all_query_variables: set[Variable]
+        self, *, all_query_variables: set[Variable]
     ) -> list[OverlappingComponentsViolation]:
         """
         Check that for each declared query Variable, no mixture that splits on that
@@ -449,9 +460,9 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         :returns: List of violations, empty if all split nodes are support-disjoint.
         """
         violations = [
-            self._check_mixture_for_variable(mixture)
+            self._check_mixture_for_variable(mixture=mixture)
             for mixture in self.probabilistic_circuit.mixtures_over(
-                SortedSet(all_query_variables)
+                variables=SortedSet(all_query_variables)
             )
         ]
         return [violation for violation in violations if violation is not None]
@@ -476,7 +487,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         }
 
         violations: list[SupportDeterminismViolation] = (
-            self._check_query_variables_exist(all_query_variables)
+            self._check_query_variables_exist(all_query_variables=all_query_variables)
         )
         if violations:
             raise SupportDeterminismVerificationResult(
@@ -487,7 +498,9 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
             )
 
         violations += self._check_mixtures_normalized()
-        violations += self._check_support_disjointness(all_query_variables)
+        violations += self._check_support_disjointness(
+            all_query_variables=all_query_variables
+        )
 
         result = SupportDeterminismVerificationResult(
             passed=len(violations) == 0,
@@ -501,6 +514,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
 
     def backdoor_adjustment(
         self,
+        *,
         cause_variable: Variable,
         effect_variable: Variable,
         adjustment_variables: list[Variable] = None,
@@ -540,10 +554,12 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
                 role="effect",
             )
         return self._interventional_circuit(
-            cause_variable, effect_variable, adjustment_variables or []
+            cause_variable=cause_variable,
+            effect_variable=effect_variable,
+            adjustment_variables=adjustment_variables or [],
         )
 
-    def _circuit_truncated_to(self, event: Event) -> RepresentationType | None:
+    def _circuit_truncated_to(self, *, event: Event) -> RepresentationType | None:
         """
         Truncate a copy of the wrapped circuit to an event.
 
@@ -553,7 +569,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         return (
             copy.deepcopy(self.probabilistic_circuit)
             .log_truncated_in_place(
-                event.fill_missing_variables_pure(
+                event=event.fill_missing_variables_pure(
                     variables=self.probabilistic_circuit.variables
                 )
             )
@@ -562,6 +578,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
 
     def _product_for_cause_region(
         self,
+        *,
         cause_region: SupportRegion,
         effect_branch: RepresentationType,
         cause_marginal_circuit: RepresentationType,
@@ -578,7 +595,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         cause_branch = (
             copy.deepcopy(cause_marginal_circuit)
             .log_truncated_in_place(
-                cause_region.event.fill_missing_variables_pure(
+                event=cause_region.event.fill_missing_variables_pure(
                     variables=cause_marginal_circuit.variables
                 )
             )
@@ -588,11 +605,12 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         if cause_branch is None:
             return None
         return type(self.probabilistic_circuit).product_of(
-            [cause_branch, effect_branch]
+            factors=[cause_branch, effect_branch]
         )
 
     def _interventional_circuit(
         self,
+        *,
         cause_variable: Variable,
         effect_variable: Variable,
         adjustment_variables: list[Variable],
@@ -610,19 +628,27 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
             distribution to pair with.
         """
         cause_marginal_circuit = copy.deepcopy(self.probabilistic_circuit).marginal(
-            [cause_variable]
+            variables=[cause_variable]
         )
-        adjustment_partitions = self._adjustment_partitions(adjustment_variables)
+        adjustment_partitions = self._adjustment_partitions(
+            adjustment_variables=adjustment_variables
+        )
         products: list[RepresentationType] = []
         log_weights: list[float] = []
-        for cause_region in self._extract_disjoint_regions_for_variable(cause_variable):
+        for cause_region in self._extract_disjoint_regions_for_variable(
+            variable=cause_variable
+        ):
             effect_branch = self._effect_branch_for_cause_region(
-                cause_region, effect_variable, adjustment_partitions
+                cause_region=cause_region,
+                effect_variable=effect_variable,
+                adjustment_partitions=adjustment_partitions,
             )
             if effect_branch is None:
                 continue
             product = self._product_for_cause_region(
-                cause_region, effect_branch, cause_marginal_circuit
+                cause_region=cause_region,
+                effect_branch=effect_branch,
+                cause_marginal_circuit=cause_marginal_circuit,
             )
             if product is None:
                 continue
@@ -636,10 +662,12 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
                     variable.name for variable in adjustment_variables
                 ],
             )
-        return type(self.probabilistic_circuit).mixture_of(products, log_weights)
+        return type(self.probabilistic_circuit).mixture_of(
+            components=products, log_weights=log_weights
+        )
 
     def _adjustment_partitions(
-        self, adjustment_variables: list[Variable]
+        self, *, adjustment_variables: list[Variable]
     ) -> list[SupportRegion]:
         """
         :param adjustment_variables: Variables to adjust for, possibly none.
@@ -652,13 +680,14 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         return [
             partition
             for partition in self._extract_leaf_regions_for_variables(
-                adjustment_variables
+                variables=adjustment_variables
             )
             if partition.probability > 0.0
         ]
 
     def _effect_branch_for_cause_region(
         self,
+        *,
         cause_region: SupportRegion,
         effect_variable: Variable,
         adjustment_partitions: list[SupportRegion],
@@ -674,16 +703,19 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
             impossible.
         """
         if not adjustment_partitions:
-            truncated = self._circuit_truncated_to(cause_region.event)
+            truncated = self._circuit_truncated_to(event=cause_region.event)
             if truncated is None:
                 return None
-            return truncated.marginal([effect_variable])
+            return truncated.marginal(variables=[effect_variable])
         return self._effect_branch_adjusted_over(
-            cause_region, effect_variable, adjustment_partitions
+            cause_region=cause_region,
+            effect_variable=effect_variable,
+            adjustment_partitions=adjustment_partitions,
         )
 
     def _effect_branch_adjusted_over(
         self,
+        *,
         cause_region: SupportRegion,
         effect_variable: Variable,
         adjustment_partitions: list[SupportRegion],
@@ -713,18 +745,21 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
                     variables=self.probabilistic_circuit.variables
                 )
             )
-            truncated = self._circuit_truncated_to(joint_event)
+            truncated = self._circuit_truncated_to(event=joint_event)
             if truncated is None:
                 continue
-            components.append(truncated.marginal([effect_variable]))
+            components.append(truncated.marginal(variables=[effect_variable]))
             log_weights.append(math.log(adjustment_partition.probability))
 
         if not components:
             return None
-        return type(self.probabilistic_circuit).mixture_of(components, log_weights)
+        return type(self.probabilistic_circuit).mixture_of(
+            components=components, log_weights=log_weights
+        )
 
     def _extract_leaf_regions_for_variable(
         self,
+        *,
         variable: Variable,
         base_circuit: RepresentationType = None,
     ) -> list[SupportRegion]:
@@ -745,13 +780,17 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
                 {variable: simple_region[variable]}
             ).as_composite_set()
             probability = circuit.probability(
-                region_event.fill_missing_variables_pure(variables=circuit.variables)
+                event=region_event.fill_missing_variables_pure(
+                    variables=circuit.variables
+                )
             )
             if probability > 0.0:
-                regions.append(SupportRegion(region_event, float(probability)))
+                regions.append(
+                    SupportRegion(event=region_event, probability=float(probability))
+                )
         return regions
 
-    def number_of_regions_of(self, variable: Variable) -> int:
+    def number_of_regions_of(self, *, variable: Variable) -> int:
         """
         :param variable: The Variable to count the regions of.
         :returns: How many disjoint support regions the circuit splits the Variable
@@ -759,10 +798,11 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
             as a cause, and how many values it enumerates for it as an adjustment
             variable.
         """
-        return len(self._extract_disjoint_regions_for_variable(variable))
+        return len(self._extract_disjoint_regions_for_variable(variable=variable))
 
     def _extract_disjoint_regions_for_variable(
         self,
+        *,
         variable: Variable,
         base_circuit: RepresentationType = None,
     ) -> list[SupportRegion]:
@@ -781,25 +821,26 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         )
         regions_by_value: dict[Any, SupportRegion] = {}
         for simple_region in circuit.support.simple_sets:
-            for value in self._split_into_atomic_values(simple_region[variable]):
+            for value in self._split_into_atomic_values(value=simple_region[variable]):
                 if value in regions_by_value:
                     continue
                 region_event = SimpleEvent.from_data(
                     {variable: value}
                 ).as_composite_set()
                 probability = circuit.probability(
-                    region_event.fill_missing_variables_pure(
+                    event=region_event.fill_missing_variables_pure(
                         variables=circuit.variables
                     )
                 )
                 if probability > 0.0:
                     regions_by_value[value] = SupportRegion(
-                        region_event, float(probability)
+                        event=region_event, probability=float(probability)
                     )
         return [regions_by_value[value] for value in sorted(regions_by_value)]
 
     @staticmethod
     def _split_into_atomic_values(
+        *,
         value: Union[AbstractCompositeSet, *compatible_types],
     ) -> list[Union[AbstractSimpleSet, *compatible_types]]:
         """
@@ -821,6 +862,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
 
     def _best_disjoint_region(
         self,
+        *,
         variable: Variable,
         interventional_circuit: RepresentationType,
     ) -> Event | None:
@@ -837,10 +879,10 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         """
         best_probability = -1.0
         best_region: Event | None = None
-        for region in self._extract_disjoint_regions_for_variable(variable):
+        for region in self._extract_disjoint_regions_for_variable(variable=variable):
             region_probability = float(
                 interventional_circuit.probability(
-                    region.event.fill_missing_variables_pure(
+                    event=region.event.fill_missing_variables_pure(
                         variables=interventional_circuit.variables
                     )
                 )
@@ -852,6 +894,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
 
     def _extract_leaf_regions_for_variables(
         self,
+        *,
         variables: list[Variable],
     ) -> list[SupportRegion]:
         """
@@ -873,7 +916,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         joint_support = self.probabilistic_circuit.support.marginal(variables=variables)
         for simple_region in joint_support.simple_sets:
             atomic_values_per_variable = [
-                self._split_into_atomic_values(simple_region[variable])
+                self._split_into_atomic_values(value=simple_region[variable])
                 for variable in variables
             ]
             for combination in itertools.product(*atomic_values_per_variable):
@@ -883,18 +926,19 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
                     dict(zip(variables, combination))
                 ).as_composite_set()
                 probability = self.probabilistic_circuit.probability(
-                    region_event.fill_missing_variables_pure(
+                    event=region_event.fill_missing_variables_pure(
                         variables=self.probabilistic_circuit.variables
                     )
                 )
                 if probability > 0.0:
                     regions_by_values[combination] = SupportRegion(
-                        region_event, float(probability)
+                        event=region_event, probability=float(probability)
                     )
         return [regions_by_values[values] for values in sorted(regions_by_values)]
 
     def _query_probability_at_value(
         self,
+        *,
         interventional_circuit: RepresentationType,
         cause_variable: Variable,
         value: float,
@@ -914,7 +958,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         ).as_composite_set()
         return float(
             interventional_circuit.probability(
-                event.fill_missing_variables_pure(
+                event=event.fill_missing_variables_pure(
                     variables=interventional_circuit.variables
                 )
             )
@@ -922,6 +966,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
 
     def _best_region(
         self,
+        *,
         cause_variable: Variable,
         interventional_circuit: RepresentationType,
     ) -> Event | None:
@@ -938,10 +983,10 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         """
         best_probability = -1.0
         best_region: Event | None = None
-        for region in self._extract_leaf_regions_for_variable(cause_variable):
+        for region in self._extract_leaf_regions_for_variable(variable=cause_variable):
             region_probability = float(
                 interventional_circuit.probability(
-                    region.event.fill_missing_variables_pure(
+                    event=region.event.fill_missing_variables_pure(
                         variables=interventional_circuit.variables
                     )
                 )
@@ -953,6 +998,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
 
     def _diagnose_single_cause_variable(
         self,
+        *,
         cause_variable: Variable,
         observed_value: float,
         effect_variable: Variable,
@@ -970,17 +1016,19 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         :returns: Tuple of (result_dict, interventional_circuit).
         """
         interventional_circuit = self.backdoor_adjustment(
-            cause_variable,
-            effect_variable,
-            adjustment_variables,
+            cause_variable=cause_variable,
+            effect_variable=effect_variable,
+            adjustment_variables=adjustment_variables,
         )
         probability_at_observed = self._query_probability_at_value(
-            interventional_circuit,
-            cause_variable,
-            observed_value,
-            query_resolution,
+            interventional_circuit=interventional_circuit,
+            cause_variable=cause_variable,
+            value=observed_value,
+            query_resolution=query_resolution,
         )
-        recommended_region = self._best_region(cause_variable, interventional_circuit)
+        recommended_region = self._best_region(
+            cause_variable=cause_variable, interventional_circuit=interventional_circuit
+        )
         result = {
             "actual_value": observed_value,
             "interventional_probability": round(probability_at_observed, 6),
@@ -990,6 +1038,7 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
 
     def diagnose_failure(
         self,
+        *,
         observed_values: dict[Variable, float],
         effect_variable: Variable,
         query_resolution: float = 0.005,
@@ -1059,10 +1108,12 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
             )
             region_midpoint = (float(interval.lower) + float(interval.upper)) / 2.0
             probability_at_recommendation = self._query_probability_at_value(
-                interventional_circuits_by_cause[primary_cause_variable],
-                primary_cause_variable,
-                region_midpoint,
-                query_resolution,
+                interventional_circuit=interventional_circuits_by_cause[
+                    primary_cause_variable
+                ],
+                cause_variable=primary_cause_variable,
+                value=region_midpoint,
+                query_resolution=query_resolution,
             )
         else:
             probability_at_recommendation = 0.0

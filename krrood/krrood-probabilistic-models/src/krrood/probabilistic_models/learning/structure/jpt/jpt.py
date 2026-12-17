@@ -165,8 +165,12 @@ class JointProbabilityTree(
     """
 
     def __post_init__(self):
+        """
+        Sort the variables, split them into targets and features, and let every feature
+        depend on all targets unless dependencies are given.
+        """
         self.annotated_variables = tuple(sorted(self.annotated_variables))
-        self.set_targets_and_features(self.targets, self.features)
+        self.set_targets_and_features(targets=self.targets, features=self.features)
 
         if self.dependencies is None:
             self.dependencies = VariableMap(
@@ -184,6 +188,7 @@ class JointProbabilityTree(
 
     def set_targets_and_features(
         self,
+        *,
         targets: Iterable[Variable] | None,
         features: Iterable[Variable] | None,
     ) -> None:
@@ -270,7 +275,7 @@ class JointProbabilityTree(
             variable for variable in self.features if isinstance(variable, Symbolic)
         ]
 
-    def preprocess_data(self, data: pd.DataFrame) -> np.ndarray:
+    def preprocess_data(self, *, data: pd.DataFrame) -> np.ndarray:
         """
         Preprocess the data to be used in the model.
 
@@ -293,6 +298,7 @@ class JointProbabilityTree(
 
     def fit(
         self,
+        *,
         data: pd.DataFrame,
         variables: Iterable[AnnotatedVariable] | None = None,
     ) -> ProbabilisticCircuit:
@@ -310,13 +316,13 @@ class JointProbabilityTree(
             variables = infer_variables_from_dataframe(data)
         if variables is not None:
             self.annotated_variables = tuple(sorted(variables))
-            self.set_targets_and_features(None, None)
+            self.set_targets_and_features(targets=None, features=None)
             self.dependencies = VariableMap(
                 {var: list(self.targets) for var in self.features}
             )
         self.probabilistic_circuit = ProbabilisticCircuit()
         self.root = SumUnit(probabilistic_circuit=self.probabilistic_circuit)
-        preprocessed_data = self.preprocess_data(data)
+        preprocessed_data = self.preprocess_data(data=data)
 
         self.total_samples = len(preprocessed_data)
 
@@ -380,42 +386,39 @@ class JointProbabilityTree(
 
     @staticmethod
     def leaf_support(
-        own_values: np.ndarray, other_values: np.ndarray, tolerance_at_extremes: float
+        *,
+        own_values: np.ndarray,
+        other_values: np.ndarray,
+        tolerance_at_extremes: float,
     ) -> SimpleInterval:
         """
-        The largest span around the range of `own_values` that stays clear of
-        `other_values`, widened by at most `tolerance_at_extremes` on each side.
-
-        Passed as the `support` of the :class:`NygaInduction` fit for a leaf, so that
-        widening that leaf's support for a variable to account for float
-        instabilities cannot cross into a sibling leaf's raw data for the same
-        variable - which would break the determinism of the tree the leaves are
-        mounted into. Considering only the nearest point on each side, rather than
-        every point in `other_values`, is sufficient because the widening cannot
-        reach further than `tolerance_at_extremes` in the first place.
+        The range of `own_values`, widened by at most `tolerance_at_extremes` on each
+        side but never past the midpoint to the nearest of `other_values`, where a leaf
+        ends open and its neighbour begins closed. The supports of neighbouring leaves
+        stay disjoint, so the tree they are mounted into stays deterministic.
 
         :param own_values: The values of one continuous variable, for the rows of the
             leaf under construction.
         :param other_values: The values of that variable, for every row outside that
             leaf.
-        :param tolerance_at_extremes: The widening to apply where `other_values`
-            leaves enough room for it.
+        :param tolerance_at_extremes: The widening to apply where `other_values` leaves
+            enough room for it.
         :return: The allowed support.
         """
         own_lower, own_upper = own_values.min(), own_values.max()
 
-        lower, left = own_lower - tolerance_at_extremes, Bound.CLOSED
+        lower = own_lower - tolerance_at_extremes
         below = other_values[other_values < own_lower]
-        if len(below) > 0 and below.max() > lower:
-            lower, left = float(below.max()), Bound.OPEN
+        if len(below) > 0:
+            lower = max(lower, float((below.max() + own_lower) / 2))
 
         upper, right = own_upper + tolerance_at_extremes, Bound.CLOSED
         above = other_values[other_values > own_upper]
-        if len(above) > 0 and above.min() < upper:
-            upper, right = float(above.min()), Bound.OPEN
+        if len(above) > 0 and (own_upper + above.min()) / 2 <= upper:
+            upper, right = float((own_upper + above.min()) / 2), Bound.OPEN
 
         return SimpleInterval.from_data(
-            lower=lower, upper=upper, left=left, right=right
+            lower=lower, upper=upper, left=Bound.CLOSED, right=right
         )
 
     def create_leaf_node(
@@ -442,15 +445,15 @@ class JointProbabilityTree(
         for index, annotated_variable in enumerate(self.annotated_variables):
             if isinstance(annotated_variable.variable, Continuous):
                 distribution = NygaInduction(
-                    annotated_variable.variable,
+                    variable=annotated_variable.variable,
                     split_penalty_factor=annotated_variable.split_penalty_factor,
                     minimum_samples_per_quantile=annotated_variable.minimum_samples_per_quantile,
                 )
                 if other_data is not None:
                     distribution.support = self.leaf_support(
-                        data[:, index],
-                        other_data[:, index],
-                        distribution.tolerance_at_extremes,
+                        own_values=data[:, index],
+                        other_values=other_data[:, index],
+                        tolerance_at_extremes=distribution.tolerance_at_extremes,
                     )
                 distribution = distribution.fit(data=data[:, index])
 
@@ -464,12 +467,12 @@ class JointProbabilityTree(
                     )
                     distribution.root.distribution.tolerance = 1e-4
                 nyga_root = distribution.root
-                new_nodes = self.probabilistic_circuit.mount(nyga_root)
-                result.add_subcircuit(new_nodes[nyga_root.index])
+                new_nodes = self.probabilistic_circuit.mount(other=nyga_root)
+                result.add_subcircuit(subcircuit=new_nodes[nyga_root.index])
 
             elif isinstance(annotated_variable.variable, Symbolic):
                 result.add_subcircuit(
-                    DiscreteLeafFitting().symbolic_leaf(
+                    subcircuit=DiscreteLeafFitting().symbolic_leaf(
                         circuit=self.probabilistic_circuit,
                         variable=annotated_variable.variable,
                         indices=data[:, index].astype(np.int64),
@@ -478,7 +481,7 @@ class JointProbabilityTree(
 
             elif isinstance(annotated_variable.variable, Integer):
                 result.add_subcircuit(
-                    DiscreteLeafFitting().integer_leaf(
+                    subcircuit=DiscreteLeafFitting().integer_leaf(
                         circuit=self.probabilistic_circuit,
                         variable=annotated_variable.variable,
                         values=data[:, index],

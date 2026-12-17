@@ -78,7 +78,7 @@ except ImportError:
 logger = logging.getLogger(__name__)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class AnnotatedBody:
     """
     One semantic annotation the loader attached to the kitchen, described for display.
@@ -98,7 +98,7 @@ class AnnotatedBody:
         return f"{self.annotation_type:<28} -> {self.body_name}"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class KitchenSceneSummary:
     """
     A human-readable summary of a loaded kitchen world.
@@ -126,7 +126,7 @@ class KitchenSceneSummary:
 
     @classmethod
     def from_world(
-        cls, world: World, layout: LayoutType, style: StyleType
+        cls, *, world: World, layout: LayoutType, style: StyleType
     ) -> KitchenSceneSummary:
         """
         Build a summary from a loaded kitchen world.
@@ -215,7 +215,7 @@ def _start_rviz_publisher(
     return spinner
 
 
-@dataclass
+@dataclass(kw_only=True)
 class CounterSurface:
     """
     The horizontal top surface of a kitchen counter, expressed in the world frame, that
@@ -484,7 +484,12 @@ def main() -> None:
 
     world = load_kitchen(layout, style)
     logger.info("%s", world.root.name)
-    logger.info("%s", KitchenSceneSummary.from_world(world, layout, style).render())
+    logger.info(
+        "%s",
+        KitchenSceneSummary.from_world(
+            world=world, layout=layout, style=style
+        ).render(),
+    )
 
     # Spawn the robot (a one-off topology change) before starting the publisher, then start the
     # publisher, then perform the plan: this way the publisher is already live and shows the robot

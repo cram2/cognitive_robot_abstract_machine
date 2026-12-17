@@ -37,7 +37,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
 )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class SubclassOfARepresentation(RustworkxProbabilisticCircuit):
     """
     A circuit type derived from a representation, as a learned circuit is.
@@ -66,14 +66,14 @@ def rustworkx_mixture_of_products(x, y) -> RustworkxProbabilisticCircuit:
         product = ProductUnit(probabilistic_circuit=circuit)
         for variable in [x, y]:
             product.add_subcircuit(
-                leaf(
+                subcircuit=leaf(
                     GaussianDistribution(
                         variable=variable, location=location, scale=1.0
                     ),
                     circuit,
                 )
             )
-        root.add_subcircuit(product, np.log(weight))
+        root.add_subcircuit(subcircuit=product, log_weight=np.log(weight))
     return circuit
 
 
@@ -82,19 +82,22 @@ def rustworkx_mixture_of_products(x, y) -> RustworkxProbabilisticCircuit:
 
 def test_rustworkx_reaches_layered_in_one_step(representations):
     assert representations.converters_between(
-        RustworkxProbabilisticCircuit, LayeredProbabilisticCircuit
+        circuit_type=RustworkxProbabilisticCircuit,
+        representation=LayeredProbabilisticCircuit,
     ) == [RustworkxCircuitToLayeredCircuitConverter]
 
 
 def test_layered_reaches_rustworkx_in_one_step(representations):
     assert representations.converters_between(
-        LayeredProbabilisticCircuit, RustworkxProbabilisticCircuit
+        circuit_type=LayeredProbabilisticCircuit,
+        representation=RustworkxProbabilisticCircuit,
     ) == [LayeredCircuitToRustworkxCircuitConverter]
 
 
 def test_subclass_of_a_representation_converts_like_it(representations):
     assert representations.converters_between(
-        SubclassOfARepresentation, LayeredProbabilisticCircuit
+        circuit_type=SubclassOfARepresentation,
+        representation=LayeredProbabilisticCircuit,
     ) == [RustworkxCircuitToLayeredCircuitConverter]
 
 
@@ -102,7 +105,9 @@ def test_unreachable_representation_is_refused(
     representations, rustworkx_mixture_of_products
 ):
     with pytest.raises(NoConversionPathError):
-        representations.convert(rustworkx_mixture_of_products, SortedSet)
+        representations.convert(
+            circuit=rustworkx_mixture_of_products, representation=SortedSet
+        )
 
 
 # %% conversions
@@ -115,7 +120,8 @@ def test_rustworkx_circuit_converts_into_the_same_layered_distribution(
     A rustworkx circuit converted into a layered circuit has its likelihood.
     """
     layered = representations.convert(
-        rustworkx_mixture_of_products, LayeredProbabilisticCircuit
+        circuit=rustworkx_mixture_of_products,
+        representation=LayeredProbabilisticCircuit,
     )
     assert isinstance(layered, LayeredProbabilisticCircuit)
     events = np.random.normal(size=(20, 2))
@@ -138,9 +144,11 @@ def test_region_graph_circuit_converts_into_the_same_rustworkx_distribution(
         RegionGraph(variables=variables, partitions=2, depth=1, repetitions=2)
         .create_random_region_graph()
         .to_probabilistic_circuit()
-        .to_namespace(np)
+        .to_namespace(namespace=np)
     )
-    rustworkx = representations.convert(layered, RustworkxProbabilisticCircuit)
+    rustworkx = representations.convert(
+        circuit=layered, representation=RustworkxProbabilisticCircuit
+    )
     assert isinstance(rustworkx, RustworkxProbabilisticCircuit)
     events = np.random.normal(size=(20, 4))
     np.testing.assert_allclose(
@@ -155,7 +163,8 @@ def test_circuit_in_the_requested_representation_is_returned_as_it_is(
 ):
     assert (
         representations.convert(
-            rustworkx_mixture_of_products, RustworkxProbabilisticCircuit
+            circuit=rustworkx_mixture_of_products,
+            representation=RustworkxProbabilisticCircuit,
         )
         is rustworkx_mixture_of_products
     )

@@ -489,6 +489,34 @@ def test_copy_keeps_soft_connection_properties(
     )
 
 
+# %% properties attached to a moved connection
+
+
+def test_copy_keeps_a_property_attached_to_a_moved_connection(
+    simulated_world: World,
+):
+    """
+    The world's history holds a connection as it was added, so a property attached to it
+    later, before and after moving it, reaches a copy only by being recorded.
+    """
+    hinge = simulated_world.connections[0]
+    with simulated_world.modify_world():
+        new_parent = Body(name=PrefixedName(name="new_parent"))
+        simulated_world.add_connection(
+            connection=FixedConnection(parent=simulated_world.root, child=new_parent)
+        )
+    hinge.add_simulator_property(simulator_property=MujocoTendon(name="before"))
+    simulated_world.move_branch(branch_root=hinge.child, new_parent=new_parent)
+    hinge.add_simulator_property(simulator_property=MujocoTendon(name="after"))
+
+    copied = deepcopy(simulated_world)
+
+    assert (
+        copied.get_connection_by_name(name=hinge.name).simulator_additional_properties
+        == hinge.simulator_additional_properties
+    )
+
+
 # %% re-attached connections
 
 

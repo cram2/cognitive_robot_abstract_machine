@@ -86,6 +86,7 @@ class StructureLearningRun:
                 seed_sequence=row.seed_sequence,
                 expected_parent_count=row.expected_parent_count,
                 network=row.network,
+                regime_count=row.regime_count,
             ),
             learner=row.learner,
             knowledge=row.knowledge,
@@ -114,6 +115,7 @@ class StructureLearningRun:
             hidden_count=self.specification.hidden_count,
             expected_parent_count=self.specification.expected_parent_count,
             network=self.specification.network,
+            regime_count=self.specification.regime_count,
             sample_count=self.specification.sample_count,
             seed_sequence=self.specification.seed_sequence,
             assumptions_hold=self.learner.assumptions_hold(
