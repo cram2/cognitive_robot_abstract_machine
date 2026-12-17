@@ -15,7 +15,6 @@ from scipy.sparse import csr_array
 from scipy.special import logsumexp, softmax
 
 from krrood.probabilistic_models.learning.structure.learn_sum_product_network.learn_sum_product_network import (
-    LogarithmicProbabilityTables,
     NaiveBayesMixture,
     SumProductNetworkLearning,
 )
@@ -105,18 +104,14 @@ class WeightedExpectationMaximization(SoftRowClustering):
         mixture = NaiveBayesMixture.from_levels(
             levels=levels, pseudocount=self.pseudocount
         )
-        indicators = mixture.indicators
         shares = random_number_generator.dirichlet(
             np.ones(self.number_of_clusters), size=len(levels)
         )
         previous_mean = -np.inf
         for _ in range(self.maximum_iterations):
-            tables = self.fitted_tables(
-                mixture=mixture,
-                indicators=indicators,
-                routed_weights=shares * weights[:, None],
-            )
-            joint = indicators @ tables.levels.T + tables.clusters
+            joint = mixture.weighted_logarithmic_probability_tables(
+                routed_weights=shares * weights[:, None]
+            ).logarithmic_joint_probabilities(indicators=mixture.indicators)
             logarithmic_likelihoods = logsumexp(joint, axis=1)
             shares = np.exp(joint - logarithmic_likelihoods[:, None])
             mean = float(weights @ logarithmic_likelihoods / weights.sum())
@@ -125,49 +120,28 @@ class WeightedExpectationMaximization(SoftRowClustering):
             previous_mean = mean
         return shares
 
-    def fitted_tables(
-        self,
-        *,
-        mixture: NaiveBayesMixture,
-        indicators: csr_array,
-        routed_weights: SampleClusterValues,
-    ) -> LogarithmicProbabilityTables:
-        """
-        :param mixture: The mixture over the rows.
-        :param indicators: The indicators of the levels of the rows.
-        :param routed_weights: The weight of every row in every cluster.
-        :return: The tables of the mixture whose every level and cluster is as probable
-            as its smoothed weighted count says.
-        """
-        sizes = routed_weights.sum(axis=0)
-        counts = (indicators.T @ routed_weights).T
-        normalizers = sizes[:, None] + self.pseudocount * np.repeat(
-            mixture.number_of_levels, mixture.number_of_levels
-        )
-        with np.errstate(divide="ignore"):
-            return LogarithmicProbabilityTables(
-                levels=np.log(counts + self.pseudocount) - np.log(normalizers),
-                clusters=np.log(sizes / sizes.sum()),
-            )
-
 
 @dataclass(kw_only=True)
 class WeightedKMeans(SoftRowClustering):
     """
-    Soft k-means of :cite:`ghandi2024soft` over the indicators of the levels of the.
+    Soft k-means of :cite:`ghandi2024soft` on the indicators of the levels of the rows.
 
-    rows: the share of a row in cluster :math:`i` is proportional to
-    :math:`\\exp(\\beta (1 - \\|d - C_i\\| / \\sum_k \\|d - C_k\\|))`, and every centroid
-    :math:`C_i` is the mean of the rows weighted by their weights times their shares.
+    A row :math:`d` is shared among the clusters by the softmax of
+    :math:`\\beta (1 - \\|d - C_i\\| / \\sum_k \\|d - C_k\\|)`, so the nearer centroid
+    :math:`C_i` is than the others, the larger the row's share in cluster :math:`i`.
+    Every centroid is the mean of the rows, each weighted by its weight times its share.
 
     The tolerance bounds the largest move of a centroid's coordinate. The initial
-    centroids are rows of distinct levels, drawn with probabilities proportional to the
-    summed weight of the rows of those levels.
+    centroids are distinct rows, drawn by their summed weight.
     """
 
     sharpness: float = 10.0
     """
-    The factor :math:`\\beta` by which a row's share goes to its nearer centroids.
+    The factor :math:`\\beta` of the softmax: the larger it is, the more of a row goes
+    to its nearest centroid; zero shares every row equally.
+
+    The paper gives no value; 10, chosen here, gives a row 1.5 times as far from one of
+    two centroids as from the other 88 % of its weight in the nearer.
     """
 
     def memberships(
@@ -177,9 +151,8 @@ class WeightedKMeans(SoftRowClustering):
         weights: HostSampleValues,
         random_number_generator: np.random.Generator,
     ) -> SampleClusterValues:
-        indicators = NaiveBayesMixture.from_levels(
-            levels=levels, pseudocount=0.0
-        ).indicators
+        mixture = NaiveBayesMixture.from_levels(levels=levels, pseudocount=0.0)
+        indicators = mixture.indicators
         _, first_rows, distinct_row_of_rows = np.unique(
             levels, axis=0, return_index=True, return_inverse=True
         )
@@ -205,9 +178,10 @@ class WeightedKMeans(SoftRowClustering):
                 )
                 * weights[:, None]
             )
-            moved = (indicators.T @ routed_weights).T / routed_weights.sum(axis=0)[
-                :, None
-            ]
+            moved = (
+                mixture.weighted_level_counts(routed_weights=routed_weights)
+                / routed_weights.sum(axis=0)[:, None]
+            )
             largest_move = float(np.abs(moved - centroids).max())
             centroids = moved
             if largest_move < self.tolerance:

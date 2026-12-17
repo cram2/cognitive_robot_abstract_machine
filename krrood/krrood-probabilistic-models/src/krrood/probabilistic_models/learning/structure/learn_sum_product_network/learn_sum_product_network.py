@@ -10,6 +10,7 @@ from __future__ import annotations
 # %% imports
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from functools import cached_property
 
 import numpy as np
 import numpy.typing as npt
@@ -24,6 +25,8 @@ from krrood.probabilistic_models.adapters.circuit_representations import (
 )
 from krrood.probabilistic_models.seed_sequence import DependsOnSeedSequence
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    ClusterLevelValues,
+    ComponentValues,
     HostSampleArray,
     HostSampleValues,
     SampleClusterValues,
@@ -196,15 +199,25 @@ class LogarithmicProbabilityTables:
     The logarithmic probabilities of a naive Bayes mixture fitted to clustered rows.
     """
 
-    levels: npt.NDArray[np.float64]
+    levels: ClusterLevelValues
     """
     The smoothed log-probability of every level in every cluster, one row per cluster.
     """
 
-    clusters: npt.NDArray[np.float64]
+    clusters: ComponentValues
     """
     The log-probability of every cluster.
     """
+
+    def logarithmic_joint_probabilities(
+        self, *, indicators: csr_array | npt.NDArray[np.float64]
+    ) -> SampleClusterValues:
+        """
+        :param indicators: Every row as the indicator of its levels, one column per level
+            of every column.
+        :return: The log-probability of every row and every cluster jointly.
+        """
+        return indicators @ self.levels.T + self.clusters
 
 
 @dataclass(kw_only=True)
@@ -308,7 +321,7 @@ class NaiveBayesMixture:
         """
         return len(self.flat_levels)
 
-    @property
+    @cached_property
     def indicators(self) -> csr_array:
         """
         Every row as the indicator of its levels, one column per level of every column.
@@ -461,14 +474,53 @@ class NaiveBayesMixture:
         number_of_clusters = int(labels.max()) + 1
         counts = np.zeros((number_of_clusters, int(self.number_of_levels.sum())))
         np.add.at(counts, (labels[:, None], self.flat_levels[rows]), 1.0)
-        sizes = np.bincount(labels, minlength=number_of_clusters).astype(float)
+        return self.smoothed_logarithmic_probability_tables(
+            counts=counts,
+            sizes=np.bincount(labels, minlength=number_of_clusters).astype(float),
+        )
+
+    def weighted_level_counts(
+        self, *, routed_weights: SampleClusterValues
+    ) -> ClusterLevelValues:
+        """
+        :param routed_weights: The weight of every row in every cluster.
+        :return: The summed weight of the rows with every level in every cluster, one
+            row per cluster.
+        """
+        return (self.indicators.T @ routed_weights).T
+
+    def weighted_logarithmic_probability_tables(
+        self, *, routed_weights: SampleClusterValues
+    ) -> LogarithmicProbabilityTables:
+        """
+        :param routed_weights: The weight of every row in every cluster.
+        :return: The tables of the mixture fitted to the rows, every row counting in
+            every cluster with its weight there.
+        """
+        return self.smoothed_logarithmic_probability_tables(
+            counts=self.weighted_level_counts(routed_weights=routed_weights),
+            sizes=routed_weights.sum(axis=0),
+        )
+
+    def smoothed_logarithmic_probability_tables(
+        self, *, counts: ClusterLevelValues, sizes: ComponentValues
+    ) -> LogarithmicProbabilityTables:
+        """
+        :param counts: How much of the rows of every cluster has every level, one row per
+            cluster.
+        :param sizes: How much of the rows every cluster holds.
+        :return: The tables whose every level and cluster is as probable as its count,
+            the counts of the levels smoothed by :attr:`pseudocount`; a cluster that
+            holds nothing has probability zero.
+        """
         normalizers = sizes[:, None] + self.pseudocount * np.repeat(
             self.number_of_levels, self.number_of_levels
         )
-        return LogarithmicProbabilityTables(
-            levels=np.log(counts + self.pseudocount) - np.log(normalizers),
-            clusters=np.log(sizes / len(rows)),
-        )
+        with np.errstate(divide="ignore"):
+            return LogarithmicProbabilityTables(
+                levels=np.log(counts + self.pseudocount) - np.log(normalizers),
+                clusters=np.log(sizes / sizes.sum()),
+            )
 
     def logarithmic_likelihood(
         self, *, rows: npt.NDArray[np.int64], labels: npt.NDArray[np.int64]
@@ -512,8 +564,8 @@ class NaiveBayesMixture:
             # every row as the indicator of its levels, so one product scores all clusters
             indicators = np.zeros((len(chunk), number_of_levels))
             indicators[np.arange(len(chunk))[:, None], chunk] = 1.0
-            result[start : start + len(chunk)] = (
-                indicators @ tables.levels.T + tables.clusters
+            result[start : start + len(chunk)] = tables.logarithmic_joint_probabilities(
+                indicators=indicators
             ).argmax(axis=1)
         return np.unique(result, return_inverse=True)[1]
 
