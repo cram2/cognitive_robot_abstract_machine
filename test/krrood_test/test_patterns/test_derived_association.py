@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from krrood.patterns.exceptions import (
-    AttributeNotDeclaredError,
+    AssociationFieldNotDeclaredError,
     SeveralClassesForOneDomainClass,
 )
 
@@ -55,6 +55,6 @@ def test_an_association_reads_what_it_does_not_declare_from_its_object():
 def test_an_association_refuses_to_assign_what_it_does_not_declare():
     dog = Dog(name="Rex")
     summary = AnimalSummary.from_instance(instance=dog)
-    with pytest.raises(AttributeNotDeclaredError):
+    with pytest.raises(AssociationFieldNotDeclaredError):
         summary.name = "Max"
     assert dog.name == "Rex"

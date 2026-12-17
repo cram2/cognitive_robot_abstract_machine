@@ -109,7 +109,7 @@ def test_table_world(session, table_world):
     fk = table_world.compute_forward_kinematics_np(
         root=revolute_connection.parent, tip=revolute_connection.child
     )
-    world_dao: WorldMappingDAO = to_dao(table_world)
+    world_dao: WorldMappingDAO = to_dao(source_object=table_world)
 
     session.add(world_dao)
     session.commit()
@@ -152,7 +152,7 @@ def test_insert(session):
     shape1 = Box(origin=origin, scale=scale, color=color)
     b1 = Body(name=PrefixedName(name="b1"), collision=ShapeCollection(shapes=[shape1]))
 
-    dao: BodyDAO = to_dao(b1)
+    dao: BodyDAO = to_dao(source_object=b1)
     assert dao.collision.shapes[0].target.origin is not None
 
     session.add(dao)
@@ -185,7 +185,7 @@ def test_degree_of_freedom_limits(session):
     upper.position = 2.0
     upper.velocity = 3.0
     obj = DegreeOfFreedomLimits(lower=lower, upper=upper)
-    dao: DegreeOfFreedomLimitsDAO = to_dao(obj)
+    dao: DegreeOfFreedomLimitsDAO = to_dao(source_object=obj)
     reconstructed = dao.from_dao()
 
     assert obj == reconstructed
@@ -201,11 +201,11 @@ def test_pr2_world(pr2_world_state_reset, session):
         WorldMappingDAO,
     )
 
-    dao: WorldMappingDAO = to_dao(pr2_world_state_reset)
+    dao: WorldMappingDAO = to_dao(source_object=pr2_world_state_reset)
     session.add(dao)
     session.commit()
 
-    to_dao(pr2_world_state_reset).from_dao()
+    to_dao(source_object=pr2_world_state_reset).from_dao()
 
     queried_world = session.scalar(select(WorldMappingDAO))
     reconstructed: World = queried_world.from_dao()
@@ -232,7 +232,7 @@ def test_pr2_semantic_annotation_and_safe_to_db(
         rclpy_node,
     )
 
-    dao = to_dao(pr2_world_copy)
+    dao = to_dao(source_object=pr2_world_copy)
 
     session.add(dao)
     session.commit()
@@ -311,7 +311,7 @@ def test_hsrb_world(hsr_world_state_reset, session):
     """
     from semantic_digital_twin.orm.ormatic_interface import WorldMappingDAO
 
-    dao: WorldMappingDAO = to_dao(hsr_world_state_reset)
+    dao: WorldMappingDAO = to_dao(source_object=hsr_world_state_reset)
     session.add(dao)
     session.commit()
 
@@ -350,7 +350,7 @@ def test_part_whole_relationship_field_metadata_survives_orm_round_trip(session)
     assert _is_part_whole_relationship(Door, "handle")
     assert _is_part_whole_relationship(Door, "entry_way")
 
-    world_dao: WorldMappingDAO = to_dao(world)
+    world_dao: WorldMappingDAO = to_dao(source_object=world)
     session.add(world_dao)
     session.commit()
 
@@ -400,7 +400,7 @@ def test_door_swings_about_its_hinge_after_orm_round_trip(session):
             ),
         )
 
-    session.add(to_dao(world))
+    session.add(to_dao(source_object=world))
     session.commit()
     reconstructed: World = session.scalar(select(WorldMappingDAO)).from_dao()
     [reconstructed_door] = reconstructed.get_semantic_annotations_by_type(
@@ -427,7 +427,7 @@ def test_a_moved_branch_stays_moved_through_a_round_trip(session, world_setup):
     with world.modify_world():
         world.move_branch(branch_root=r2, new_parent=bf)
 
-    session.add(to_dao(world))
+    session.add(to_dao(source_object=world))
     session.commit()
     reconstructed: World = session.scalar(select(WorldMappingDAO)).from_dao()
 
@@ -502,7 +502,7 @@ def test_screw_axis_connection_survives_an_orm_round_trip(
     connection.position = 2.5
     parent_T_child = world.compute_forward_kinematics_np(root=parent, tip=child)
 
-    session.add(to_dao(world))
+    session.add(to_dao(source_object=world))
     session.commit()
     reconstructed: World = session.scalar(select(WorldMappingDAO)).from_dao()
 
@@ -536,7 +536,7 @@ def test_a_pose_given_by_the_world_state_is_stored_as_it_stands(
         root=world.root, tip=tool_frame
     )
 
-    stored = to_dao(world_T_tool_frame).from_dao()
+    stored = to_dao(source_object=world_T_tool_frame).from_dao()
 
     np.testing.assert_allclose(
         stored.to_np(), tool_frame.global_pose.to_np(), atol=1e-12
@@ -573,7 +573,7 @@ def load_after_storing(world: World, session: Session) -> World:
     """
     from semantic_digital_twin.orm.ormatic_interface import WorldMappingDAO
 
-    session.add(to_dao(world))
+    session.add(to_dao(source_object=world))
     session.commit()
     return session.scalar(select(WorldMappingDAO)).from_dao()
 

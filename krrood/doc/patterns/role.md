@@ -193,11 +193,11 @@ there.
 
 Assignments behave differently: they always target the role itself, never the role taker, and only
 the role's own declared fields may be assigned. Assigning any other name raises
-`AttributeNotDeclaredError`, so a write can never silently shadow a role-taker attribute. To
+`AssociationFieldNotDeclaredError`, so a write can never silently shadow a role-taker attribute. To
 change the role taker, assign through `role.role_taker`.
 
 ```{code-cell} ipython3
-from krrood.patterns.exceptions import AttributeNotDeclaredError
+from krrood.patterns.exceptions import AssociationFieldNotDeclaredError
 
 # Reading a role-taker attribute through the role delegates to the taker
 print("ceo.name:", ceo.name)
@@ -205,7 +205,7 @@ print("ceo.name:", ceo.name)
 # Assigning a name the role does not declare is rejected (it would shadow a taker attribute)
 try:
     ceo.name = "Acting CEO"
-except AttributeNotDeclaredError as error:
+except AssociationFieldNotDeclaredError as error:
     print("rejected:", error)
 
 # To change the taker, assign through its reference explicitly

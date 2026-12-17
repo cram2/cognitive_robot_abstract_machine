@@ -30,7 +30,7 @@ def test_color_image_keeps_its_pixels_after_database_roundtrip(
         around=ImageBox.from_corner_and_size(left=1, top=1, width=4, height=3),
         color=NamedColor.ORANGE.color,
     )
-    stored_image = to_dao(image)
+    stored_image = to_dao(source_object=image)
     with in_memory_session_maker() as session:
         session.add(stored_image)
         session.commit()

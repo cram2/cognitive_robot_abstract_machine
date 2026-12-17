@@ -194,7 +194,7 @@ def test_shared_state_does_not_rerun_post_init(session, database, monkeypatch):
     container = ContainerGeneration(
         items=[ItemWithBackreference(value=10), ItemWithBackreference(value=20)]
     )
-    session.add(to_dao(container))
+    session.add(to_dao(source_object=container))
     session.commit()
     session.expunge_all()
 
@@ -232,10 +232,12 @@ def test_shared_state_converts_alternative_mappings_once(
     entity = Entity(name="shared")
     to_state = ToDataAccessObjectState()
     dao_1 = to_dao(
-        AlternativeMappingAggregator(entities1=[entity], entities2=[]), to_state
+        source_object=AlternativeMappingAggregator(entities1=[entity], entities2=[]),
+        state=to_state,
     )
     dao_2 = to_dao(
-        AlternativeMappingAggregator(entities1=[entity], entities2=[]), to_state
+        source_object=AlternativeMappingAggregator(entities1=[entity], entities2=[]),
+        state=to_state,
     )
     session.add_all([dao_1, dao_2])
     session.commit()
@@ -277,7 +279,7 @@ def test_alternatively_mapped_root_in_cycle_keeps_identity(session, database):
     reference = Reference(value=0, backreference=backreference)
     backreference.reference = reference
 
-    session.add(to_dao(backreference))
+    session.add(to_dao(source_object=backreference))
     session.commit()
     session.expunge_all()
 
@@ -301,7 +303,7 @@ def test_repeated_from_dao_on_alternatively_mapped_dao_with_shared_state_returns
     reference = Reference(value=0, backreference=backreference)
     backreference.reference = reference
 
-    session.add(to_dao(backreference))
+    session.add(to_dao(source_object=backreference))
     session.commit()
     session.expunge_all()
 
@@ -335,7 +337,7 @@ def test_empty_collection_is_not_aliased(session, database):
     from ..dataset.ormatic_interface import KRROODPositionsDAO
 
     positions = KRROODPositions(positions=[], some_strings=["a"])
-    session.add(to_dao(positions))
+    session.add(to_dao(source_object=positions))
     session.commit()
     session.expunge_all()
 
@@ -510,6 +512,6 @@ def test_an_object_holding_a_query_cannot_be_stored():
     )
 
     with pytest.raises(QueryCannotBePersisted) as failure:
-        to_dao(pose)
+        to_dao(source_object=pose)
 
     assert failure.value.query is pose.position

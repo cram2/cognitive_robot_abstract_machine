@@ -24,7 +24,7 @@ def test_move_to_reach(coraplex_testing_session):
 
     assert len(training_environment.executed_plans) > 0
 
-    coraplex_testing_session.add(to_dao(training_environment))
+    coraplex_testing_session.add(to_dao(source_object=training_environment))
     coraplex_testing_session.commit()
 
     stored_reaches = coraplex_testing_session.scalars(select(MoveToReachDAO)).all()

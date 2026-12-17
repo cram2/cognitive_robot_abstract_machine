@@ -90,7 +90,7 @@ class NativePlans:
         mapping.Base.metadata.create_all(engine)
         with Session(engine) as session, session.begin():
             for performed in plans:
-                stored = to_dao(performed.statechart)
+                stored = to_dao(source_object=performed.statechart)
                 session.add(stored)
                 session.flush()
                 session.add(

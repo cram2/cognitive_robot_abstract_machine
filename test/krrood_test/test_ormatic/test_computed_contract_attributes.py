@@ -34,7 +34,7 @@ def test_a_computed_attribute_is_computed_from_the_loaded_field(session, databas
     original = MembersComputedFromStoredSets(
         joined_members={1, 2, 3, 4}, departed_members={2}
     )
-    session.add(to_dao(original))
+    session.add(to_dao(source_object=original))
     session.commit()
     session.expunge_all()
 

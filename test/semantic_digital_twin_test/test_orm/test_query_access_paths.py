@@ -158,7 +158,7 @@ def test_the_database_selects_the_same_objects_as_the_domain_model(
 ):
     instances = rotations_about_varied_axes(rotation_from_axis_angle)
     session = in_memory_session_maker()
-    session.add_all([to_dao(instance) for instance in instances])
+    session.add_all([to_dao(source_object=instance) for instance in instances])
     session.commit()
 
     in_memory = variable(spatial_type, domain=instances)

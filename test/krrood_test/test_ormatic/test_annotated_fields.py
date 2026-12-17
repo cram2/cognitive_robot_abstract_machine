@@ -40,7 +40,7 @@ def test_annotated_fields_round_trip_through_the_database(session, database):
     from ..dataset.ormatic_interface import AnnotatedFieldOwnerDAO
 
     original = AnnotatedFieldOwner(mass=2.5, member=AnnotatedFieldMember(label="a"))
-    session.add(to_dao(original))
+    session.add(to_dao(source_object=original))
     session.commit()
 
     restored = session.scalars(select(AnnotatedFieldOwnerDAO)).one().from_dao()

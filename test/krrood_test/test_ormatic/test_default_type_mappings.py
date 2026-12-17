@@ -41,7 +41,7 @@ def store_and_load(original, session):
     :param session: The session to store it with.
     :return: The object rebuilt from the database row.
     """
-    session.add(to_dao(original))
+    session.add(to_dao(source_object=original))
     session.commit()
     session.expire_all()
     return (

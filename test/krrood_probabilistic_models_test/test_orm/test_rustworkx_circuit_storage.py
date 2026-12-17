@@ -49,7 +49,7 @@ def loaded_circuit(
     The circuit after it was stored in the database and loaded back, without the
     session's cache.
     """
-    session.add(to_dao(circuit))
+    session.add(to_dao(source_object=circuit))
     session.commit()
     session.expunge_all()
     circuit_table = get_data_access_object_class(ProbabilisticCircuit)

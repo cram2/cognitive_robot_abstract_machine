@@ -31,7 +31,7 @@ def test_the_entity_features_of_a_reached_entity_are_stored_when_asked_for(
     from ..dataset.ormatic_interface import GripperFeaturesDAO
 
     grasp = grasp_with_gripper()
-    session.add(to_dao(grasp, stored_alongside=(EntityFeatures,)))
+    session.add(to_dao(source_object=grasp, stored_alongside=(EntityFeatures,)))
     session.commit()
     session.expunge_all()
 
@@ -45,7 +45,7 @@ def test_the_entity_features_of_a_reached_entity_are_stored_when_asked_for(
 def test_no_entity_features_are_stored_unless_asked_for(session, database):
     from ..dataset.ormatic_interface import GripperFeaturesDAO
 
-    session.add(to_dao(grasp_with_gripper()))
+    session.add(to_dao(source_object=grasp_with_gripper()))
     session.commit()
 
     assert session.scalars(select(GripperFeaturesDAO)).all() == []

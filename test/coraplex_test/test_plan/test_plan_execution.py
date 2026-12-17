@@ -257,7 +257,7 @@ def test_a_plan_given_up_on_keeps_the_stalled_tasks_in_its_stored_history(
         executor_reaching_out_of_range.execute()
     statechart = executor_reaching_out_of_range.statechart
 
-    coraplex_testing_session.add(to_dao(statechart))
+    coraplex_testing_session.add(to_dao(source_object=statechart))
     coraplex_testing_session.commit()
     coraplex_testing_session.expunge_all()
     statechart_read_back = (

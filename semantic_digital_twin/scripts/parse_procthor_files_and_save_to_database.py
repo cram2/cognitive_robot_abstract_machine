@@ -133,7 +133,7 @@ def parse_fbx_file_to_world_mapping_daos(fbx_file_path: str) -> list[WorldMappin
                     semantic_annotation=resolved(root=world.root)
                 )
 
-    return [to_dao(world) for world in worlds]
+    return [to_dao(source_object=world) for world in worlds]
 
 
 def parse_procthor_files_and_save_to_database(

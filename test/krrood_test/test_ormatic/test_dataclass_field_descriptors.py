@@ -24,7 +24,7 @@ def reload(holder: object, session) -> object:
     """
     :return: The holder after a round trip through the database.
     """
-    data_access_object = to_dao(holder)
+    data_access_object = to_dao(source_object=holder)
     session.add(data_access_object)
     session.commit()
     session.expunge_all()
@@ -62,5 +62,7 @@ def test_reloaded_value_is_kept_in_storage(holder: object, session, database):
 
 
 def test_value_of_narrowed_field_is_a_column():
-    data_access_object_type = type(to_dao(IntegerHolderOfValueKeptInStorage(value=3)))
+    data_access_object_type = type(
+        to_dao(source_object=IntegerHolderOfValueKeptInStorage(value=3))
+    )
     assert "value" in data_access_object_type.__table__.columns

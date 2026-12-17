@@ -126,7 +126,7 @@ The mechanics (read delegation via `__getattr__`, write-local via `__setattr__`)
 {doc}`user guide <../role>`. The design decision worth recording here is the deliberate **asymmetry**:
 reads are transparent so a consumer need not know which attributes belong to the role and which to
 the taker, but writes are not — an assignment always targets the role and rejects any undeclared
-name with `AttributeNotDeclaredError`. That asymmetry is what prevents a write through a role
+name with `AssociationFieldNotDeclaredError`. That asymmetry is what prevents a write through a role
 from mutating the shared taker as a side effect or silently shadowing one of its attributes; changing
 the taker is therefore the explicit `role.role_taker` operation rather than an implicit consequence
 of assignment.
@@ -153,7 +153,7 @@ the class diagram and the property descriptors.
 - `krrood/krrood-core/src/krrood/patterns/role.py` — `Role` (and its inherited `role_taker` field)
 - `krrood/krrood-core/src/krrood/patterns/role_registry.py` — `RoleRegistry`
 - `krrood/krrood-core/src/krrood/patterns/exceptions.py` — `DelegatedFactoryMethodError`,
-  `AttributeNotDeclaredError`
+  `AssociationFieldNotDeclaredError`
 - `krrood/krrood-core/src/krrood/patterns/subclass_safe_generic.py` — `SubClassSafeGeneric`
 - `krrood/krrood-core/src/krrood/symbol_graph/symbol_graph.py` — `Symbol`
 - `test/krrood_test/test_patterns/test_role.py` — behavioural tests for the role pattern

@@ -38,7 +38,7 @@ questions = [
       "question": "Which function converts a world to a data access object (DAO)?",
       "type": "multiple_choice",
       "answers": [
-        {"answer": "to_dao(world)", "correct": True},
+        {"answer": "to_dao(source_object=world)", "correct": True},
         {"answer": "world.to_sql()", "correct": False},
         {"answer": "serialize(world)", "correct": False},
         {"answer": "dump_world(world)", "correct": False}

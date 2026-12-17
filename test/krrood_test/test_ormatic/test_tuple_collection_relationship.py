@@ -79,7 +79,7 @@ def test_ormatic_round_trips_a_tuple_valued_many_to_many_relationship(module):
         )
     )
 
-    dao = to_dao(original)
+    dao = to_dao(source_object=original)
     session.add(dao)
     session.commit()
 

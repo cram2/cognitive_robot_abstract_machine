@@ -22,7 +22,9 @@ def test_a_role_read_back_from_the_database_keeps_the_taker_it_was_stored_with(
     from ..dataset.ormatic_interface import RoleOverAValueStoredAsJsonDAO
 
     taker = TextJSONSerializableClass(label="colours")
-    session.add(to_dao(RoleOverAValueStoredAsJson(role_taker=taker, note="asked")))
+    session.add(
+        to_dao(source_object=RoleOverAValueStoredAsJson(role_taker=taker, note="asked"))
+    )
     session.commit()
 
     restored = session.scalars(select(RoleOverAValueStoredAsJsonDAO)).one().from_dao()
@@ -41,7 +43,9 @@ def test_a_role_read_back_from_the_database_is_registered_for_its_taker(
     from ..dataset.ormatic_interface import RoleOverAValueStoredAsJsonDAO
 
     taker = TextJSONSerializableClass(label="colours")
-    session.add(to_dao(RoleOverAValueStoredAsJson(role_taker=taker, note="asked")))
+    session.add(
+        to_dao(source_object=RoleOverAValueStoredAsJson(role_taker=taker, note="asked"))
+    )
     session.commit()
 
     restored = session.scalars(select(RoleOverAValueStoredAsJsonDAO)).one().from_dao()

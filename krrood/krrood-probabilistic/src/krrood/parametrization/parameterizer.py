@@ -65,7 +65,7 @@ from krrood.parametrization.feature_extraction.aggregations import get_aggregati
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.entity_query_language.class_diagram_lookup import get_method_return_type
 from krrood.random_events.interval import singleton
-from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.product_algebra import Event, SimpleEvent, VariableMap
 from krrood.random_events.set import Set
 from krrood.random_events.variable import (
     compatible_types,
@@ -291,7 +291,7 @@ class DomainObjectPoints:
     its features that a model is truncated to.
     """
 
-    points: list[dict[krrood.random_events.variable.Variable, Any]]
+    points: list[VariableMap]
     """
     The value of the identifier and of every feature, one point per object.
     """
@@ -1185,7 +1185,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
 
         points = []
         for hash_, current_feature_values in zip(hashes, feature_values.values):
-            data = {identifier_variable: hash_}
+            data = VariableMap({identifier_variable: hash_})
             for re_variable, value in zip(feature_variables, current_feature_values):
                 data[re_variable] = value
                 self._domain_object_features[re_variable.name].values_by_object_hash[

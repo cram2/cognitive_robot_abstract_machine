@@ -37,7 +37,7 @@ def test_segmentation_depth_frame_database_roundtrip(
         segmentation=np.array([[1, -1], [2, 1]], dtype=np.int32),
         depth=np.array([[1.5, -1.0], [2.5, 1.0]], dtype=np.float32),
     )
-    stored = to_dao(frame)
+    stored = to_dao(source_object=frame)
     with in_memory_session_maker() as session:
         session.add(stored)
         session.commit()
@@ -85,7 +85,7 @@ def test_rendered_frame_retains_body_color_assignments(
             ),
         )
     )
-    stored = to_dao(frame)
+    stored = to_dao(source_object=frame)
     with in_memory_session_maker() as session:
         session.add(stored)
         session.commit()

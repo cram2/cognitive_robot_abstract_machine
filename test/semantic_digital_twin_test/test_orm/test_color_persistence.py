@@ -30,7 +30,7 @@ def test_color_retains_hue_saturation_value_after_database_roundtrip(
         if constructed_from_hue_saturation_value
         else Color.from_red_green_blue(red=0.25, green=0.5, blue=0.75, opacity=0.25)
     )
-    stored_color = to_dao(color)
+    stored_color = to_dao(source_object=color)
     with in_memory_session_maker() as session:
         session.add(stored_color)
         session.commit()
@@ -51,7 +51,9 @@ def test_a_shape_with_a_named_color_is_read_back_with_an_equal_color(
     with an equal color.
     """
     stored_box = to_dao(
-        Box(scale=Scale(x=1.0, y=1.0, z=1.0), color=NamedColor.BEIGE.color)
+        source_object=Box(
+            scale=Scale(x=1.0, y=1.0, z=1.0), color=NamedColor.BEIGE.color
+        )
     )
     with in_memory_session_maker() as session:
         session.add(stored_box)

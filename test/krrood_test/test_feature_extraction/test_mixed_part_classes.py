@@ -241,7 +241,7 @@ def test_a_stored_circuit_loads_back_with_the_template_of_every_part_class(
         RelationalProbabilisticCircuitDAO,
     )
 
-    session.add(to_dao(toolbox_circuit))
+    session.add(to_dao(source_object=toolbox_circuit))
     session.commit()
     session.expire_all()
     loaded = (

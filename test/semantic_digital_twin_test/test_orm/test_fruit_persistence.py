@@ -38,7 +38,7 @@ def stored_and_loaded_apple(
     :param session_maker: Opens sessions on the database to store the world in.
     :return: The apple of the world after storing the world and loading it back.
     """
-    stored_world = to_dao(apple_world)
+    stored_world = to_dao(source_object=apple_world)
     with session_maker() as session:
         session.add(stored_world)
         session.commit()

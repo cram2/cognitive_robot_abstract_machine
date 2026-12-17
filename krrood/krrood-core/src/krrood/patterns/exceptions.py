@@ -50,7 +50,7 @@ class DelegatedFactoryMethodError(DataclassException):
 
 
 @dataclass(kw_only=True)
-class AttributeNotDeclaredError(DataclassException):
+class AssociationFieldNotDeclaredError(DataclassException):
     """
     Raised when assigning a name that an association with delegation does not declare as
     one of its own fields.

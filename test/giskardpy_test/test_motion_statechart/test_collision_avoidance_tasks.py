@@ -1887,7 +1887,7 @@ def test_violated_body_pairs_survive_storing_the_history(
 
     session = Session(create_engine("sqlite:///:memory:"))
     Base.metadata.create_all(bind=session.bind)
-    session.add(to_dao(statechart))
+    session.add(to_dao(source_object=statechart))
     session.commit()
     session.expunge_all()
     statechart_read_back = (

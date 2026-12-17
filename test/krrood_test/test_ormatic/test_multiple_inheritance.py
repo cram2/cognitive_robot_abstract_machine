@@ -109,7 +109,7 @@ def test_an_object_has_one_row_in_the_table_of_every_base_class(session, databas
     )
 
     closet = InspectedCloset(label="hall", leg_count=4, shelf_count=2, inspector="Ada")
-    dao = to_dao(closet)
+    dao = to_dao(source_object=closet)
     session.add(dao)
     session.commit()
 
@@ -150,7 +150,7 @@ def test_fields_typed_with_any_base_class_round_trip(session, database):
         tagged_frame=TaggedFurnishing(label="shelf", leg_count=2),
     )
 
-    session.add(to_dao(inventory))
+    session.add(to_dao(source_object=inventory))
     session.commit()
     session.expunge_all()
 
@@ -175,7 +175,7 @@ def test_a_subclass_inherits_the_rows_of_its_parents_secondary_bases(session, da
         hinges=[Hinge(stiffness=3.0)],
     )
 
-    session.add(to_dao(closet))
+    session.add(to_dao(source_object=closet))
     session.commit()
     session.expunge_all()
 
@@ -190,7 +190,7 @@ def test_the_row_of_every_stored_object_loads_the_object(session, database):
     class.
     """
     closet = InspectedCloset(label="hall", leg_count=4, shelf_count=2, inspector="Ada")
-    dao = to_dao(closet)
+    dao = to_dao(source_object=closet)
     session.add(dao)
     session.commit()
     database_id = dao.database_id
@@ -232,7 +232,7 @@ def test_only_one_row_is_kept_per_object_of_the_root_table(session, database):
     furnishing_frame = FramedFurnishing(label="desk", leg_count=4)
     inventory = Inventory(frame=furnishing_frame, frames=[furnishing_frame])
 
-    session.add(to_dao(inventory))
+    session.add(to_dao(source_object=inventory))
     session.commit()
 
     assert session.scalar(select(func.count()).select_from(StoredObjectDAO)) == 2
@@ -250,7 +250,7 @@ def test_a_detached_dao_refuses_to_convert_without_its_parts(session, database):
 
     session.add(
         to_dao(
-            Closet(
+            source_object=Closet(
                 label="bedroom",
                 leg_count=4,
                 shelf_count=3,
@@ -285,7 +285,9 @@ def test_deleting_an_object_deletes_its_rows_in_every_table(session, database):
 
     session.add(
         to_dao(
-            InspectedCloset(label="hall", leg_count=4, shelf_count=2, inspector="Ada")
+            source_object=InspectedCloset(
+                label="hall", leg_count=4, shelf_count=2, inspector="Ada"
+            )
         )
     )
     session.commit()
@@ -314,14 +316,14 @@ def store_closets_and_plain_hinged_items(session) -> None:
     """
     session.add(
         to_dao(
-            Inventory(
+            source_object=Inventory(
                 hinged=Closet(
                     label="bedroom", leg_count=4, shelf_count=3, hinge_count=4
                 )
             )
         )
     )
-    session.add(to_dao(HasHinges(label="gate", hinge_count=1)))
+    session.add(to_dao(source_object=HasHinges(label="gate", hinge_count=1)))
     session.commit()
 
 
@@ -422,7 +424,7 @@ def store_items_of_one_hierarchy(session) -> list:
         Furnishing(label="stool", leg_count=3),
     ]
     for item in items:
-        session.add(to_dao(item))
+        session.add(to_dao(source_object=item))
     session.commit()
     return items
 
@@ -496,7 +498,9 @@ def test_relationships_load_on_access_only_when_asked_to(
     Loading relationships on access leaves a relationship its mapping loads eagerly
     unloaded.
     """
-    session.add(to_dao(HasHinges(label="gate", hinges=[Hinge(stiffness=1.0)])))
+    session.add(
+        to_dao(source_object=HasHinges(label="gate", hinges=[Hinge(stiffness=1.0)]))
+    )
     session.commit()
     session.expunge_all()
     hinged = variable(HasHinges, domain=None)
@@ -518,7 +522,9 @@ def test_relationships_load_on_access_also_where_a_subclass_declares_them(
     Loading relationships on access also leaves unloaded the relationships that a
     subclass of the selected class declares.
     """
-    session.add(to_dao(HasHinges(label="gate", hinges=[Hinge(stiffness=1.0)])))
+    session.add(
+        to_dao(source_object=HasHinges(label="gate", hinges=[Hinge(stiffness=1.0)]))
+    )
     session.commit()
     session.expunge_all()
     item = variable(InventoryItem, domain=None)

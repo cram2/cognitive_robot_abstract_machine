@@ -39,7 +39,7 @@ def main():
 
     current_time = time.time()
     print("saving to database")
-    dao = to_dao(demo.world)
+    dao = to_dao(source_object=demo.world)
     session.add(dao)
     session.commit()
     print(f"Saving to database took {time.time() - current_time:.2f} seconds")

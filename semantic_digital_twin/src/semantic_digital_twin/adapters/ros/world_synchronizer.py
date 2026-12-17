@@ -152,7 +152,7 @@ class ModelReloadSynchronizer(Synchronizer):
         """
         from semantic_digital_twin.orm.ormatic_interface import WorldMappingDAO  # type: ignore
 
-        dao = to_dao(self._world)
+        dao = to_dao(source_object=self._world)
         self.session.add(dao)
         self.session.commit()
         message = LoadModel(

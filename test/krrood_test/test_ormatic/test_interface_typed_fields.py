@@ -69,7 +69,7 @@ def test_interface_typed_fields_round_trip_to_their_implementations(session, dat
         ],
     )
 
-    session.add(to_dao(holder))
+    session.add(to_dao(source_object=holder))
     session.commit()
     session.expunge_all()
 

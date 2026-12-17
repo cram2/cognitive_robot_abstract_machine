@@ -15,7 +15,7 @@ from typing_extensions import Any, Callable, Generic, Self, TypeVar
 from krrood.class_diagrams.method_classifier import is_factory_method
 from krrood.class_diagrams.utils import T
 from krrood.patterns.exceptions import (
-    AttributeNotDeclaredError,
+    AssociationFieldNotDeclaredError,
     DelegatedFactoryMethodError,
     TypeVariableWithoutBound,
 )
@@ -33,7 +33,7 @@ class DataclassAssociationWithDelegation(Generic[T], SubClassSafeGeneric, ABC):
     object*.
 
     An attribute it does not declare is read from the associated object, and
-    assigning one raises :class:`~krrood.patterns.exceptions.AttributeNotDeclaredError`.
+    assigning one raises :class:`~krrood.patterns.exceptions.AssociationFieldNotDeclaredError`.
     """
 
     @classmethod
@@ -144,13 +144,15 @@ class DataclassAssociationWithDelegation(Generic[T], SubClassSafeGeneric, ABC):
 
         :param key: The attribute name being set.
         :param value: The value to set.
-        :raises AttributeNotDeclaredError: If *key* is neither a declared field nor
-            private.
+        :raises AssociationFieldNotDeclaredError: If *key* is neither a declared field
+            nor private.
         """
         if key.startswith("_") or key in type(self)._declared_field_names():
             super().__setattr__(key, value)
             return
-        raise AttributeNotDeclaredError(association_type=type(self), attribute_name=key)
+        raise AssociationFieldNotDeclaredError(
+            association_type=type(self), attribute_name=key
+        )
 
 
 # %% associations derived from their associated object

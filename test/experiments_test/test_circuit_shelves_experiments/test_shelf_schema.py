@@ -239,7 +239,7 @@ def test_theme_dominant_type_survives_a_database_round_trip() -> None:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(bind=engine)
     session = Session(engine)
-    session.add(to_dao(shelf))
+    session.add(to_dao(source_object=shelf))
     session.commit()
     session.expunge_all()
 
