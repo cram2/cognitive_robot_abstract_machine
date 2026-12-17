@@ -1,8 +1,8 @@
 """
 Learning the steps of plans whose parameters come from parameter mixins, that look for a
-class of item, refer to grippers learned by their features alone, and hold a grip stored
-through an alternative mapping; and choosing a gripper of the current world for a drawn
-step.
+class of item, refer to grippers described by a feature definition, and hold a grip
+stored through an alternative mapping; and choosing a gripper of the current world for a
+drawn step.
 """
 
 from __future__ import annotations
@@ -11,13 +11,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from krrood.entity_query_language.factories import a, distribution_of
+from krrood.entity_query_language.factories import a, distribution_of, variable
 from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
 )
-from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
+)
 from krrood.parametrization.feature_extraction.feature_extractor import (
     FeatureExtractor,
+    ReachedObject,
 )
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
 from krrood.parametrization.parameterizer import DomainObjectPoints
@@ -50,7 +53,6 @@ from ..dataset.plan_steps import (
     GripPlanWriter,
     Gripper,
     GripperFeatures,
-    Mounted,
     InspectStep,
     ParkPlanWriter,
     ParkStep,
@@ -112,42 +114,80 @@ def test_a_field_holding_a_class_is_a_feature(plans):
     assert "looked_for" in feature_names(inspections)
 
 
-# %% entities learned by their features
+# %% what a feature definition adds and excludes
 
 
-def test_an_entity_is_learned_by_its_features_alone(grasps):
+def test_the_definition_of_a_class_is_found_by_the_class():
+    assert FeatureDefinition.class_for(domain_class=Gripper) is GripperFeatures
+
+
+def test_an_object_is_learned_by_its_fields_and_the_additional_features():
+    assert feature_names([GripperRack().low_gripper]) == {
+        "mount_height",
+        *(field_.name for field_ in GripperFeatures.additional_feature_fields()),
+    }
+
+
+def test_a_definition_applies_to_an_object_a_field_holds(grasps):
     names = feature_names(grasps)
-    assert "gripper.mount_height" in names
+    assert {"gripper.mount_height", "gripper.is_mounted_high"} <= names
     assert "gripper.serial_number" not in names
 
 
-def test_the_features_of_an_entity_class_are_found_by_the_class():
-    assert EntityFeatures.class_for(domain_class=Gripper) is GripperFeatures
+def test_an_additional_feature_is_derived_from_the_object():
+    rack = GripperRack()
+    extractor = FeatureExtractor.from_instances(instances=rack.grippers)
+    assert list(
+        extractor.create_dataframe(instances=rack.grippers)["Gripper.is_mounted_high"]
+    ) == [False, True]
 
 
-def test_a_mixin_whose_every_class_has_features_describes_entities():
-    assert EntityFeatures.describes_every_object_of(entity_class=Mounted)
-
-
-def test_the_features_of_an_entity_hold_the_entity_and_read_the_rest_from_it():
+def test_a_definition_holds_the_object_and_reads_the_rest_from_it():
     gripper = GripperRack().low_gripper
     features = GripperFeatures.from_instance(instance=gripper)
-    assert features.entity is gripper
+    assert features.described_object is gripper
     assert features.serial_number == gripper.serial_number
 
 
-def test_entities_given_themselves_are_learned_by_their_features_alone():
-    grippers = [GripperRack().low_gripper]
-    assert feature_names(grippers) == {"mount_height"}
-
-
-def test_an_entity_referred_to_twice_is_learned_at_both_references():
+def test_an_object_with_a_definition_is_learned_at_every_reference_to_it():
     plans = RegraspPlanWriter().plans(count=4, seed=0)
     names = feature_names([plan.steps[0] for plan in plans])
     assert {"releasing_gripper.mount_height", "taking_gripper.mount_height"} <= names
 
 
-def test_a_part_template_of_an_entity_class_learns_no_relations():
+def test_an_object_that_leads_back_to_itself_is_visited_once():
+    gripper = GripperRack().low_gripper
+    root = ReachedObject(
+        instance=gripper,
+        symbolic=variable(Gripper),
+        objects_above={},
+        visited_objects={},
+    )
+    assert root.enter(starts_own_visit=True)
+    same_object_below = root.object_below(instance=gripper, field_name="mount_height")
+    assert not same_object_below.enter(starts_own_visit=True)
+
+
+def test_an_object_is_generated_without_its_additional_features(grasps):
+    circuit = RelationalProbabilisticCircuit().fit(
+        instances=[grasp.gripper for grasp in grasps]
+    )
+    backend = ProbabilisticBackend(
+        model_registry=RelationalCircuitRegistry(
+            relational_probabilistic_circuit=circuit
+        )
+    )
+    np.random.seed(0)
+    drawn = list(
+        a(Gripper)(mount_height=..., serial_number=3, fingers=[])
+        .limit(n=5)
+        .evaluate(backend=backend)
+    )
+    assert len(drawn) == 5
+    assert {gripper.serial_number for gripper in drawn} == {3}
+
+
+def test_a_part_template_learns_no_excluded_relations():
     circuit = RelationalProbabilisticCircuit().fit(
         instances=ParkPlanWriter().plans(count=10, seed=0)
     )
@@ -256,33 +296,35 @@ def test_a_class_stored_through_a_mapping_is_learned_by_the_fields_of_the_mappin
     assert not any(name.startswith("targets") for name in names)
 
 
-# %% choosing an entity of the current world
+# %% choosing an object of the current world
 
 
-def test_a_generated_step_chooses_the_entity_whose_features_fit(grasp_registry):
+def test_a_generated_step_chooses_the_object_whose_features_fit(grasp_registry):
     rack = GripperRack()
     np.random.seed(0)
-    backend = ProbabilisticBackend(
-        model_registry=grasp_registry, entity_candidates=rack
+    backend = ProbabilisticBackend(model_registry=grasp_registry)
+    grasp_with_a_gripper_of_the_rack = a(GraspStep)(
+        gripper=variable(Gripper, rack.grippers)
     )
-    drawn = list(a(GraspStep)().limit(n=20).evaluate(backend=backend))
+    drawn = list(grasp_with_a_gripper_of_the_rack.limit(n=20).evaluate(backend=backend))
     assert len(drawn) == 20
     assert all(grasp.gripper is rack.high_gripper for grasp in drawn)
 
 
-def test_entities_their_features_cannot_tell_apart_resolve_to_the_first(
+def test_objects_their_features_cannot_tell_apart_resolve_to_the_first(
     grasp_registry,
 ):
     rack = TwinGripperRack()
     np.random.seed(0)
-    backend = ProbabilisticBackend(
-        model_registry=grasp_registry, entity_candidates=rack
+    backend = ProbabilisticBackend(model_registry=grasp_registry)
+    grasp_with_a_gripper_of_the_rack = a(GraspStep)(
+        gripper=variable(Gripper, rack.grippers)
     )
-    drawn = list(a(GraspStep)().limit(n=5).evaluate(backend=backend))
+    drawn = list(grasp_with_a_gripper_of_the_rack.limit(n=5).evaluate(backend=backend))
     assert all(grasp.gripper is rack.first_gripper for grasp in drawn)
 
 
-def test_a_distribution_reads_a_stated_entity_by_its_learned_features(
+def test_a_distribution_reads_a_stated_object_by_its_learned_features(
     grasp_registry,
 ):
     rack = GripperRack()

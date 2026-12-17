@@ -26,8 +26,9 @@ from krrood.ormatic.data_access_objects.helper import (
     get_alternative_mapping,
     get_data_access_object_class,
 )
-from krrood.parametrization.feature_extraction.aggregations import get_aggregation_class
-from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
+)
 
 # %% the names of the variables of a relation
 
@@ -79,11 +80,11 @@ class CollectionAssociation(Association):
         are of one class and the owner declares aggregation statistics of the relation,
         which then describe it.
         """
-        aggregation_class = get_aggregation_class(self.source.clazz)
+        definition = FeatureDefinition.class_for(domain_class=self.source.clazz)
         if (
             len(self.part_classes) == 1
-            and aggregation_class is not None
-            and aggregation_class.aggregation_features_of_field(
+            and definition is not None
+            and definition.aggregation_features_of_field(
                 field_name=self.wrapped_field.name
             )
         ):
@@ -210,16 +211,21 @@ class CollectionAssociation(Association):
         :return: Every collection association of the class in its class diagram in
             which any of the instances holds a part, in the order the class declares
             them, and every single field whose objects hold parts of relations of their
-            own, as a relation of one part; none for an entity class, which is learned
-            by its features alone. A relation that is ``None`` holds none.
+            own, as a relation of one part; none of a field the class's
+            :class:`~krrood.parametrization.feature_extraction.feature_definition.FeatureDefinition`
+            excludes. A relation that is ``None`` holds none.
         """
-        if EntityFeatures.class_for(domain_class=owner_class) is not None:
-            return []
+        excluded_field_names = FeatureDefinition.field_names_excluded_of(
+            described_class=owner_class
+        )
         described_class = get_alternative_mapping(owner_class) or owner_class
         class_diagram = cls.class_diagram_of_collections(described_class)
         relations = []
         for association in class_diagram.get_outgoing_relations(clazz=described_class):
-            if not isinstance(association, Association):
+            if (
+                not isinstance(association, Association)
+                or association.wrapped_field.name in excluded_field_names
+            ):
                 continue
             if not (
                 association.wrapped_field.holds_collection
@@ -276,8 +282,8 @@ class CollectionAssociation(Association):
         :param wrapped_field: A single field of the instances.
         :param instances: Objects of a class.
         :return: Whether the field holds, in any of the instances, an object of a strict
-            subclass of the dataclass it declares, stored through an alternative mapping
-            and no entity, whose class is then drawn as the class of a part.
+            subclass of the dataclass it declares, stored through an alternative
+            mapping, whose class is then drawn as the class of a part.
         """
         declared_class = wrapped_field.type_endpoint
         if not is_dataclass(declared_class):
@@ -289,7 +295,6 @@ class CollectionAssociation(Association):
                 and type(value) is not declared_class
                 and isinstance(value, declared_class)
                 and get_alternative_mapping(type(value)) is not None
-                and EntityFeatures.class_for(domain_class=type(value)) is None
             ):
                 return True
         return False

@@ -15,8 +15,12 @@ import numpy as np
 
 from typing_extensions import Self
 
+from krrood.entity_query_language.core.mapped_variable import Attribute
+from krrood.entity_query_language.factories import variable
 from krrood.ormatic.data_access_objects.alternative_mappings import AlternativeMapping
-from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
+)
 from krrood.patterns.mixin import ParameterMixin
 
 # %% what an inspection looks for
@@ -212,19 +216,24 @@ class Gripper(Mounted):
 
 
 @dataclass(kw_only=True, eq=False)
-class GripperFeatures(EntityFeatures[Gripper]):
+class GripperFeatures(FeatureDefinition[Gripper]):
     """
-    A gripper is told apart by how high it is mounted.
+    A gripper is told apart by how it is mounted, not by what only identifies it.
     """
 
-    mount_height: float
+    is_mounted_high: bool
     """
-    The height the gripper is mounted at.
+    Whether the gripper is mounted above the height of a table.
     """
 
     @classmethod
     def from_instance(cls, *, instance: Gripper) -> Self:
-        return cls(entity=instance, mount_height=instance.mount_height)
+        return cls(described_object=instance, is_mounted_high=instance.mount_height > 1)
+
+    @classmethod
+    def excluded_features(cls) -> list[Attribute]:
+        gripper = variable(Gripper)
+        return [gripper.serial_number, gripper.fingers]
 
 
 # %% the parameters steps share

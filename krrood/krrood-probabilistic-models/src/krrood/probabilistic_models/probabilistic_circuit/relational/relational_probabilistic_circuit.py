@@ -25,9 +25,8 @@ from krrood.ormatic.data_access_objects.schema import (
     get_dao_schema,
 )
 from krrood.ormatic.data_access_objects.helper import get_data_access_object_class
-from krrood.parametrization.feature_extraction.aggregations import (
-    compute_aggregation_statistics,
-    get_aggregation_class,
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
 )
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.parametrization.feature_extraction.collection_association import (
@@ -201,11 +200,15 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
             declared and counted, keyed by their latent variable.
         """
         statistics = {}
-        if get_aggregation_class(query._type_) is not None:
-            statistics = compute_aggregation_statistics(
-                query.construct_instance(),
-                self.relation.wrapped_field.name,
-                self.latent_variables,
+        field_name = self.relation.wrapped_field.name
+        definition = FeatureDefinition.class_for(domain_class=query._type_)
+        if definition is not None and definition.aggregation_features_of_field(
+            field_name=field_name
+        ):
+            statistics = definition.from_instance(
+                instance=query.construct_instance()
+            ).latent_variable_values(
+                field_name=field_name, latent_variables=self.latent_variables
             )
         latent_variable_by_name = {
             variable.name: variable for variable in self.latent_variables

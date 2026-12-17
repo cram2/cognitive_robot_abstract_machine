@@ -6,17 +6,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from typing_extensions import Any
-
-from krrood.parametrization.entity_candidates import EntityCandidates
-
 from .plan_steps import Gripper
 
 # %% grippers of the current world
 
 
 @dataclass(kw_only=True)
-class GripperRack(EntityCandidates):
+class GripperRack:
     """
     The grippers of the current world: one mounted low and one mounted high.
     """
@@ -35,12 +31,16 @@ class GripperRack(EntityCandidates):
     The gripper mounted as high as the grippers of the training plans.
     """
 
-    def candidates_of(self, *, entity_class: type) -> list[Any]:
+    @property
+    def grippers(self) -> list[Gripper]:
+        """
+        Every gripper of the rack.
+        """
         return [self.low_gripper, self.high_gripper]
 
 
 @dataclass(kw_only=True)
-class TwinGripperRack(EntityCandidates):
+class TwinGripperRack:
     """
     Two grippers of the current world mounted at the same height, which their features
     cannot tell apart.
@@ -60,5 +60,9 @@ class TwinGripperRack(EntityCandidates):
     The other gripper.
     """
 
-    def candidates_of(self, *, entity_class: type) -> list[Any]:
+    @property
+    def grippers(self) -> list[Gripper]:
+        """
+        Every gripper of the rack.
+        """
         return [self.first_gripper, self.second_gripper]

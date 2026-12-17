@@ -4,20 +4,18 @@ from typing_extensions import Self
 import pytest
 
 from krrood.entity_query_language.factories import variable
-from krrood.parametrization.feature_extraction.aggregations import (
-    AggregationStatistic,
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
     aggregation_statistic,
-    get_aggregation_class,
 )
 from krrood.parametrization.feature_extraction.exceptions import (
     InvalidAggregatedFieldError,
-    MissingFieldNameError,
+    InvalidExcludedFeatureError,
 )
 from krrood.parametrization.feature_extraction.feature_extractor import (
     FeatureExtractor,
 )
 from krrood.entity_query_language.core.mapped_variable import Call
-from krrood.patterns.role import Role
 from krrood.random_events.interval import SimpleInterval, Bound
 from ..dataset.example_classes import (
     SceneObject,
@@ -48,12 +46,14 @@ def example_scenario():
 
 def test_single_aggregation(example_scenario):
     room = example_scenario
-    aggregation_cls = get_aggregation_class(type(room))
-    aggregation_instance = aggregation_cls(role_taker=room, field_name="objects")
-    aggregation_features = aggregation_instance.aggregation_features
-    aggregations = aggregation_instance.symbolic_aggregation_features()
+    aggregation_cls = FeatureDefinition.class_for(domain_class=type(room))
+    aggregation_instance = aggregation_cls(described_object=room)
+    aggregation_features = aggregation_instance.aggregation_features_of_field(
+        field_name="objects"
+    )
+    aggregations = aggregation_instance.symbolic_features_of_field(field_name="objects")
     assert aggregation_features == aggregations
-    values = aggregation_instance.apply_mapping()
+    values = aggregation_instance.aggregation_statistics_of_field(field_name="objects")
     assert len(aggregations) == 3
     closed = Bound.CLOSED
     assert values == {
@@ -104,9 +104,9 @@ def test_multiple_exchangeable_parts():
 
 def test_aggregation_count_values(example_scenario):
     room = example_scenario
-    aggregation_cls = get_aggregation_class(type(room))
-    aggregation_instance = aggregation_cls(role_taker=room, field_name="objects")
-    values = aggregation_instance.apply_mapping()
+    aggregation_cls = FeatureDefinition.class_for(domain_class=type(room))
+    aggregation_instance = aggregation_cls(described_object=room)
+    values = aggregation_instance.aggregation_statistics_of_field(field_name="objects")
     assert values["chair_count"] == SimpleInterval.from_data(
         lower=1, upper=4, left=Bound.CLOSED, right=Bound.CLOSED
     )
@@ -118,7 +118,7 @@ def test_only_marked_methods_are_statistics():
         items: list[SceneObject]
 
     @dataclass(kw_only=True, eq=False)
-    class PartiallyMarkedAggregations(AggregationStatistic[Owner]):
+    class PartiallyMarkedAggregations(FeatureDefinition[Owner]):
         @aggregation_statistic(variable(Owner).items)
         def marked_statistic(self) -> int:
             return 1
@@ -127,9 +127,11 @@ def test_only_marked_methods_are_statistics():
             return 2
 
     owner = Owner(items=[SceneObject(type=SceneObjectType.TABLE)])
-    instance = PartiallyMarkedAggregations(role_taker=owner, field_name="items")
-    statistic_names = {function.__name__ for function in instance.aggregation_features}
-    print(PartiallyMarkedAggregations.aggregation_registry)
+    instance = PartiallyMarkedAggregations(described_object=owner)
+    statistic_names = {
+        function.__name__
+        for function in instance.aggregation_features_of_field(field_name="items")
+    }
     assert statistic_names == {"marked_statistic"}
 
 
@@ -143,24 +145,28 @@ def test_registry_is_isolated_between_unrelated_subclasses():
         items: list[SceneObject]
 
     @dataclass(kw_only=True, eq=False)
-    class AggregationsA(AggregationStatistic[OwnerA]):
+    class AggregationsA(FeatureDefinition[OwnerA]):
         @aggregation_statistic(variable(OwnerA).items)
         def count_a(self) -> int:
             return len(self.items)
 
     @dataclass(kw_only=True, eq=False)
-    class AggregationsB(AggregationStatistic[OwnerB]):
+    class AggregationsB(FeatureDefinition[OwnerB]):
         @aggregation_statistic(variable(OwnerB).items)
         def count_b(self) -> int:
             return len(self.items)
 
     owner_a = OwnerA(items=[SceneObject(type=SceneObjectType.TABLE)])
     owner_b = OwnerB(items=[SceneObject(type=SceneObjectType.CHAIR)])
-    instance_a = AggregationsA(role_taker=owner_a, field_name="items")
-    instance_b = AggregationsB(role_taker=owner_b, field_name="items")
+    instance_a = AggregationsA(described_object=owner_a)
+    instance_b = AggregationsB(described_object=owner_b)
 
-    assert {f.__name__ for f in instance_a.aggregation_features} == {"count_a"}
-    assert {f.__name__ for f in instance_b.aggregation_features} == {"count_b"}
+    assert {
+        f.__name__ for f in instance_a.aggregation_features_of_field(field_name="items")
+    } == {"count_a"}
+    assert {
+        f.__name__ for f in instance_b.aggregation_features_of_field(field_name="items")
+    } == {"count_b"}
 
 
 def test_inherited_statistics_are_visible_in_subclass():
@@ -169,7 +175,7 @@ def test_inherited_statistics_are_visible_in_subclass():
         items: list[SceneObject]
 
     @dataclass(kw_only=True, eq=False)
-    class BaseAggregations(AggregationStatistic[Owner]):
+    class BaseAggregations(FeatureDefinition[Owner]):
         @aggregation_statistic(variable(Owner).items)
         def base_stat(self) -> int:
             return len(self.items)
@@ -178,8 +184,10 @@ def test_inherited_statistics_are_visible_in_subclass():
     class DerivedAggregations(BaseAggregations):
         pass
 
-    instance = DerivedAggregations(role_taker=Owner(items=[]), field_name="items")
-    assert {f.__name__ for f in instance.aggregation_features} == {"base_stat"}
+    instance = DerivedAggregations(described_object=Owner(items=[]))
+    assert {
+        f.__name__ for f in instance.aggregation_features_of_field(field_name="items")
+    } == {"base_stat"}
 
 
 def test_own_registry_contains_only_directly_defined_methods():
@@ -188,7 +196,7 @@ def test_own_registry_contains_only_directly_defined_methods():
         items: list[SceneObject]
 
     @dataclass(kw_only=True, eq=False)
-    class BaseAggregations(AggregationStatistic[Owner]):
+    class BaseAggregations(FeatureDefinition[Owner]):
         @aggregation_statistic(variable(Owner).items)
         def base_stat(self) -> int:
             return len(self.items)
@@ -202,16 +210,20 @@ def test_own_registry_contains_only_directly_defined_methods():
     own_names = {f.__name__ for f in DerivedAggregations.aggregation_registry["items"]}
     assert own_names == {"derived_stat"}
 
-    instance = DerivedAggregations(role_taker=Owner(items=[]), field_name="items")
-    assert {f.__name__ for f in instance.aggregation_features} == {
+    instance = DerivedAggregations(described_object=Owner(items=[]))
+    assert {
+        f.__name__ for f in instance.aggregation_features_of_field(field_name="items")
+    } == {
         "base_stat",
         "derived_stat",
     }
 
 
 def test_aggregation_class_discovered_for_concrete_subclasses():
-    assert get_aggregation_class(SceneRoom) is not None
-    assert get_aggregation_class(SceneWithExchangeableParts) is not None
+    assert FeatureDefinition.class_for(domain_class=SceneRoom) is not None
+    assert (
+        FeatureDefinition.class_for(domain_class=SceneWithExchangeableParts) is not None
+    )
 
 
 def test_feature_extraction_over_empty_exchangeable_part_does_not_raise():
@@ -238,8 +250,11 @@ def test_scene_room_aggregations_exposes_correct_feature_names_for_objects_field
         orientation=KRROODOrientation(x=0, y=0, z=0, w=1),
         objects=[],
     )
-    instance = SceneRoomAggregations(role_taker=room, field_name="objects")
-    feature_names = {feature.__name__ for feature in instance.aggregation_features}
+    instance = SceneRoomAggregations(described_object=room)
+    feature_names = {
+        feature.__name__
+        for feature in instance.aggregation_features_of_field(field_name="objects")
+    }
     assert feature_names == {"chair_count", "table_count", "total_count"}
 
 
@@ -249,40 +264,44 @@ def test_scene_with_exchangeable_parts_aggregations_exposes_correct_feature_name
     SceneObjectAggregationBase for the 'objects' field.
     """
     scene = SceneWithExchangeableParts(objects=[], rooms=[])
-    instance = SceneWithExchangeablePartsAggregations(
-        role_taker=scene, field_name="objects"
-    )
-    feature_names = {feature.__name__ for feature in instance.aggregation_features}
+    instance = SceneWithExchangeablePartsAggregations(described_object=scene)
+    feature_names = {
+        feature.__name__
+        for feature in instance.aggregation_features_of_field(field_name="objects")
+    }
     assert feature_names == {"chair_count", "table_count", "total_count"}
 
 
 def test_base_class_statistics_are_not_duplicated_in_scene_room_aggregations():
     """
     Each statistic from SceneObjectAggregationBase should appear exactly once in
-    SceneRoomAggregations.aggregation_features — no duplicates via multiple inheritance
-    paths.
+    SceneRoomAggregations — no duplicates via multiple inheritance paths.
     """
     room = SceneRoom(
         position=KRROODPosition(x=0, y=0, z=0),
         orientation=KRROODOrientation(x=0, y=0, z=0, w=1),
         objects=[],
     )
-    instance = SceneRoomAggregations(role_taker=room, field_name="objects")
-    feature_names = [feature.__name__ for feature in instance.aggregation_features]
+    instance = SceneRoomAggregations(described_object=room)
+    feature_names = [
+        feature.__name__
+        for feature in instance.aggregation_features_of_field(field_name="objects")
+    ]
     assert len(feature_names) == len(set(feature_names))
 
 
 def test_base_class_statistics_are_not_duplicated_in_scene_with_exchangeable_parts_aggregations():
     """
     Each statistic from SceneObjectAggregationBase should appear exactly once in
-    SceneWithExchangeablePartsAggregations.aggregation_features — no duplicates via
-    multiple inheritance paths.
+    SceneWithExchangeablePartsAggregations — no duplicates via multiple inheritance
+    paths.
     """
     scene = SceneWithExchangeableParts(objects=[], rooms=[])
-    instance = SceneWithExchangeablePartsAggregations(
-        role_taker=scene, field_name="objects"
-    )
-    feature_names = [feature.__name__ for feature in instance.aggregation_features]
+    instance = SceneWithExchangeablePartsAggregations(described_object=scene)
+    feature_names = [
+        feature.__name__
+        for feature in instance.aggregation_features_of_field(field_name="objects")
+    ]
     assert len(feature_names) == len(set(feature_names))
 
 
@@ -296,8 +315,8 @@ def test_scene_room_aggregations_has_no_features_for_rooms_field():
         orientation=KRROODOrientation(x=0, y=0, z=0, w=1),
         objects=[],
     )
-    instance = SceneRoomAggregations(role_taker=room, field_name="rooms")
-    assert instance.aggregation_features == []
+    instance = SceneRoomAggregations(described_object=room)
+    assert instance.aggregation_features_of_field(field_name="rooms") == []
 
 
 def test_scene_with_exchangeable_parts_aggregations_exposes_room_count_for_rooms_field():
@@ -306,28 +325,29 @@ def test_scene_with_exchangeable_parts_aggregations_exposes_room_count_for_rooms
     statistic for the 'rooms' field.
     """
     scene = SceneWithExchangeableParts(objects=[], rooms=[])
-    instance = SceneWithExchangeablePartsAggregations(
-        role_taker=scene, field_name="rooms"
-    )
-    feature_names = {feature.__name__ for feature in instance.aggregation_features}
+    instance = SceneWithExchangeablePartsAggregations(described_object=scene)
+    feature_names = {
+        feature.__name__
+        for feature in instance.aggregation_features_of_field(field_name="rooms")
+    }
     assert feature_names == {"room_count"}
 
 
-def test_get_aggregation_class_returns_scene_room_aggregations_for_scene_room():
+def test_the_definition_found_is_scene_room_aggregations_for_scene_room():
     """
     The registry must resolve SceneRoom to SceneRoomAggregations specifically, not just
-    any AggregationStatistic subclass.
+    any FeatureDefinition subclass.
     """
-    assert get_aggregation_class(SceneRoom) is SceneRoomAggregations
+    assert FeatureDefinition.class_for(domain_class=SceneRoom) is SceneRoomAggregations
 
 
-def test_get_aggregation_class_returns_scene_with_exchangeable_parts_aggregations_for_scene_with_exchangeable_parts():
+def test_the_definition_found_is_scene_with_exchangeable_parts_aggregations_for_scene_with_exchangeable_parts():
     """
     The registry must resolve SceneWithExchangeableParts to
     SceneWithExchangeablePartsAggregations specifically.
     """
     assert (
-        get_aggregation_class(SceneWithExchangeableParts)
+        FeatureDefinition.class_for(domain_class=SceneWithExchangeableParts)
         is SceneWithExchangeablePartsAggregations
     )
 
@@ -343,12 +363,12 @@ def test_base_class_objects_aggregation_produces_same_values_for_scene_with_exch
     room = example_scenario
     scene = SceneWithExchangeableParts(objects=room.objects, rooms=[])
 
-    room_aggregation = SceneRoomAggregations(role_taker=room, field_name="objects")
-    scene_aggregation = SceneWithExchangeablePartsAggregations(
-        role_taker=scene, field_name="objects"
-    )
+    room_aggregation = SceneRoomAggregations(described_object=room)
+    scene_aggregation = SceneWithExchangeablePartsAggregations(described_object=scene)
 
-    assert room_aggregation.apply_mapping() == scene_aggregation.apply_mapping()
+    assert room_aggregation.aggregation_statistics_of_field(
+        field_name="objects"
+    ) == scene_aggregation.aggregation_statistics_of_field(field_name="objects")
 
 
 def test_room_count_computes_correct_number_of_rooms():
@@ -367,10 +387,8 @@ def test_room_count_computes_correct_number_of_rooms():
         objects=[],
     )
     scene = SceneWithExchangeableParts(objects=[], rooms=[room1, room2])
-    instance = SceneWithExchangeablePartsAggregations(
-        role_taker=scene, field_name="rooms"
-    )
-    [room_count] = instance.apply_mapping().values()
+    instance = SceneWithExchangeablePartsAggregations(described_object=scene)
+    [room_count] = instance.aggregation_statistics_of_field(field_name="rooms").values()
     assert room_count == 2
 
 
@@ -384,55 +402,34 @@ def test_symbolic_features_are_derivable_without_a_domain_object():
         orientation=KRROODOrientation(x=0, y=0, z=0, w=1),
         objects=[],
     )
-    instance = SceneRoomAggregations(role_taker=room, field_name="objects")
-    assert (
-        SceneRoomAggregations.symbolic_features_of_field(field_name="objects")
-        == instance.symbolic_aggregation_features()
-    )
+    instance = SceneRoomAggregations(described_object=room)
+    assert SceneRoomAggregations.symbolic_features_of_field(
+        field_name="objects"
+    ) == instance.symbolic_features_of_field(field_name="objects")
 
 
-def test_symbolic_aggregation_features_require_a_field_name():
-    room = SceneRoom(
-        position=KRROODPosition(x=0, y=0, z=0),
-        orientation=KRROODOrientation(x=0, y=0, z=0, w=1),
-        objects=[],
-    )
-    with pytest.raises(MissingFieldNameError):
-        SceneRoomAggregations(role_taker=room).symbolic_aggregation_features()
+# %% the definition and the object it describes
 
 
-# %% aggregation statistics as roles
-
-
-def test_aggregation_statistic_is_a_role_of_its_domain_object(example_scenario):
-    room = example_scenario
-    aggregation = SceneRoomAggregations(role_taker=room, field_name="objects")
-    assert isinstance(aggregation, Role)
-    assert aggregation.role_taker is room
-    assert Role.roles_for(role_taker=room, role_type=AggregationStatistic) == [
-        aggregation
-    ]
-
-
-def test_aggregation_statistic_is_a_distinct_object_from_its_domain_object(
+def test_a_definition_is_a_distinct_object_from_the_one_it_describes(
     example_scenario,
 ):
     room = example_scenario
-    aggregation = SceneRoomAggregations(role_taker=room, field_name="objects")
+    aggregation = SceneRoomAggregations(described_object=room)
     assert aggregation != room
-    assert aggregation.root_persistent_entity is room
+    assert aggregation.described_object is room
 
 
-def test_aggregation_statistic_reads_attributes_of_its_domain_object(
+def test_a_definition_reads_attributes_of_the_object_it_describes(
     example_scenario,
 ):
     room = example_scenario
-    aggregation = SceneRoomAggregations(role_taker=room, field_name="objects")
+    aggregation = SceneRoomAggregations(described_object=room)
     assert aggregation.objects is room.objects
 
 
-def test_aggregation_statistic_role_taker_type_is_the_bound_domain_type():
-    assert SceneRoomAggregations.get_role_taker_type() is SceneRoom
+def test_a_definition_describes_the_type_it_binds():
+    assert SceneRoomAggregations.associated_type() is SceneRoom
 
 
 def test_statistics_are_registered_under_the_field_of_the_given_variable():
@@ -442,7 +439,7 @@ def test_statistics_are_registered_under_the_field_of_the_given_variable():
         rooms: list[SceneRoom]
 
     @dataclass(kw_only=True, eq=False)
-    class TwoFieldAggregations(AggregationStatistic[Owner]):
+    class TwoFieldAggregations(FeatureDefinition[Owner]):
         @aggregation_statistic(variable(Owner).items)
         def item_statistic(self) -> int:
             return 0
@@ -486,3 +483,43 @@ def test_aggregation_statistic_rejects_an_attribute_of_an_attribute():
 
     with pytest.raises(InvalidAggregatedFieldError):
         aggregation_statistic(variable(Owner).items[0].type)
+
+
+# %% excluded features
+
+
+def test_an_excluded_field_is_not_learned():
+    @dataclass(kw_only=True, eq=False)
+    class Owner:
+        kept: int
+        left_out: int
+
+    class OwnerFeatures(FeatureDefinition[Owner]):
+        @classmethod
+        def excluded_features(cls):
+            return [variable(Owner).left_out]
+
+    assert FeatureDefinition.field_names_excluded_of(described_class=Owner) == {
+        "left_out"
+    }
+
+
+def test_a_class_without_a_definition_excludes_nothing():
+    assert (
+        FeatureDefinition.field_names_excluded_of(described_class=SceneObject)
+        == frozenset()
+    )
+
+
+def test_excluding_something_that_is_no_field_is_refused():
+    @dataclass(kw_only=True, eq=False)
+    class Owner:
+        kept: int
+
+    class OwnerFeatures(FeatureDefinition[Owner]):
+        @classmethod
+        def excluded_features(cls):
+            return [variable(Owner).misspelled]
+
+    with pytest.raises(InvalidExcludedFeatureError):
+        OwnerFeatures.excluded_field_names()

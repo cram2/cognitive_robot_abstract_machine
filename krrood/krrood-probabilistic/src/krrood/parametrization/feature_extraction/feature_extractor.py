@@ -29,8 +29,9 @@ from krrood.ormatic.data_access_objects.helper import (
 )
 from krrood.ormatic.exceptions import NoDAOFoundForTypeError
 from krrood.ormatic.utils import get_python_type_from_sqlalchemy_column
-from krrood.parametrization.feature_extraction.aggregations import get_aggregation_class
-from krrood.parametrization.feature_extraction.entity_features import EntityFeatures
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
+)
 from krrood.parametrization.feature_extraction.exceptions import (
     NoInstancesProvidedError,
     UnsupportedFeatureTypeError,
@@ -54,6 +55,65 @@ class ExtractedFeatures:
     """
     Mapping from each exchangeable-part field name to its aggregation variables.
     """
+
+
+@dataclass(kw_only=True)
+class ReachedObject:
+    """
+    An object reached while features are extracted.
+
+    The objects are held, not only their ids: a property may build the object it
+    returns, which would be freed after its visit and hand its id to a later object.
+    """
+
+    instance: Any
+    """
+    The object.
+    """
+
+    symbolic: Variable | MappedVariable
+    """
+    The symbolic variable that stands for the object.
+    """
+
+    objects_above: dict[int, Any]
+    """
+    The objects on the path that leads to this one, by their id.
+    """
+
+    visited_objects: dict[int, Any]
+    """
+    The objects visited already, by their id, shared with the objects below.
+    """
+
+    def enter(self, *, starts_own_visit: bool) -> bool:
+        """
+        Mark the object as visited.
+
+        :param starts_own_visit: Whether the object is learned at every reference to it,
+            with all it leads to, rather than at the first one only.
+        :return: Whether it has to be visited, which an object that leads back to itself
+            never is again.
+        """
+        if starts_own_visit:
+            self.visited_objects = dict(self.objects_above)
+        if id(self.instance) in self.visited_objects:
+            return False
+        self.visited_objects[id(self.instance)] = self.instance
+        return True
+
+    def object_below(self, *, instance: Any, field_name: str) -> ReachedObject:
+        """
+        :param instance: The object a field of this one holds.
+        :param field_name: The name of the field.
+        :return: That object as reached through this one.
+        """
+        return ReachedObject(
+            instance=instance,
+            symbolic=getattr(self.symbolic, field_name),
+            objects_above={**self.objects_above, id(self.instance): self.instance},
+            visited_objects=self.visited_objects,
+        )
 
 
 @dataclass(kw_only=True)
@@ -106,7 +166,7 @@ class FeatureExtractor:
         """
         Create a new feature extractor from the given instances.
 
-        Exchangeable parts whose domain class has no :class:`~krrood.parametrization.feature_extraction.aggregations.AggregationStatistic`
+        Exchangeable parts whose domain class has no aggregation statistic in its :class:`~krrood.parametrization.feature_extraction.feature_definition.FeatureDefinition`
         are silently skipped; the remaining scalar and unique-part features are still extracted.
 
         :param instances: The instances to create the feature extractor from.
@@ -162,6 +222,9 @@ class FeatureExtractor:
         """
         Traverses the object graph breadth-first and collects all features.
 
+        An object whose class has a feature definition is learned at every reference to
+        it.
+
         :param example_instance: A representative instance that defines the schema.
         :param symbolic_root: The root symbolic variable for the traversal.
         :param relation_field_names: The single fields of the example instance that are
@@ -169,30 +232,39 @@ class FeatureExtractor:
         :return: The discovered scalar features and per-relation aggregation features.
         """
         result = []
-        # A property may build the object it returns, which would be freed after its
-        # visit and hand its id to a later object. Holding the visited objects keeps
-        # their ids theirs.
-        seen = {}
         exchangeable_features = defaultdict(list)
         queue = deque()
-        queue.append((example_instance, symbolic_root))
+        queue.append(
+            ReachedObject(
+                instance=example_instance,
+                symbolic=symbolic_root,
+                objects_above={},
+                visited_objects={},
+            )
+        )
 
         while queue:
-            current_instance, current_symbolic = queue.popleft()
-
-            # An entity stops the traversal, so it is learned at every reference to it.
-            features_class = EntityFeatures.class_for(
+            reached = queue.popleft()
+            current_instance = reached.instance
+            definition = FeatureDefinition.class_for(
                 domain_class=type(current_instance)
             )
-            if features_class is not None:
-                result.extend(
-                    features_class.symbolic_features(symbolic_entity=current_symbolic)
-                )
+            if not reached.enter(starts_own_visit=definition is not None):
                 continue
 
-            if id(current_instance) in seen:
-                continue
-            seen[id(current_instance)] = current_instance
+            if definition is not None:
+                result.extend(
+                    definition.symbolic_additional_features(
+                        symbolic_object=reached.symbolic
+                    )
+                )
+            excluded_field_names = FeatureDefinition.field_names_excluded_of(
+                described_class=type(current_instance)
+            )
+            if current_instance is example_instance:
+                excluded_relation_names = excluded_field_names | relation_field_names
+            else:
+                excluded_relation_names = excluded_field_names
 
             data_access_object_class = FeatureExtractor._data_access_object_class_of(
                 instance=current_instance
@@ -209,12 +281,15 @@ class FeatureExtractor:
                 result.extend(
                     FeatureExtractor._process_attributes(
                         instance=current_instance,
-                        symbolic_root=current_symbolic,
+                        symbolic_root=reached.symbolic,
                         data_access_object_class=table_class,
                         column_names=tuple(
                             name
                             for name in schema.data_column_names
-                            if stored_field_names is None or name in stored_field_names
+                            if name not in excluded_field_names
+                            and (
+                                stored_field_names is None or name in stored_field_names
+                            )
                         ),
                     )
                 )
@@ -224,22 +299,21 @@ class FeatureExtractor:
                         relationships=tuple(
                             relationship
                             for relationship in schema.collection_relationships
-                            if stored_field_names is None
-                            or relationship.key in stored_field_names
+                            if relationship.key not in excluded_field_names
+                            and (
+                                stored_field_names is None
+                                or relationship.key in stored_field_names
+                            )
                         ),
                     )
                 )
                 queue.extend(
                     FeatureExtractor._process_many_to_one(
-                        instance=current_instance,
-                        symbolic_root=current_symbolic,
+                        reached=reached,
                         relationships=tuple(
                             relationship
                             for relationship in schema.single_relationships
-                            if (
-                                current_instance is not example_instance
-                                or relationship.key not in relation_field_names
-                            )
+                            if relationship.key not in excluded_relation_names
                             and (
                                 stored_field_names is None
                                 or relationship.key in stored_field_names
@@ -345,27 +419,19 @@ class FeatureExtractor:
     @staticmethod
     def _process_many_to_one(
         *,
-        instance: Any,
-        symbolic_root: Variable,
+        reached: ReachedObject,
         relationships: tuple[SingleRelationship, ...],
-    ) -> deque[Any]:
+    ) -> list[ReachedObject]:
         """
-        Enqueues non-null single-valued relations for further BFS traversal.
-
-        :param instance: The domain object to inspect.
-        :param symbolic_root: The symbolic variable rooted at ``instance``.
-        :param relationships: Single-valued relationships of the instance's schema.
-        :return:``(child_instance, child_symbolic)`` pairs ready for BFS expansion.
+        :param reached: The object whose single-valued relations are followed.
+        :param relationships: Single-valued relationships of the object's schema.
+        :return: The objects the relations hold, without those that are ``None``.
         """
-        queue = deque()
-        for relationship in relationships:
-            value = getattr(instance, relationship.key)
-
-            if value is None:
-                continue
-
-            queue.append((value, getattr(symbolic_root, relationship.key)))
-        return queue
+        return [
+            reached.object_below(instance=value, field_name=relationship.key)
+            for relationship in relationships
+            if (value := getattr(reached.instance, relationship.key)) is not None
+        ]
 
     @staticmethod
     def _process_many_to_many(
@@ -382,18 +448,16 @@ class FeatureExtractor:
         :return: A mapping from each collection field name to its aggregation variables.
         """
         result = defaultdict(list)
-        aggregation_cls = get_aggregation_class(type(current_instance))
-        if aggregation_cls is None:
+        definition = FeatureDefinition.class_for(domain_class=type(current_instance))
+        if definition is None:
             return result
 
         for relationship in relationships:
             if not getattr(current_instance, relationship.key):
                 continue
-            aggregation_instance = aggregation_cls(
-                role_taker=current_instance, field_name=relationship.key
+            result[relationship.key].extend(
+                definition.symbolic_features_of_field(field_name=relationship.key)
             )
-            for feature in aggregation_instance.symbolic_aggregation_features():
-                result[relationship.key].append(feature)
 
         return result
 
@@ -406,10 +470,11 @@ class FeatureExtractor:
         """
         aggregation_features = self.aggregation_features
         result = []
-        aggregation_cls = get_aggregation_class(type(instance))
-        aggregation_instance = (
-            aggregation_cls(role_taker=instance)
-            if aggregation_cls is not None
+        definition_of_instance = (
+            FeatureDefinition.class_for(domain_class=type(instance)).from_instance(
+                instance=instance
+            )
+            if aggregation_features
             else None
         )
         reached_values = {}
@@ -417,7 +482,7 @@ class FeatureExtractor:
             if feature in aggregation_features:
                 result.append(
                     feature.apply_mapping_on_external_root(
-                        instance=aggregation_instance
+                        instance=definition_of_instance
                     )
                 )
             else:
