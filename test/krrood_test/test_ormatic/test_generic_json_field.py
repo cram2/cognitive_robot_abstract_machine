@@ -28,9 +28,7 @@ def test_a_value_stored_as_json_under_an_unparameterized_generic_field_round_tri
     from ..dataset.ormatic_interface import GenericJSONWrapperDAO
 
     value = TextJSONSerializableClass(label="colours")
-    session.add(
-        to_dao(source_object=GenericJSONWrapper(json_serializable_object=value))
-    )
+    session.add(to_dao(GenericJSONWrapper(json_serializable_object=value)))
     session.commit()
 
     restored = session.scalars(select(GenericJSONWrapperDAO)).one().from_dao()

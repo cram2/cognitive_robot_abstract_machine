@@ -64,7 +64,7 @@ print(table_semantic_annotation)
 Now, let's store the world to a database. For that, we need to convert it to its data access object which than can be stored in the database.
 
 ```{code-cell} ipython3
-dao = to_dao(source_object=world)
+dao = to_dao(world)
 session.add(dao)
 session.commit()
 ```

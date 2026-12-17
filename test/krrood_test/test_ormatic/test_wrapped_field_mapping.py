@@ -23,7 +23,7 @@ def test_a_stored_field_loads_back_as_that_field_of_its_class(
     from ..dataset.ormatic_interface import FieldReferenceDAO
 
     original = WrappedClass(clazz=owner_class).get_field(name="contents")
-    session.add(to_dao(source_object=FieldReference(referenced_field=original)))
+    session.add(to_dao(FieldReference(referenced_field=original)))
     session.commit()
     session.expunge_all()
 

@@ -54,7 +54,7 @@ def _stored_and_loaded(session, plan: StatechartNode) -> StatechartNode:
     """
     :return: `plan`, written to the database and read back.
     """
-    dao = to_dao(source_object=plan)
+    dao = to_dao(plan)
     session.add(dao)
     session.commit()
     database_id = dao.database_id
@@ -188,6 +188,6 @@ def test_a_plan_whose_transport_still_holds_queries_cannot_be_stored(
     )
 
     with pytest.raises(QueryCannotBePersisted) as failure:
-        to_dao(source_object=transport)
+        to_dao(transport)
 
     assert failure.value.query in (transport.pick_up, transport.place)

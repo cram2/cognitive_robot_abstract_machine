@@ -23,7 +23,7 @@ def store_poses(session, *, pose_count: int) -> None:
     for index in range(pose_count):
         session.add(
             to_dao(
-                source_object=KRROODPose(
+                KRROODPose(
                     position=KRROODPosition(x=float(index), y=0, z=0),
                     orientation=KRROODOrientation(x=0, y=0, z=0, w=1),
                 )

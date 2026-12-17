@@ -47,7 +47,7 @@ def test_bare_generic_field_round_trips_to_concrete_subclass(session, database):
     )
     holder = BareGenericFieldHolder(item=concrete)
 
-    dao: BareGenericFieldHolderDAO = to_dao(source_object=holder)
+    dao: BareGenericFieldHolderDAO = to_dao(holder)
     session.add(dao)
     session.commit()
     session.expunge_all()

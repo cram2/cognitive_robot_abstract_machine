@@ -76,7 +76,7 @@ def test_a_sorted_set_relationship_is_loaded_as_a_sorted_set_in_order(
         )
     )
 
-    dao = to_dao(source_object=original)
+    dao = to_dao(original)
     session.add(dao)
     session.commit()
     reconstructed = session.scalars(select(type(dao))).one().from_dao()

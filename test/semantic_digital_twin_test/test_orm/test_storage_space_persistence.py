@@ -41,7 +41,7 @@ def test_storage_spaces_keep_objects_of_other_annotation_classes(
     annotations whose primary class is not the type the storage space lists them as.
     """
     world = KitchenEnvironment().create_world()
-    stored_world = to_dao(source_object=world)
+    stored_world = to_dao(world)
     with in_memory_session_maker() as session:
         session.add(stored_world)
         session.commit()

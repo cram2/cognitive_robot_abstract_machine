@@ -83,7 +83,7 @@ def parse_procthor_worlds_and_calculate_containment_ratio():
         state = ToDAOState()
         daos = []
 
-        world_dao = to_dao(source_object=world, state=state)
+        world_dao = to_dao(world, state=state)
         procthor_experiments_session.add(world_dao)
 
         for kse, other in itertools.product(
@@ -92,7 +92,7 @@ def parse_procthor_worlds_and_calculate_containment_ratio():
             if kse != other:
                 is_inside = InsideOf(body=kse, other=other)
                 if is_inside.compute_containment_ratio() > 0.0:
-                    dao = to_dao(source_object=is_inside, state=state)
+                    dao = to_dao(is_inside, state=state)
                     daos.append(dao)
 
         procthor_experiments_session.add_all(daos)

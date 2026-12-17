@@ -36,7 +36,7 @@ def test_deep_person_chain_to_dao():
 
     try:
         # This should not raise RecursionError
-        dao: PersonDAO = to_dao(source_object=root_person)
+        dao: PersonDAO = to_dao(root_person)
     finally:
         sys.setrecursionlimit(python_recursion_limit)
 
@@ -61,7 +61,7 @@ def test_deep_person_chain_from_dao():
 
     root_person = current_person
     try:
-        dao = to_dao(source_object=root_person)
+        dao = to_dao(root_person)
 
         # This should not raise RecursionError
         reconstructed_person = dao.from_dao()

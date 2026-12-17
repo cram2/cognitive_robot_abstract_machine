@@ -73,7 +73,7 @@ def test_features_of_a_domain_object_match_those_of_its_data_access_object(insta
     extractor = FeatureExtractor.from_instances(instances=[instance])
     assert extractor.features
 
-    data_access_object = to_dao(source_object=instance)
+    data_access_object = to_dao(instance)
     expected = [
         feature.apply_mapping_on_external_root(instance=data_access_object)
         for feature in extractor.features

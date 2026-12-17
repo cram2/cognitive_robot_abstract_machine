@@ -24,7 +24,7 @@ def test_pinhole_retains_principal_point_after_database_roundtrip(
         focal_length_y=510.0,
         principal_point=Point2Dimensional(x=319.5, y=239.25),
     )
-    stored_model = to_dao(source_object=model)
+    stored_model = to_dao(model)
     with in_memory_session_maker() as session:
         session.add(stored_model)
         session.commit()

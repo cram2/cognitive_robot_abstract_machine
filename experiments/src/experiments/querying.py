@@ -579,7 +579,7 @@ def persist_plan(plan: StatechartNode) -> tuple[Session, Engine]:
     drop_database(engine)
     Base.metadata.create_all(bind=engine)
 
-    dao = to_dao(source_object=plan)
+    dao = to_dao(plan)
 
     session = sessionmaker(engine)()
     session.add(dao)

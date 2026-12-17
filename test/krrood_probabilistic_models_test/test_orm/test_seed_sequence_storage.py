@@ -37,7 +37,7 @@ def test_the_seed_sequence_of_mini_batches_is_loaded_equal(
 
     mini_batches = MiniBatches(batch_size=16, seed_sequence=seed_sequence)
 
-    session.add(to_dao(source_object=mini_batches))
+    session.add(to_dao(mini_batches))
     session.commit()
     loaded = session.scalars(select(MiniBatchesDAO)).one().from_dao()
 

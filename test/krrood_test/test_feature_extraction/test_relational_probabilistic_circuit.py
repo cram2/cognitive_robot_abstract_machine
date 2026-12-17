@@ -493,7 +493,7 @@ def relational_probabilistic_circuit_from_database(
         RelationalProbabilisticCircuitDAO,
     )
 
-    session.add(to_dao(source_object=stored_circuit))
+    session.add(to_dao(stored_circuit))
     session.commit()
     session.expunge_all()
     query = select(RelationalProbabilisticCircuitDAO).where(

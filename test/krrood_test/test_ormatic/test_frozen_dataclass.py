@@ -64,7 +64,7 @@ def test_ormatic_round_trips_a_frozen_dataclass(tmp_path):
         members={FrozenInner(label="b", weight=2)},
     )
 
-    dao = to_dao(source_object=original)
+    dao = to_dao(original)
     session.add(dao)
     session.commit()
 

@@ -28,7 +28,7 @@ def test_a_query_for_a_generic_base_selects_its_subclasses_objects(session, data
     """
     Selecting the objects of a generic base class finds those of a subclass binding it.
     """
-    session.add(to_dao(source_object=RoverBase(label="rover")))
+    session.add(to_dao(RoverBase(label="rover")))
     session.commit()
     base = variable(WheeledBase, domain=None)
 
@@ -44,9 +44,7 @@ def test_a_query_for_a_field_typed_with_a_parametrized_generic_selects_its_objec
     Selecting the objects that a field typed with a parametrization of a generic holds
     finds them.
     """
-    session.add(
-        to_dao(source_object=WheeledBaseHolder(base=WheeledBase(label="plain")))
-    )
+    session.add(to_dao(WheeledBaseHolder(base=WheeledBase(label="plain"))))
     session.commit()
     holder = variable(WheeledBaseHolder, domain=None)
 
@@ -63,7 +61,7 @@ def test_a_field_typed_with_a_parametrization_round_trips_a_subclass_binding_it(
     that binds that parametrization, and loads it back as that subclass.
     """
     holder = WheeledBaseHolder(base=RoverBase(label="rover"))
-    session.add(to_dao(source_object=holder))
+    session.add(to_dao(holder))
     session.commit()
     session.expunge_all()
     holder_variable = variable(WheeledBaseHolder, domain=None)
@@ -87,7 +85,7 @@ def test_a_query_for_a_generic_base_filters_on_a_field_of_its_type_parameter(
     for value in [3, 4]:
         session.add(
             to_dao(
-                source_object=SubClassGenericThatUpdatesGenericTypeToBuiltInType(
+                SubClassGenericThatUpdatesGenericTypeToBuiltInType(
                     attribute_using_generic=value
                 )
             )

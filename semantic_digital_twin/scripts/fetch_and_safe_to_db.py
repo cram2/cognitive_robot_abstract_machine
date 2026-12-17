@@ -38,7 +38,7 @@ def save_fetched_world() -> None:
 
     hsrb_world = fetch_world_from_service(node)
 
-    dao = to_dao(source_object=hsrb_world)
+    dao = to_dao(hsrb_world)
     session.add(dao)
     session.commit()
 

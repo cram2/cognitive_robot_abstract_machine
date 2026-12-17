@@ -57,7 +57,7 @@ def store_and_load(
         LayeredProbabilisticCircuitDAO,
     )
 
-    session.add(to_dao(source_object=circuit))
+    session.add(to_dao(circuit))
     session.commit()
     return session.scalars(select(LayeredProbabilisticCircuitDAO)).one().from_dao()
 
@@ -149,7 +149,7 @@ def test_a_jax_training_state_is_loaded_with_its_parameters_and_loss(session: Se
         optimizer_state=optax.adam(learning_rate=0.1).init(parameters),
     )
 
-    session.add(to_dao(source_object=state))
+    session.add(to_dao(state))
     session.commit()
     loaded = session.scalars(select(TrainingStateDAO)).one().from_dao()
 

@@ -22,7 +22,7 @@ def test_symbol_graph_persistence(session, database):
     p1 = KRROODPosition(x=1, y=2, z=3)
 
     symbol_graph = SymbolGraph()
-    symbol_graph_dao = to_dao(source_object=symbol_graph)
+    symbol_graph_dao = to_dao(symbol_graph)
 
     session.add(symbol_graph_dao)
     session.commit()

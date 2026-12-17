@@ -116,7 +116,7 @@ logged into the database once we insert the plan.
 ```python
 from krrood.ormatic.data_access_objects.helper import to_dao, get_data_access_object_class
 
-session.add(to_dao(source_object=plan))
+session.add(to_dao(plan))
 session.commit()
 ```
 

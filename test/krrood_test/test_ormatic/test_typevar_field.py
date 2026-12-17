@@ -35,7 +35,7 @@ def test_typevar_field_to_dao(session, database):
     pos = KRROODPosition(x=1.0, y=2.0, z=3.0)
     holder = TypeVarFieldHolder(typed_field=pos, name="test")
 
-    holder_dao: TypeVarFieldHolderDAO = to_dao(source_object=holder)
+    holder_dao: TypeVarFieldHolderDAO = to_dao(holder)
     assert holder_dao.typed_field.x == 1.0
     assert holder_dao.typed_field.y == 2.0
     assert holder_dao.typed_field.z == 3.0
@@ -58,7 +58,7 @@ def test_typevar_field_from_dao(session, database):
     pos = KRROODPosition(x=4.0, y=5.0, z=6.0)
     holder = TypeVarFieldHolder(typed_field=pos, name="roundtrip")
 
-    holder_dao = to_dao(source_object=holder)
+    holder_dao = to_dao(holder)
     session.add(holder_dao)
     session.commit()
 

@@ -234,7 +234,7 @@ def reliability_experiment(
     plan_execution_duration = time.perf_counter() - t0
 
     t0 = time.perf_counter()
-    dao = to_dao(source_object=plan)
+    dao = to_dao(plan)
     to_dao_duration = time.perf_counter() - t0
 
     engine = create_engine("sqlite:///:memory:")

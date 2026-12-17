@@ -64,7 +64,7 @@ class TestNumpyColumnsSurviveRoundTrip:
     def test_arrays_are_read_back_unchanged(self, *, session, qp_data):
         from giskardpy.orm.ormatic_interface import QPDataExplicitDAO
 
-        session.add(to_dao(source_object=qp_data))
+        session.add(to_dao(qp_data))
         session.commit()
         session.expunge_all()
 
@@ -91,7 +91,7 @@ class TestNumpyColumnsSurviveRoundTrip:
     def test_scalar_fields_are_read_back_unchanged(self, *, session, qp_data):
         from giskardpy.orm.ormatic_interface import QPDataExplicitDAO
 
-        session.add(to_dao(source_object=qp_data))
+        session.add(to_dao(qp_data))
         session.commit()
         session.expunge_all()
 

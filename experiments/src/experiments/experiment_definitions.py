@@ -551,7 +551,7 @@ class ExperimentDatabase:
             transaction.
         """
         with self.session_maker() as session:
-            session.add_all([to_dao(source_object=record) for record in records])
+            session.add_all([to_dao(record) for record in records])
             session.commit()
 
     def stored(self, *, record_type: type[RecordType]) -> list[RecordType]:

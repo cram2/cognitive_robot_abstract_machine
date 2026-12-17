@@ -75,7 +75,7 @@ def test_frozenset_fields_are_loaded_as_frozensets_of_the_stored_elements(
         tags=frozenset({"red", "round"}),
     )
 
-    dao = to_dao(source_object=original)
+    dao = to_dao(original)
     session.add(dao)
     session.commit()
     reconstructed = session.scalars(select(type(dao))).one().from_dao()

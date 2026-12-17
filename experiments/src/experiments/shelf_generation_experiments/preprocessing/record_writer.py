@@ -50,7 +50,7 @@ class BatchedRecordWriter:
 
         :param record: The processed record to persist.
         """
-        self.session.add(to_dao(source_object=record))
+        self.session.add(to_dao(record))
         self.stored_count += 1
         if self.stored_count % self.commit_batch_size == 0:
             self._commit()

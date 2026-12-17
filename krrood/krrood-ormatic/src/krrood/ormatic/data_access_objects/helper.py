@@ -237,9 +237,9 @@ def get_alternative_mapping(
 
 
 def to_dao(
-    *,
     source_object: Any,
     state: ToDataAccessObjectState | None = None,
+    *,
     stored_alongside: tuple[type[DerivedAssociation], ...] = (),
 ) -> DataAccessObject:
     """

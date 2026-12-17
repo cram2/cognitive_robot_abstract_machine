@@ -348,7 +348,7 @@ def test_mixing_action_orm_roundtrip(tool_action_world, coraplex_testing_session
     action = MixingAction(container=container, arm=robot.right_arm, tool=whisk)
     expand(action, extensions)
 
-    dao = to_dao(source_object=action)
+    dao = to_dao(action)
     coraplex_testing_session.add(dao)
     coraplex_testing_session.commit()
 

@@ -54,7 +54,7 @@ def store_and_read_back(session, *, domain_object):
     :param domain_object: The object to store.
     :return: The object, read back from the database.
     """
-    dao = to_dao(source_object=domain_object)
+    dao = to_dao(domain_object)
     session.add(dao)
     session.commit()
     session.expunge_all()
@@ -97,7 +97,7 @@ def test_list_reads_back_in_its_order_whatever_order_its_rows_were_inserted_in(
     inserted in.
     """
     recipe = make_recipe()
-    dao = to_dao(source_object=recipe)
+    dao = to_dao(recipe)
     dao.steps = list(reversed(dao.steps))
     dao.step_lists = list(reversed(dao.step_lists))
     session.add(dao)
@@ -188,12 +188,12 @@ def test_converting_nested_and_keyed_collections_loaded_for_conversion_takes_sta
     Selecting and converting objects with nested and keyed collections, loaded for
     conversion, takes as many statements for many objects as for one.
     """
-    session.add(to_dao(source_object=make_recipe()))
+    session.add(to_dao(make_recipe()))
     session.commit()
     session.expunge_all()
     statements_for_one = count_statements_converting_recipes(session)
     for first_number in range(10, 50, 10):
-        session.add(to_dao(source_object=make_recipe(first_number=first_number)))
+        session.add(to_dao(make_recipe(first_number=first_number)))
     session.commit()
     session.expunge_all()
 

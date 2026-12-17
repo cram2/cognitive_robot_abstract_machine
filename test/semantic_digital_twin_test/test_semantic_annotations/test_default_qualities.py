@@ -274,7 +274,7 @@ def test_the_defaults_of_a_whole_and_its_parts_survive_the_database(
                     name=part_type.__name__, world=world
                 )
             )
-    stored_world = to_dao(source_object=world)
+    stored_world = to_dao(world)
     with in_memory_session_maker() as session:
         session.add(stored_world)
         session.commit()

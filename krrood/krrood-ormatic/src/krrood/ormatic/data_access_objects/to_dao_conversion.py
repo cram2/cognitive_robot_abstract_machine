@@ -114,9 +114,7 @@ class ToDataAccessObjectConversion:
             association = association_class.from_instance(instance=source_object)
             if self.associations_in_memory is None:
                 self.associations_in_memory = []
-            self.associations_in_memory.append(
-                to_dao(source_object=association, state=state)
-            )
+            self.associations_in_memory.append(to_dao(association, state))
 
     @staticmethod
     def _refuse_queries(*, source_object: Any) -> None:
