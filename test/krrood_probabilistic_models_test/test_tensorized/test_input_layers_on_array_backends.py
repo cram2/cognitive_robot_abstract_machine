@@ -14,6 +14,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from scipy.stats import norm
 from krrood.random_events.interval import Bound, closed, open
 from krrood.random_events.product_algebra import SimpleEvent
 from krrood.random_events.set import Set
@@ -586,6 +587,37 @@ def test_a_layer_over_several_variables_records_the_known_values_of_its_nodes(
         np.asarray(cache.known_rows[id(layer)]),
         ~np.isnan(rows_of_two_variables[:, layer.node_variables]),
     )
+
+
+@pytest.mark.parametrize(
+    "node_variables", [[0, 0, 1, 1], [0, 1, 1, 1]], ids=["equal", "unequal"]
+)
+def test_gaussians_over_several_variables_agree_with_their_nodes(
+    node_variables, rows_of_two_variables, array_backend
+):
+    """
+    Every Gaussian of a layer over several variables has the log-likelihood it has
+    alone, zero where its variable is unknown, however many nodes its variable has.
+    """
+    location = np.array([0.0, 1.0, -1.0, 2.0])
+    log_scale = np.array([0.0, 0.5, -0.5, 1.0])
+    layer = GaussianLayer(
+        node_variables=np.array(node_variables),
+        location=array_backend.asarray(location),
+        log_scale=array_backend.asarray(log_scale),
+    )
+    values = rows_of_two_variables[:, node_variables]
+    expected = np.where(
+        np.isnan(values),
+        0.0,
+        norm.logpdf(values, loc=location, scale=np.exp(log_scale)),
+    )
+
+    result = layer.log_likelihood_of_nodes(
+        events=array_backend.asarray(rows_of_two_variables)
+    )
+
+    np.testing.assert_allclose(np.asarray(result), expected, rtol=1e-5)
 
 
 # %% copies of layers that answered a query

@@ -110,9 +110,18 @@ class QueryCache:
         :param key: Which query, evaluated for which layer, gave the result.
         :param result: What the query computed.
         :return: What the pass stores and returns as the result, the result itself; a
-            cache that changes results on their way up the circuit overrides it.
+            cache that changes results on their way up the circuit overrides it and
+            :meth:`changes_result`.
         """
         return result
+
+    def changes_result(self, *, key: QueryCacheKey) -> bool:
+        """
+        :param key: A query and the layer it is evaluated for.
+        :return: Whether :meth:`stored_result` changes the result, so that a parent
+            layer has to read it rather than what it is computed from.
+        """
+        return False
 
 
 @dataclass(kw_only=True)

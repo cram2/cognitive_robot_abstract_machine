@@ -38,6 +38,8 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.forward_sample
     ForwardSampleAssignment,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+    CrossProductRanges,
+    CrossProducts,
     EdgeMatrix,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.inner_layer_edge import (
@@ -292,6 +294,25 @@ class Layer(DataclassDeepcopyMixin, Interface):
         return copies[id(self)]
 
     # %% queries
+
+    @property
+    def cross_product_ranges(self) -> CrossProductRanges | None:
+        """
+        :return: The ranges of factors whose cross products the nodes are, in the order
+            of the nodes, ``None`` if they are none.
+        """
+        return None
+
+    def log_likelihoods_as_cross_products(
+        self, *, events: SampleArray, cache: QueryCache
+    ) -> CrossProducts | None:
+        """
+        :param events: The events, as :meth:`log_likelihood_of_nodes` takes them.
+        :param cache: The results of the pass.
+        :return: The factors whose cross products the likelihoods of the nodes are, in
+            the order of the nodes, ``None`` if they are none.
+        """
+        return None
 
     @property
     def log_normalization_constants(self) -> NodeValues:

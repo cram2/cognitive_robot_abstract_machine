@@ -44,6 +44,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.ba
     LeafLayer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+    CrossProducts,
     EdgeMatrix,
     EdgeWeighting,
     RowReduction,
@@ -489,6 +490,23 @@ class SumLayer(HasParameterArrays, InnerLayer):
             child_results=[result.T for result in child_results]
         ).T
 
+    def child_cross_products(
+        self, *, events: SampleArray, cache: QueryCache
+    ) -> CrossProducts | None:
+        """
+        :param events: The events, as :meth:`log_likelihood_of_nodes` takes them.
+        :param cache: The results of the pass.
+        :return: The likelihoods of the only child layer as cross products this layer
+            mixes faster than their logarithms, ``None`` if they are none.
+        """
+        if len(self.child_layers) != 1:
+            return None
+        [child_layer] = self.child_layers
+        ranges = child_layer.cross_product_ranges
+        if ranges is None or not self.edges.mixes_cross_products(ranges=ranges):
+            return None
+        return child_layer.log_likelihoods_as_cross_products(events=events, cache=cache)
+
     def log_weighted_sum(
         self, *, child_results: list[SampleNodeValues]
     ) -> SampleNodeValues:
@@ -508,6 +526,11 @@ class SumLayer(HasParameterArrays, InnerLayer):
     def log_likelihood_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
+        products = self.child_cross_products(events=events, cache=cache)
+        if products is not None:
+            return self.edges.log_weighted_means_of_cross_products(
+                products=products, log_weights=self.log_weights
+            )
         child_results = [
             child_layer.log_likelihood_of_nodes(events=events, cache=cache)
             for child_layer in self.child_layers

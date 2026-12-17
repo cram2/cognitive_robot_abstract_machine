@@ -114,9 +114,13 @@ class RowReduction(Enum):
                 )
 
     @staticmethod
-    def finite_largest_value(*, values: BackendArray) -> BackendArray:
+    def finite_largest_value(
+        *, values: BackendArray, number_of_terms: int = 1
+    ) -> BackendArray:
         """
         :param values: Logarithms of values to add up along the last axis.
+        :param number_of_terms: How many of the results are added to each other, whose
+            sum stays finite too.
         :return: The largest value along the last axis, kept as an axis of length one,
             or the closest finite number where it is infinite, a constant of automatic
             differentiation, as subtracting it and adding it back cancels out.
@@ -126,8 +130,8 @@ class RowReduction(Enum):
         return GradientStop.from_arrays(arrays=[values]).stop_gradient(
             values=namespace.clip(
                 namespace.max(values, axis=-1, keepdims=True),
-                float(limits.min),
-                float(limits.max),
+                float(limits.min) / number_of_terms,
+                float(limits.max) / number_of_terms,
             )
         )
 
@@ -489,6 +493,40 @@ class EdgeMatrix(ABC):
             weighting=EdgeWeighting(stored=log_weights, combination=RowReduction.SUM),
         )
         return log_sums - namespace.where(log_totals > -np.inf, log_totals, 0.0)
+
+    @property
+    def cross_product_ranges(self) -> CrossProductRanges | None:
+        """
+        :return: The ranges of all columns whose cross products the rows are, in the
+            order of the rows, ``None`` if they are none or this matrix does not know.
+        """
+        return None
+
+    def mixes_cross_products(self, *, ranges: CrossProductRanges) -> bool:
+        """
+        :param ranges: Ranges of factors whose products are the columns of this matrix.
+        :return: Whether :meth:`log_weighted_means_of_cross_products` mixes them without
+            the logarithm of every product.
+        """
+        return False
+
+    def log_weighted_means_of_cross_products(
+        self, *, products: CrossProducts, log_weights: BackendArray
+    ) -> BackendArray:
+        """
+        :meth:`log_weighted_means_by_row` of cross products.
+
+        :param products: The products, one per column.
+        :param log_weights: The logarithm of the weight of every edge, as this matrix
+            stores them, which need not be normalized.
+        :return: The logarithm of the weighted mean of the products of every node.
+        """
+        return self.log_weighted_means_by_row(
+            values=products.ranges.combine_ranges(
+                values=products.log_factors, reduction=RowReduction.SUM
+            ),
+            log_weights=log_weights,
+        )
 
     @functools.cached_property
     def transposed(self) -> SparseEdgeMatrix:
@@ -1017,11 +1055,7 @@ class CrossProductRanges:
         """
         namespace = array_namespace(values)
         batch_shape = tuple(values.shape[:-1])
-        ranges = namespace.reshape(
-            values[..., self.first_column : self.first_column + self.number_of_columns],
-            batch_shape
-            + (self.number_of_groups, self.ranges_per_group, self.columns_per_range),
-        )
+        ranges = self.values_by_range(values=values)
         combined = ranges[..., 0, :]
         for range_index in range(1, self.ranges_per_group):
             combined = namespace.reshape(
@@ -1039,6 +1073,107 @@ class CrossProductRanges:
         return namespace.reshape(
             combined,
             batch_shape + (self.number_of_groups * self.combinations_per_group,),
+        )
+
+    def values_by_range(self, *, values: BackendArray) -> BackendArray:
+        """
+        :param values: One value per column, the columns in the last axis.
+        :return: The values of the columns of every range, shape (..., #groups, #ranges
+            of a group, #columns of a range).
+        """
+        return array_namespace(values).reshape(
+            values[..., self.first_column : self.first_column + self.number_of_columns],
+            tuple(values.shape[:-1])
+            + (self.number_of_groups, self.ranges_per_group, self.columns_per_range),
+        )
+
+
+@dataclass(kw_only=True)
+class CrossProducts:
+    """
+    The logarithms of products, as the factors whose cross products they are.
+    """
+
+    ranges: CrossProductRanges
+    """
+    The ranges of factors that are combined, which start at the first factor.
+    """
+
+    log_factors: BackendArray
+    """
+    The logarithm of every factor, the factors in the last axis.
+    """
+
+    def exponentiated(self, *, groups_per_sum: int) -> ShiftedExponentials:
+        """
+        :param groups_per_sum: How many consecutive groups of products are added up.
+        :return: The products of as many groups in the last axis, shape (..., #groups /
+            ``groups_per_sum``, #products added up), as multiples of one shift.
+        """
+        ranges = self.ranges
+        logarithms = ranges.values_by_range(values=self.log_factors)
+        namespace = array_namespace(logarithms)
+        batch_shape = tuple(logarithms.shape[:-3])
+        # the shifts of the ranges of a group and the shift of its sum are added up
+        shifts = RowReduction.finite_largest_value(
+            values=logarithms, number_of_terms=ranges.ranges_per_group + 1
+        )
+        group_shifts = namespace.reshape(
+            namespace.sum(shifts, axis=-2), batch_shape + (-1, groups_per_sum)
+        )
+        shift = group_shifts
+        logarithms = logarithms - shifts
+        if groups_per_sum > 1:
+            # the groups of a sum share one shift, so each is scaled by its distance to it
+            shift = RowReduction.finite_largest_value(values=group_shifts)
+            distances = namespace.reshape(
+                group_shifts - shift, batch_shape + (ranges.number_of_groups, 1, 1)
+            )
+            logarithms = namespace.concat(
+                [logarithms[..., :1, :] + distances, logarithms[..., 1:, :]], axis=-2
+            )
+        products = ranges.combine_ranges(
+            values=namespace.reshape(
+                namespace.exp(logarithms), tuple(self.log_factors.shape)
+            ),
+            reduction=RowReduction.PRODUCT,
+        )
+        return ShiftedExponentials(
+            exponentials=namespace.reshape(
+                products,
+                batch_shape + (-1, groups_per_sum * ranges.combinations_per_group),
+            ),
+            shift=shift,
+        )
+
+
+@dataclass(kw_only=True)
+class ShiftedExponentials:
+    """
+    Values along the last axis of which the logarithms are known, as multiples of the
+    exponential of a shift, so that none overflows.
+    """
+
+    exponentials: BackendArray
+    """
+    The exponentials of the logarithms minus :attr:`shift`.
+    """
+
+    shift: BackendArray
+    """
+    What was subtracted from the logarithms, an axis of length one last.
+    """
+
+    @classmethod
+    def from_logarithms(cls, *, logarithms: BackendArray) -> Self:
+        """
+        :param logarithms: The logarithms of the values.
+        :return: The values, shifted by the largest logarithm along the last axis.
+        """
+        shift = RowReduction.finite_largest_value(values=logarithms)
+        return cls(
+            exponentials=array_namespace(logarithms).exp(logarithms - shift),
+            shift=shift,
         )
 
 
@@ -1287,53 +1422,67 @@ class EdgeBlockStack:
             A row whose children and weights both spread over more than the exponent
             range of their floating point type can come out as ``-inf``.
         """
-        namespace = array_namespace(children)
-        weight_shift = RowReduction.finite_largest_value(values=log_weights)
+        weights = ShiftedExponentials.from_logarithms(logarithms=log_weights)
         return self.logarithm_of_weighted_sums(
-            children=children, weights=namespace.exp(log_weights - weight_shift)
-        ) + namespace.squeeze(weight_shift, axis=-1)
+            children=ShiftedExponentials.from_logarithms(logarithms=children),
+            weights=weights.exponentials,
+        ) + array_namespace(children).squeeze(weights.shift, axis=-1)
 
     def log_weighted_means(
-        self, *, values: BackendArray, log_weights: BackendArray
+        self, *, children: ShiftedExponentials, log_weights: BackendArray
     ) -> BackendArray:
         """
-        :meth:`EdgeMatrix.log_weighted_means_by_row` for the rows of this stack only.
-
-        :return: The logarithm of the mean of the rows of every block, block by block,
-            in the last axis.
+        :param children: The values of the columns of every block, shape (...,
+            #blocks, #columns of a block).
+        :param log_weights: The logarithm of the weight of every edge of the matrix.
+        :return: The logarithm of the weighted mean of the rows of every block, block by
+            block, in the last axis.
         """
-        namespace = array_namespace(values)
-        shape = self.stack_shape
-        stored = self.stored_values_of_blocks(stored=log_weights)
-        weights = namespace.exp(
-            stored - RowReduction.finite_largest_value(values=stored)
-        )
+        weights = ShiftedExponentials.from_logarithms(
+            logarithms=self.stored_values_of_blocks(stored=log_weights)
+        ).exponentials
+        namespace = array_namespace(weights)
         totals = namespace.sum(weights, axis=-1)
         # normalized after the sums, so that an impossible row keeps the gradient of the
         # normalization, which cancels its node counts in expectation maximization
         means = self.logarithm_of_weighted_sums(
-            children=self.block_column_values(values=values), weights=weights
+            children=children, weights=weights
         ) - namespace.log(namespace.where(totals > 0.0, totals, 1.0))
-        return namespace.reshape(
-            means,
-            tuple(values.shape[:-1]) + (shape.number_of_blocks * shape.rows_per_block,),
-        )
+        return namespace.reshape(means, tuple(means.shape[:-2]) + (-1,))
 
     def logarithm_of_weighted_sums(
-        self, *, children: BackendArray, weights: BackendArray
+        self, *, children: ShiftedExponentials, weights: BackendArray
     ) -> BackendArray:
         """
-        :param children: The logarithms of the values of the columns of every block,
-            shape (..., #blocks, #columns of a block).
+        :param children: The values of the columns of every block, shape (...,
+            #blocks, #columns of a block).
         :param weights: The weight of every edge, the shape of this stack.
         :return: The logarithm of the sum of the weighted values of the children of
             every row, shape (..., #blocks, #rows of a block).
         """
-        shift = RowReduction.finite_largest_value(values=children)
-        total = self.weighted_sums(
-            children=array_namespace(children).exp(children - shift), weights=weights
+        return RowReduction.shifted_logarithm(
+            total=self.weighted_sums(children=children.exponentials, weights=weights),
+            shift=children.shift,
         )
-        return RowReduction.shifted_logarithm(total=total, shift=shift)
+
+    def number_of_groups_per_block(self, *, ranges: CrossProductRanges) -> int | None:
+        """
+        :param ranges: Ranges of factors whose products are the columns of the matrix.
+        :return: How many groups of products every block mixes, if the blocks mix all
+            groups in their order and each a whole number of them, ``None`` otherwise.
+        """
+        shape = self.stack_shape
+        groups_per_block, rest = divmod(
+            shape.columns_per_block, ranges.combinations_per_group
+        )
+        if (
+            rest
+            or groups_per_block * shape.number_of_blocks != ranges.number_of_groups
+            or self.block_columns[0, 0] != 0
+            or not self.has_contiguous_columns
+        ):
+            return None
+        return groups_per_block
 
 
 @dataclass(eq=False, kw_only=True)
@@ -1550,12 +1699,69 @@ class BlockEdgeMatrix(EdgeMatrix):
         """
         return self.nodes_in_order(
             reduced=[
-                stack.log_weighted_means(values=values, log_weights=log_weights)
+                stack.log_weighted_means(
+                    children=ShiftedExponentials.from_logarithms(
+                        logarithms=stack.block_column_values(values=values)
+                    ),
+                    log_weights=log_weights,
+                )
                 for stack in self.stacks
             ],
             reduction=RowReduction.LOG_SUM_EXP,
             values=values,
         )
+
+    def mixes_cross_products(self, *, ranges: CrossProductRanges) -> bool:
+        """
+        :meth:`EdgeMatrix.mixes_cross_products`, where the blocks of a single stack mix
+        whole groups of products in their order.
+        """
+        if len(self.stacks) != 1:
+            return False
+        return self.stacks[0].number_of_groups_per_block(ranges=ranges) is not None
+
+    def log_weighted_means_of_cross_products(
+        self, *, products: CrossProducts, log_weights: BackendArray
+    ) -> BackendArray:
+        """
+        :meth:`EdgeMatrix.log_weighted_means_of_cross_products`, which multiplies the
+        factors rather than adding their logarithms.
+        """
+        if not self.mixes_cross_products(ranges=products.ranges):
+            return super().log_weighted_means_of_cross_products(
+                products=products, log_weights=log_weights
+            )
+        [stack] = self.stacks
+        return self.nodes_in_order(
+            reduced=[
+                stack.log_weighted_means(
+                    children=products.exponentiated(
+                        groups_per_sum=stack.number_of_groups_per_block(
+                            ranges=products.ranges
+                        )
+                    ),
+                    log_weights=log_weights,
+                )
+            ],
+            reduction=RowReduction.LOG_SUM_EXP,
+            values=products.log_factors,
+        )
+
+    @functools.cached_property
+    def cross_product_ranges(self) -> CrossProductRanges | None:
+        """
+        :attr:`EdgeMatrix.cross_product_ranges`, found for the rows of a single stack.
+        """
+        if len(self.stacks) != 1 or not self.reduces_nodes_in_order:
+            return None
+        ranges = self.stacks[0].cross_product_ranges
+        if (
+            ranges is None
+            or ranges.number_of_columns != self.matrix_shape.number_of_columns
+            or len(self.stacks[0].block_rows) != self.matrix_shape.number_of_rows
+        ):
+            return None
+        return ranges
 
     @functools.cached_property
     def only_parents(self) -> npt.NDArray[np.int64] | None:

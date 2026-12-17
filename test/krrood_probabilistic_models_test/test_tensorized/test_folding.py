@@ -179,6 +179,32 @@ def test_folding_merges_the_leaf_layers_of_one_type(mixture_over_four_variables)
 # %% queries agree with the circuit
 
 
+def test_folded_sums_with_block_edges_mix_cross_products():
+    """
+    Every sum layer of a folded RAT-SPN with block edges mixes the products of its child
+    layer without the logarithm of every product, and the likelihood stays that of the
+    network.
+    """
+    variables = SortedSet([Continuous(name=f"x{index}") for index in range(8)])
+    network = (
+        RegionGraph(variables=variables, depth=2, repetitions=3)
+        .create_random_region_graph()
+        .to_probabilistic_circuit(input_units=3, sum_units=3)
+    )
+    folded = network.folded().store_edges_as(edge_matrix_type=BlockEdgeMatrix)
+    samples = np.random.default_rng(0).normal(size=(20, 8))
+    samples[0, 3] = np.nan
+
+    sum_layers = [layer for layer in folded.layers if isinstance(layer, SumLayer)]
+    assert len(sum_layers) > 1
+    for layer in sum_layers:
+        [products] = layer.child_layers
+        assert layer.edges.mixes_cross_products(ranges=products.cross_product_ranges)
+    np.testing.assert_allclose(
+        folded.log_likelihood(events=samples), network.log_likelihood(events=samples)
+    )
+
+
 def test_folded_log_likelihood(circuit, samples):
     """
     The folded circuit gives every sample the log-likelihood of the circuit.

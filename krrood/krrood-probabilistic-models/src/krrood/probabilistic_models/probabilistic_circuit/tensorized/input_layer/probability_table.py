@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 import array_api_compat
 import numpy as np
+from array_api_compat import array_namespace
 from scipy.sparse import csc_array, csr_array, vstack
 from typing_extensions import TYPE_CHECKING, Generic, Self, TypeVar
 
@@ -180,6 +181,22 @@ class ProbabilityTable(HasParameterArrays, Generic[StoredLogProbabilities], ABC)
             (#values, #nodes).
         """
         raise NotImplementedError
+
+    def log_probabilities_of_groups(
+        self, *, columns: LeafStateIndices
+    ) -> SampleNodeValues:
+        """
+        :param columns: The column every value reads for every group of nodes, shape
+            (#values, #groups), as :meth:`log_probabilities_of_columns` takes them; the
+            groups are equally many nodes each, one group after another.
+        :return: The log-probability of every value under every node, with shape
+            (#values, #nodes).
+        """
+        return self.log_probabilities_of_columns(
+            columns=array_namespace(columns).repeat(
+                columns, self.number_of_nodes // columns.shape[1], axis=1
+            )
+        )
 
     @abstractmethod
     def probability_of_states(self, *, selected: StateMask) -> NodeValues:
@@ -419,29 +436,61 @@ class DenseProbabilityTable(ProbabilityTable[NodeStateValues]):
     def log_probabilities_of_columns(
         self, *, columns: LeafStateIndices
     ) -> SampleNodeValues:
-        """
-        :meth:`ProbabilityTable.log_probabilities_of_columns` read from the log-
-        probabilities normalized per node, so that their gradient lowers the other
-        states of a node wherever it raises one.
-        """
-        (normalized,) = self.projected_parameters(parameters=[self.log_probabilities])
-        dtype = self.log_probabilities.dtype
-        padded = self.namespace.concat(
-            [
-                normalized,
-                self.namespace.full(
-                    (self.number_of_nodes, 1), -np.inf, dtype=dtype, device=self.device
-                ),
-                self.namespace.zeros(
-                    (self.number_of_nodes, 1), dtype=dtype, device=self.device
-                ),
-            ],
-            axis=1,
-        )
+        padded = self.log_probabilities_of_all_columns()
         if columns.ndim == 1:
             return self.namespace.take(padded, columns, axis=1).T
         return EntryLookup.from_arrays(arrays=[padded]).entries_at_rows(
             matrix=padded.T, rows=columns
+        )
+
+    def log_probabilities_of_groups(
+        self, *, columns: LeafStateIndices
+    ) -> SampleNodeValues:
+        """
+        :meth:`ProbabilityTable.log_probabilities_of_groups`, which copies the log-
+        probabilities of a column under the nodes of a group as one slice.
+        """
+        namespace = self.namespace
+        number_of_groups = columns.shape[1]
+        nodes_per_group = self.number_of_nodes // number_of_groups
+        number_of_columns = self.unknown_value_column + 1
+        slices = namespace.reshape(
+            namespace.permute_dims(
+                namespace.reshape(
+                    self.log_probabilities_of_all_columns(),
+                    (number_of_groups, nodes_per_group, number_of_columns),
+                ),
+                (0, 2, 1),
+            ),
+            (number_of_groups * number_of_columns, nodes_per_group),
+        )
+        first_slices = (
+            namespace.arange(number_of_groups, device=self.device) * number_of_columns
+        )
+        return namespace.reshape(
+            namespace.take(
+                slices, namespace.reshape(columns + first_slices, (-1,)), axis=0
+            ),
+            (columns.shape[0], self.number_of_nodes),
+        )
+
+    def log_probabilities_of_all_columns(self) -> NodeStateValues:
+        """
+        :return: The log-probability of every column under every node, those of
+            :attr:`no_state_column` and :attr:`unknown_value_column` last, normalized
+            per node, so that their gradient lowers the other states of a node wherever
+            it raises one.
+        """
+        (normalized,) = self.projected_parameters(parameters=[self.log_probabilities])
+        dtype = self.log_probabilities.dtype
+        shape = (self.number_of_nodes, 1)
+        return self.namespace.concat(
+            [
+                normalized,
+                self.namespace.full(shape, -np.inf, dtype=dtype, device=self.device),
+                self.namespace.zeros(shape, dtype=dtype, device=self.device),
+            ],
+            axis=1,
         )
 
     def probability_of_states(self, *, selected: StateMask) -> NodeValues:

@@ -215,33 +215,23 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         :meth:`Layer.log_likelihood_of_nodes`, which looks every value up once per
         variable rather than once per node.
         """
-        if self.is_over_one_variable:
-            columns = self.table_columns_of(values=self.column_of(events=events))
-            if cache.reads_known_rows:
-                cache.record_known_rows(
-                    layer=self,
-                    known=self.namespace.reshape(
-                        columns != self.table.unknown_value_column, (-1, 1)
-                    ),
-                )
-            return self.table.log_probabilities_of_columns(columns=columns)
         groups = self.node_variable_groups
-        variable_columns = self.table_columns_of(
-            values=events[
-                :,
-                self.structure_array_copies.placed(
-                    array=groups.variables, values=events
-                ),
-            ]
-        )
-        columns = self.structure_array_copies.values_at_positions(
-            values=variable_columns, positions=groups.node_positions
+        columns = self.namespace.reshape(
+            self.table_columns_of(values=self.values_of_variables(events=events)),
+            (-1, len(groups.variables)),
         )
         if cache.reads_known_rows:
             cache.record_known_rows(
-                layer=self, known=columns != self.table.unknown_value_column
+                layer=self,
+                known=self.values_of_nodes(
+                    values=columns != self.table.unknown_value_column
+                ),
             )
-        return self.table.log_probabilities_of_columns(columns=columns)
+        if groups.nodes_per_variable is None:
+            return self.table.log_probabilities_of_columns(
+                columns=self.values_of_nodes(values=columns)
+            )
+        return self.table.log_probabilities_of_groups(columns=columns)
 
     @memoized
     def cumulative_distribution_of_nodes(

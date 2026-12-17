@@ -88,6 +88,12 @@ class NodeCountQueryCache(QueryCache):
         namespace = array_namespace(result)
         return result + namespace.where(known, offset, namespace.zeros_like(offset))
 
+    def changes_result(self, *, key: QueryCacheKey) -> bool:
+        """
+        :meth:`QueryCache.changes_result` for the layers with offsets.
+        """
+        return key in self.node_offsets
+
 
 @dataclass(kw_only=True)
 class LogLikelihoodStatistics:

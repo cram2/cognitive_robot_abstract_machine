@@ -111,6 +111,22 @@ def test_log_probabilities_of_columns(table, probabilities):
     )
 
 
+def test_log_probabilities_of_groups(table):
+    """
+    The nodes of a group read the same columns as if every node were given its own.
+    """
+    group = table.concatenate(tables=[table, table])
+    columns = np.array(
+        [[0, 3], [2, table.no_state_column], [table.unknown_value_column, 1]]
+    )
+    np.testing.assert_allclose(
+        group.log_probabilities_of_groups(columns=columns),
+        group.log_probabilities_of_columns(
+            columns=np.repeat(columns, table.number_of_nodes, axis=1)
+        ),
+    )
+
+
 def test_probability_of_states(table, probabilities):
     selected = np.array([True, False, True, True, False])
     np.testing.assert_allclose(

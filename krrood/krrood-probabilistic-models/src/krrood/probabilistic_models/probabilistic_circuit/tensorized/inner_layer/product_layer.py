@@ -35,6 +35,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.ba
     Layer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+    ChildColumnSelection,
+    CrossProductRanges,
+    CrossProducts,
     EdgeMatrix,
     RowReduction,
     SparseEdgeMatrix,
@@ -47,6 +50,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.moment_query i
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
     QueryCache,
+    QueryCacheKey,
     memoized,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
@@ -272,6 +276,59 @@ class ProductLayer(InnerLayer):
 
     # %% queries
 
+    @property
+    def child_column_selection(self) -> ChildColumnSelection:
+        """
+        :return: The nodes of the child layers the edges read, and the edges over them.
+        """
+        return self.edges.child_column_selection(
+            child_layer_sizes=tuple(
+                child_layer.number_of_nodes for child_layer in self.child_layers
+            )
+        )
+
+    @property
+    def cross_product_ranges(self) -> CrossProductRanges | None:
+        """
+        :attr:`Layer.cross_product_ranges` of the child nodes the edges read.
+        """
+        return self.child_column_selection.edges.cross_product_ranges
+
+    @memoized
+    def log_factors_of_nodes(
+        self, *, events: SampleArray, cache: QueryCache | None = None
+    ) -> SampleNodeValues:
+        """
+        :param events: The events, as :meth:`log_likelihood_of_nodes` takes them.
+        :param cache: The results of the pass.
+        :return: The log-likelihoods of the child nodes the edges read, in the order of
+            :attr:`child_column_selection`, in the last axis.
+        """
+        return self.child_column_selection.read_child_values(
+            child_values=[
+                child_layer.log_likelihood_of_nodes(events=events, cache=cache)
+                for child_layer in self.child_layers
+            ]
+        )
+
+    def log_likelihoods_as_cross_products(
+        self, *, events: SampleArray, cache: QueryCache
+    ) -> CrossProducts | None:
+        """
+        :meth:`Layer.log_likelihoods_as_cross_products`, unless the pass changes the
+        likelihoods of this layer.
+        """
+        ranges = self.cross_product_ranges
+        key = QueryCacheKey.from_query(
+            query=type(self).log_likelihood_of_nodes, layer=self
+        )
+        if ranges is None or cache.changes_result(key=key):
+            return None
+        return CrossProducts(
+            ranges=ranges,
+            log_factors=self.log_factors_of_nodes(events=events, cache=cache),
+        )
+
     def combine_factors(
         self, *, child_results: list[BackendArray], reduction: RowReduction
     ) -> BackendArray:
@@ -285,11 +342,7 @@ class ProductLayer(InnerLayer):
         :return: The combined result with the nodes of this layer last, an array of that
             backend.
         """
-        selection = self.edges.child_column_selection(
-            child_layer_sizes=tuple(
-                child_layer.number_of_nodes for child_layer in self.child_layers
-            )
-        )
+        selection = self.child_column_selection
         return selection.edges.reduce_child_values_by_row(
             values=selection.read_child_values(child_values=child_results),
             reduction=reduction,
@@ -299,12 +352,9 @@ class ProductLayer(InnerLayer):
     def log_likelihood_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
-        child_results = [
-            child_layer.log_likelihood_of_nodes(events=events, cache=cache)
-            for child_layer in self.child_layers
-        ]
-        return self.combine_factors(
-            child_results=child_results, reduction=RowReduction.SUM
+        return self.child_column_selection.edges.reduce_child_values_by_row(
+            values=self.log_factors_of_nodes(events=events, cache=cache),
+            reduction=RowReduction.SUM,
         )
 
     @memoized
