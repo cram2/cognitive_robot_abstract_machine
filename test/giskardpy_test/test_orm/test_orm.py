@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import scipy.sparse as sp
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.utils import create_engine
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -64,7 +64,7 @@ class TestNumpyColumnsSurviveRoundTrip:
     def test_arrays_are_read_back_unchanged(self, *, session, qp_data):
         from giskardpy.orm.ormatic_interface import QPDataExplicitDAO
 
-        session.add(to_dao(qp_data))
+        session.add(to_data_access_object(source_object=qp_data))
         session.commit()
         session.expunge_all()
 
@@ -91,7 +91,7 @@ class TestNumpyColumnsSurviveRoundTrip:
     def test_scalar_fields_are_read_back_unchanged(self, *, session, qp_data):
         from giskardpy.orm.ormatic_interface import QPDataExplicitDAO
 
-        session.add(to_dao(qp_data))
+        session.add(to_data_access_object(source_object=qp_data))
         session.commit()
         session.expunge_all()
 

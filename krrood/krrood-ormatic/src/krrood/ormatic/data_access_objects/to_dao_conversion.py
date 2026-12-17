@@ -43,7 +43,7 @@ class ToDataAccessObjectConversion:
     """
 
     @classmethod
-    def to_dao(
+    def to_data_access_object(
         cls,
         *,
         source_object: DomainObject,
@@ -89,7 +89,7 @@ class ToDataAccessObjectConversion:
         )
 
         if is_entry_call:
-            cls._process_to_dao_queue(state=state)
+            cls._process_to_data_access_object_queue(state=state)
 
         return result
 
@@ -103,7 +103,9 @@ class ToDataAccessObjectConversion:
             raise QueryCannotBePersisted(query=source_object)
 
     @classmethod
-    def _process_to_dao_queue(cls, *, state: ToDataAccessObjectState) -> None:
+    def _process_to_data_access_object_queue(
+        cls, *, state: ToDataAccessObjectState
+    ) -> None:
         """
         Process the work items for converting objects to DAOs.
 
@@ -191,7 +193,7 @@ class ToDataAccessObjectConversion:
         temp_dao = state.pop(source=source_object)
 
         # create dao of alternatively mapped superclass
-        parent_dao = alternative_base.original_class().to_dao(
+        parent_dao = alternative_base.original_class().to_data_access_object(
             source_object=source_object, state=state
         )
 
