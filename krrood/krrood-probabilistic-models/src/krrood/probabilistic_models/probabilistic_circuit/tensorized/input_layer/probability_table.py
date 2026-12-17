@@ -12,7 +12,6 @@ from dataclasses import dataclass
 
 import array_api_compat
 import numpy as np
-from array_api_compat import array_namespace
 from scipy.sparse import csc_array, csr_array, vstack
 from typing_extensions import TYPE_CHECKING, Generic, Self, TypeVar
 
@@ -168,21 +167,6 @@ class ProbabilityTable(HasParameterArrays, Generic[StoredLogProbabilities], ABC)
         raise NotImplementedError
 
     # %% queries
-
-    def log_probabilities_of_states(
-        self, *, indices: LeafStateIndices
-    ) -> SampleNodeValues:
-        """
-        :param indices: One state index per value for every node, shape (#values,), or
-            one per value and node, shape (#values, #nodes), ``-1`` for a value that is
-            not a state.
-        :return: The log-probability of every value under every node, with shape
-            (#values, #nodes).
-        """
-        namespace = array_namespace(indices)
-        return self.log_probabilities_of_columns(
-            columns=namespace.where(indices >= 0, indices, self.no_state_column)
-        )
 
     @abstractmethod
     def log_probabilities_of_columns(
