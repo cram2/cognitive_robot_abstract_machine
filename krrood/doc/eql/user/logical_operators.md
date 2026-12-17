@@ -59,6 +59,20 @@ query = entity(r).where(not_(r.name == "R2D2"))
 Negation can be particularly useful for "anti-joins" or excluding specific subsets from your results.
 ```
 
+## The Implication (IMPLIES)
+
+`a >> b`, or `implies(a, b)`, holds wherever `a` does not hold or `b` does. It is the same condition as
+`or_(not_(a), b)`, and `b` is evaluated only where `a` holds, so it may read a field that only some types have:
+
+```python
+# Every robot, except drones that fly too low
+query = entity(r).where(HasType(variable=r, types_=Drone) >> (r.altitude > 10))
+```
+
+```{hint}
+Python binds `>>` tighter than comparisons, so put parentheses around a comparison on either side, as above.
+```
+
 ## Quantifiers (FOR ALL and EXISTS)
 
 `for_all(x, condition)` holds when the condition holds for **every** value of `x`, and `exists(x, condition)` holds when
@@ -136,5 +150,6 @@ for robot in query.evaluate():
 - {py:class}`~krrood.entity_query_language.operators.core_logical_operators.AND`
 - {py:class}`~krrood.entity_query_language.operators.core_logical_operators.OR`
 - {py:class}`~krrood.entity_query_language.operators.core_logical_operators.Not`
+- {py:class}`~krrood.entity_query_language.operators.core_logical_operators.Implies`
 - {py:class}`~krrood.entity_query_language.operators.logical_quantifiers.ForAll`
 - {py:class}`~krrood.entity_query_language.operators.logical_quantifiers.Exists`

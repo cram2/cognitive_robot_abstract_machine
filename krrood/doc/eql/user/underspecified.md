@@ -139,6 +139,29 @@ query = a(KRROODPosition)(z=variable(int, domain=[1, 2, 3]))
 A KRROOD {py:func}`~krrood.entity_query_language.factories.variable` passes the field's domain
 as a **truncation constraint** to the model.  All other dimensions remain unaffected.
 
+### A domain for a field that only some parts have
+
+A condition can give the same domain to a field that only some parts of a pattern have. It is a type
+check that implies, with `>>`, that the field is in a literal collection:
+
+```python
+plan = a(WorkPlan)(steps=[a(DrillStep)(), a(WaitStep)()])
+step = variable_from(plan.steps)
+plan.where(
+    for_all(
+        step,
+        HasType(variable=step, types_=DrillStep) >> in_(step.tool, tools),
+    )
+)
+```
+
+Every `DrillStep` that does not state its tool then chooses one of `tools`, as if its pattern said
+`tool=variable(Tool, tools)`; the other steps are unaffected. `contains(tools, step.tool)`
+works alike, and a single part can be named directly, as in `plan.steps[0]`, without `for_all`.
+
+It remains a condition: an optional field is chosen too, so add `None` to the collection if the field may stay
+unset, and an instance whose stated value is not in the collection is refused.
+
 ---
 
 ## Factory kwargs vs. `.where()` — the key difference

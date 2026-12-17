@@ -51,6 +51,8 @@ from krrood.patterns.role import Role
 from krrood.symbol_graph.symbol_graph import SymbolGraph
 
 if TYPE_CHECKING:
+    from krrood.entity_query_language.factories import ConditionType
+    from krrood.entity_query_language.operators.core_logical_operators import Implies
     from krrood.entity_query_language.rules.conclusion import Conclusion, ConclusionType
     from krrood.entity_query_language.core.mapped_variable import MappedVariable
     from krrood.entity_query_language.core.variable import Variable
@@ -1193,6 +1195,18 @@ class SymbolicExpression(
         from krrood.entity_query_language.operators.core_logical_operators import Not
 
         return Not(_child_=self)
+
+    def __rshift__(self, consequent: ConditionType) -> Implies:
+        """
+        :param consequent: The condition that holds wherever this one does.
+        :return: The implication of *consequent* by this condition.
+        """
+        # Local import: core_logical_operators.py imports this module.
+        from krrood.entity_query_language.operators.core_logical_operators import (
+            Implies,
+        )
+
+        return Implies.from_operands(antecedent=self, consequent=consequent)
 
     def __enter__(self) -> Self:
         """

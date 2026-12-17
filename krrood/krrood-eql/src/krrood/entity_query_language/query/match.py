@@ -45,6 +45,7 @@ from krrood.entity_query_language.core.mapped_variable import (
     Attribute,
     CanBehaveLikeAVariable,
     HasSymbolicOperations,
+    IndexByValue,
 )
 from krrood.entity_query_language.core.variable import Literal, DomainType, Variable
 from krrood.entity_query_language.evaluable import Evaluable
@@ -61,6 +62,7 @@ from krrood.entity_query_language.exceptions import (
 from krrood.entity_query_language.operators.core_logical_operators import (
     AND,
     chained_logic,
+    flatten_operands,
 )
 from krrood.entity_query_language.predicate import HasType
 from krrood.entity_query_language.query.quantifiers import An, ResultQuantifier
@@ -72,6 +74,7 @@ from krrood.rustworkx_utils.rxnode import RWXNode
 from krrood.entity_query_language.class_diagram_lookup import (
     get_field_type_endpoint,
 )
+from krrood.entity_query_language.query.implied_domain import ImpliedDomain
 from krrood.entity_query_language.query.match_expression import (
     AbstractMatchExpression,
 )
@@ -269,6 +272,7 @@ class Match(
         generation: UnstatedFieldGeneration,
         enclosing_treatment: UnstatedFieldTreatment | None = None,
         enclosing_types: tuple[type, ...] = (),
+        enclosing_domains: tuple[ImpliedDomain, ...] = (),
     ) -> None:
         """
         Leave every field this pattern and the patterns nested in it do not state, and
@@ -279,37 +283,68 @@ class Match(
         :param enclosing_treatment: The treatment the pattern this one is nested in was
             generated under, which then holds for this one too.
         :param enclosing_types: The classes the patterns enclosing this one build.
+        :param enclosing_domains: The domains the conditions of the patterns enclosing
+            this one imply.
         """
         built_types = enclosing_types + (self._type_,)
+        domains = (*self._implied_domains_, *enclosing_domains)
         if self._unstated_field_treatment_ is None:
             self._unstated_field_treatment_ = (
                 enclosing_treatment or generation.unstated_field_treatment
             )
             self._state_generated_fields_(
-                generation=generation, built_types=built_types
+                generation=generation, built_types=built_types, domains=domains
             )
         for nested_pattern in self._nested_patterns_:
             nested_pattern._state_fields_to_generate_(
                 generation=generation,
                 enclosing_treatment=self._unstated_field_treatment_,
                 enclosing_types=built_types,
+                enclosing_domains=domains,
             )
 
     def _state_generated_fields_(
-        self, *, generation: UnstatedFieldGeneration, built_types: tuple[type, ...]
+        self,
+        *,
+        generation: UnstatedFieldGeneration,
+        built_types: tuple[type, ...],
+        domains: tuple[ImpliedDomain, ...],
     ) -> None:
         """
         State every field this pattern does not state and that the generation generates
         as the generation's :meth:`~UnstatedFieldGeneration.value_to_generate`, and an
-        optional field without a default that is not generated as ``None``.
+        optional field without a default that is not generated as ``None``. A field with
+        an implied domain is always stated, as a variable over the domain.
 
         :param generation: What generates the fields.
         :param built_types: The classes this pattern and the patterns enclosing it
             build.
+        :param domains: The domains the conditions of those patterns imply.
         :raises RequiredFieldsFormACycle: If a field without a default would be
             generated as a pattern of one of those classes.
         """
         for unstated_field in self._unstated_fields_:
+            domains_of_field = [
+                domain
+                for domain in domains
+                if domain.describes(pattern=self, unstated_field=unstated_field)
+            ]
+            if domains_of_field:
+                self._state_generated_field_(
+                    name=unstated_field.name,
+                    value=Variable(
+                        _type_=unstated_field.type_endpoint,
+                        _domain_=[
+                            value
+                            for value in domains_of_field[0].values
+                            if all(
+                                value in domain.values for domain in domains_of_field
+                            )
+                        ],
+                    ),
+                )
+                self._generated_field_names_.add(unstated_field.name)
+                continue
             is_generated = (
                 unstated_field.name in self._fields_asked_for_
                 or generation.generates(
@@ -359,6 +394,85 @@ class Match(
             for stated in StatedValue.from_value(value=value).values:
                 if isinstance(stated, Match):
                     yield stated
+
+    @property
+    def _implied_domains_(self) -> list[ImpliedDomain]:
+        """
+        The domains the :meth:`where` conditions imply for fields of the parts.
+        """
+        domains = (
+            ImpliedDomain.from_condition(pattern=self, condition=conjunct)
+            for conjunct in self._where_conjuncts_
+        )
+        return [domain for domain in domains if domain is not None]
+
+    @property
+    def _where_conjuncts_(self) -> list[ConditionType]:
+        """
+        The :meth:`where` conditions, with every conjunction split into its operands.
+        """
+        return [
+            conjunct
+            for condition in self._where_conditions_
+            for conjunct in flatten_operands(condition, AND)
+        ]
+
+    @property
+    def _where_conditions_beyond_stated_values_(self) -> list[ConditionType]:
+        """
+        The :meth:`where` conditions, without those that the values the pattern states
+        for an implied domain already satisfy.
+        """
+        remaining = []
+        for conjunct in self._where_conjuncts_:
+            domain = ImpliedDomain.from_condition(pattern=self, condition=conjunct)
+            if domain is None or not domain.is_satisfied_by_stated_values():
+                remaining.append(conjunct)
+        return remaining
+
+    def _patterns_at_(self, *, expression: SymbolicExpression) -> list[Match]:
+        """
+        :param expression: An expression for a part of the matched instance, reached by
+            attributes, indices and variables over collections.
+        :return: The patterns this pattern states for that part.
+        """
+        return [
+            value
+            for value in self._stated_values_at_(expression=expression)
+            if isinstance(value, Match)
+        ]
+
+    def _stated_values_at_(self, *, expression: SymbolicExpression) -> list[Any]:
+        """
+        :param expression: An expression as :meth:`_patterns_at_` takes it.
+        :return: The values this pattern states there, a collection as one value.
+        """
+        if expression._id_ in (self._variable_._id_, self._symbolic_expression_._id_):
+            return [self]
+        if isinstance(expression, Attribute):
+            return [
+                pattern._kwargs_[expression._attribute_name_]
+                for pattern in self._patterns_at_(expression=expression._child_)
+                if expression._attribute_name_ in pattern._kwargs_
+            ]
+        if isinstance(expression, IndexByValue):
+            return [
+                collection[expression._key_]
+                for collection in self._stated_values_at_(expression=expression._child_)
+                if isinstance(collection, (list, tuple))
+            ]
+        if (
+            isinstance(expression, Variable)
+            and expression._expression_read_from_ is not None
+        ):
+            return [
+                element
+                for collection in self._stated_values_at_(
+                    expression=expression._expression_read_from_
+                )
+                for element in StatedValue.from_value(value=collection).values
+            ]
+        return []
 
     @property
     def _matched_instances_are_callable_(self) -> bool:
