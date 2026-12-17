@@ -13,6 +13,7 @@ import numpy as np
 import numpy.typing as npt
 import array_api_compat
 from array_api_compat import array_namespace
+from krrood.patterns.called_positionally import called_positionally
 from typing_extensions import Self
 
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
@@ -23,6 +24,12 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.full_precision_matrix_product import (
     FullPrecisionMatrixProduct,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.matrix_shape import (
+    MatrixShape2D,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.scatter_addition import (
+    ScatterAddition,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structure_array_copies import (
     StructureArrayCopies,
@@ -61,19 +68,34 @@ class ProductsOfTableColumns:
     The position of the variable of every node among the variables of the nodes.
     """
 
-    entry_positions: npt.NDArray[np.int64]
+    table_positions: NodeIndices
     """
-    The position of the log-probability that every column of every variable gives every
-    product among those of every node and column, flattened, shape (#variables *
-    #columns, #products); the position after the last where no factor is over the
-    variable.
+    The position of the log-probability of every column under every factor among those
+    of every node and column, flattened, the factors of a product one after another.
+    """
+
+    matrix_positions: NodeIndices
+    """
+    The position that the log-probabilities at :attr:`table_positions` take in the
+    matrix with a row per variable and column and a column per product, flattened.
+    """
+
+    matrix_shape: MatrixShape2D
+    """
+    The number of variables times the number of columns, and the number of products.
+    """
+
+    value_positions: npt.NDArray[np.int64]
+    """
+    The position in :attr:`table_positions` of every entry of the matrix, flattened, or
+    the position after the last for an entry that no factor gives.
     """
 
     structure_array_copies: StructureArrayCopies = field(
         default_factory=StructureArrayCopies
     )
     """
-    The copies of :attr:`entry_positions` on the devices of the log-probabilities.
+    The copies of the positions on the devices of the log-probabilities.
     """
 
     @classmethod
@@ -101,17 +123,28 @@ class ProductsOfTableColumns:
         if len(np.unique(products * number_of_variables + variables)) != len(products):
             return None
         columns = np.arange(number_of_columns)
-        positions = np.full(
-            (number_of_variables, number_of_columns, number_of_products),
-            len(node_positions) * number_of_columns,
+        matrix_shape = MatrixShape2D(
+            number_of_rows=number_of_variables * number_of_columns,
+            number_of_columns=number_of_products,
+        )
+        matrix_positions = (
+            (variables[:, None] * number_of_columns + columns) * number_of_products
+            + products[:, None]
+        ).reshape(-1)
+        value_positions = np.full(
+            matrix_shape.number_of_rows * matrix_shape.number_of_columns,
+            len(matrix_positions),
             dtype=np.int64,
         )
-        positions[variables[:, None], columns, products[:, None]] = (
-            factors[:, None] * number_of_columns + columns
-        )
+        value_positions[matrix_positions] = np.arange(len(matrix_positions))
         return cls(
             node_positions=node_positions,
-            entry_positions=positions.reshape(-1, number_of_products),
+            table_positions=(factors[:, None] * number_of_columns + columns).reshape(
+                -1
+            ),
+            matrix_positions=matrix_positions,
+            matrix_shape=matrix_shape,
+            value_positions=value_positions,
         )
 
     def log_likelihoods(
@@ -134,24 +167,24 @@ class ProductsOfTableColumns:
         # an impossible factor is finite, so that the indicators that are zero multiply it
         # to zero, and so low that any sum with it lies below half of it
         impossible = float(namespace.finfo(dtype).min) / (2 * (number_of_variables + 1))
-        entries = namespace.concat(
-            [
-                namespace.reshape(
-                    namespace.where(
-                        namespace.isfinite(log_probabilities),
-                        log_probabilities,
-                        impossible,
-                    ),
-                    (-1,),
+        values = self.structure_array_copies.values_at_positions(
+            values=namespace.reshape(
+                namespace.where(
+                    namespace.isfinite(log_probabilities), log_probabilities, impossible
                 ),
-                namespace.zeros((1,), dtype=dtype, device=device),
-            ]
-        )
-        matrix = namespace.reshape(
-            self.structure_array_copies.values_at_positions(
-                values=entries, positions=self.entry_positions
+                (-1,),
             ),
-            self.entry_positions.shape,
+            positions=self.table_positions,
+        )
+        shape = self.matrix_shape
+        matrix = namespace.reshape(
+            ScatterAddition.from_arrays(
+                arrays=[values],
+                groups=self.matrix_positions,
+                number_of_groups=shape.number_of_rows * shape.number_of_columns,
+                structure_array_copies=self.structure_array_copies,
+            ).sums_of_groups(values=values, gathered_sums=self.matrix_entries),
+            shape.to_tuple(),
         )
         indicators = namespace.astype(
             namespace.expand_dims(columns, axis=-1)
@@ -165,3 +198,22 @@ class ProductsOfTableColumns:
             second=matrix,
         )
         return namespace.where(sums > impossible / 2, sums, -np.inf)
+
+    @called_positionally
+    def matrix_entries(self, values: BackendArray) -> BackendArray:
+        """
+        :param values: The log-probabilities at :attr:`table_positions`.
+        :return: The entries of the matrix, flattened, zero where no factor gives one.
+        """
+        namespace = array_namespace(values)
+        return self.structure_array_copies.values_at_positions(
+            values=namespace.concat(
+                [
+                    values,
+                    namespace.zeros(
+                        (1,), dtype=values.dtype, device=array_api_compat.device(values)
+                    ),
+                ]
+            ),
+            positions=self.value_positions,
+        )
