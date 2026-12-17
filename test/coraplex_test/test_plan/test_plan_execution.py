@@ -186,6 +186,34 @@ def test_a_statechart_of_another_context_is_refused(pr2_apartment_context) -> No
         simulated_executor(extensions).compile(statechart=statechart)
 
 
+def test_a_sequence_leaves_the_torso_where_its_last_motion_puts_it(
+    pr2_apartment_context,
+) -> None:
+    """
+    The torso ends at the target of the last motion of a sequence.
+
+    The robot starts with the torso lowered, so ending raised shows the second motion
+    ran.
+    """
+    world, robot_view, extensions = pr2_apartment_context
+    torso = world.get_degree_of_freedom_by_name(name=PR2Joint.TORSO_LIFT).id
+    [raised] = (
+        robot_view.get_torso()
+        .get_joint_state_by_type(state_type=TorsoState.HIGH)
+        .target_values
+    )
+    plan = Sequence(
+        nodes=[
+            MoveTorsoAction(torso_state=TorsoState.LOW),
+            MoveTorsoAction(torso_state=TorsoState.HIGH),
+        ]
+    )
+
+    run_plan(plan, extensions)
+
+    assert world.state[torso].position == pytest.approx(raised, abs=0.05)
+
+
 # %% how long a plan may take
 
 
