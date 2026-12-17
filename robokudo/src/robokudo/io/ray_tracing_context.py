@@ -15,7 +15,7 @@ from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import Connection6DoF
 
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
-    RayTracingCameraConfiguration,
+    RenderedCameraConfiguration,
     RuntimeRobotWorldSource,
     WorldDescriptorSource,
 )
@@ -57,7 +57,7 @@ class RayTracingContextResolver:
     Resolve and cache a ray-tracing context from a configured world source.
     """
 
-    camera_configuration: RayTracingCameraConfiguration
+    camera_configuration: RenderedCameraConfiguration
     """
     Camera configuration whose source is resolved.
     """

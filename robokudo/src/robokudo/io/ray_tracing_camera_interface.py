@@ -1,10 +1,12 @@
 """
-Simulated RGB-D camera interface backed by the SemDT ray tracer.
+Simulated RGB-D camera interfaces that render a SemDT world, and the one backed by the
+SemDT ray tracer.
 """
 
 from __future__ import annotations
 
 import time
+from abc import ABC, abstractmethod
 
 from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
 from semantic_digital_twin.datastructures.camera_rendering import RenderedRGBDFrame
@@ -13,6 +15,7 @@ from semantic_digital_twin.world import World
 from robokudo.cas import CAS, CASViews
 from robokudo.descriptors.camera_configs.config_ray_tracing import (
     RayTracingCameraConfiguration,
+    RenderedCameraConfiguration,
 )
 from robokudo.io.camera_interface import CameraInterface
 from robokudo.io.ray_tracing_context import (
@@ -21,10 +24,10 @@ from robokudo.io.ray_tracing_context import (
 )
 from robokudo.types.camera import CameraObservation
 
-# %% Semantic Digital Twin ray-tracer interface
+# %% Semantic Digital Twin rendering interface
 
 
-class RayTracingCameraInterface(CameraInterface):
+class RenderedCameraInterface(CameraInterface, ABC):
     """
     Render RGB-D camera data from a Semantic Digital Twin world.
 
@@ -32,11 +35,11 @@ class RayTracingCameraInterface(CameraInterface):
     coherent semantic camera observation into the CAS.
     """
 
-    def __init__(self, camera_configuration: RayTracingCameraConfiguration) -> None:
+    def __init__(self, camera_configuration: RenderedCameraConfiguration) -> None:
         """
         Initialize the camera interface.
 
-        :param camera_configuration: Ray-tracer camera configuration descriptor.
+        :param camera_configuration: Rendered camera configuration descriptor.
         """
         super().__init__(camera_configuration)
         self.context_resolver = RayTracingContextResolver(
@@ -65,10 +68,7 @@ class RayTracingCameraInterface(CameraInterface):
         :param world: The world perception perceives into.
         """
         context = self.context_resolver.resolve(perception_world=world)
-        frame = context.world.ray_tracer.render(
-            camera=context.camera,
-            rgb_mode=self.camera_configuration.color_rendering_mode,
-        )
+        frame = self.render_frame(context=context)
         camera_model = frame.camera_model
 
         timestamp_ns = time.time_ns()
@@ -80,6 +80,15 @@ class RayTracingCameraInterface(CameraInterface):
             camera_model=camera_model,
             timestamp_ns=timestamp_ns,
         )
+
+    @abstractmethod
+    def render_frame(self, *, context: RayTracingContext) -> RenderedRGBDFrame:
+        """
+        Render the camera of a resolved context.
+
+        :param context: World and camera to render.
+        :return: Aligned rendered image products.
+        """
 
     def _write_frame_to_cas(
         self,
@@ -144,4 +153,27 @@ class RayTracingCameraInterface(CameraInterface):
                 camera_frame=camera_frame,
                 world_T_camera=camera.root.global_transform,
             ),
+        )
+
+
+# %% Semantic Digital Twin ray-tracer interface
+
+
+class RayTracingCameraInterface(RenderedCameraInterface):
+    """
+    Render RGB-D camera data from a Semantic Digital Twin world with its ray tracer.
+    """
+
+    def __init__(self, camera_configuration: RayTracingCameraConfiguration) -> None:
+        """
+        Initialize the camera interface.
+
+        :param camera_configuration: Ray-tracer camera configuration descriptor.
+        """
+        super().__init__(camera_configuration)
+
+    def render_frame(self, *, context: RayTracingContext) -> RenderedRGBDFrame:
+        return context.world.ray_tracer.render(
+            camera=context.camera,
+            rgb_mode=self.camera_configuration.color_rendering_mode,
         )

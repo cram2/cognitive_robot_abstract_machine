@@ -8,6 +8,10 @@ from dataclasses import dataclass, field
 
 from typing_extensions import TYPE_CHECKING
 
+from physics_simulators.mujoco_simulator import (
+    HeadlessGraphicsBackend,
+    MujocoEnvironmentVariable,
+)
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import ParsingError, UsageError
 
@@ -117,6 +121,27 @@ class SimulatedCameraNameTakenError(UsageError):
 
     def suggest_correction(self) -> str:
         return "rename the camera that body carries as a simulator property."
+
+
+@dataclass(kw_only=True)
+class OffscreenRenderingUnavailableError(UsageError):
+    """
+    Raised when camera images are to be rendered where MuJoCo can create no OpenGL
+    context: no headless graphics backend is selected and no display is available.
+    """
+
+    def error_message(self) -> str:
+        return (
+            "MuJoCo can create no OpenGL context to render camera images with: no "
+            "headless graphics backend is selected and no display is available."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            f"set the environment variable "
+            f"{MujocoEnvironmentVariable.GRAPHICS_BACKEND.value} to "
+            f"{HeadlessGraphicsBackend.EGL.value} before MuJoCo is imported."
+        )
 
 
 @dataclass(kw_only=True)
