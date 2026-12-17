@@ -12,7 +12,7 @@ from krrood.random_events.interval import Bound, SimpleInterval
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from semantic_digital_twin.semantic_annotations.qualities.quality import (
     MassDensity,
     MaterialElasticity,
@@ -38,12 +38,14 @@ def stored_and_loaded_apple(
     :param session_maker: Opens sessions on the database to store the world in.
     :return: The apple of the world after storing the world and loading it back.
     """
-    stored_world = to_dao(apple_world)
+    stored_world = to_data_access_object(source_object=apple_world)
     with session_maker() as session:
         session.add(stored_world)
         session.commit()
         session.expunge_all()
-        loaded_world = session.scalar(select(type(stored_world))).from_dao()
+        loaded_world = session.scalar(
+            select(type(stored_world))
+        ).from_data_access_object()
     [apple] = loaded_world.get_semantic_annotations_by_type(
         semantic_annotation_type=Apple
     )

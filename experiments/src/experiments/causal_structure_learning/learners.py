@@ -15,6 +15,7 @@ from krrood.probabilistic_models.causal_structure.learning import (
     ConditionalIndependenceTest,
     GraphScore,
     BestOrderScoreSearchStructureLearner,
+    CausalAdditiveModelWithUnobservedVariablesStructureLearner,
     CausalStructureLearner,
     FastCausalInferenceStructureLearner,
     GreedyEquivalenceSearchStructureLearner,
@@ -107,6 +108,12 @@ class BenchmarkLearner(StrEnum):
     Greedy equivalence search with the Bayesian information criterion on numbers.
     """
 
+    GREEDY_EQUIVALENCE_SEARCH_GENERALIZED_SCORE = "GES (generalized score)"
+    """
+    Greedy equivalence search with the generalized score :cite:p:`huang2018generalized`
+    on numbers, which assumes no form of the relations.
+    """
+
     GREEDY_RELAXATIONS_INFORMATION_CRITERION = "GRaSP (BIC)"
     """
     GRaSP with the Bayesian information criterion on numbers.
@@ -149,6 +156,12 @@ class BenchmarkLearner(StrEnum):
     """
     Repetitive causal discovery taking every variable as non-Gaussian, as its
     assumptions say, rather than testing each for normality first.
+    """
+
+    CAUSAL_ADDITIVE_MODEL_WITH_UNOBSERVED_VARIABLES = "CAM-UV"
+    """
+    Causal additive models with unobserved variables :cite:p:`maeda2021causal` on
+    numbers, which allow hidden variables under nonlinear additive relations.
     """
 
     CHANGING_DISTRIBUTION_G_SQUARED = "CD-NOD phases 1–2 (G²)"
@@ -227,10 +240,13 @@ class BenchmarkLearner(StrEnum):
         """
         :return: The mechanisms the assumptions of the learner's test or score cover:
             linear Gaussian ones for Fisher's z and the information criterion, linear
-            non-Gaussian ones for DirectLiNGAM and RCD, every continuous one for the
-            kernel tests, the discrete ones otherwise.
+            non-Gaussian ones for DirectLiNGAM and RCD, nonlinear additive ones for
+            CAM-UV, every continuous one for the kernel tests and the generalized score,
+            the discrete ones otherwise.
         """
         match self:
+            case BenchmarkLearner.CAUSAL_ADDITIVE_MODEL_WITH_UNOBSERVED_VARIABLES:
+                return {Mechanism.NONLINEAR_ADDITIVE}
             case (
                 BenchmarkLearner.DIRECT_LINEAR_NON_GAUSSIAN
                 | BenchmarkLearner.REPETITIVE_CAUSAL_DISCOVERY
@@ -250,6 +266,7 @@ class BenchmarkLearner(StrEnum):
                 BenchmarkLearner.PETER_CLARK_KERNEL
                 | BenchmarkLearner.PETER_CLARK_RANDOMIZED_KERNEL
                 | BenchmarkLearner.FAST_CAUSAL_INFERENCE_RANDOMIZED_KERNEL
+                | BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_GENERALIZED_SCORE
             ):
                 return {
                     mechanism for mechanism in Mechanism if not mechanism.is_discrete
@@ -287,6 +304,8 @@ class BenchmarkLearner(StrEnum):
                 return RepetitiveCausalDiscoveryStructureLearner(
                     normality_significance_level=RepetitiveCausalDiscoveryStructureLearner.significance_level_taking_every_variable_as_non_gaussian
                 )
+            case BenchmarkLearner.CAUSAL_ADDITIVE_MODEL_WITH_UNOBSERVED_VARIABLES:
+                return CausalAdditiveModelWithUnobservedVariablesStructureLearner()
             case BenchmarkLearner.CHANGING_DISTRIBUTION_G_SQUARED:
                 return ChangingDistributionStructureLearner(
                     context_name=DatasetSpecification.context_name
@@ -339,6 +358,10 @@ class BenchmarkLearner(StrEnum):
                 return GreedyEquivalenceSearchStructureLearner(
                     score=GraphScore.BAYESIAN_INFORMATION_CRITERION
                 )
+            case BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_GENERALIZED_SCORE:
+                return GreedyEquivalenceSearchStructureLearner(
+                    score=GraphScore.GENERALIZED_CROSS_VALIDATED_LIKELIHOOD
+                )
             case BenchmarkLearner.GREEDY_RELAXATIONS_INFORMATION_CRITERION:
                 return GreedyRelaxationsOfTheSparsestPermutationStructureLearner(
                     score=GraphScore.BAYESIAN_INFORMATION_CRITERION
@@ -368,9 +391,8 @@ class BenchmarkLearner(StrEnum):
         """
         :return: Whether the learner runs on the dataset: one that takes a context needs
             rows of several regimes; one on levels discretizes any column; one on numbers
-            needs continuous columns, the kernel test at most
-            :meth:`kernel_test_maximum_rows` of them; an external one needs its program
-            and discrete columns.
+            needs continuous columns, at most :attr:`maximum_rows` of them; an external
+            one needs its program and discrete columns.
         """
         if self.takes_context:
             return specification.regime_count > 1
@@ -381,18 +403,42 @@ class BenchmarkLearner(StrEnum):
             )
         if not self.runs_on_numbers:
             return True
-        if self is BenchmarkLearner.PETER_CLARK_KERNEL:
-            return (
-                not specification.mechanism.is_discrete
-                and specification.sample_count <= self.kernel_test_maximum_rows
-            )
+        if (
+            self.maximum_rows is not None
+            and specification.sample_count > self.maximum_rows
+        ):
+            return False
         return not specification.mechanism.is_discrete
+
+    @property
+    def maximum_rows(self) -> int | None:
+        """
+        :return: The most rows the learner runs on, for one whose cost grows cubically
+            with them: :attr:`kernel_test_maximum_rows` for the kernel-based test,
+            :attr:`generalized_score_maximum_rows` for the generalized score; ``None``
+            for no limit.
+        """
+        match self:
+            case BenchmarkLearner.PETER_CLARK_KERNEL:
+                return self.kernel_test_maximum_rows
+            case BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_GENERALIZED_SCORE:
+                return self.generalized_score_maximum_rows
+            case _:
+                return None
 
     @classproperty
     def kernel_test_maximum_rows(cls) -> int:
         """
-        :return: The most rows the kernel-based test runs on, whose cost grows cubically
-            with them; at 500 rows one test takes seconds.
+        :return: The most rows the kernel-based test runs on; at 500 rows one test takes
+            seconds.
+        """
+        return 250
+
+    @classproperty
+    def generalized_score_maximum_rows(cls) -> int:
+        """
+        :return: The most rows the generalized score runs on; greedy equivalence
+            search over ten variables takes seconds at 250 rows and minutes at 1000.
         """
         return 250
 

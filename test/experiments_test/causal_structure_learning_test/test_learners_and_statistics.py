@@ -121,6 +121,16 @@ def dataset_of(
             True,
         ),
         (BenchmarkLearner.PETER_CLARK_KERNEL, Mechanism.CATEGORICAL, False),
+        (
+            BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_GENERALIZED_SCORE,
+            Mechanism.NONLINEAR_ADDITIVE,
+            True,
+        ),
+        (
+            BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_GENERALIZED_SCORE,
+            Mechanism.NOISY_OR,
+            False,
+        ),
     ],
 )
 def test_learners_on_numbers_assume_the_mechanisms_their_test_or_score_covers(
@@ -149,16 +159,22 @@ def test_learners_on_numbers_run_only_on_continuous_columns(
 
 
 @pytest.mark.parametrize("extra_rows, runs", [(0, True), (1, False)])
-def test_the_kernel_test_runs_on_at_most_its_maximum_rows(extra_rows: int, runs: bool):
+@pytest.mark.parametrize(
+    "learner",
+    [
+        BenchmarkLearner.PETER_CLARK_KERNEL,
+        BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_GENERALIZED_SCORE,
+    ],
+)
+def test_a_learner_of_cubic_cost_runs_on_at_most_its_maximum_rows(
+    learner: BenchmarkLearner, extra_rows: int, runs: bool
+):
     specification = dataset_of(
         mechanism=Mechanism.NONLINEAR_ADDITIVE,
-        sample_count=BenchmarkLearner.kernel_test_maximum_rows + extra_rows,
+        sample_count=learner.maximum_rows + extra_rows,
     )
 
-    assert (
-        BenchmarkLearner.PETER_CLARK_KERNEL.supports(specification=specification)
-        is runs
-    )
+    assert learner.supports(specification=specification) is runs
 
 
 def test_the_exact_search_assumes_only_linear_gaussian_columns():
@@ -240,6 +256,27 @@ def test_repetitive_causal_discoverys_assumptions_hold_with_hidden_causes_on_lin
         for specification in specifications
         if learner.assumptions_hold(specification=specification)
     } == {(Mechanism.LINEAR_NON_GAUSSIAN, 0), (Mechanism.LINEAR_NON_GAUSSIAN, 2)}
+
+
+def test_cam_uvs_assumptions_hold_with_hidden_causes_on_nonlinear_additive_columns():
+    learner = BenchmarkLearner.CAUSAL_ADDITIVE_MODEL_WITH_UNOBSERVED_VARIABLES
+    specifications = [
+        DatasetSpecification(
+            mechanism=mechanism,
+            node_count=6,
+            hidden_count=hidden_count,
+            sample_count=1000,
+            seed_sequence=ComparableSeedSequence(entropy=(0,)),
+        )
+        for mechanism in Mechanism
+        for hidden_count in (0, 2)
+    ]
+
+    assert {
+        (specification.mechanism, specification.hidden_count)
+        for specification in specifications
+        if learner.assumptions_hold(specification=specification)
+    } == {(Mechanism.NONLINEAR_ADDITIVE, 0), (Mechanism.NONLINEAR_ADDITIVE, 2)}
 
 
 # %% paired tests

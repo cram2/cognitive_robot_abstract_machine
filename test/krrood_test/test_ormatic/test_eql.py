@@ -45,7 +45,7 @@ from krrood.entity_query_language.factories import (
     case_when,
     exists,
 )
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.eql_interface import (
     eql_to_sql,
     UnsupportedNestedQueryError,
@@ -253,7 +253,7 @@ def test_equal(session, database):
     c2_h2 = FixedConnection(parent=world.bodies[1], child=world.bodies[3])
     world.connections = [c1_c2, c2_h2]
 
-    dao = to_dao(world)
+    dao = to_data_access_object(source_object=world)
     session.add(dao)
     session.commit()
 
@@ -316,7 +316,7 @@ def test_complicated_equal(session, database):
     c1_h2_fixed = FixedConnection(parent=world.bodies[0], child=world.bodies[3])
     world.connections = [c1_c2, c2_h2, c1_h2_fixed]
 
-    dao = to_dao(world)
+    dao = to_data_access_object(source_object=world)
     session.add(dao)
     session.commit()
 
@@ -985,7 +985,7 @@ def test_set_of_multi_variable(session, database):
     pc = PrismaticConnection(parent=world.bodies[0], child=world.bodies[1])
     world.connections = [fc, pc]
 
-    dao = to_dao(world)
+    dao = to_data_access_object(source_object=world)
     session.add(dao)
     session.commit()
 
@@ -1219,7 +1219,7 @@ def test_set_of_multi_variable_evaluate(session, database):
     fc = FixedConnection(parent=world.bodies[0], child=world.bodies[1])
     world.connections = [fc]
 
-    dao = to_dao(world)
+    dao = to_data_access_object(source_object=world)
     session.add(dao)
     session.commit()
 
@@ -1439,7 +1439,7 @@ def test_case_when_direct_in_set_of(session, database):
     """
     action_obj = MoveAction(robot_x=15.5, robot_y=0.0, hip_rotation=0.0)
 
-    dao = to_dao(action_obj)
+    dao = to_data_access_object(source_object=action_obj)
     session.add(dao)
     session.commit()
 
