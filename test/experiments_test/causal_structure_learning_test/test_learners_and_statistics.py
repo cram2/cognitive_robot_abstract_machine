@@ -242,6 +242,27 @@ def test_repetitive_causal_discoverys_assumptions_hold_with_hidden_causes_on_lin
     } == {(Mechanism.LINEAR_NON_GAUSSIAN, 0), (Mechanism.LINEAR_NON_GAUSSIAN, 2)}
 
 
+def test_cam_uvs_assumptions_hold_with_hidden_causes_on_nonlinear_additive_columns():
+    learner = BenchmarkLearner.CAUSAL_ADDITIVE_MODEL_WITH_UNOBSERVED_VARIABLES
+    specifications = [
+        DatasetSpecification(
+            mechanism=mechanism,
+            node_count=6,
+            hidden_count=hidden_count,
+            sample_count=1000,
+            seed_sequence=ComparableSeedSequence(entropy=(0,)),
+        )
+        for mechanism in Mechanism
+        for hidden_count in (0, 2)
+    ]
+
+    assert {
+        (specification.mechanism, specification.hidden_count)
+        for specification in specifications
+        if learner.assumptions_hold(specification=specification)
+    } == {(Mechanism.NONLINEAR_ADDITIVE, 0), (Mechanism.NONLINEAR_ADDITIVE, 2)}
+
+
 # %% paired tests
 
 

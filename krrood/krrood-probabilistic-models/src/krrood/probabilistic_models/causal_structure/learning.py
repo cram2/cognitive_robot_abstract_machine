@@ -28,6 +28,7 @@ from causallearn.search.ConstraintBased.CDNOD import (
 )
 from causallearn.search.ConstraintBased.FCI import fci as fast_causal_inference
 from causallearn.search.FCMBased.lingam import RCD, DirectLiNGAM
+from causallearn.search.FCMBased.lingam.hsic import hsic_test_gamma
 from causallearn.search.ConstraintBased.PC import pc as peter_clark
 from causallearn.search.PermutationBased.BOSS import boss as best_order_score_search
 from causallearn.search.PermutationBased.GRaSP import (
@@ -56,7 +57,10 @@ from causallearn.utils.PCUtils.BackgroundKnowledgeOrientUtils import (
     orient_by_background_knowledge,
 )
 from causallearn.utils.PCUtils.Meek import meek
-from typing_extensions import Any, Callable, Generic
+from sklearn.linear_model import Ridge
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import SplineTransformer
+from typing_extensions import Any, Callable, Collection, Generic
 
 from krrood.parametrization.causal_relation import (
     AttributeEndpoint,
@@ -1236,8 +1240,34 @@ class DirectLinearNonGaussianStructureLearner(
 
 
 @dataclass(kw_only=True)
+class TakesNoEdgeConstraints(Mixin):
+    """
+    A learner that takes no tiers and no required or forbidden edges.
+    """
+
+    @staticmethod
+    def to_causal_learn_knowledge(
+        *,
+        domain_knowledge: DomainCausalKnowledge,
+    ) -> CausalLearnKnowledge:
+        """
+        :raises UnsupportedEdgeConstraints: If there are tiers, or required or forbidden
+            edges.
+        """
+        if any(domain_knowledge.tiers):
+            raise UnsupportedEdgeConstraints(kind=KnowledgeKind.TIERS)
+        if domain_knowledge.required_edges:
+            raise UnsupportedEdgeConstraints(kind=KnowledgeKind.REQUIRED_EDGES)
+        if domain_knowledge.forbidden_edges:
+            raise UnsupportedEdgeConstraints(kind=KnowledgeKind.FORBIDDEN_EDGES)
+        return DiscretizedTableStructureLearner.to_causal_learn_knowledge(
+            domain_knowledge=domain_knowledge
+        )
+
+
+@dataclass(kw_only=True)
 class RepetitiveCausalDiscoveryStructureLearner(
-    LinearNonGaussianStructureLearner[AcyclicDirectedMixedGraph]
+    TakesNoEdgeConstraints, LinearNonGaussianStructureLearner[AcyclicDirectedMixedGraph]
 ):
     """
     Repetitive causal discovery :cite:p:`maeda2020rcd`: each variable's ancestors and
@@ -1266,25 +1296,6 @@ class RepetitiveCausalDiscoveryStructureLearner(
         """
         return 1.0
 
-    @staticmethod
-    def to_causal_learn_knowledge(
-        *,
-        domain_knowledge: DomainCausalKnowledge,
-    ) -> CausalLearnKnowledge:
-        """
-        :raises UnsupportedEdgeConstraints: If there are tiers, or required or forbidden
-            edges.
-        """
-        if any(domain_knowledge.tiers):
-            raise UnsupportedEdgeConstraints(kind=KnowledgeKind.TIERS)
-        if domain_knowledge.required_edges:
-            raise UnsupportedEdgeConstraints(kind=KnowledgeKind.REQUIRED_EDGES)
-        if domain_knowledge.forbidden_edges:
-            raise UnsupportedEdgeConstraints(kind=KnowledgeKind.FORBIDDEN_EDGES)
-        return DiscretizedTableStructureLearner.to_causal_learn_knowledge(
-            domain_knowledge=domain_knowledge
-        )
-
     def learn_edges(
         self,
         *,
@@ -1308,6 +1319,305 @@ class RepetitiveCausalDiscoveryStructureLearner(
         ] + [
             GraphEdge.bidirected_edge(first=nodes[first], second=nodes[second])
             for first, second in np.argwhere(np.triu(confounded))
+        ]
+
+
+@dataclass(kw_only=True)
+class AdditiveRegression:
+    """
+    Regresses a column on others by a sum of one smooth function per other column, each
+    a combination of cubic splines fitted by ridge regression.
+    """
+
+    spline_count: int = 20
+    """
+    How many cubic splines each explanatory column is expanded into.
+    """
+
+    penalty: float = 1.0
+    """
+    The ridge penalty on the coefficients of the splines.
+    """
+
+    @classproperty
+    def spline_degree(cls) -> int:
+        """
+        :return: Three, the degree of a cubic spline.
+        """
+        return 3
+
+    def residual(
+        self, *, columns: npt.NDArray, explained: int, explanatory: Collection[int]
+    ) -> npt.NDArray:
+        """
+        :param columns: The columns, one per variable.
+        :param explained: The index of the column to explain.
+        :param explanatory: The indices of the columns that explain it.
+        :return: What the fitted sum leaves of the explained column; the column itself
+            if nothing explains it.
+        """
+        if not explanatory:
+            return columns[:, explained]
+        inputs = columns[:, sorted(explanatory)]
+        model = make_pipeline(
+            SplineTransformer(
+                n_knots=self.spline_count - self.spline_degree + 1,
+                degree=self.spline_degree,
+            ),
+            Ridge(alpha=self.penalty),
+        ).fit(inputs, columns[:, explained])
+        return columns[:, explained] - model.predict(inputs)
+
+
+@dataclass(kw_only=True)
+class AdditiveParentSearch:
+    """
+    The search of causal additive models with unobserved variables over one table
+    :cite:p:`maeda2021causal`: a variable's parents are a set of variables whose
+    additive regression leaves a residual independent of them, kept where each stays a
+    parent given the others; two variables that are neither's parent but whose residuals
+    stay dependent are related through a hidden variable.
+
+    Independence is tested by the gamma approximation of the Hilbert-Schmidt
+    independence criterion :cite:p:`gretton2008kernel`.
+    """
+
+    columns: npt.NDArray
+    """
+    The columns, one per variable.
+    """
+
+    significance_level: float
+    """
+    The level below which a test's p-value rejects independence.
+    """
+
+    maximum_explanatory_count: int
+    """
+    The most variables regressed on at once to find a variable's parents.
+    """
+
+    regression: AdditiveRegression
+    """
+    How a variable is regressed on others.
+    """
+
+    fitted_residuals: dict[tuple[int, frozenset[int]], npt.NDArray] = field(
+        default_factory=dict, init=False
+    )
+    """
+    The residual of each variable on each set of others computed so far.
+    """
+
+    @property
+    def variable_count(self) -> int:
+        """
+        :return: How many variables the table has.
+        """
+        return self.columns.shape[1]
+
+    def residual(self, *, explained: int, explanatory: Collection[int]) -> npt.NDArray:
+        """
+        :return: :meth:`AdditiveRegression.residual` of the variable on the others,
+            computed once per variable and set.
+        """
+        key = (explained, frozenset(explanatory))
+        if key not in self.fitted_residuals:
+            self.fitted_residuals[key] = self.regression.residual(
+                columns=self.columns, explained=explained, explanatory=explanatory
+            )
+        return self.fitted_residuals[key]
+
+    @staticmethod
+    def independence_p_value(*, first: npt.NDArray, second: npt.NDArray) -> float:
+        """
+        :return: The p-value of the hypothesis that the two are independent.
+        """
+        _, p_value = hsic_test_gamma(first, second)
+        return float(p_value)
+
+    @cached_property
+    def neighbours(self) -> list[set[int]]:
+        """
+        :return: For each variable, the variables it depends on.
+        """
+        neighbours = [set() for _ in range(self.variable_count)]
+        for first, second in itertools.combinations(range(self.variable_count), 2):
+            if (
+                self.independence_p_value(
+                    first=self.columns[:, first], second=self.columns[:, second]
+                )
+                < self.significance_level
+            ):
+                neighbours[first].add(second)
+                neighbours[second].add(first)
+        return neighbours
+
+    def parents(self) -> list[set[int]]:
+        """
+        :return: For each variable, its parents: found among sets of two up to
+            :attr:`maximum_explanatory_count` variables, the search starting over from
+            pairs after each find, then each kept only where the variable's residual on
+            the other parents stays dependent on the parent's own residual.
+        """
+        parents = [set() for _ in range(self.variable_count)]
+        residuals = self.columns.copy()
+        size = 2
+        while size <= self.maximum_explanatory_count:
+            found = False
+            for variables in itertools.combinations(range(self.variable_count), size):
+                child = self.child_of(
+                    variables=set(variables), parents=parents, residuals=residuals
+                )
+                if child is None:
+                    continue
+                parents[child] |= set(variables) - {child}
+                residuals[:, child] = self.residual(
+                    explained=child, explanatory=parents[child]
+                )
+                found = True
+            size = 2 if found else size + 1
+        for child in range(self.variable_count):
+            parents[child] -= {
+                parent
+                for parent in parents[child]
+                if self.independence_p_value(
+                    first=self.residual(
+                        explained=child, explanatory=parents[child] - {parent}
+                    ),
+                    second=self.residual(explained=parent, explanatory=parents[parent]),
+                )
+                > self.significance_level
+            }
+        return parents
+
+    def child_of(
+        self,
+        *,
+        variables: set[int],
+        parents: list[set[int]],
+        residuals: npt.NDArray,
+    ) -> int | None:
+        """
+        :param variables: A set of variables none of which is yet a parent of another.
+        :param parents: The parents found so far.
+        :param residuals: Each variable's residual on its parents found so far.
+        :return: The variable the others of the set cause: the one whose residual on
+            them is most independent of their residuals, independently enough, while
+            each of their residuals depends on its residual; ``None`` if there is none.
+        """
+        if any(
+            first in parents[second] or second in parents[first]
+            for first, second in itertools.combinations(variables, 2)
+        ):
+            return None
+        best_child, best_p_value = None, 0.0
+        for child in variables:
+            causes = variables - {child}
+            if not causes <= self.neighbours[child]:
+                continue
+            p_value = self.independence_p_value(
+                first=self.residual(
+                    explained=child, explanatory=causes | parents[child]
+                ),
+                second=residuals[:, sorted(causes)],
+            )
+            if p_value > best_p_value:
+                best_child, best_p_value = child, p_value
+        if best_child is None or best_p_value <= self.significance_level:
+            return None
+        if any(
+            self.independence_p_value(
+                first=residuals[:, best_child], second=residuals[:, cause]
+            )
+            > self.significance_level
+            for cause in variables - {best_child}
+        ):
+            return None
+        return best_child
+
+    def hidden_relations(self, *, parents: list[set[int]]) -> list[tuple[int, int]]:
+        """
+        :param parents: Each variable's parents.
+        :return: The pairs of dependent variables, neither a parent of the other, whose
+            residuals on their parents stay dependent.
+        """
+        return [
+            (first, second)
+            for first, second in itertools.combinations(range(self.variable_count), 2)
+            if first not in parents[second]
+            and second not in parents[first]
+            and second in self.neighbours[first]
+            and self.independence_p_value(
+                first=self.residual(explained=first, explanatory=parents[first]),
+                second=self.residual(explained=second, explanatory=parents[second]),
+            )
+            < self.significance_level
+        ]
+
+
+@dataclass(kw_only=True)
+class CausalAdditiveModelWithUnobservedVariablesStructureLearner(
+    TakesNoEdgeConstraints, DiscretizedTableStructureLearner[AcyclicDirectedMixedGraph]
+):
+    """
+    Causal additive models with unobserved variables (CAM-UV) :cite:p:`maeda2021causal`
+    on continuous columns, by :class:`AdditiveParentSearch`.
+
+    .. note::
+        It assumes an acyclic graph and each variable a sum of one nonlinear function
+        per parent, recorded or hidden, plus independent noise. A bidirected edge stands
+        for a hidden common cause or a hidden variable on a causal path, which it cannot
+        tell apart. It takes no tiers and no required or forbidden edges.
+    """
+
+    significance_level: float = 0.01
+    """
+    The level below which an independence test's p-value rejects independence.
+    """
+
+    maximum_explanatory_count: int = 3
+    """
+    The most variables regressed on at once to find a variable's parents.
+    """
+
+    regression: AdditiveRegression = field(default_factory=AdditiveRegression)
+    """
+    How a variable is regressed on others.
+    """
+
+    @property
+    def needs_levels(self) -> bool:
+        """
+        :return: False: the learner runs on numbers.
+        """
+        return False
+
+    def learn_edges(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :return: A directed edge from each variable to each it causes directly, and a
+            bidirected edge between each pair related through a hidden variable.
+        """
+        search = AdditiveParentSearch(
+            columns=levels,
+            significance_level=self.significance_level,
+            maximum_explanatory_count=self.maximum_explanatory_count,
+            regression=self.regression,
+        )
+        parents = search.parents()
+        return [
+            GraphEdge.directed_edge(parent=nodes[parent], child=nodes[child])
+            for child, child_parents in enumerate(parents)
+            for parent in sorted(child_parents)
+        ] + [
+            GraphEdge.bidirected_edge(first=nodes[first], second=nodes[second])
+            for first, second in search.hidden_relations(parents=parents)
         ]
 
 

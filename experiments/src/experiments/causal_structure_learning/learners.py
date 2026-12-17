@@ -15,6 +15,7 @@ from krrood.probabilistic_models.causal_structure.learning import (
     ConditionalIndependenceTest,
     GraphScore,
     BestOrderScoreSearchStructureLearner,
+    CausalAdditiveModelWithUnobservedVariablesStructureLearner,
     CausalStructureLearner,
     FastCausalInferenceStructureLearner,
     GreedyEquivalenceSearchStructureLearner,
@@ -151,6 +152,12 @@ class BenchmarkLearner(StrEnum):
     assumptions say, rather than testing each for normality first.
     """
 
+    CAUSAL_ADDITIVE_MODEL_WITH_UNOBSERVED_VARIABLES = "CAM-UV"
+    """
+    Causal additive models with unobserved variables :cite:p:`maeda2021causal` on
+    numbers, which allow hidden variables under nonlinear additive relations.
+    """
+
     CHANGING_DISTRIBUTION_G_SQUARED = "CD-NOD phases 1–2 (G²)"
     """
     Phases 1 and 2 of CD-NOD :cite:p:`huang2020causal` with the G² test, the regime as
@@ -227,10 +234,13 @@ class BenchmarkLearner(StrEnum):
         """
         :return: The mechanisms the assumptions of the learner's test or score cover:
             linear Gaussian ones for Fisher's z and the information criterion, linear
-            non-Gaussian ones for DirectLiNGAM and RCD, every continuous one for the
-            kernel tests, the discrete ones otherwise.
+            non-Gaussian ones for DirectLiNGAM and RCD, nonlinear additive ones for
+            CAM-UV, every continuous one for the kernel tests, the discrete ones
+            otherwise.
         """
         match self:
+            case BenchmarkLearner.CAUSAL_ADDITIVE_MODEL_WITH_UNOBSERVED_VARIABLES:
+                return {Mechanism.NONLINEAR_ADDITIVE}
             case (
                 BenchmarkLearner.DIRECT_LINEAR_NON_GAUSSIAN
                 | BenchmarkLearner.REPETITIVE_CAUSAL_DISCOVERY
@@ -287,6 +297,8 @@ class BenchmarkLearner(StrEnum):
                 return RepetitiveCausalDiscoveryStructureLearner(
                     normality_significance_level=RepetitiveCausalDiscoveryStructureLearner.significance_level_taking_every_variable_as_non_gaussian
                 )
+            case BenchmarkLearner.CAUSAL_ADDITIVE_MODEL_WITH_UNOBSERVED_VARIABLES:
+                return CausalAdditiveModelWithUnobservedVariablesStructureLearner()
             case BenchmarkLearner.CHANGING_DISTRIBUTION_G_SQUARED:
                 return ChangingDistributionStructureLearner(
                     context_name=DatasetSpecification.context_name

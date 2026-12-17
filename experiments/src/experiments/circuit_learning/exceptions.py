@@ -68,3 +68,30 @@ class UnnamedEnsembleError(DataclassException, ValueError):
             "Add a member for the ensemble to LearningMethod, its value derived from the "
             "wrapped method's member and the ensemble kind."
         )
+
+
+@dataclass(kw_only=True)
+class ChunkTooLargeForMemoryError(DataclassException, MemoryError):
+    """
+    Exception raised when the log-likelihood of not even a single row fits in the free
+    memory of the device.
+    """
+
+    free_bytes: int
+    """
+    The bytes free on the device.
+    """
+
+    bytes_per_row: float
+    """
+    The bytes the log-likelihood of a chunk needs per row.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The log-likelihood needs {self.bytes_per_row:.0f} bytes per row, but "
+            f"only {self.free_bytes} bytes are free."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Free memory on the device, or evaluate a smaller circuit."
