@@ -850,4 +850,4 @@ def get_world_by_asset_id(session: Session, asset_id: str) -> World | None:
                 f"Could not find world with name {asset_id} or {other_possible_name}; Skipping."
             )
 
-    return world_mapping.from_dao() if world_mapping else None
+    return world_mapping.from_data_access_object() if world_mapping else None

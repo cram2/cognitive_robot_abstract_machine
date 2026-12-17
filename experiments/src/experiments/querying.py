@@ -35,7 +35,7 @@ from cramph.node import StatechartNode
 from coraplex.robot_plans.actions.composite.transporting import TransportAction
 from coraplex.robot_plans.actions.core.robot_body import MoveTorsoAction, ParkArmsAction
 from coraplex.testing import setup_world
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.eql_interface import eql_to_sql
 from krrood.ormatic.utils import create_engine, drop_database
 from semantic_digital_twin.adapters.mesh import STLParser
@@ -579,7 +579,7 @@ def persist_plan(plan: StatechartNode) -> tuple[Session, Engine]:
     drop_database(engine)
     Base.metadata.create_all(bind=engine)
 
-    dao = to_dao(plan)
+    dao = to_data_access_object(source_object=plan)
 
     session = sessionmaker(engine)()
     session.add(dao)
