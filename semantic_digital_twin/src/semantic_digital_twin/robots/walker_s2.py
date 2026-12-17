@@ -759,7 +759,7 @@ class WalkerS2Camera(RobotCamera[FieldOfViewCameraModel], ABC):
             mount=mount, robot_root=robot_root
         )
         return cls(
-            root=cls.create_optical_frame(mount=mount),
+            root=cls._create_optical_frame(mount=mount),
             camera_model=FieldOfViewCameraModel(angular_extent=cls.image_field_of_view),
             minimal_height=minimal_height,
             maximal_height=maximal_height,
@@ -767,8 +767,10 @@ class WalkerS2Camera(RobotCamera[FieldOfViewCameraModel], ABC):
         )
 
     @classmethod
-    def create_optical_frame(cls, *, mount: Body) -> Body:
+    def _create_optical_frame(cls, *, mount: Body) -> Body:
         """
+        Called while :meth:`~AbstractRobot.from_world` modifies the world.
+
         :param mount: The robot's :attr:`mounting_body`.
         :return: A new geometry-free optical frame fixed to `mount`, looking along its z
             axis with its x axis to the image's right and its y axis down.
@@ -787,18 +789,17 @@ class WalkerS2Camera(RobotCamera[FieldOfViewCameraModel], ABC):
                 ),
             )
         )
-        with mount._world.modify_world():
-            mount._world.add_connection(
-                connection=FixedConnection(
-                    parent=mount,
-                    child=optical_frame,
-                    parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional(
-                        data=mount_T_optical,
-                        reference_frame=mount,
-                        child_frame=optical_frame,
-                    ),
-                )
+        mount._world.add_connection(
+            connection=FixedConnection(
+                parent=mount,
+                child=optical_frame,
+                parent_T_connection_expression=HomogeneousTransformationMatrix3Dimensional(
+                    data=mount_T_optical,
+                    reference_frame=mount,
+                    child_frame=optical_frame,
+                ),
             )
+        )
         return optical_frame
 
     @classmethod
