@@ -53,6 +53,7 @@ from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from typing_extensions import Generic
 
 from krrood.class_diagrams.exceptions import (
+    AssociationFieldClashesWithMember,
     AssociationFieldNeverRead,
     AssociationFieldNotSubstitutable,
     ClassIsUnMappedInClassDiagram,
@@ -1034,7 +1035,7 @@ class ClassDiagram:
         )
         if not declarations or not declarations[0].is_declared_by_association:
             return None
-        return declarations[0].declaring_class.clazz
+        return declarations[0].association.source.clazz
 
     @memoize
     def refuse_conflicting_association_fields(
@@ -1047,6 +1048,7 @@ class ClassDiagram:
         :param wrapped_class: A class of the diagram.
         :raises SeveralAssociationsDeclareField: See :meth:`field_declarations_along`.
         :raises AssociationFieldNeverRead: See :meth:`field_declarations_along`.
+        :raises AssociationFieldClashesWithMember: See :meth:`field_declarations_along`.
         :raises AssociationFieldNotSubstitutable: If a declaration of a field nearer to
             the class is not substitutable for the next one farther from it, and either
             of them is a field of an association class.
@@ -1083,13 +1085,17 @@ class ClassDiagram:
         :param field_name: The name of a field.
         :return: For every class among the class and its ancestors that declares the
             field, nearest first, its own declaration or that of the most general of its
-            association classes that declare it.
+            association classes that declare it, up to the nearest class that declares
+            the name as a member that is no field, such as a method.
         :raises SeveralAssociationsDeclareField: If several unrelated association
             classes of one of those classes declare the field.
         :raises AssociationFieldNeverRead: If one of those classes and one of its
             association classes both declare it.
+        :raises AssociationFieldClashesWithMember: If an association field and a member
+            that is no field of the same name hide one another.
         """
         declarations = []
+        hiding_member_class = None
         for ancestor in self.ancestors_nearest_first(wrapped_class=wrapped_class):
             declaring = [
                 association
@@ -1113,32 +1119,49 @@ class ClassDiagram:
                         association.source.clazz for association in most_general
                     ),
                 )
-            declares_itself = field_name in ancestor.own_member_names
-            if declares_itself and most_general:
+            if field_name in ancestor.own_member_names and most_general:
                 raise AssociationFieldNeverRead(
                     associated_class=ancestor.clazz,
                     field_name=field_name,
                     association_class=most_general[0].source.clazz,
                 )
-            if declares_itself:
-                declarations.append(
-                    FieldDeclaration(
-                        declaring_class=ancestor,
+            own_field = next(
+                (
+                    wrapped_field
+                    for wrapped_field in ancestor.own_fields
+                    if wrapped_field.name == field_name
+                ),
+                None,
+            )
+            declares_member = (
+                field_name in ancestor.own_member_names and own_field is None
+            )
+            if declares_member or (hiding_member_class and most_general):
+                hidden_associations = [
+                    declaration.association
+                    for declaration in declarations
+                    if declaration.is_declared_by_association
+                ] + most_general
+                if hidden_associations:
+                    raise AssociationFieldClashesWithMember(
+                        associated_class=wrapped_class.clazz,
                         field_name=field_name,
-                        wrapped_field=ancestor._wrapped_field_name_map_.get(field_name),
-                        is_declared_by_association=False,
-                        has_one_value=True,
+                        association_class=hidden_associations[0].source.clazz,
+                        member_class=(hiding_member_class or ancestor).clazz,
                     )
+            if declares_member and hiding_member_class is None:
+                hiding_member_class = ancestor
+            if hiding_member_class is not None:
+                continue
+            if own_field is not None:
+                declarations.append(
+                    FieldDeclaration(wrapped_field=own_field, association=None)
                 )
             elif most_general:
-                association = most_general[0]
                 declarations.append(
                     FieldDeclaration(
-                        declaring_class=association.source,
-                        field_name=field_name,
-                        wrapped_field=association.source.get_field(name=field_name),
-                        is_declared_by_association=True,
-                        has_one_value=association.has_one_per_associated_object,
+                        wrapped_field=most_general[0].source.get_field(name=field_name),
+                        association=most_general[0],
                     )
                 )
         return tuple(declarations)

@@ -8,10 +8,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from inspect import isclass
 
-from typing_extensions import TYPE_CHECKING, Any
+from typing_extensions import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from krrood.class_diagrams.class_diagram import WrappedClass
+    from krrood.class_diagrams.class_diagram import HasAssociatedObject
     from krrood.class_diagrams.wrapped_field import WrappedField
 
 # %% field declarations
@@ -20,46 +20,37 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True, frozen=True)
 class FieldDeclaration:
     """
-    One declaration of a field read off the objects of a class: a declaration of the
-    class itself or of one of its association classes.
+    One declaration of a field read off the objects of a class: a field of the class
+    itself or of one of its association classes.
     """
 
-    declaring_class: WrappedClass
+    wrapped_field: WrappedField
     """
-    The class that declares the field.
-    """
-
-    field_name: str
-    """
-    The name of the field.
+    The field as the class that declares it holds it.
     """
 
-    wrapped_field: WrappedField | None
+    association: HasAssociatedObject | None
     """
-    The field the declaring class declares; ``None`` for a member that is no field, such
-    as a method.
-    """
-
-    is_declared_by_association: bool
-    """
-    Whether the declaring class is an association class, whose field is read off the
-    associations of an object.
-    """
-
-    has_one_value: bool
-    """
-    Whether reading the field off one object gives exactly one value, rather than one
-    per association of the object.
+    The relation from the association class that declares the field to the class it
+    extends; ``None`` for a field of the class itself.
     """
 
     @property
-    def field_type(self) -> Any:
+    def is_declared_by_association(self) -> bool:
         """
-        The type of the field; ``None`` for a member that is no field.
+        Whether the field is read off the associations of an object.
         """
-        if self.wrapped_field is None:
-            return None
-        return self.wrapped_field.resolved_type
+        return self.association is not None
+
+    @property
+    def has_one_value(self) -> bool:
+        """
+        Whether reading the field off one object gives exactly one value, rather than
+        one per association of the object.
+        """
+        return (
+            self.association is None or self.association.has_one_per_associated_object
+        )
 
     def is_substitutable_for(self, *, other: FieldDeclaration) -> bool:
         """
@@ -69,10 +60,12 @@ class FieldDeclaration:
         """
         if self.has_one_value != other.has_one_value:
             return False
-        if self.field_type is not None and self.field_type == other.field_type:
+        own_type = self.wrapped_field.resolved_type
+        other_type = other.wrapped_field.resolved_type
+        if own_type == other_type:
             return True
         return (
-            isclass(self.field_type)
-            and isclass(other.field_type)
-            and issubclass(self.field_type, other.field_type)
+            isclass(own_type)
+            and isclass(other_type)
+            and issubclass(own_type, other_type)
         )

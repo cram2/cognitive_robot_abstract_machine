@@ -281,16 +281,59 @@ class AssociationFieldNotSubstitutable(DomainModellingSkillIssue):
 
     def error_message(self) -> str:
         return (
-            f"{self.nearer.declaring_class.name}.{self.nearer.field_name} hides "
-            f"{self.farther.declaring_class.name}.{self.farther.field_name} on "
+            f"{self.nearer.wrapped_field.clazz.name}.{self.nearer.wrapped_field.name} hides "
+            f"{self.farther.wrapped_field.clazz.name}.{self.farther.wrapped_field.name} on "
             f"{self.associated_class.__name__}, but does not give as many values of "
             f"the same type or a subtype."
         )
 
     def suggest_correction(self) -> str:
         return (
-            f"Give {self.nearer.declaring_class.name}.{self.nearer.field_name} a "
+            f"Give {self.nearer.wrapped_field.clazz.name}.{self.nearer.wrapped_field.name} a "
             f"subtype of the type of "
-            f"{self.farther.declaring_class.name}.{self.farther.field_name} and the "
+            f"{self.farther.wrapped_field.clazz.name}.{self.farther.wrapped_field.name} and the "
             f"same kind of association, or rename it."
+        )
+
+
+@dataclass(kw_only=True)
+class AssociationFieldClashesWithMember(DomainModellingSkillIssue):
+    """
+    Raised when a field of an association class and a member of the same name that is no
+    field, such as a method, hide one another along the class hierarchy of the class the
+    field is read off.
+    """
+
+    associated_class: type
+    """
+    The class the field is read off.
+    """
+
+    field_name: str
+    """
+    The name of the field and of the member.
+    """
+
+    association_class: type
+    """
+    The association class that declares the field.
+    """
+
+    member_class: type
+    """
+    The class that declares the member.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{self.association_class.__name__}.{self.field_name} is a field and "
+            f"{self.member_class.__name__}.{self.field_name} is no field, so reading "
+            f"{self.field_name} off a {self.associated_class.__name__} gives neither "
+            f"what the other promises."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            f"Rename {self.field_name} in {self.association_class.__name__} or in "
+            f"{self.member_class.__name__}."
         )

@@ -16,6 +16,7 @@ from krrood.entity_query_language.core.mapped_variable import (
 from krrood.entity_query_language.factories import entity, variable
 from krrood.exceptions import DomainModellingSkillIssue
 from krrood.class_diagrams.exceptions import (
+    AssociationFieldClashesWithMember,
     AssociationFieldNeverRead,
     AssociationFieldNotSubstitutable,
     SeveralAssociationsDeclareField,
@@ -219,7 +220,7 @@ def test_a_subclass_field_of_a_subtype_hides_the_association_field():
 
 
 def test_a_subclass_method_hiding_an_association_field_is_refused():
-    with pytest.raises(AssociationFieldNotSubstitutable):
+    with pytest.raises(AssociationFieldClashesWithMember):
         variable(CubeBox, domain=[]).volume
 
 
