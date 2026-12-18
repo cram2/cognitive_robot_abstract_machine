@@ -300,14 +300,8 @@ class PipelineViewManager:
             self._close_pipeline_view(name=name)
         active_topics: set[str] = set()
         for name, snapshot in snapshots.items():
-            if name not in self._views:
-                self._views[name] = PipelineView(snapshot=None, pipeline_view_name=name)
-            view = self._views[name]
-            previously_failed = view.last_run_failed
+            selection = self._refresh_view(name=name, snapshot=snapshot)
             if snapshot is not None:
-                if view.snapshot is not snapshot:
-                    view.update_snapshot(snapshot=snapshot)
-                    self._publish_annotator_images(snapshot=snapshot)
                 active_topics.update(
                     self.ros_images.resolve_image_topic(
                         pipeline_view_name=name,
@@ -315,24 +309,41 @@ class PipelineViewManager:
                     )
                     for annotator_visualization in snapshot.visualizations
                 )
-            annotator_visualization = view.selected_visualization
-            if annotator_visualization is not None:
+            if selection is not None:
                 active_topics.add(
                     self.ros_images.resolve_image_topic(pipeline_view_name=name)
-                )
-            if (
-                name not in self._selection_drawn
-                or self._selection_drawn[name] is not annotator_visualization
-                or previously_failed != view.last_run_failed
-            ):
-                self._draw_selection(
-                    view=view, annotator_visualization=annotator_visualization
                 )
         self.ros_images.retain_topics(topics=active_topics)
         if self._geometry_viewers and not Application.instance.run_one_tick():
             self.stop_requested = True
         if self._windows:
             self._poll_keyboard()
+
+    def _refresh_view(
+        self, *, name: str, snapshot: PipelineSnapshot | None
+    ) -> AnnotatorVisualizationSnapshot | None:
+        """
+        Publish new images and redraw when the selection or failure status changes.
+
+        :param name: Stable name of the pipeline view.
+        :param snapshot: Latest publication, or None while waiting for the first one.
+        :return: The displayed selection, or None for the waiting screen.
+        """
+        if name not in self._views:
+            self._views[name] = PipelineView(snapshot=None, pipeline_view_name=name)
+        view = self._views[name]
+        previously_failed = view.last_run_failed
+        if snapshot is not None and view.snapshot is not snapshot:
+            view.update_snapshot(snapshot=snapshot)
+            self._publish_annotator_images(snapshot=snapshot)
+        selection = view.selected_visualization
+        if (
+            name not in self._selection_drawn
+            or self._selection_drawn[name] is not selection
+            or previously_failed != view.last_run_failed
+        ):
+            self._draw_selection(view=view, annotator_visualization=selection)
+        return selection
 
     def _publish_annotator_images(self, *, snapshot: PipelineSnapshot) -> None:
         """
