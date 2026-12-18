@@ -52,6 +52,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.ga
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.probability_table import (
     DenseProbabilityTable,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.linear_density_layer import (
+    LinearDensityLayer,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.uniform_layer import (
     UniformLayer,
 )
@@ -207,6 +210,31 @@ def uniform_case() -> InputLayerQueryCase:
 
 
 @pytest.fixture
+def linear_density_case() -> InputLayerQueryCase:
+    """
+    The density rising as x on [0, 2) and the density falling as 6 - x on (1, 5].
+    """
+    return InputLayerQueryCase(
+        build=lambda namespace: LinearDensityLayer(
+            node_variables=np.zeros(2, dtype=np.int64),
+            interval=namespace.asarray([[0.0, 2.0], [1.0, 5.0]]),
+            bounds=np.array(
+                [
+                    [int(Bound.CLOSED), int(Bound.OPEN)],
+                    [int(Bound.OPEN), int(Bound.CLOSED)],
+                ],
+                dtype=np.int64,
+            ),
+            intercept=namespace.asarray([0.0, 6.0]),
+            slope=namespace.asarray([1.0, -1.0]),
+        ),
+        variable=Continuous(name="x"),
+        values=[-1.0, 0.0, 1.0, 1.5, 2.0, 5.0, 6.0],
+        assignment=open(0.5, 1.5) | closed(4.0, 8.0),
+    )
+
+
+@pytest.fixture
 def dirac_delta_case() -> InputLayerQueryCase:
     """
     Dirac deltas at 0.5 and 3.
@@ -349,6 +377,7 @@ def symbolic_case() -> InputLayerQueryCase:
         "gaussian_case",
         "truncated_gaussian_case",
         "uniform_case",
+        "linear_density_case",
         "dirac_delta_case",
         "integer_case",
         "binomial_case",
@@ -368,6 +397,7 @@ def input_layer_case(request) -> InputLayerQueryCase:
         "gaussian_case",
         "truncated_gaussian_case",
         "uniform_case",
+        "linear_density_case",
         "dirac_delta_case",
         "integer_case",
         "binomial_case",

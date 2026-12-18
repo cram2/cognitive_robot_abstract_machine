@@ -11,6 +11,7 @@ from krrood.exceptions import DataclassException
 from krrood.random_events.variable import Variable
 
 if TYPE_CHECKING:
+    from krrood.random_events.interval import SimpleInterval
     from krrood.random_events.product_algebra import Event, SimpleEvent
 
     from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
@@ -382,3 +383,35 @@ class SuccessProbabilityOutsideUnitIntervalError(
 
     def suggest_correction(self) -> str:
         return "Give every binomial distribution a success probability within [0, 1]."
+
+
+@dataclass(kw_only=True)
+class NegativeDensityError(ProbabilisticModelException, ValueError):
+    """
+    Raised when a line is given as the density over an interval that is negative at a
+    bound of the interval or has no mass on it.
+    """
+
+    intercept: float
+    """
+    The value of the line at zero.
+    """
+
+    slope: float
+    """
+    The slope of the line.
+    """
+
+    interval: SimpleInterval
+    """
+    The interval the line is the density on.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The line {self.intercept} + {self.slope} x is no density on "
+            f"{self.interval}: it is negative at a bound or integrates to zero."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Give a line that is non-negative on the interval and positive somewhere on it."
