@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.stats import chi2
 
+from krrood.probabilistic_models.contingency_counts import ContingencyCounts
 from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
 )
@@ -24,6 +25,7 @@ from krrood.probabilistic_models.learning.structure.training_rows import (
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     HostSampleValues,
+    LevelPairValues,
     SampleLevels,
     SampleRows,
     VariableIndices,
@@ -99,7 +101,6 @@ class ChiSquareDependenceTest(PairwiseDependenceTest, ABC):
             chi2.sf(statistic, np.maximum(freedom, 1)) < self.significance_level
         )
 
-    @abstractmethod
     def statistics(
         self,
         *,
@@ -111,7 +112,22 @@ class ChiSquareDependenceTest(PairwiseDependenceTest, ABC):
         :param levels: The rows, discretized.
         :param weights: The weight of every row.
         :param mutual_information: The counting of the levels.
-        :return: The symmetric matrix of the statistic of every pair of variables.
+        :return: The symmetric matrix of the statistic of every pair of variables, zero
+            on the diagonal.
+        """
+        counts = mutual_information.joint_level_counts(
+            levels=levels, row_counts=weights
+        )
+        return counts.summed_per_pair_of_variables(
+            terms=self.terms(counts=counts.contingency_counts())
+        )
+
+    @abstractmethod
+    def terms(self, *, counts: ContingencyCounts) -> LevelPairValues:
+        """
+        :param counts: The weighted counts of every pair of levels of every pair of
+            variables and the counts independence leads to expect.
+        :return: The term of the statistic of every pair of levels.
         """
         raise NotImplementedError
 
@@ -119,22 +135,11 @@ class ChiSquareDependenceTest(PairwiseDependenceTest, ABC):
 @dataclass(kw_only=True)
 class GTest(ChiSquareDependenceTest):
     """
-    The G-test of :cite:`gens2013learning`: twice the weighted number of rows times the
-    mutual information in nats.
+    The G-test of :cite:`gens2013learning`, on the likelihood-ratio statistic.
     """
 
-    def statistics(
-        self,
-        *,
-        levels: SampleLevels,
-        weights: HostSampleValues,
-        mutual_information: BinnedMutualInformation,
-    ) -> VariablePairValues:
-        return (
-            2
-            * weights.sum()
-            * mutual_information.estimate_from_levels(levels=levels, row_counts=weights)
-        )
+    def terms(self, *, counts: ContingencyCounts) -> LevelPairValues:
+        return counts.likelihood_ratio_terms()
 
 
 @dataclass(kw_only=True)
@@ -144,23 +149,8 @@ class PearsonChiSquareTest(ChiSquareDependenceTest):
     tables of the levels.
     """
 
-    def statistics(
-        self,
-        *,
-        levels: SampleLevels,
-        weights: HostSampleValues,
-        mutual_information: BinnedMutualInformation,
-    ) -> VariablePairValues:
-        counts = mutual_information.joint_level_counts(
-            levels=levels, row_counts=weights
-        )
-        marginal = np.diag(counts.counts)
-        expected = np.outer(marginal, marginal) / counts.total
-        with np.errstate(divide="ignore", invalid="ignore"):
-            terms = np.where(
-                expected > 0, (counts.counts - expected) ** 2 / expected, 0.0
-            )
-        return counts.summed_per_pair_of_variables(terms=terms)
+    def terms(self, *, counts: ContingencyCounts) -> LevelPairValues:
+        return counts.pearson_terms()
 
 
 # %% randomized dependence coefficient

@@ -188,24 +188,31 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
         """
         own_order = order[self.variable]
         own_center = center[self.variable]
-
-        def antiderivative(value: float) -> float:
-            """
-            :param value: A bound of the interval.
-            :return: The antiderivative of the line times the centered power at it.
-            """
-            # the line around the center c is (h + b (c - r)) + b (x - c)
-            shifted = value - own_center
-            return (
-                self.height + self.slope * (own_center - self.anchor)
-            ) * shifted ** (own_order + 1) / (own_order + 1) + self.slope * shifted ** (
-                own_order + 2
-            ) / (own_order + 2)
-
         result = (
-            antiderivative(self.upper) - antiderivative(self.lower)
+            self.antiderivative_of_moment_at(
+                bound=self.upper, order=own_order, center=own_center
+            )
+            - self.antiderivative_of_moment_at(
+                bound=self.lower, order=own_order, center=own_center
+            )
         ) / self.normalizing_constant
         return VariableMap({self.variable: result})
+
+    def antiderivative_of_moment_at(
+        self, *, bound: float, order: int, center: float
+    ) -> float:
+        """
+        :param bound: A bound of the interval.
+        :param order: The order of the moment.
+        :param center: The center of the moment.
+        :return: The antiderivative of the unnormalized density times the centered
+            power at the bound.
+        """
+        # the line around the center c is (h + b (c - r)) + b (x - c)
+        shifted = bound - center
+        return (self.height + self.slope * (center - self.anchor)) * shifted ** (
+            order + 1
+        ) / (order + 1) + self.slope * shifted ** (order + 2) / (order + 2)
 
     def apply_translation(self, *, translation: dict[Variable, float]) -> None:
         """
