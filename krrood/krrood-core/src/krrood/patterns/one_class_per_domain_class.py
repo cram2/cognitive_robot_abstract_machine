@@ -35,7 +35,7 @@ class OneClassPerDomainClass(ABC):
         domain_class = cls.bound_domain_class()
         family = None if domain_class is None else cls.family_root()
         if family is not None:
-            family._only_class_among(
+            family._single_claimant(
                 domain_class=domain_class,
                 claimants=OneClassPerDomainClass._find_classes_bound_to(
                     family=family, domain_class=domain_class
@@ -69,7 +69,7 @@ class OneClassPerDomainClass(ABC):
         :raises SeveralClassesForOneDomainClass: If several classes of this family are
             bound to it.
         """
-        return cls._only_class_among(
+        return cls._single_claimant(
             domain_class=domain_class,
             claimants=OneClassPerDomainClass._classes_bound_to(
                 family=cls, domain_class=domain_class
@@ -77,7 +77,7 @@ class OneClassPerDomainClass(ABC):
         )
 
     @classmethod
-    def _only_class_among(
+    def _single_claimant(
         cls, *, domain_class: type, claimants: tuple[type[Self], ...]
     ) -> type[Self] | None:
         """
@@ -93,7 +93,7 @@ class OneClassPerDomainClass(ABC):
         return claimants[0] if claimants else None
 
     @classmethod
-    def class_for(cls, *, domain_class: type) -> type[Self] | None:
+    def nearest_bound_class(cls, *, domain_class: type) -> type[Self] | None:
         """
         :param domain_class: A domain class.
         :return: The class of this family bound to the class or to its nearest

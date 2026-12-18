@@ -33,15 +33,15 @@ from ..dataset.derived_summaries import (
 
 
 def test_a_class_bound_to_the_domain_class_is_found():
-    assert Summary.class_for(domain_class=Animal) is AnimalSummary
+    assert Summary.nearest_bound_class(domain_class=Animal) is AnimalSummary
 
 
 def test_the_class_bound_to_the_nearest_ancestor_is_found():
-    assert Summary.class_for(domain_class=Puppy) is DogSummary
+    assert Summary.nearest_bound_class(domain_class=Puppy) is DogSummary
 
 
 def test_a_class_with_no_bound_ancestor_has_none():
-    assert Summary.class_for(domain_class=str) is None
+    assert Summary.nearest_bound_class(domain_class=str) is None
 
 
 def new_family() -> type[DerivedAssociation]:
@@ -99,8 +99,8 @@ def test_another_family_may_bind_the_same_domain_class():
         A description of a plant, beside its summary.
         """
 
-    assert family.class_for(domain_class=Plant) is PlantDescription
-    assert Summary.class_for(domain_class=Plant) is PlantSummary
+    assert family.nearest_bound_class(domain_class=Plant) is PlantDescription
+    assert Summary.nearest_bound_class(domain_class=Plant) is PlantSummary
 
 
 # %% delegation
