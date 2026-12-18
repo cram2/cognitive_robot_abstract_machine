@@ -145,8 +145,8 @@ class PersonWithTwoRoles:
         person = PersonWithHobbies(name=name)
         return cls(
             person=person,
-            basketball_lover=BasketBallLover(role_taker=person),
-            sports_lover=SportsLover(role_taker=person),
+            basketball_lover=BasketBallLover(associated_object=person),
+            sports_lover=SportsLover(associated_object=person),
         )
 
     @property

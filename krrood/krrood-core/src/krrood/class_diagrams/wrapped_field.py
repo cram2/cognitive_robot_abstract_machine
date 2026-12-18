@@ -44,6 +44,9 @@ from krrood.class_diagrams.utils import (
 )
 from krrood.class_diagrams.collection_kind import CollectionKind, DeclaredValueKind
 from krrood.patterns.classproperty import classproperty
+from krrood.patterns.dataclass_association_with_delegation import (
+    DataclassAssociationWithDelegation,
+)
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import module_and_class_name, is_builtin_type
 
@@ -445,22 +448,45 @@ class WrappedField(FactoryParameter, Generic[FieldValue], SubClassSafeGeneric):
         return resolved
 
     @cached_property
+    def _owner_class_(self) -> Any:
+        """
+        The class that declares this field, the origin for a parametrized generic.
+        """
+        owner = self.clazz.clazz
+        origin = get_origin(owner)
+        if origin is not None and not isinstance(owner, type):
+            return origin
+        return owner
+
+    @cached_property
     def is_role_taker(self) -> bool:
+        """
+        Whether this is the field of a concrete role that holds its role taker.
+        """
         # Imported lazily: Role lives in patterns, and importing it at module level would close an
         # import cycle through symbol_graph -> class_diagram -> wrapped_field.
         from krrood.patterns.role import Role
 
-        owner = self.clazz.clazz
-        origin = get_origin(owner)
-        if origin is not None and not isinstance(owner, type):
-            owner = origin
-        # The base ``Role`` declares ``role_taker`` as an abstract, unbound-generic slot; only a
-        # concrete role subclass binds it to a real taker type.
+        return self.associated_object_type is not None and issubclass(
+            self._owner_class_, Role
+        )
+
+    @cached_property
+    def associated_object_type(self) -> Any:
+        """
+        The class of the associated object, as
+        :meth:`DataclassAssociationWithDelegation.extended_class` gives it, if this is
+        the field of an association class that holds the object; ``None`` otherwise.
+        """
+        owner = self._owner_class_
         if not (
-            isinstance(owner, type) and issubclass(owner, Role) and owner is not Role
+            isinstance(owner, type)
+            and issubclass(owner, DataclassAssociationWithDelegation)
+            and self.field.name
+            in DataclassAssociationWithDelegation.declared_field_names()
         ):
-            return False
-        return self.field.name == Role.role_taker_field_name()
+            return None
+        return owner.extended_class()
 
     @property
     def type_name(self) -> str:
