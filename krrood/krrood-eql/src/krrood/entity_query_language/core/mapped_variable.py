@@ -677,20 +677,26 @@ class MappedVariable(UnaryExpression, CanBehaveLikeAVariable[T], ABC):
         """
         raise ReadOnlyMapping(mapping=self)
 
-    def apply_mapping_on_external_root(self, *, instance: Any) -> T:
+    def apply_mapping_on_external_root(
+        self,
+        *,
+        instance: Any,
+        reached_values: dict[tuple[str, ...], Any] | None = None,
+    ) -> T:
         """
-        Follow this chain from a value outside query evaluation, applying each mapping
-        along the access path in turn.
+        Follow this chain from a value outside query evaluation.
 
         A pattern met along the way, such as a :class:`~krrood.entity_query_language.query.match.Match`,
-        stands for the instance it describes: an attribute of it is the value the pattern
-        states for that attribute.
+        stands for the instance it describes.
 
         .. warning::
             This is only for use cases where symbolic access is needed outside of EQL's
             query evaluation.
 
         :param instance: The value to follow the chain from.
+        :param reached_values: The values chains from the same instance reached, keyed
+            by the attributes leading to them, which this chain reuses and adds to;
+            ``None`` to share none.
         :return: The value the chain leads to.
         :raises MultipleValuesAlongAccessPath: If a step reaches more than one value,
             leaving the rest of the chain without one value to follow.
@@ -698,8 +704,25 @@ class MappedVariable(UnaryExpression, CanBehaveLikeAVariable[T], ABC):
             rest of the chain with nothing to follow.
         """
         current = instance
+        attributes_so_far = ()
         for domain_mapping in self._access_path_:
+            if attributes_so_far is not None and isinstance(domain_mapping, Attribute):
+                attributes_so_far = (
+                    *attributes_so_far,
+                    domain_mapping._attribute_name_,
+                )
+            else:
+                attributes_so_far = None
+            if (
+                reached_values is not None
+                and attributes_so_far is not None
+                and attributes_so_far in reached_values
+            ):
+                current = reached_values[attributes_so_far]
+                continue
             current = self._value_reached_by_(step=domain_mapping, instance=current)
+            if reached_values is not None and attributes_so_far is not None:
+                reached_values[attributes_so_far] = current
         return current
 
     def _value_reached_by_(self, *, step: MappedVariable, instance: Any) -> Any:
@@ -1152,6 +1175,59 @@ class CallWithExpressionArguments(Call[T], GroundTermExpression[CallTerm, T]):
                     else argument
                 )
             )
+        )
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class Conversion(SingleValueMapping[T, CallTerm]):
+    """
+    A variable whose value is its child's value converted by a function, such as an
+    alternative constructor that derives an object of another class from it.
+    """
+
+    _conversion_: Callable[..., T]
+    """
+    The function applied to the child's value, which it takes as its one parameter.
+    """
+
+    @property
+    def _name_(self) -> str:
+        """
+        The name of the child, so the attributes of the converted value are named as if
+        they were read off the child itself.
+        """
+        return self._child_._name_
+
+    def _update_type_(self) -> None:
+        """
+        Read the type the conversion returns; a ``Self`` returned by a method bound to a
+        class is that class.
+        """
+        return_type = get_type_hints_of_object(self._conversion_).get("return")
+        if return_type is Self and isclass(self._conversion_.__self__):
+            return_type = self._conversion_.__self__
+        self._type_ = return_type
+
+    @cached_property
+    def _parameter_name_(self) -> str:
+        """
+        The name of the one parameter of the conversion.
+        """
+        (parameter_name,) = CallSignature.from_callable(
+            callee=self._conversion_
+        ).parameters.parameters
+        return parameter_name
+
+    def _ground_term_(self, *, operand_values: tuple[Any, ...]) -> CallTerm:
+        (value,) = operand_values
+        return CallTerm.from_call(
+            callee=self._conversion_,
+            arguments=CallArguments(keyword={self._parameter_name_: value}),
+        )
+
+    def _rebuild_on_(self, *, child: CanBehaveLikeAVariable) -> MappedVariable:
+        return child._get_mapped_variable_(
+            type_=Conversion, _conversion_=self._conversion_
         )
 
 
