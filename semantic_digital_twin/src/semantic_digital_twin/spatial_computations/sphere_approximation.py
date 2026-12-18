@@ -96,6 +96,9 @@ class SphereApproximationFocus(Enum):
     surface, or a balance of both.
     """
 
+    # MorphIt-V, -S and -B of Section 4.1 of the paper. The authors' implementation has
+    # retuned them since, together with loss terms this loss does not have, so the
+    # paper's values are the ones that belong to this loss.
     VOLUME = SphereApproximationLossWeights(
         interior_coverage=4e3,
         sphere_overlap=1e-1,
@@ -112,6 +115,8 @@ class SphereApproximationFocus(Enum):
     SURFACE = SphereApproximationLossWeights(
         interior_coverage=1e-2,
         sphere_overlap=1e-2,
+        # Lowered from the paper's 5e3 after comparing fits with the authors'
+        # implementation on four meshes, whose spheres also reach out by about 1%.
         protrusion=1e3,
         surface_distance=1e2,
         sphere_containment=1.0,
