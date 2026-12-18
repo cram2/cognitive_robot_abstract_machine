@@ -8,10 +8,12 @@ import numpy as np
 import pytest
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Continuous, Symbolic
+from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.learning.structure.randomized_dependence_coefficient import (
     RandomizedDependenceCoefficient,
 )
+from krrood.probabilistic_models.learning.structure.training_rows import TrainingRows
 
 # %% fixtures
 
@@ -119,3 +121,35 @@ def test_the_copula_of_new_values_is_the_share_of_reference_values_below(
     np.testing.assert_allclose(
         symbolic_map.copula(values=np.array([2.0])), [[0.75, 0.75, 1.0]]
     )
+
+
+def test_column_features_are_those_of_the_selected_columns(colour):
+    """
+    The features of columns of the training rows are those of the rows' values in these
+    columns, under the same random projections.
+    """
+    data = np.random.default_rng(1).integers(0, 3, size=(50, 3)).astype(float)
+    variables = SortedSet([Continuous(name="a"), Continuous(name="b"), colour])
+    columns = np.array([2, 0])
+    rows = np.arange(10, 40)
+    dependence = RandomizedDependenceCoefficient()
+
+    training_rows = TrainingRows(data=data, variables=variables)
+
+    maps = dependence.column_feature_maps(
+        training_rows=training_rows,
+        rows=rows,
+        columns=columns,
+        random_number_generator=np.random.default_rng(0),
+    )
+
+    expected = dependence.features(
+        data=data[np.ix_(rows, columns)],
+        variables=[variables[2], variables[0]],
+        random_number_generator=np.random.default_rng(0),
+    )
+    for features, expected_features in zip(
+        maps.features(training_rows=training_rows, rows=rows),
+        expected,
+    ):
+        np.testing.assert_allclose(features, expected_features)

@@ -15,6 +15,11 @@ from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.learning.structure.mixed_sum_product_network.mixed_sum_product_network import (
     MixedSumProductNetwork,
+    RandomFeatureKMeans,
+)
+from krrood.probabilistic_models.learning.structure.training_rows import (
+    RowSample,
+    TrainingRows,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
     SumLayer,
@@ -33,32 +38,7 @@ def bits() -> DependentBits:
     return DependentBits()
 
 
-@pytest.fixture
-def independent_pairs() -> DependentBits:
-    """
-    Six binary variables in three pairs that copy each other, every pair independent of
-    the others.
-    """
-    return DependentBits(component_probabilities=(0.5,))
-
-
-# %% splitting variables and clustering rows
-
-
-def test_variable_groups_are_the_pairs_that_copy_each_other(independent_pairs):
-    learner = MixedSumProductNetwork(variables=independent_pairs.variables)
-    rows = independent_pairs.rows()
-    learner.start_learning(data=rows)
-
-    groups = learner.variable_groups(
-        rows=np.arange(len(rows)),
-        columns=np.arange(independent_pairs.number_of_variables),
-        weights=np.ones(len(rows)),
-    )
-
-    assert {frozenset(group.tolist()) for group in groups} == (
-        independent_pairs.copied_pairs
-    )
+# %% clustering rows on random features
 
 
 def test_rows_beyond_the_compared_ones_join_their_nearest_cluster():
@@ -66,15 +46,18 @@ def test_rows_beyond_the_compared_ones_join_their_nearest_cluster():
     group = np.repeat([0, 1], 500)
     rows = generator.normal(loc=group[:, None] * 10.0, size=(1000, 3))
     variables = SortedSet(Continuous(name=f"x{index}") for index in range(3))
-    learner = MixedSumProductNetwork(variables=variables, most_rows_compared=100)
-    learner.start_learning(data=rows)
+    clustering = RandomFeatureKMeans(row_sample=RowSample(most_rows=100))
 
-    memberships = learner.cluster_memberships(
-        rows=np.arange(len(rows)), columns=np.arange(3), weights=np.ones(len(rows))
+    memberships = clustering.memberships(
+        training_rows=TrainingRows(data=rows, variables=variables),
+        rows=np.arange(len(rows)),
+        columns=np.arange(3),
+        weights=np.ones(len(rows)),
+        random_number_generator=np.random.default_rng(0),
     )
 
     labels = memberships.argmax(axis=1)
-    assert memberships.shape == (len(rows), learner.number_of_clusters)
+    assert memberships.shape == (len(rows), clustering.number_of_clusters)
     assert len(np.unique(labels[group == 0])) == 1
     assert len(np.unique(labels[group == 1])) == 1
     assert labels[0] != labels[-1]

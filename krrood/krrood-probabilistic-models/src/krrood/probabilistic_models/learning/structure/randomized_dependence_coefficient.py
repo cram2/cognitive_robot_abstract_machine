@@ -16,8 +16,11 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
     HostSampleArray,
     HostSampleValues,
     SampleFeatureValues,
+    SampleRows,
+    VariableIndices,
     VariablePairValues,
 )
+from krrood.probabilistic_models.learning.structure.training_rows import TrainingRows
 
 # %% random features of one variable
 
@@ -72,6 +75,36 @@ class RandomFeatureMap:
         """
         copula = self.copula(values=values)
         return np.sin(np.column_stack([copula, np.ones(len(copula))]) @ self.projection)
+
+
+@dataclass(kw_only=True)
+class RandomFeatureMaps:
+    """
+    The random features of several variables of the training rows.
+    """
+
+    maps: list[RandomFeatureMap]
+    """
+    The random features of every variable.
+    """
+
+    columns: VariableIndices
+    """
+    The index of every variable among the columns of the training rows.
+    """
+
+    def features(
+        self, *, training_rows: TrainingRows, rows: SampleRows
+    ) -> list[SampleFeatureValues]:
+        """
+        :param training_rows: All training rows.
+        :param rows: The indices of the rows.
+        :return: The features of every variable of the rows.
+        """
+        return [
+            feature_map.features(values=training_rows.data[rows, column])
+            for feature_map, column in zip(self.maps, self.columns)
+        ]
 
 
 # %% randomized dependence coefficient
@@ -139,6 +172,30 @@ class RandomizedDependenceCoefficient:
                 )
             )
         return result
+
+    def column_feature_maps(
+        self,
+        *,
+        training_rows: TrainingRows,
+        rows: SampleRows,
+        columns: VariableIndices,
+        random_number_generator: np.random.Generator,
+    ) -> RandomFeatureMaps:
+        """
+        :param training_rows: All training rows.
+        :param rows: The indices of the rows the copulas are taken from.
+        :param columns: The indices of the variables.
+        :param random_number_generator: The source of the random projections.
+        :return: The random features of the variables.
+        """
+        return RandomFeatureMaps(
+            maps=self.feature_maps(
+                data=training_rows.data[np.ix_(rows, columns)],
+                variables=[training_rows.variables[int(column)] for column in columns],
+                random_number_generator=random_number_generator,
+            ),
+            columns=columns,
+        )
 
     def features(
         self,

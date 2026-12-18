@@ -13,6 +13,10 @@ from krrood.random_events.interval import Bound, SimpleInterval
 from krrood.random_events.variable import Continuous
 from sklearn.isotonic import IsotonicRegression
 
+from krrood.probabilistic_models.learning.structure.continuous_leaf_fitting import (
+    ContinuousLeafFitting,
+)
+from krrood.probabilistic_models.learning.structure.training_rows import TrainingRows
 from krrood.probabilistic_models.distributions.linear_density import (
     LinearDensityDistribution,
 )
@@ -120,7 +124,7 @@ class PiecewiseLinearDensity:
 
 
 @dataclass(kw_only=True)
-class PiecewiseLinearLeafFitting:
+class PiecewiseLinearLeafFitting(ContinuousLeafFitting):
     """
     Fits a piecewise linear density to values: its knots are the bin centers of a
     histogram, at the smoothed frequency per width, and zeros half a bin beyond its
@@ -208,21 +212,18 @@ class PiecewiseLinearLeafFitting:
         self,
         *,
         circuit: ProbabilisticCircuit,
-        variable: Continuous,
+        training_rows: TrainingRows,
+        column: int,
         values: HostSampleValues,
         weights: HostSampleValues,
-        lower: float,
-        upper: float,
     ) -> Unit:
         """
-        :param circuit: The circuit to add the leaf to.
-        :param variable: The variable of the values.
-        :param values: The values.
-        :param weights: The weight of every value.
-        :param lower: The bound the density is positive from at least.
-        :param upper: The bound the density is positive up to at least.
-        :return: The subcircuit of the fitted density.
+        The fitted density is positive over the range of the variable in the training
+        rows.
         """
         return self.density(
-            values=values, weights=weights, lower=lower, upper=upper
-        ).subcircuit(circuit=circuit, variable=variable)
+            values=values,
+            weights=weights,
+            lower=float(training_rows.smallest_values[column]),
+            upper=float(training_rows.largest_values[column]),
+        ).subcircuit(circuit=circuit, variable=training_rows.variables[column])

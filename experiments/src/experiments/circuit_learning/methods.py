@@ -78,8 +78,15 @@ from krrood.probabilistic_models.learning.structure.learn_sum_product_network.le
     LearnSumProductNetwork,
     SumProductNetworkLearning,
 )
+from krrood.probabilistic_models.learning.structure.dependence_tests import (
+    GTest,
+    PearsonChiSquareTest,
+    RandomizedDependenceTest,
+)
+from krrood.probabilistic_models.learning.structure.training_rows import RowSample
 from krrood.probabilistic_models.learning.structure.mixed_sum_product_network.mixed_sum_product_network import (
     MixedSumProductNetwork,
+    RandomFeatureKMeans,
 )
 from krrood.probabilistic_models.learning.structure.soft_learn_sum_product_network.soft_learn_sum_product_network import (
     SoftLearnSumProductNetwork,
@@ -1267,10 +1274,9 @@ class LearnSumProductNetworkByValidation(SumProductNetworkByValidation):
     The p-values of the G-test the grid search tries.
     """
 
-    most_rows_clustered: int | None = 10000
+    row_sample: RowSample = field(default_factory=lambda: RowSample(most_rows=10000))
     """
-    The most rows a clustering visits, see
-    :attr:`HardIncrementalExpectationMaximization.most_rows_clustered`.
+    The rows a clustering visits.
     """
 
     @property
@@ -1280,10 +1286,12 @@ class LearnSumProductNetworkByValidation(SumProductNetworkByValidation):
     def candidates(self, *, dataset: BenchmarkDataset) -> list[LearnSumProductNetwork]:
         learners = a(LearnSumProductNetwork)(
             variables=dataset.variables,
-            significance_level=variable_from(self.significance_levels),
+            dependence_test=a(GTest)(
+                significance_level=variable_from(self.significance_levels)
+            ),
             clustering=a(HardIncrementalExpectationMaximization)(
                 cluster_penalty=variable_from(self.cluster_penalties),
-                most_rows_clustered=self.most_rows_clustered,
+                row_sample=self.row_sample,
             ),
             seed_sequence=self.structure_seed_sequence,
         )
@@ -1323,7 +1331,9 @@ class SoftLearnSumProductNetworkByValidation(SumProductNetworkByValidation):
     ) -> list[SoftLearnSumProductNetwork]:
         learners = a(SoftLearnSumProductNetwork)(
             variables=dataset.variables,
-            significance_level=variable_from(self.significance_levels),
+            dependence_test=a(PearsonChiSquareTest)(
+                significance_level=variable_from(self.significance_levels)
+            ),
             clustering=variable_from(self.clusterings),
             discrete_leaf_fitting=DiscreteLeafFitting(pseudocount=self.pseudocount),
             seed_sequence=self.structure_seed_sequence,
@@ -1350,10 +1360,9 @@ class MixedSumProductNetworkByValidation(SumProductNetworkByValidation):
     factorized.
     """
 
-    most_rows_compared: int | None = 10000
+    row_sample: RowSample = field(default_factory=lambda: RowSample(most_rows=10000))
     """
-    The most rows the coefficient and the clustering are computed on, see
-    :attr:`MixedSumProductNetwork.most_rows_compared`.
+    The rows the coefficient and the clustering are computed on.
     """
 
     @property
@@ -1363,9 +1372,12 @@ class MixedSumProductNetworkByValidation(SumProductNetworkByValidation):
     def candidates(self, *, dataset: BenchmarkDataset) -> list[MixedSumProductNetwork]:
         learners = a(MixedSumProductNetwork)(
             variables=dataset.variables,
-            dependence_threshold=variable_from(self.dependence_thresholds),
+            dependence_test=a(RandomizedDependenceTest)(
+                threshold=variable_from(self.dependence_thresholds),
+                row_sample=self.row_sample,
+            ),
+            clustering=RandomFeatureKMeans(row_sample=self.row_sample),
             minimum_rows=self.minimum_rows,
-            most_rows_compared=self.most_rows_compared,
             seed_sequence=self.structure_seed_sequence,
         )
         return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))

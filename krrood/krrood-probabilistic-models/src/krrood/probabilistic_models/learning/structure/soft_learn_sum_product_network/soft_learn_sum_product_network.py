@@ -7,7 +7,7 @@ among its clusters, instead of giving the row wholly to one.
 from __future__ import annotations
 
 # %% imports
-from abc import ABC, abstractmethod
+from abc import ABC
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -15,8 +15,20 @@ from scipy.sparse import csr_array
 from scipy.special import logsumexp, softmax
 
 from krrood.probabilistic_models.learning.structure.learn_sum_product_network.learn_sum_product_network import (
-    IndependenceTestSumProductNetworkLearning,
     NaiveBayesMixture,
+    SumProductNetworkLearning,
+)
+from krrood.probabilistic_models.learning.structure.continuous_leaf_fitting import (
+    ContinuousLeafFitting,
+    UnbiasedGaussianLeafFitting,
+)
+from krrood.probabilistic_models.learning.structure.dependence_tests import (
+    PairwiseDependenceTest,
+    PearsonChiSquareTest,
+)
+from krrood.probabilistic_models.learning.structure.row_clustering import (
+    LevelClustering,
+    RowClustering,
 )
 from krrood.probabilistic_models.learning.structure.soft_learn_sum_product_network.exceptions import (
     NoClustersError,
@@ -26,7 +38,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
     HostSampleValues,
     SampleClusterValues,
     SampleLevels,
-    VariablePairValues,
 )
 
 
@@ -34,7 +45,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
 
 
 @dataclass(kw_only=True)
-class SoftRowClustering(ABC):
+class SoftRowClustering(LevelClustering, ABC):
     """
     Shares every weighted row of discrete levels among a fixed number of clusters.
     """
@@ -61,23 +72,6 @@ class SoftRowClustering(ABC):
         if self.number_of_clusters < 1:
             raise NoClustersError(number_of_clusters=self.number_of_clusters)
 
-    @abstractmethod
-    def memberships(
-        self,
-        *,
-        levels: SampleLevels,
-        weights: HostSampleValues,
-        random_number_generator: np.random.Generator,
-    ) -> SampleClusterValues:
-        """
-        :param levels: The level of every value, counted from zero per column.
-        :param weights: The positive weight of every row.
-        :param random_number_generator: The source of the initial clustering.
-        :return: The share of every row in every cluster, one row per row and one
-            column per cluster, every row summing to one.
-        """
-        raise NotImplementedError
-
 
 @dataclass(kw_only=True)
 class WeightedExpectationMaximization(SoftRowClustering):
@@ -94,7 +88,7 @@ class WeightedExpectationMaximization(SoftRowClustering):
     The count added to every level of every column in every cluster, as to the leaves.
     """
 
-    def memberships(
+    def level_memberships(
         self,
         *,
         levels: SampleLevels,
@@ -144,7 +138,7 @@ class WeightedKMeans(SoftRowClustering):
     two centroids as from the other 88 % of its weight in the nearer.
     """
 
-    def memberships(
+    def level_memberships(
         self,
         *,
         levels: SampleLevels,
@@ -227,54 +221,28 @@ class WeightedKMeans(SoftRowClustering):
 
 
 @dataclass(kw_only=True)
-class SoftLearnSumProductNetwork(IndependenceTestSumProductNetworkLearning):
+class SoftLearnSumProductNetwork(SumProductNetworkLearning):
     """
     SoftLearn of :cite:`ghandi2024soft`: a sum shares the weight of every row among the
     clusters of a soft clustering, independence is Pearson's chi-square test on the
     weighted counts, and a Gaussian leaf has the unbiased weighted scale.
     """
 
-    clustering: SoftRowClustering = field(
-        default_factory=WeightedExpectationMaximization
+    dependence_test: PairwiseDependenceTest = field(
+        default_factory=PearsonChiSquareTest
     )
+    """
+    The test of which pairs of variables the rows below a product show dependent.
+    """
+
+    clustering: RowClustering = field(default_factory=WeightedExpectationMaximization)
     """
     The soft clustering of the rows below a sum.
     """
 
-    def pairwise_dependence_statistics(
-        self, *, levels: SampleLevels, weights: HostSampleValues
-    ) -> VariablePairValues:
-        counts = self.mutual_information.joint_level_counts(
-            levels=levels, row_counts=weights
-        )
-        marginal = np.diag(counts.counts)
-        expected = np.outer(marginal, marginal) / counts.total
-        with np.errstate(divide="ignore", invalid="ignore"):
-            terms = np.where(
-                expected > 0, (counts.counts - expected) ** 2 / expected, 0.0
-            )
-        return counts.summed_per_pair_of_variables(terms=terms)
-
-    def row_memberships(
-        self, *, levels: SampleLevels, weights: HostSampleValues
-    ) -> SampleClusterValues:
-        return self.clustering.memberships(
-            levels=levels,
-            weights=weights,
-            random_number_generator=self.clustering_random_number_generator,
-        )
-
-    def gaussian_scale(
-        self,
-        *,
-        values: HostSampleValues,
-        weights: HostSampleValues,
-        location: float,
-    ) -> float:
-        total = weights.sum()
-        correction = total**2 - (weights**2).sum()
-        if correction <= 0:
-            return 0.0
-        return float(
-            np.sqrt(total / correction * (weights * (values - location) ** 2).sum())
-        )
+    continuous_leaf_fitting: ContinuousLeafFitting = field(
+        default_factory=UnbiasedGaussianLeafFitting
+    )
+    """
+    The fitting of the leaves of continuous variables.
+    """

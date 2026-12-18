@@ -41,7 +41,7 @@ def test_the_grid_has_one_learner_per_threshold(dataset, small_grid):
     """
     learners = small_grid.candidates(dataset=dataset)
 
-    assert sorted(learner.dependence_threshold for learner in learners) == sorted(
+    assert sorted(learner.dependence_test.threshold for learner in learners) == sorted(
         small_grid.dependence_thresholds
     )
     assert {learner.minimum_rows for learner in learners} == {small_grid.minimum_rows}

@@ -9,11 +9,13 @@ import pytest
 from krrood.random_events.interval import closed
 from krrood.random_events.product_algebra import SimpleEvent
 from krrood.random_events.variable import Continuous
+from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.learning.structure.piecewise_linear_leaf_fitting import (
     PiecewiseLinearDensity,
     PiecewiseLinearLeafFitting,
 )
+from krrood.probabilistic_models.learning.structure.training_rows import TrainingRows
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
 )
@@ -95,11 +97,10 @@ def test_the_leaf_has_the_density_at_every_knot(density, values, x):
     circuit = ProbabilisticCircuit()
     PiecewiseLinearLeafFitting().leaf(
         circuit=circuit,
-        variable=x,
+        training_rows=TrainingRows(data=values[:, None], variables=SortedSet([x])),
+        column=0,
         values=values,
         weights=np.ones(len(values)),
-        lower=float(values.min()),
-        upper=float(values.max()),
     )
     np.testing.assert_allclose(
         circuit.likelihood(events=density.locations[1:-1, None]),
