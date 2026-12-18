@@ -22,6 +22,7 @@ from semantic_digital_twin.adapters.mesh import STLParser
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import ParsingError, SimulationNotStartedError
+from semantic_digital_twin.testing import StateChangeCounter
 from semantic_digital_twin.robots.hsrb import HSRB
 from semantic_digital_twin.robots.tracy import Tracy
 from krrood_spatial_math.spatial_types import (
@@ -2150,6 +2151,36 @@ def test_a_stepped_simulation_advances_exactly_the_requested_time(falling_box_wo
 
     fallen = 0.5 * 9.81 * duration.total_seconds() ** 2
     assert height == pytest.approx(1.0 - fallen, abs=0.01)
+
+
+def test_a_stepped_simulation_hands_its_state_to_the_world_once_per_step(
+    falling_box_world,
+):
+    multi_sim = MujocoSim(world=falling_box_world, headless=headless)
+    multi_sim.start_stepped_simulation()
+    counter = StateChangeCounter(_world=falling_box_world)
+    try:
+        multi_sim.step_simulation(duration=timedelta(milliseconds=100))
+    finally:
+        counter.stop()
+        stop_multisim_if_running(multi_sim)
+
+    assert counter.count == 1
+
+
+def test_the_world_holds_the_state_a_stepped_simulation_reached(falling_box_world):
+    multi_sim = MujocoSim(world=falling_box_world, headless=headless)
+    multi_sim.start_stepped_simulation()
+    try:
+        multi_sim.step_simulation(duration=timedelta(milliseconds=100))
+        simulated_height = multi_sim.simulator.get_body_position(
+            body_name="box"
+        ).result[2]
+    finally:
+        stop_multisim_if_running(multi_sim)
+
+    box = falling_box_world.get_body_by_name(name="box")
+    assert box.global_pose.to_np()[2, 3] == pytest.approx(simulated_height)
 
 
 # %% meshes over MuJoCo's face limit
