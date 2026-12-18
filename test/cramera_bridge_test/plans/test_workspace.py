@@ -34,6 +34,8 @@ from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.robots.stretch import Stretch
 from semantic_digital_twin.robots.tracy import Tracy
 from semantic_digital_twin.robots.unitree_g1 import UnitreeG1
+from semantic_digital_twin.robots.walker_s2 import WalkerS2
+from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
@@ -129,25 +131,40 @@ def test_a_robot_whose_root_is_its_pelvis_stands_that_high(workspace):
     assert heights[ROBOT_NAMES.identifier_of(PR2)] == 0
 
 
-def test_the_unitree_g1_at_its_standing_height_rests_on_the_floor():
+def lowest_point_at_standing_height(robot_type: type[AbstractRobot]) -> float:
+    """
+    :return: How high the lowest collision point of a robot of `robot_type` lies, placed
+        at its standing height with its joints at zero, in metres.
+    """
+    namespace = ROBOT_NAMES.identifier_of(robot_type)
     placement = RobotPlacement(
-        namespace="g1",
-        label="G1",
-        robot_type=UnitreeG1,
+        namespace=namespace,
+        label=robot_type.__name__,
+        robot_type=robot_type,
         pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            z=STANDING_HEIGHTS[ROBOT_NAMES.identifier_of(UnitreeG1)]
+            z=STANDING_HEIGHTS[namespace]
         ),
     )
-    world = RobotScene([placement], "g1").build_world()
+    world = RobotScene([placement], namespace).build_world()
     robot = placement.resolve(world)
-    lowest = min(
+    return min(
         body.collision.bounding_box_collection_in_frame(reference_frame=world.root)
         .bounding_box()
         .min_z
         for body in world.get_kinematic_structure_entities_of_branch(root=robot.root)
         if body.collision
     )
-    assert lowest == pytest.approx(0, abs=1e-3)
+
+
+def test_the_unitree_g1_at_its_standing_height_rests_on_the_floor():
+    assert lowest_point_at_standing_height(UnitreeG1) == pytest.approx(0, abs=1e-3)
+
+
+@pytest.mark.skipif(
+    not WalkerS2.is_description_installed(), reason="Walker S2 not installed"
+)
+def test_the_walker_s2_at_its_standing_height_rests_on_the_floor():
+    assert lowest_point_at_standing_height(WalkerS2) == pytest.approx(0, abs=1e-3)
 
 
 def test_the_catalog_lists_the_discovered_actions(workspace):

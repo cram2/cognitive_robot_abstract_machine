@@ -332,6 +332,11 @@ ROBOTS = (
         "semantic_digital_twin.robots.unitree_g1.UnitreeG1",
         ("UnitreeG1",),
     ),
+    PinnedClass(
+        "walker_s2",
+        "semantic_digital_twin.robots.walker_s2.WalkerS2",
+        ("WalkerS2",),
+    ),
 )
 """
 The robot annotations a plan's robot names as its model.
