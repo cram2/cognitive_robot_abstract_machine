@@ -46,7 +46,7 @@ def test_a_layer_counts_the_objects_it_holds(object_count: int) -> None:
 
     assert (
         RelationalCircuitExperimentShelfLayerAggregations(
-            role_taker=layer
+            described_object=layer
         ).total_count()
         == object_count
     )
@@ -65,6 +65,8 @@ def test_a_shelf_counts_the_layers_it_holds(layer_count: int) -> None:
     )
 
     assert (
-        RelationalCircuitExperimentShelfAggregations(role_taker=shelf).layer_count()
+        RelationalCircuitExperimentShelfAggregations(
+            described_object=shelf
+        ).layer_count()
         == layer_count
     )

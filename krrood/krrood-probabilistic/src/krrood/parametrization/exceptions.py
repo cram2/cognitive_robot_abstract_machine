@@ -15,6 +15,7 @@ from krrood.exceptions import DataclassException, InputError
 from krrood.probabilistic_models.exceptions import ProbabilisticModelException
 
 if TYPE_CHECKING:
+    from krrood.entity_query_language.core.base_expressions import SymbolicExpression
     from krrood.entity_query_language.core.mapped_variable import MappedVariable
     from krrood.entity_query_language.factories import ConditionType
     from krrood.entity_query_language.query.match import AttributeMatch
@@ -100,6 +101,33 @@ class InvalidEllipsis(InputError):
 
     def suggest_correction(self) -> str:
         return ""
+
+
+@dataclass(kw_only=True)
+class AssignedValueOfIncompatibleType(InputError, TypeError):
+    """
+    Raised when a pattern assigns a field that a random variable stands for a value of
+    another type.
+    """
+
+    attribute_type: type
+    """
+    The type of the field.
+    """
+
+    value: Any
+    """
+    The value the pattern assigns the field.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The attribute type is {self.attribute_type}, but the assigned value is of "
+            f"type {type(self.value)}."
+        )
+
+    def suggest_correction(self) -> str:
+        return f"Assign a value of type {self.attribute_type}."
 
 
 @dataclass(kw_only=True)
@@ -391,4 +419,29 @@ class AttributeNotParameterized(InputError):
         return (
             "Assign the attribute in the query's pattern, with ..., a value or a "
             "variable, or constrain it in a where condition."
+        )
+
+
+@dataclass(kw_only=True)
+class NoDomainObjectHasSampledFeatures(ProbabilisticModelException):
+    """
+    Raised when a sample of a probabilistic model holds features that no object of the
+    domain of a pattern variable has, so the sample refers to none of them.
+    """
+
+    assigned_variable: SymbolicExpression
+    """
+    The pattern variable whose domain holds the objects.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"A sample holds features that no object of the domain of "
+            f"{self.assigned_variable} has."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Truncate the model on the features of the objects of the domain before "
+            "sampling it, so every sample holds the features of one of them."
         )
