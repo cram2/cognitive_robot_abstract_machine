@@ -508,11 +508,8 @@ class DifferentialDriveBaseGoal(DrivenBaseGoal):
     Moves the robot to a goal pose with a differential drive, in three steps:
 
     1. Turn towards the goal position, without driving
-    2. Drive to goal position, steering towards it
+    2. Drive to within :attr:`position_threshold` of the goal position, steering towards it
     3. Turn to the goal orientation, without driving
-
-    The base is within :attr:`position_threshold` of the goal position once step 2
-    succeeds; step 3 does not check the position again.
     """
 
     mobile_base: MobileBase[DifferentialDrive]
