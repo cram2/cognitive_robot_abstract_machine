@@ -4420,6 +4420,15 @@ class MujocoSynchronizer(MultiSimSynchronizer):
     never trigger. Distinct from ``sync_rate_hz <= 0``, which disables that direction entirely.
     """
 
+    @classproperty
+    def disabled_sync_rate_hz(cls) -> float:
+        """
+        Assign this to :attr:`sync_rate_hz` to never copy the simulation's state into
+        the world after a physics step, as a caller that copies it itself with
+        :meth:`copy_simulation_state_to_world` does.
+        """
+        return 0.0
+
     sync_rate_hz: float = 30
     """
     Throttle (in wall-clock Hz) for the *sim → world* direction: how often
@@ -4428,9 +4437,10 @@ class MujocoSynchronizer(MultiSimSynchronizer):
     after every ``mj_step``, but a call is skipped if less than
     ``1 / sync_rate_hz`` seconds have elapsed since the last successful sync.
 
-    Set ``<= 0`` to **disable the sim → world direction entirely**: no qpos
-    values are pulled back, so ``world.state`` will not reflect joint motion
-    produced by the simulator (gravity, contacts, actuator dynamics, etc.).
+    Set to :attr:`disabled_sync_rate_hz`, or any value ``<= 0``, to **disable the
+    sim → world direction entirely**: no qpos values are pulled back, so
+    ``world.state`` will not reflect joint motion produced by the simulator (gravity,
+    contacts, actuator dynamics, etc.).
     The opposite *world → sim* direction (driven by ``_on_state_change``) is
     independent of this setting and continues to push ``world.state`` changes
     into MuJoCo regardless. Set to :attr:`UNTHROTTLED_SYNC_RATE_HZ` for the
@@ -5227,7 +5237,7 @@ class MujocoSim(MultiSim):
         """
         if self.simulator.state == SimulatorState.RUNNING:
             raise SimulationAlreadyRunningError(world_name=self.world.root.name.name)
-        self.synchronizer.sync_rate_hz = 0.0
+        self.synchronizer.sync_rate_hz = MujocoSynchronizer.disabled_sync_rate_hz
         self.simulator.start(simulate_in_thread=False, render_in_thread=False)
         self.synchronizer.command_actuators_from_world_state()
 

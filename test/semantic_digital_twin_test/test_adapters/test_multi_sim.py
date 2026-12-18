@@ -9,7 +9,7 @@ import os
 from datetime import timedelta
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import mujoco
 import pytest
@@ -19,10 +19,10 @@ from PIL import Image
 from trimesh.visual.material import SimpleMaterial
 
 from semantic_digital_twin.adapters.mesh import STLParser
-from semantic_digital_twin.callbacks.callback import StateChangeCallback
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import ParsingError, SimulationNotStartedError
+from semantic_digital_twin.testing import StateChangeCounter
 from semantic_digital_twin.robots.hsrb import HSRB
 from semantic_digital_twin.robots.tracy import Tracy
 from krrood_spatial_math.spatial_types import (
@@ -2151,21 +2151,6 @@ def test_a_stepped_simulation_advances_exactly_the_requested_time(falling_box_wo
 
     fallen = 0.5 * 9.81 * duration.total_seconds() ** 2
     assert height == pytest.approx(1.0 - fallen, abs=0.01)
-
-
-@dataclass(eq=False, kw_only=True)
-class StateChangeCounter(StateChangeCallback):
-    """
-    Counts the state changes its world notifies it of.
-    """
-
-    count: int = field(default=0, init=False)
-    """
-    The number of state changes notified so far.
-    """
-
-    def on_state_change(self, **kwargs) -> None:
-        self.count += 1
 
 
 def test_a_stepped_simulation_hands_its_state_to_the_world_once_per_step(
