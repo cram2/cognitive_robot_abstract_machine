@@ -32,7 +32,8 @@ def distributions(x) -> list[LinearDensityDistribution]:
             interval=SimpleInterval.from_data(
                 lower=0, upper=2, left=Bound.CLOSED, right=Bound.CLOSED
             ),
-            intercept=0.5,
+            anchor=0.0,
+            height=0.5,
             slope=1.0,
         ),
         LinearDensityDistribution(
@@ -40,7 +41,8 @@ def distributions(x) -> list[LinearDensityDistribution]:
             interval=SimpleInterval.from_data(
                 lower=1, upper=5, left=Bound.OPEN, right=Bound.CLOSED
             ),
-            intercept=6.0,
+            anchor=0.0,
+            height=6.0,
             slope=-1.0,
         ),
     ]

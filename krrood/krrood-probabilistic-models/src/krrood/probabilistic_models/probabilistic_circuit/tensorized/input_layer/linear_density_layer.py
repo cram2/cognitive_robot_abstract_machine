@@ -41,9 +41,14 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
     the density of a node is proportional to its line on its interval.
     """
 
-    intercept: NodeValues
+    anchor: NodeValues
     """
-    The value of the unnormalized density of every node at zero.
+    The value of the variable the line of every node is given at, near its interval.
+    """
+
+    height: NodeValues
+    """
+    The value of the unnormalized density of every node at its anchor.
     """
 
     slope: NodeValues
@@ -54,24 +59,24 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
     @property
     def parameters(self) -> list[BackendArray]:
         """
-        :return: The supports, the intercepts and the slopes of the nodes.
+        :return: The supports, the anchors, the heights and the slopes of the nodes.
         """
-        return [self.interval, self.intercept, self.slope]
+        return [self.interval, self.anchor, self.height, self.slope]
 
     def copy_with_parameters(self, *, parameters: list[BackendArray]) -> Self:
         """
-        Replace the supports, the intercepts and the slopes, see
+        Replace the supports, the anchors, the heights and the slopes, see
         :meth:`Layer.copy_with_parameters`.
         """
-        interval, intercept, slope = parameters
+        interval, anchor, height, slope = parameters
         return dataclasses.replace(
-            self, interval=interval, intercept=intercept, slope=slope
+            self, interval=interval, anchor=anchor, height=height, slope=slope
         )
 
     @property
     def number_of_own_parameters(self) -> int:
-        # the bounds and the ratio of the slope to the intercept; the scale of the line
-        # is normalized away
+        # the bounds and the ratio of the slope to the height; the anchor only moves
+        # the line along itself and its scale is normalized away
         return 3 * self.number_of_nodes
 
     def has_equal_parameters(self, *, other: Self) -> bool:
@@ -81,7 +86,8 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
         """
         return (
             super().has_equal_parameters(other=other)
-            and np.array_equal(self.intercept, other.intercept)
+            and np.array_equal(self.anchor, other.anchor)
+            and np.array_equal(self.height, other.height)
             and np.array_equal(self.slope, other.slope)
         )
 
@@ -90,16 +96,29 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
         """
         :return: The integral of the line of every node over its interval.
         """
+        return self.mass_from_lower(values=self.upper)
+
+    def mass_from_lower(self, *, values: NodeValues) -> NodeValues:
+        """
+        :param values: Values of the variable within the intervals, one per node or
+            one row per sample with a column per node.
+        :return: The integral of the line of every node from its lower bound to the
+            values.
+        """
         return (
-            self.intercept * (self.upper - self.lower)
-            + self.slope * (self.upper**2 - self.lower**2) / 2
+            self.height * (values - self.lower)
+            + self.slope
+            * ((values - self.anchor) ** 2 - (self.lower - self.anchor) ** 2)
+            / 2
         )
 
     def log_likelihood_of_nodes_from_column(
         self, *, values: SampleColumn
     ) -> SampleNodeValues:
         column = self.float_column(values=values)
-        density = (self.intercept + self.slope * column) / self.normalizing_constant
+        density = (
+            self.height + self.slope * (column - self.anchor)
+        ) / self.normalizing_constant
         # outside the support the line may be negative, so it is cut off before the log
         with np.errstate(divide="ignore"):
             return self.namespace.where(
@@ -115,11 +134,7 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
             self.namespace.maximum(self.float_column(values=values), self.lower),
             self.upper,
         )
-        mass = (
-            self.intercept * (column - self.lower)
-            + self.slope * (column**2 - self.lower**2) / 2
-        )
-        result = mass / self.normalizing_constant
+        result = self.mass_from_lower(values=column) / self.normalizing_constant
         return self.namespace.minimum(self.namespace.maximum(result, 0.0), 1.0)
 
     def moment_of_nodes_own(
@@ -149,10 +164,10 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
             node at its bound.
         """
         shifted = bound - center
-        # the line around the center is (a + b c) + b (x - c)
-        return (self.intercept + self.slope * center) * shifted ** (order + 1) / (
+        # the line around the center c is (h + b (c - r)) + b (x - c)
+        return (self.height + self.slope * (center - self.anchor)) * shifted ** (
             order + 1
-        ) + self.slope * shifted ** (order + 2) / (order + 2)
+        ) / (order + 1) + self.slope * shifted ** (order + 2) / (order + 2)
 
     def node_distribution(
         self, *, index: int, variable: Variable
@@ -160,7 +175,8 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
         return LinearDensityDistribution(
             variable=variable,
             interval=self.simple_interval_of(index=index),
-            intercept=float(self.intercept[index]),
+            anchor=float(self.anchor[index]),
+            height=float(self.height[index]),
             slope=float(self.slope[index]),
         )
 
@@ -184,8 +200,11 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
                 ],
                 dtype=np.int64,
             ),
-            intercept=np.array(
-                [distribution.intercept for distribution in distributions], dtype=float
+            anchor=np.array(
+                [distribution.anchor for distribution in distributions], dtype=float
+            ),
+            height=np.array(
+                [distribution.height for distribution in distributions], dtype=float
             ),
             slope=np.array(
                 [distribution.slope for distribution in distributions], dtype=float
@@ -201,7 +220,8 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
             node_variables=self.node_variables[mask],
             interval=self.interval[mask],
             bounds=self.bounds[mask],
-            intercept=self.intercept[mask],
+            anchor=self.anchor[mask],
+            height=self.height[mask],
             slope=self.slope[mask],
         )
 
@@ -215,7 +235,8 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
             node_variables=np.concatenate([layer.node_variables for layer in layers]),
             interval=np.concatenate([layer.interval for layer in layers]),
             bounds=np.concatenate([layer.bounds for layer in layers]),
-            intercept=np.concatenate([layer.intercept for layer in layers]),
+            anchor=np.concatenate([layer.anchor for layer in layers]),
+            height=np.concatenate([layer.height for layer in layers]),
             slope=np.concatenate([layer.slope for layer in layers]),
         )
 
@@ -227,7 +248,7 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
         distribution functions of all nodes at once.
         """
         lower, slope = self.lower[nodes], self.slope[nodes]
-        density_at_lower = self.intercept[nodes] + slope * lower
+        density_at_lower = self.height[nodes] + slope * (lower - self.anchor[nodes])
         mass = (
             np.random.uniform(0.0, 1.0, len(nodes)) * self.normalizing_constant[nodes]
         )
@@ -241,9 +262,7 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
         :meth:`Layer.apply_translation_own`.
         """
         super().apply_translation_own(translation=translation)
-        self.intercept = self.intercept - self.slope * self.node_variable_values(
-            values=translation
-        )
+        self.anchor = self.anchor + self.node_variable_values(values=translation)
 
     def apply_scaling_own(self, *, scaling: VariableValues) -> None:
         """
@@ -251,4 +270,6 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
         :meth:`Layer.apply_scaling_own`.
         """
         super().apply_scaling_own(scaling=scaling)
-        self.slope = self.slope / self.node_variable_values(values=scaling)
+        node_scaling = self.node_variable_values(values=scaling)
+        self.anchor = self.anchor * node_scaling
+        self.slope = self.slope / node_scaling

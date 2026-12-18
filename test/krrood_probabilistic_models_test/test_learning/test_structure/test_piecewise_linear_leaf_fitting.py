@@ -120,3 +120,16 @@ def test_the_density_is_positive_up_to_bounds_beyond_the_values():
     circuit = ProbabilisticCircuit()
     density.subcircuit(circuit=circuit, variable=Continuous(name="x"))
     assert np.all(circuit.likelihood(events=np.array([[-20.0], [10.0], [30.0]])) > 0)
+
+
+def test_an_outlier_does_not_give_more_than_the_most_bins():
+    values = np.concatenate([np.random.default_rng(0).normal(size=10000), [1e6]])
+    fitting = PiecewiseLinearLeafFitting(most_bins=50)
+    density = fitting.density(
+        values=values,
+        weights=np.ones(len(values)),
+        lower=float(values.min()),
+        upper=float(values.max()),
+    )
+    # the bins and the two zero-density knots beyond them
+    assert len(density.locations) == fitting.most_bins + 2

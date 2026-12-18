@@ -38,16 +38,22 @@ if TYPE_CHECKING:
 class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
     """
     The distribution whose density on its interval is proportional to
-    :math:`a + b x`, with :math:`a` the :attr:`intercept` and :math:`b` the
-    :attr:`slope`, and zero elsewhere.
+    :math:`h + b (x - r)`, with :math:`r` the :attr:`anchor`, :math:`h` the
+    :attr:`height` and :math:`b` the :attr:`slope`, and zero elsewhere.
 
     The line is not normalized: truncated to a smaller interval, the distribution
     keeps its line and only narrows its interval.
     """
 
-    intercept: float
+    anchor: float
     """
-    The value of the unnormalized density at zero.
+    The value of the variable the line is given at, near the interval so that the
+    computations on the line do not cancel.
+    """
+
+    height: float
+    """
+    The value of the unnormalized density at the anchor.
     """
 
     slope: float
@@ -64,7 +70,10 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
         rounding_error = 1e-9 * np.abs(at_bounds).max()
         if np.any(at_bounds < -rounding_error) or self.normalizing_constant <= 0:
             raise NegativeDensityError(
-                intercept=self.intercept, slope=self.slope, interval=self.interval
+                anchor=self.anchor,
+                height=self.height,
+                slope=self.slope,
+                interval=self.interval,
             )
 
     def unnormalized_density(self, *, values: npt.NDArray) -> npt.NDArray:
@@ -72,16 +81,25 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
         :param values: Values of the variable.
         :return: The value of the line at every value.
         """
-        return self.intercept + self.slope * values
+        return self.height + self.slope * (values - self.anchor)
 
     @property
     def normalizing_constant(self) -> float:
         """
         :return: The integral of the line over the interval.
         """
+        return self.mass_from_lower(value=self.upper)
+
+    def mass_from_lower(self, *, value: npt.NDArray | float) -> npt.NDArray | float:
+        """
+        :param value: Values of the variable within the interval.
+        :return: The integral of the line from the lower bound to every value.
+        """
         return (
-            self.intercept * (self.upper - self.lower)
-            + self.slope * (self.upper**2 - self.lower**2) / 2
+            self.height * (value - self.lower)
+            + self.slope
+            * ((value - self.anchor) ** 2 - (self.lower - self.anchor) ** 2)
+            / 2
         )
 
     def log_likelihood_without_bounds_check(self, *, x: npt.NDArray) -> npt.NDArray:
@@ -99,11 +117,9 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
         :return: The cumulative probability of every event.
         """
         values = np.clip(events[:, 0], self.lower, self.upper)
-        mass = (
-            self.intercept * (values - self.lower)
-            + self.slope * (values**2 - self.lower**2) / 2
+        return np.clip(
+            self.mass_from_lower(value=values) / self.normalizing_constant, 0.0, 1.0
         )
-        return np.clip(mass / self.normalizing_constant, 0.0, 1.0)
 
     def log_conditional_from_simple_interval_if_not_singleton(
         self, *, interval: SimpleInterval
@@ -121,7 +137,8 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
             distribution=self.__class__(
                 variable=self.variable,
                 interval=intersection,
-                intercept=self.intercept,
+                anchor=self.anchor,
+                height=self.height,
                 slope=self.slope,
             ),
             log_probability=np.log(probability),
@@ -131,6 +148,10 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
         """
         The mode is the interval if the line is flat, else the bound where the line is
         highest.
+
+        .. note::
+            If that bound is open, it is the supremum of the density rather than a value
+            the distribution holds, as for the pieces of a piecewise linear density.
         """
         lower_density, upper_density = self.unnormalized_density(
             values=np.array([self.lower, self.upper])
@@ -150,7 +171,7 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
         value.
         """
         probabilities = np.random.uniform(0.0, 1.0, amount)
-        density_at_lower = self.intercept + self.slope * self.lower
+        density_at_lower = self.height + self.slope * (self.lower - self.anchor)
         mass = probabilities * self.normalizing_constant
         root = np.sqrt(np.maximum(density_at_lower**2 + 2 * self.slope * mass, 0.0))
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -169,13 +190,17 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
         own_center = center[self.variable]
 
         def antiderivative(value: float) -> float:
-            # the line around the center is (a + b c) + b (x - c)
+            """
+            :param value: A bound of the interval.
+            :return: The antiderivative of the line times the centered power at it.
+            """
+            # the line around the center c is (h + b (c - r)) + b (x - c)
             shifted = value - own_center
-            return (self.intercept + self.slope * own_center) * shifted ** (
-                own_order + 1
-            ) / (own_order + 1) + self.slope * shifted ** (own_order + 2) / (
+            return (
+                self.height + self.slope * (own_center - self.anchor)
+            ) * shifted ** (own_order + 1) / (own_order + 1) + self.slope * shifted ** (
                 own_order + 2
-            )
+            ) / (own_order + 2)
 
         result = (
             antiderivative(self.upper) - antiderivative(self.lower)
@@ -187,40 +212,61 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
         Moves the :attr:`interval` and the line by the translation of the variable.
         """
         super().apply_translation(translation=translation)
-        self.intercept = self.intercept - self.slope * translation[self.variable]
+        self.anchor = self.anchor + translation[self.variable]
 
     def apply_scaling(self, *, scaling: dict[Variable, float]) -> None:
         """
         Stretches the :attr:`interval` and the line by the scaling of the variable.
         """
         super().apply_scaling(scaling=scaling)
+        self.anchor = self.anchor * scaling[self.variable]
         self.slope = self.slope / scaling[self.variable]
 
     @property
     def representation(self) -> str:
+        """
+        :return: The variable, the line and the interval.
+        """
         return (
-            f"Linear({self.variable.name} | {self.intercept} + {self.slope} x, "
+            f"Linear({self.variable.name} | {self.height} + {self.slope} "
+            f"({self.variable.name} - {self.anchor}), "
             f"{self.interval})"
         )
 
     @property
     def abbreviated_symbol(self) -> str:
+        """
+        :return: The letter of linear densities.
+        """
         return "L"
 
     def __repr__(self) -> str:
+        """
+        :return: The kind of distribution and its variable.
+        """
         return f"Linear({self.variable.name})"
 
     def __eq__(self, other: object) -> bool:
+        """
+        :return: Whether the other is a linear density with the same variable, interval
+            and line.
+        """
         return (
             isinstance(other, LinearDensityDistribution)
             and self.variable == other.variable
             and self.interval == other.interval
-            and self.intercept == other.intercept
+            and self.anchor == other.anchor
+            and self.height == other.height
             and self.slope == other.slope
         )
 
     def __hash__(self) -> int:
-        return hash((self.variable.name, self.interval, self.intercept, self.slope))
+        """
+        :return: The hash of what :meth:`__eq__` compares.
+        """
+        return hash(
+            (self.variable.name, self.interval, self.anchor, self.height, self.slope)
+        )
 
     def plot(self, **kwargs: Any) -> list[go.Scatter]:
         """

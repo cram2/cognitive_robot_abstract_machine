@@ -110,7 +110,8 @@ class PiecewiseLinearDensity:
                 left=Bound.CLOSED,
                 right=Bound.CLOSED if is_last else Bound.OPEN,
             ),
-            intercept=float(self.densities[segment] - slope * lower),
+            anchor=float(lower),
+            height=float(self.densities[segment]),
             slope=float(slope),
         )
 
@@ -121,19 +122,21 @@ class PiecewiseLinearDensity:
 @dataclass(kw_only=True)
 class PiecewiseLinearLeafFitting:
     """
-    Fits a piecewise linear density to values: the knots are the centers of the bins of
-    a histogram and, where the density is zero, the points half a bin beyond its outer
-    edges; the density at a center is the bin's frequency smoothed by a pseudocount, per
-    width of the bin.
-
-    The histogram reaches at least to given bounds, with a bin on either side that only
-    the pseudocount fills, so that every value within them has a positive density.
+    Fits a piecewise linear density to values: its knots are the bin centers of a
+    histogram, at the smoothed frequency per width, and zeros half a bin beyond its
+    outer edges; bins only the pseudocount fills extend it to given bounds.
     """
 
     pseudocount: float = 1.0
     """
     The count added to every bin of the histogram, :math:`\\Delta` of
     :cite:`molina2018mixed`.
+    """
+
+    most_bins: int = 1000
+    """
+    The most bins over the values; more bins of numpy's ``auto`` rule become this many
+    bins of equal width, as an outlier makes the rule's bins narrow over a wide range.
     """
 
     is_unimodal: bool = True
@@ -156,9 +159,11 @@ class PiecewiseLinearLeafFitting:
         :param lower: The bound the histogram reaches at least below.
         :param upper: The bound the histogram reaches at least above.
         :return: The fitted density; the bins over the values are those of numpy's
-            ``auto`` rule.
+            ``auto`` rule, at most :attr:`most_bins` of them.
         """
         edges = np.histogram_bin_edges(values, bins="auto")
+        if len(edges) > self.most_bins + 1:
+            edges = np.histogram_bin_edges(values, bins=self.most_bins)
         edges = np.concatenate(
             [
                 [lower] if lower < edges[0] else [],

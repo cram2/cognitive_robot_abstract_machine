@@ -392,9 +392,14 @@ class NegativeDensityError(ProbabilisticModelException, ValueError):
     bound of the interval or has no mass on it.
     """
 
-    intercept: float
+    anchor: float
     """
-    The value of the line at zero.
+    The value of the variable the line is given at.
+    """
+
+    height: float
+    """
+    The value of the line at the anchor.
     """
 
     slope: float
@@ -409,7 +414,7 @@ class NegativeDensityError(ProbabilisticModelException, ValueError):
 
     def error_message(self) -> str:
         return (
-            f"The line {self.intercept} + {self.slope} x is no density on "
+            f"The line {self.height} + {self.slope} (x - {self.anchor}) is no density on "
             f"{self.interval}: it is negative at a bound or integrates to zero."
         )
 

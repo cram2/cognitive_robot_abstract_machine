@@ -27,7 +27,8 @@ def rising(x) -> LinearDensityDistribution:
         interval=SimpleInterval.from_data(
             lower=0, upper=2, left=Bound.CLOSED, right=Bound.CLOSED
         ),
-        intercept=0.0,
+        anchor=0.0,
+        height=0.0,
         slope=1.0,
     )
 
@@ -40,7 +41,8 @@ def test_a_line_negative_on_the_interval_is_no_density(x):
         LinearDensityDistribution(
             variable=x,
             interval=SimpleInterval.from_data(lower=0, upper=2),
-            intercept=1.0,
+            anchor=0.0,
+            height=1.0,
             slope=-1.0,
         )
 
@@ -73,7 +75,8 @@ def test_mode_of_a_flat_line_is_the_interval(x):
     flat = LinearDensityDistribution(
         variable=x,
         interval=SimpleInterval.from_data(lower=0, upper=2),
-        intercept=3.0,
+        anchor=0.0,
+        height=3.0,
         slope=0.0,
     )
     assert flat.mode().event == flat.support
@@ -104,7 +107,8 @@ def test_truncation_keeps_the_line(rising, x):
         interval=SimpleInterval.from_data(
             lower=1, upper=2, left=Bound.CLOSED, right=Bound.CLOSED
         ),
-        intercept=0.0,
+        anchor=0.0,
+        height=0.0,
         slope=1.0,
     )
     assert truncation.probability == pytest.approx(0.75)
@@ -126,3 +130,24 @@ def test_translation_moves_the_density(rising, x):
 def test_scaling_stretches_the_density(rising, x):
     rising.apply_scaling(scaling={x: 2.0})
     assert rising.likelihood(events=np.array([[2.0], [4.0]])).tolist() == [0.25, 0.5]
+
+
+# %% precision
+
+
+def test_a_line_far_from_zero_keeps_its_density(x):
+    """
+    A segment at a timestamp rising from zero to a half has an area of a quarter.
+    """
+    start = 1.6e9
+    segment = LinearDensityDistribution(
+        variable=x,
+        interval=SimpleInterval.from_data(
+            lower=start, upper=start + 1, left=Bound.CLOSED, right=Bound.CLOSED
+        ),
+        anchor=start,
+        height=0.0,
+        slope=0.5,
+    )
+    assert segment.normalizing_constant == pytest.approx(0.25)
+    assert segment.likelihood(events=np.array([[start + 1]]))[0] == pytest.approx(2.0)
