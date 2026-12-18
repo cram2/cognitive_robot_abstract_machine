@@ -4,32 +4,25 @@ The Role design pattern: objects that extend another object for one context.
 
 from __future__ import annotations
 
-import sys
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field
 from functools import lru_cache
 
-from typing_extensions import Any, ClassVar, Iterator, TypeVar
+from typing_extensions import Any, ClassVar, Iterator
 
-from krrood.class_diagrams.method_classifier import factory_method, is_factory_method
 from krrood.class_diagrams.utils import T
-from krrood.patterns.exceptions import (
-    DelegatedFactoryMethodError,
-    RoleAttributeNotDeclaredError,
+from krrood.patterns.dataclass_association_with_delegation import (
+    DataclassAssociationWithDelegation,
 )
 from krrood.patterns.role_registry import RoleRegistry
-from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from typing_extensions import Generic
 from krrood.symbol_graph.symbol_graph import Symbol
-from krrood.utils import get_generic_type_parameters
 
 
 @dataclass(kw_only=True, eq=False)
-class Role(Symbol, Generic[T], SubClassSafeGeneric):
+class Role(Symbol, DataclassAssociationWithDelegation[T]):
     """
     Context-specific attributes and behaviour added to an existing object, the *role taker*,
-    without changing the taker's identity: a role is never equal to its taker. An
-    undeclared attribute is read from the taker, and assigning one raises
-    :class:`~krrood.patterns.exceptions.RoleAttributeNotDeclaredError`.
+    without changing the taker's identity: a role is never equal to its taker, and a
+    taker may have many roles. Its associated object is the taker.
 
     >>> from dataclasses import dataclass
     >>> @dataclass(unsafe_hash=True)
@@ -92,22 +85,15 @@ class Role(Symbol, Generic[T], SubClassSafeGeneric):
         return "role_taker"
 
     @classmethod
+    def associated_object_field_name(cls) -> str:
+        return cls.role_taker_field_name()
+
+    @classmethod
     def get_role_taker_type(cls) -> type[T]:
         """
         :return: The concrete type of this role's role taker.
         """
-        type_ = get_generic_type_parameters(cls, Role)[0]
-        if isinstance(type_, str):
-            module_namespace = sys.modules[cls.__module__].__dict__
-            if type_ in module_namespace:
-                type_ = module_namespace[type_]
-            else:
-                type_ = eval(type_, module_namespace)
-        if isinstance(type_, TypeVar):
-            if type_.__bound__ is None:
-                raise ValueError(f"TypeVar {type_} has no bound")
-            type_ = type_.__bound__
-        return type_
+        return cls.associated_type()
 
     @classmethod
     @lru_cache
@@ -150,77 +136,6 @@ class Role(Symbol, Generic[T], SubClassSafeGeneric):
         if hasattr(super(), "__post_init__"):
             super().__post_init__()
         type(self)._role_registry.register(role=self)
-
-    def __getattr__(self, item: str) -> Any:
-        """
-        Delegate attribute reads that are not role-native to the role taker.
-
-        ``__getattr__`` only runs when normal attribute lookup fails, so role-native
-        attributes never reach here.
-
-        :param item: The attribute name being read.
-        :return: The attribute value taken from the role taker.
-        """
-        taker_field_name = type(self).role_taker_field_name()
-        if item == taker_field_name:
-            raise AttributeError(item)
-        try:
-            role_taker = object.__getattribute__(self, taker_field_name)
-        except AttributeError:
-            raise AttributeError(item)
-        if not isinstance(role_taker, Role) and is_factory_method(
-            type(role_taker), item
-        ):
-            return self._delegated_factory_guard(role_taker=role_taker, item=item)
-        return getattr(role_taker, item)
-
-    def _delegated_factory_guard(self, *, role_taker: T, item: str):
-        """
-        Build a callable that refuses to run a role-taker factory method delegated
-        through a role.
-
-        :param role_taker: The role taker that declares the factory method.
-        :param item: The name of the factory method.
-        :return: A callable that raises :class:`DelegatedFactoryMethodError` when
-            invoked.
-        """
-
-        def guard(*args: Any, **kwargs: Any):
-            raise DelegatedFactoryMethodError(
-                role_type=type(self),
-                taker_type=type(role_taker),
-                method_name=item,
-            )
-
-        guard.__name__ = item
-        return guard
-
-    @classmethod
-    @lru_cache
-    def _declared_field_names(cls) -> tuple[str, ...]:
-        """
-        :return: The names of the dataclass fields declared on the role class.
-        """
-        return tuple(declared_field.name for declared_field in fields(cls))
-
-    def __setattr__(self, key: str, value: Any) -> None:
-        """
-        Set an attribute on the role itself; assignment never modifies the role taker.
-
-        Only the role's own declared fields and private (underscore-prefixed) attributes
-        may be assigned. Any other name raises :class:`RoleAttributeNotDeclaredError`,
-        so a write cannot silently shadow a role-taker attribute. To change the role
-        taker, assign through :attr:`role_taker`.
-
-        :param key: The attribute name being set.
-        :param value: The value to set.
-        :raises RoleAttributeNotDeclaredError: If *key* is neither a declared field nor
-            private.
-        """
-        if key.startswith("_") or key in type(self)._declared_field_names():
-            super().__setattr__(key, value)
-            return
-        raise RoleAttributeNotDeclaredError(role_type=type(self), attribute_name=key)
 
     @classmethod
     def has_role(
