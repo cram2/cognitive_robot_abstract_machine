@@ -15,7 +15,7 @@ from typing_extensions import Any, Callable, ClassVar, Self, TypeVar
 
 from krrood.entity_query_language.core.mapped_variable import (
     Attribute,
-    Conversion,
+    DerivedAssociationValue,
     MappedVariable,
 )
 from krrood.entity_query_language.core.variable import Variable as SymbolicVariable
@@ -243,7 +243,7 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
         :return: A symbolic variable for every additional feature of the object.
         """
         symbolic_definition = symbolic_object._get_mapped_variable_(
-            type_=Conversion, _conversion_=cls.from_instance
+            type_=DerivedAssociationValue, _association_class_=cls
         )
         return [
             getattr(symbolic_definition, field_.name)
