@@ -18,7 +18,7 @@ from enum import StrEnum
 from sqlalchemy.orm import Session
 from typing_extensions import List
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.utils import create_engine
 
 from cramera_bridge.database.runs import RecordedPlan, RunTable, StoredRun
@@ -90,7 +90,7 @@ class NativePlans:
         mapping.Base.metadata.create_all(engine)
         with Session(engine) as session, session.begin():
             for performed in plans:
-                stored = to_dao(performed.statechart)
+                stored = to_data_access_object(source_object=performed.statechart)
                 session.add(stored)
                 session.flush()
                 session.add(

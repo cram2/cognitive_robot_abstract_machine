@@ -6,16 +6,28 @@ from __future__ import annotations
 
 import abc
 import importlib
+from functools import lru_cache
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import FunctionType
 
 
-from typing_extensions import Optional, Self, List, Type, TypeVar, TYPE_CHECKING
+from typing_extensions import (
+    Any,
+    Generic,
+    Optional,
+    Self,
+    List,
+    Type,
+    TypeVar,
+    TYPE_CHECKING,
+)
 
 from krrood.class_diagrams.class_diagram import WrappedClass
 from krrood.class_diagrams.wrapped_field import WrappedField
-from krrood.patterns.has_generic import HasGeneric
+from krrood.patterns.exceptions import NoGenericError
+from krrood.patterns.one_class_per_domain_class import OneClassPerDomainClass
+from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.ormatic.exceptions import UncallableFunction
 
 if TYPE_CHECKING:
@@ -25,7 +37,9 @@ T = TypeVar("T")
 
 
 @dataclass(kw_only=True)
-class AlternativeMapping(HasGeneric[T], abc.ABC):
+class AlternativeMapping(
+    Generic[T], SubClassSafeGeneric, OneClassPerDomainClass, abc.ABC
+):
     """
     Base class for alternative mapping implementations.
 
@@ -34,7 +48,10 @@ class AlternativeMapping(HasGeneric[T], abc.ABC):
         Make sure to decorate subclasses with @dataclass(eq=False).
     """
 
-    def __init_subclass__(cls, **kwargs):
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """
+        Forget the DAO lookups made so far, which a new mapping may change.
+        """
         super().__init_subclass__(**kwargs)
         # The import is local since helper imports this module at load time.
         from krrood.ormatic.data_access_objects.helper import clear_dao_lookup_caches
@@ -42,7 +59,29 @@ class AlternativeMapping(HasGeneric[T], abc.ABC):
         clear_dao_lookup_caches()
 
     @classmethod
-    def to_dao(
+    def family_root(cls) -> type[OneClassPerDomainClass]:
+        return AlternativeMapping
+
+    @classmethod
+    def bound_domain_class(cls) -> type | None:
+        if not cls.binds_generic_parameter(parameter=T):
+            return None
+        return cls.get_type_of_generic_parameter(parameter=T)
+
+    @classmethod
+    @lru_cache(maxsize=None)
+    def original_class(cls) -> T:
+        """
+        :return: The domain class this mapping stores.
+        :raises NoGenericError: If the mapping binds no domain class.
+        """
+        domain_class = cls.bound_domain_class()
+        if domain_class is None:
+            raise NoGenericError(clazz=cls)
+        return domain_class
+
+    @classmethod
+    def to_data_access_object(
         cls, *, source_object: T, state: ToDataAccessObjectState | None = None
     ) -> T:
         """
@@ -66,8 +105,9 @@ class AlternativeMapping(HasGeneric[T], abc.ABC):
         """
         Create this from a domain object.
 
-        Do not create any DAOs here but the target DAO of `T`. The rest of the `to_dao`
-        algorithm will process the fields of the created instance.
+        Do not create any DAOs here but the target DAO of `T`. The rest of the
+        `to_data_access_object` algorithm will process the fields of the created
+        instance.
 
         :param obj: The source object.
         :return: A new instance of this mapping class.
@@ -84,8 +124,8 @@ class AlternativeMapping(HasGeneric[T], abc.ABC):
     @classmethod
     def required_pre_build_classes(cls) -> list[type]:
         """
-        A list of other classes that have to be built before this one in the `from_dao`
-        algorithm.
+        A list of other classes that have to be built before this one in the
+        `from_data_access_object` algorithm.
 
         The types inside the list are the domain types, not the data access objects nor
         the alternative mappings.
