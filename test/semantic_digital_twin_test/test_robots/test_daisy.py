@@ -10,11 +10,16 @@ import numpy as np
 import pytest
 
 from semantic_digital_twin.datastructures.definitions import GripperState
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.daisy import DAiSy
 from semantic_digital_twin.robots.griplink_gripper import (
     GriplinkFlexConfiguration,
     GriplinkPresetConfiguration,
 )
+from semantic_digital_twin.world_description.connections import FixedConnection
+from semantic_digital_twin.world_description.geometry import Box, Scale
+from semantic_digital_twin.world_description.shape_collection import ShapeCollection
+from semantic_digital_twin.world_description.world_entity import Body
 
 # %% griplink configurations
 
@@ -122,9 +127,9 @@ def test_daisy_fingers_stand_evenly_around_the_grasp_point(
             )
 
 
-def test_daisy_finger_pads_are_not_checked_for_self_collisions(daisy_world_copy):
+def test_daisy_finger_pads_are_not_checked_for_collisions(daisy_world_copy):
     """
-    The fingertips' meshes are what keeps the fingers off the rest of the robot.
+    The fingertips' meshes, not the pads, keep the fingers off everything else.
     """
     [daisy] = daisy_world_copy.get_semantic_annotations_by_type(
         semantic_annotation_type=DAiSy
@@ -134,15 +139,25 @@ def test_daisy_finger_pads_are_not_checked_for_self_collisions(daisy_world_copy)
         for end_effector in daisy.all_end_effectors
         for finger in end_effector.fingers
     }
+    fingertips = {pad.parent_kinematic_structure_entity for pad in pads}
+    obstacle = Body(
+        name=PrefixedName(name="obstacle"),
+        collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.1, y=0.1, z=0.1))]),
+    )
+    with daisy_world_copy.modify_world():
+        daisy_world_copy.add_connection(
+            connection=FixedConnection(parent=daisy_world_copy.root, child=obstacle)
+        )
     collision_manager = daisy_world_copy.collision_manager
 
     collision_manager.update_collision_matrix()
 
-    assert not [
-        check
+    checked_pairs = [
+        {check.body_a, check.body_b}
         for check in collision_manager.collision_matrix.collision_checks
-        if pads & {check.body_a, check.body_b}
     ]
+    assert not [pair for pair in checked_pairs if pads & pair]
+    assert all({fingertip, obstacle} in checked_pairs for fingertip in fingertips)
 
 
 def test_daisy_finger_pads_are_drawn_fully_transparent(daisy_world):

@@ -18,7 +18,6 @@ from typing_extensions import Self
 from krrood.patterns.classproperty import classproperty
 
 from semantic_digital_twin.collision_checking.collision_rules import (
-    AllowCollisionBetweenGroups,
     AvoidCollisionBetweenGroups,
     AvoidExternalCollisions,
     AvoidSelfCollisions,
@@ -560,22 +559,18 @@ class DAiSy(AbstractRobot, HasLeftRightArm[DAiSyLeftArm, DAiSyRightArm]):
             "collision_configs",
             "daisy.srdf",
         )
-        self._world.collision_manager.add_ignore_collision_rule(
-            rule=CollisionSRDF(srdf_file=Path(srdf_path)).load_self_collision_matrix(
-                world=self._world
-            )
-        )
-
-        # The robot does not list the pads among its bodies before its setup is complete.
-        pads = [
+        self_collision_matrix = CollisionSRDF(
+            srdf_file=Path(srdf_path)
+        ).load_self_collision_matrix(world=self._world)
+        # The SRDF cannot list the pads: the world does not find them by name before
+        # the robot's setup is complete.
+        self_collision_matrix.allowed_collision_bodies.update(
             finger.tip
             for end_effector in self.all_end_effectors
             for finger in end_effector.fingers
-        ]
+        )
         self._world.collision_manager.add_ignore_collision_rule(
-            rule=AllowCollisionBetweenGroups(
-                body_group_a=pads, body_group_b=[*self.bodies_with_collision, *pads]
-            )
+            rule=self_collision_matrix
         )
 
         forearm_gripper_collision_body_pairs = [
