@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 import weakref
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 
 from typing_extensions import Iterable, Iterator
@@ -412,3 +412,132 @@ class Exists(QuantifiedConditional):
                 child=self.condition, sources=variable_result
             )
         )
+
+
+# %% distinct elements of a collection
+
+
+@dataclass(kw_only=True)
+class QuantifiedElement:
+    """
+    One element that :class:`ExistsDistinctElements` looks for in its collection.
+    """
+
+    variable: Selectable
+    """
+    The variable ranging over the elements of the collection.
+    """
+
+    condition: SymbolicExpression | None
+    """
+    The condition the element satisfies; ``None`` for an element any element of the
+    collection stands for.
+    """
+
+
+@dataclass(kw_only=True)
+class DistinctElementAssignment:
+    """
+    The search for an assignment of distinct elements of a collection to the elements
+    looked for, each to one that satisfies its condition, as a bipartite matching found
+    by augmenting paths.
+    """
+
+    candidate_positions: list[set[int]]
+    """
+    For every element looked for, the positions in the collection of the elements that
+    satisfy its condition.
+    """
+
+    looked_for_by_position: dict[int, int] = field(default_factory=dict)
+    """
+    The element looked for that each assigned position is assigned to, by position.
+    """
+
+    def exists(self) -> bool:
+        """
+        :return: Whether every element looked for can be assigned a distinct position.
+        """
+        return all(
+            self._assign_(looked_for=looked_for, visited_positions=set())
+            for looked_for in range(len(self.candidate_positions))
+        )
+
+    def _assign_(self, *, looked_for: int, visited_positions: set[int]) -> bool:
+        """
+        Assign the element looked for a position, moving elements assigned before to
+        other positions where that frees one.
+
+        :param looked_for: The index of the element looked for.
+        :param visited_positions: The positions tried on this augmenting path.
+        :return: Whether a position was assigned.
+        """
+        for position in self.candidate_positions[looked_for]:
+            if position in visited_positions:
+                continue
+            visited_positions.add(position)
+            holder = self.looked_for_by_position.get(position)
+            if holder is None or self._assign_(
+                looked_for=holder, visited_positions=visited_positions
+            ):
+                self.looked_for_by_position[position] = looked_for
+                return True
+        return False
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class ExistsDistinctElements(QuantifiedConditional):
+    """
+    Holds if distinct elements of a collection satisfy, one each, the conditions of the
+    elements looked for.
+
+    The quantified variable is the collection, and the condition is the conjunction of
+    the elements' conditions.
+    """
+
+    elements: list[QuantifiedElement]
+    """
+    The elements looked for, each with a variable over the collection of its own.
+    """
+
+    def _evaluate_for_outer_binding_(
+        self, *, sources: OperationResult
+    ) -> Iterable[OperationResult]:
+        assignment = DistinctElementAssignment(
+            candidate_positions=[
+                self._satisfying_positions_(element=element, sources=sources)
+                for element in self.elements
+            ]
+        )
+        # The witnesses are local to the quantifier; they do not appear in the results.
+        yield self._build_operation_result_with_truth_(
+            truth=assignment.exists(), bindings=sources.bindings
+        )
+
+    def _satisfying_positions_(
+        self, *, element: QuantifiedElement, sources: OperationResult
+    ) -> set[int]:
+        """
+        :param element: An element looked for.
+        :param sources: The bindings, with every outer-visible variable bound.
+        :return: The positions in the collection of the elements that satisfy its
+            condition.
+        """
+        positions = set()
+        for position, element_result in enumerate(
+            self._evaluate_child_as_condition_(child=element.variable, sources=sources)
+        ):
+            if (
+                element_result.is_false
+                or element.variable._id_ not in element_result.bindings
+            ):
+                continue
+            if element.condition is None or any(
+                condition_result.is_true
+                for condition_result in self._evaluate_child_as_condition_(
+                    child=element.condition,
+                    sources=element_result.update(other=sources.bindings),
+                )
+            ):
+                positions.add(position)
+        return positions

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 # %% imports
 import math
+from datetime import timedelta
 
 import numpy as np
 import pytest
@@ -140,3 +141,25 @@ def test_the_rows_of_a_step_are_measured_with_the_learner_that_trains(dataset, c
         )
         == expected_rows
     )
+
+
+# %% training time
+
+
+@pytest.mark.parametrize(
+    ("maximum_duration", "out_of_time"),
+    [(None, False), (timedelta(), True), (timedelta(seconds=1), False)],
+)
+def test_a_context_is_out_of_time_once_no_training_time_is_left(
+    maximum_duration, out_of_time
+):
+    """
+    A context without a time limit always has time left; one with a limit has none once
+    the limit is zero.
+    """
+    context = TrainingContext(
+        convergence=Convergence(maximum_duration=maximum_duration),
+        memory_budget_bytes=2**30,
+    )
+
+    assert context.is_out_of_time() is out_of_time

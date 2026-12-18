@@ -42,6 +42,10 @@ from krrood.entity_query_language.operators.core_logical_operators import (
     flatten_operands,
 )
 from krrood.entity_query_language.query.match import Match, AttributeMatch
+from krrood.entity_query_language.query.unstated_field_generation import (
+    UnstatedFieldGeneration,
+)
+from krrood.class_diagrams.factory_parameter import FactoryParameter
 from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )
@@ -53,6 +57,7 @@ from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import Set
 from krrood.random_events.variable import (
     compatible_types,
+    is_variable_type,
     variable_from_name_and_type,
     most_appropriate_variable_type,
 )
@@ -212,6 +217,22 @@ class SampleColumn:
 
 
 @dataclass(kw_only=True)
+class RandomVariableGeneration(UnstatedFieldGeneration):
+    """
+    Generating the unstated fields of a pattern as random variables of a model.
+    """
+
+    def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
+        """
+        A field of a type a random variable takes can be generated.
+        """
+        value_type = UnderspecifiedParameters._process_attribute_match_type(
+            type_=unstated_field.type_endpoint
+        )
+        return not unstated_field.holds_collection and is_variable_type(value_type)
+
+
+@dataclass(kw_only=True)
 class UnderspecifiedParameters(ModelQueryParameters):
     """
     A class that extracts all necessary information from a
@@ -225,6 +246,13 @@ class UnderspecifiedParameters(ModelQueryParameters):
     statement: Match
     """
     The match to extract information from.
+    """
+
+    field_generation: UnstatedFieldGeneration = field(
+        default_factory=RandomVariableGeneration
+    )
+    """
+    What generates the fields the statement does not state.
     """
 
     _random_event_compiler: WhereExpressionToRandomEventTranslator | None = field(
@@ -327,12 +355,19 @@ class UnderspecifiedParameters(ModelQueryParameters):
     among those the query names, in place of those marked ``confounder``.
     """
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """
+        Leaves the fields the statement does not state to :attr:`field_generation`,
+        builds the statement and translates its conditions into the truncation of the
+        model.
+        """
+        self.field_generation.state_fields_to_generate(expression=self.statement)
         self.statement._get_expression_().build()
+        conditions = self.statement._where_conditions_beyond_stated_values_
         self._random_event_compiler = WhereExpressionToRandomEventTranslator(
-            conditions_root=and_(*self.statement._where_conditions_)
+            conditions_root=and_(*conditions)
         )
-        if self.statement._where_conditions_:
+        if conditions:
             self.truncation_assignments_from_where_conditions = (
                 self._random_event_compiler.translate()
             )

@@ -22,7 +22,7 @@ from krrood.entity_query_language.factories import (
     variable,
 )
 from krrood.entity_query_language.factories import probability_of
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.eql_interface import eql_to_sql
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.parametrization.model_registries import DictRegistry
@@ -158,7 +158,9 @@ def test_the_database_selects_the_same_objects_as_the_domain_model(
 ):
     instances = rotations_about_varied_axes(rotation_from_axis_angle)
     session = in_memory_session_maker()
-    session.add_all([to_dao(instance) for instance in instances])
+    session.add_all(
+        [to_data_access_object(source_object=instance) for instance in instances]
+    )
     session.commit()
 
     in_memory = variable(spatial_type, domain=instances)
@@ -172,7 +174,8 @@ def test_the_database_selects_the_same_objects_as_the_domain_model(
 
     expected = sorted(float(access_path(selected)) for selected in selected_in_memory)
     actual = sorted(
-        float(access_path(selected.from_dao())) for selected in selected_in_database
+        float(access_path(selected.from_data_access_object()))
+        for selected in selected_in_database
     )
     assert expected
     assert actual == pytest.approx(expected)
@@ -217,11 +220,7 @@ def test_a_pose_2d_built_by_a_query_takes_the_values_sampled_from_the_learned_mo
     [sampled] = ProbabilisticBackend(
         model_registry=DictRegistry(models={Pose2Dimensional: model}),
         number_of_samples=1,
-    ).evaluate(
-        expression=a(Pose2Dimensional)(
-            position=a(Point2Dimensional)(x=..., y=...), yaw=...
-        )
-    )
+    ).evaluate(expression=a(Pose2Dimensional)(position=a(Point2Dimensional)))
 
     [actual] = (
         FeatureExtractor.from_instances(instances=[sampled])

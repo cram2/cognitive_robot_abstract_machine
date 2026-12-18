@@ -18,7 +18,8 @@ from typing_extensions import Any, get_args
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a, an, variable
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.parametrization.parameterizer import RandomVariableGeneration
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.probabilistic_models.distributions.distributions import IntegerDistribution
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
@@ -491,13 +492,13 @@ def relational_probabilistic_circuit_from_database(
         RelationalProbabilisticCircuitDAO,
     )
 
-    session.add(to_dao(stored_circuit))
+    session.add(to_data_access_object(source_object=stored_circuit))
     session.commit()
     session.expunge_all()
     query = select(RelationalProbabilisticCircuitDAO).where(
         RelationalProbabilisticCircuitDAO.class_ == stored_circuit.class_
     )
-    return session.scalars(query).one().from_dao()
+    return session.scalars(query).one().from_data_access_object()
 
 
 def test_a_circuit_from_the_database_has_the_same_templates(
@@ -1162,6 +1163,7 @@ def nested_query_with_rooms_of_one_shape():
             _room_query([chair, chair, table]),
         ],
     )
+    RandomVariableGeneration().state_fields_to_generate(expression=query)
     query.resolve()
     return query
 

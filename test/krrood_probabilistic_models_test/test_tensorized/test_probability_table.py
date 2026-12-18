@@ -273,3 +273,17 @@ def test_number_of_stored_entries(probabilities):
         table_of(DenseProbabilityTable, probabilities).number_of_stored_entries
         == probabilities.size
     )
+
+
+def test_a_dense_table_counts_its_entries_in_every_backend(
+    probabilities, array_backend
+):
+    """
+    A dense table counts every entry of its log-probabilities whichever array library
+    stores them.
+    """
+    table = table_of(DenseProbabilityTable, probabilities)
+    stored = table.copy_with_parameters(
+        parameters=[array_backend.asarray(log_of(probabilities))]
+    )
+    assert stored.number_of_stored_entries == probabilities.size

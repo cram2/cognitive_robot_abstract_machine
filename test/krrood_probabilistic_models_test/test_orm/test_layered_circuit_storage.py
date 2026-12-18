@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.probabilistic_models.learning.parameters.gradient_descent.jax_gradient_descent import (
     TrainingState,
 )
@@ -57,9 +57,13 @@ def store_and_load(
         LayeredProbabilisticCircuitDAO,
     )
 
-    session.add(to_dao(circuit))
+    session.add(to_data_access_object(source_object=circuit))
     session.commit()
-    return session.scalars(select(LayeredProbabilisticCircuitDAO)).one().from_dao()
+    return (
+        session.scalars(select(LayeredProbabilisticCircuitDAO))
+        .one()
+        .from_data_access_object()
+    )
 
 
 # %% round trip
@@ -149,9 +153,9 @@ def test_a_jax_training_state_is_loaded_with_its_parameters_and_loss(session: Se
         optimizer_state=optax.adam(learning_rate=0.1).init(parameters),
     )
 
-    session.add(to_dao(state))
+    session.add(to_data_access_object(source_object=state))
     session.commit()
-    loaded = session.scalars(select(TrainingStateDAO)).one().from_dao()
+    loaded = session.scalars(select(TrainingStateDAO)).one().from_data_access_object()
 
     for loaded_parameter, parameter in zip(loaded.parameters, parameters, strict=True):
         np.testing.assert_array_equal(loaded_parameter, np.asarray(parameter))

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from krrood.ormatic.data_access_objects.conversion_order import HoldingOrder
 from krrood.ormatic.data_access_objects.from_dao import FromDataAccessObjectState
 from krrood.ormatic.data_access_objects.helper import (
-    to_dao,
+    to_data_access_object,
     get_data_access_object_class,
 )
 from krrood.ormatic.data_access_objects.to_dao import ToDataAccessObjectState
@@ -194,7 +194,7 @@ def test_shared_state_does_not_rerun_post_init(session, database, monkeypatch):
     container = ContainerGeneration(
         items=[ItemWithBackreference(value=10), ItemWithBackreference(value=20)]
     )
-    session.add(to_dao(container))
+    session.add(to_data_access_object(source_object=container))
     session.commit()
     session.expunge_all()
 
@@ -210,8 +210,8 @@ def test_shared_state_does_not_rerun_post_init(session, database, monkeypatch):
     monkeypatch.setattr(ContainerGeneration, "__post_init__", counting_post_init)
 
     state = FromDataAccessObjectState()
-    container_1 = container_dao.from_dao(state=state)
-    container_2 = container_dao.from_dao(state=state)
+    container_1 = container_dao.from_data_access_object(state=state)
+    container_2 = container_dao.from_data_access_object(state=state)
 
     # both conversions return the same instance
     assert container_1 is container_2
@@ -231,11 +231,13 @@ def test_shared_state_converts_alternative_mappings_once(
 
     entity = Entity(name="shared")
     to_state = ToDataAccessObjectState()
-    dao_1 = to_dao(
-        AlternativeMappingAggregator(entities1=[entity], entities2=[]), to_state
+    dao_1 = to_data_access_object(
+        source_object=AlternativeMappingAggregator(entities1=[entity], entities2=[]),
+        state=to_state,
     )
-    dao_2 = to_dao(
-        AlternativeMappingAggregator(entities1=[entity], entities2=[]), to_state
+    dao_2 = to_data_access_object(
+        source_object=AlternativeMappingAggregator(entities1=[entity], entities2=[]),
+        state=to_state,
     )
     session.add_all([dao_1, dao_2])
     session.commit()
@@ -254,8 +256,8 @@ def test_shared_state_converts_alternative_mappings_once(
     monkeypatch.setattr(EntityMapping, "to_domain_object", counting_to_domain_object)
 
     state = FromDataAccessObjectState()
-    aggregator_1 = aggregator_daos[0].from_dao(state=state)
-    aggregator_2 = aggregator_daos[1].from_dao(state=state)
+    aggregator_1 = aggregator_daos[0].from_data_access_object(state=state)
+    aggregator_2 = aggregator_daos[1].from_data_access_object(state=state)
 
     # the shared entity is converted exactly once
     assert len(calls) == 1
@@ -277,23 +279,23 @@ def test_alternatively_mapped_root_in_cycle_keeps_identity(session, database):
     reference = Reference(value=0, backreference=backreference)
     backreference.reference = reference
 
-    session.add(to_dao(backreference))
+    session.add(to_data_access_object(source_object=backreference))
     session.commit()
     session.expunge_all()
 
     queried = session.scalars(select(BackreferenceMappingDAO)).one()
-    reconstructed = queried.from_dao()
+    reconstructed = queried.from_data_access_object()
 
     assert isinstance(reconstructed, Backreference)
     assert reconstructed.reference.backreference is reconstructed
 
 
-def test_repeated_from_dao_on_alternatively_mapped_dao_with_shared_state_returns_same_object(
+def test_repeated_from_data_access_object_on_alternatively_mapped_dao_with_shared_state_returns_same_object(
     session, database
 ):
     """
-    Two ``from_dao`` calls on the same alternatively mapped DAO with a shared state must
-    return the same domain object.
+    Two ``from_data_access_object`` calls on the same alternatively mapped DAO with a
+    shared state must return the same domain object.
     """
     from ..dataset.ormatic_interface import BackreferenceMappingDAO
 
@@ -301,14 +303,14 @@ def test_repeated_from_dao_on_alternatively_mapped_dao_with_shared_state_returns
     reference = Reference(value=0, backreference=backreference)
     backreference.reference = reference
 
-    session.add(to_dao(backreference))
+    session.add(to_data_access_object(source_object=backreference))
     session.commit()
     session.expunge_all()
 
     queried = session.scalars(select(BackreferenceMappingDAO)).one()
     state = FromDataAccessObjectState()
-    first = queried.from_dao(state=state)
-    second = queried.from_dao(state=state)
+    first = queried.from_data_access_object(state=state)
+    second = queried.from_data_access_object(state=state)
     assert first is second
 
 
@@ -335,12 +337,12 @@ def test_empty_collection_is_not_aliased(session, database):
     from ..dataset.ormatic_interface import KRROODPositionsDAO
 
     positions = KRROODPositions(positions=[], some_strings=["a"])
-    session.add(to_dao(positions))
+    session.add(to_data_access_object(source_object=positions))
     session.commit()
     session.expunge_all()
 
     queried = session.scalars(select(KRROODPositionsDAO)).one()
-    reconstructed = queried.from_dao()
+    reconstructed = queried.from_data_access_object()
 
     assert reconstructed.positions == []
     assert reconstructed.positions is not queried.positions
@@ -469,7 +471,7 @@ def test_dao_lookup_matches_domain_class_reexecuted_as_spawn_worker_entry_point(
     must still resolve the DAO registered against the normally imported one.
 
     Before the fix, :func:`get_data_access_object_class` compared domain classes by identity, so this
-    returned ``None`` -- and :func:`~krrood.ormatic.data_access_objects.helper.to_dao`
+    returned ``None`` -- and :func:`~krrood.ormatic.data_access_objects.helper.to_data_access_object`
     raised ``NoDAOFoundError`` -- for every object a spawned worker built, even though a
     DAO was registered for the class.
     """
@@ -510,6 +512,6 @@ def test_an_object_holding_a_query_cannot_be_stored():
     )
 
     with pytest.raises(QueryCannotBePersisted) as failure:
-        to_dao(pose)
+        to_data_access_object(source_object=pose)
 
     assert failure.value.query is pose.position

@@ -27,9 +27,9 @@ Example:
 
    # Insert sample data
    session.add_all([
-       PositionDAO.to_dao(Position(1, 2, 3)),
-       PositionDAO.to_dao(Position(1, 2, 4)),
-       PositionDAO.to_dao(Position(2, 9, 10)),
+       PositionDAO.to_data_access_object(source_object=Position(1, 2, 3)),
+       PositionDAO.to_data_access_object(source_object=Position(1, 2, 4)),
+       PositionDAO.to_data_access_object(source_object=Position(2, 9, 10)),
    ])
    session.commit()
 
