@@ -87,6 +87,7 @@ class StructureLearningRun:
                 expected_parent_count=row.expected_parent_count,
                 network=row.network,
                 regime_count=row.regime_count,
+                deterministic_count=row.deterministic_count,
             ),
             learner=row.learner,
             knowledge=row.knowledge,
@@ -95,7 +96,7 @@ class StructureLearningRun:
     def row(
         self,
         *,
-        dataset: Dataset,
+        dataset: Dataset | None,
         status: RunStatus,
         refusal: RefusalReason | None = None,
         learning_seconds: float | None = None,
@@ -104,9 +105,11 @@ class StructureLearningRun:
         interventional: InterventionalErrors | None = None,
     ) -> StructureRun:
         """
+        :param dataset: The run's dataset, which the sortabilities are read from;
+            ``None`` for a run that did not finish, whose dataset is not drawn again.
         :return: The run's row, with absent measurements where none are given.
         """
-        continuous = not self.specification.mechanism.is_discrete
+        sortable = dataset is not None and not self.specification.mechanism.is_discrete
         return StructureRun(
             learner=self.learner,
             knowledge=self.knowledge,
@@ -116,18 +119,15 @@ class StructureLearningRun:
             expected_parent_count=self.specification.expected_parent_count,
             network=self.specification.network,
             regime_count=self.specification.regime_count,
+            deterministic_count=self.specification.deterministic_count,
             sample_count=self.specification.sample_count,
             seed_sequence=self.specification.seed_sequence,
             assumptions_hold=self.learner.assumptions_hold(
                 specification=self.specification
             ),
-            variance_sortability=(
-                dataset.variance_sortability() if continuous else None
-            ),
+            variance_sortability=(dataset.variance_sortability() if sortable else None),
             coefficient_of_determination_sortability=(
-                dataset.coefficient_of_determination_sortability()
-                if continuous
-                else None
+                dataset.coefficient_of_determination_sortability() if sortable else None
             ),
             status=status,
             refusal=refusal,

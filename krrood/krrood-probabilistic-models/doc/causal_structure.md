@@ -85,8 +85,20 @@ supplies or checks that set. Estimation stays in the circuit; nothing in
   On numbers, the constraint-based learners test with Fisher's z (linear Gaussian
   columns), the kernel-based test or its randomized approximation (any dependence), and
   the score-based ones score with the Bayesian information criterion, its penalty set
-  to Schwarz's 0.5 unless given; the columns are then scaled to unit variance instead of
-  discretized, and a column holding no numbers raises `NonNumericColumns`.
+  to Schwarz's 0.5 unless given, or with the generalized score (Huang et al., 2018), the
+  cross-validated likelihood of a kernel regression, which assumes no form of the
+  relations and costs cubic time in the rows; the columns are then scaled to unit
+  variance instead of discretized, and a column holding no numbers raises
+  `NonNumericColumns`. The generalized score is `generalized_score.GeneralizedScore`,
+  since causal-learn's centres its kernel matrices element by element instead of by
+  matrix products. Greedy equivalence search runs its own forward and backward phases,
+  which take any score and learn the graph causal-learn's search learns; the searches
+  causal-learn runs itself take only its scores and raise `UnsupportedScore` for this one.
+  `learning.DeterminismAwareGreedyEquivalenceSearchStructureLearner` runs DGES (Li et
+  al., 2024) for columns some of which are functions of others without noise, which
+  breaks faithfulness: it finds the smallest sets of variables one of which the others
+  determine, and never removes an edge within such a set. Its score adds a small
+  constant to each residual variance, so that a determined variable scores finitely.
   `learning.ExactScoreSearchStructureLearner` finds the graph of the globally best
   Bayesian information criterion by A* (Yuan and Malone, 2013) or dynamic programming
   (Silander and Myllymäki, 2006) on continuous columns, among the graphs obeying the
@@ -103,6 +115,11 @@ supplies or checks that set. Estimation stays in the circuit; nothing in
   column whose edges point away from it, so an edge from the context marks a mechanism
   that changes. It assumes any hidden common cause is a function of the context;
   causal-learn does not implement phase 3, orientation by independent changes.
+  `learning.SparseMechanismShiftStructureLearner` takes the same context column but
+  learns the equivalence class from the rows pooled over the contexts, then keeps only
+  its member graphs whose mechanisms change least often between two contexts, the
+  mechanism shift score of Perry et al. (2022); an edge those graphs orient alike is
+  directed.
   `learning.FastCausalInferenceStructureLearner`,
   `learning.RepetitiveCausalDiscoveryStructureLearner` and
   `learning.CausalAdditiveModelWithUnobservedVariablesStructureLearner` allow hidden

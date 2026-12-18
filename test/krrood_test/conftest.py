@@ -54,6 +54,7 @@ from .dataset import (
     chained_exceptions,
     computed_contract_attributes,
     dataclass_field_descriptors,
+    derived_summaries,
     clashing_field_names,
     classes_with_generic,
     identity_hashed_values_created_on_access,
@@ -118,6 +119,7 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(krrood.symbol_graph.symbol_graph))
     all_classes |= set(classes_of_module(example_classes))
     all_classes |= set(classes_of_module(semantic_world_like_classes))
+    all_classes |= set(classes_of_module(derived_summaries))
     all_classes |= set(
         classes_of_module(university_ontology_like_classes_without_descriptors)
     )

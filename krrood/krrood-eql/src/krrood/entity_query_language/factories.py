@@ -66,6 +66,7 @@ from krrood.entity_query_language.operators.conditionals import CaseWhen
 from krrood.entity_query_language.operators.core_logical_operators import (
     chained_logic,
     AND,
+    Implies,
     OR,
 )
 from krrood.entity_query_language.operators.logical_quantifiers import ForAll, Exists
@@ -292,6 +293,19 @@ def not_(operand: ConditionType) -> SymbolicExpression:
     if not isinstance(operand, SymbolicExpression):
         operand = Literal(_value_=operand)
     return operand._invert_()
+
+
+def implies(antecedent: ConditionType, consequent: ConditionType) -> Implies:
+    """
+    The condition that *consequent* holds wherever *antecedent* does.
+
+    :param antecedent: The condition that implies the other one.
+    :param consequent: The condition it implies, evaluated only where it holds.
+    :return: The implication.
+    """
+    if not isinstance(antecedent, SymbolicExpression):
+        antecedent = Literal(_value_=antecedent)
+    return Implies.from_operands(antecedent=antecedent, consequent=consequent)
 
 
 def for_all(

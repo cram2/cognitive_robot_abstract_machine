@@ -1708,3 +1708,51 @@ def test_a_rule_allowing_nothing_does_not_rebuild_the_checks_of_the_matrix():
 
     assert collision_matrix.collision_checks is checks_before
     assert collision_matrix.collision_checks == {check}
+
+
+# %% rebuilding the collision matrix only when the temporary rules change it
+
+
+@dataclass(kw_only=True)
+class RuleCountingItsApplications(AllowCollisionRule):
+    """
+    An allow rule that allows nothing and counts how often it was applied.
+    """
+
+    applications: int = 0
+    """
+    How many times the rule was applied to a collision matrix.
+    """
+
+    def _update(self, *, world: World) -> None:
+        return None
+
+    def apply_to_collision_matrix(self, *, collision_matrix: CollisionMatrix) -> None:
+        self.applications += 1
+
+
+def test_taking_out_rules_that_are_not_in_force_keeps_the_collision_matrix(
+    cylinder_bot_world,
+):
+    collision_manager = cylinder_bot_world.collision_manager
+    collision_manager.update_collision_matrix()
+    collision_matrix_before = collision_manager.collision_matrix
+
+    collision_manager.take_temporary_rules_out_of_force(
+        rules=[RuleCountingItsApplications()]
+    )
+
+    assert collision_manager.collision_matrix is collision_matrix_before
+
+
+def test_putting_rules_in_force_builds_the_matrix_once_for_each_order_they_are_checked_in(
+    cylinder_bot_world,
+):
+    collision_manager = cylinder_bot_world.collision_manager
+    rule_in_force = RuleCountingItsApplications()
+    collision_manager.put_temporary_rules_in_force(rules=[rule_in_force])
+    added_rule = RuleCountingItsApplications()
+
+    collision_manager.put_temporary_rules_in_force(rules=[added_rule])
+
+    assert added_rule.applications == 2
