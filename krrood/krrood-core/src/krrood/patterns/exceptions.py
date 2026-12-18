@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from typing_extensions import TYPE_CHECKING, Any, Callable, TypeVar
 
-from krrood.exceptions import DataclassException
+from krrood.exceptions import DataclassException, DomainModellingSkillIssue
 
 if TYPE_CHECKING:
     from krrood.patterns.dataclass_association_with_delegation import (
@@ -108,7 +108,7 @@ class TypeVariableWithoutBound(DataclassException):
 
 
 @dataclass(kw_only=True)
-class SeveralClassesForOneDomainClass(DataclassException):
+class SeveralClassesForOneDomainClass(DomainModellingSkillIssue):
     """
     Raised when two classes of a family that allows one class per domain class are bound
     to the same domain class.
@@ -144,7 +144,7 @@ class SeveralClassesForOneDomainClass(DataclassException):
 
 
 @dataclass(kw_only=True)
-class SeveralAssociationsDeclareField(DataclassException):
+class SeveralAssociationsDeclareField(DomainModellingSkillIssue):
     """
     Raised when several unrelated classes of associations with one class declare the
     same field, which leaves reading that field off an object of the class ambiguous.
@@ -182,7 +182,7 @@ class SeveralAssociationsDeclareField(DataclassException):
 
 
 @dataclass(kw_only=True)
-class AssociationFieldNeverRead(DataclassException):
+class AssociationFieldNeverRead(DomainModellingSkillIssue):
     """
     Raised when an association class declares a field that the class it is associated
     with declares itself, so the field of the association is never read off its objects.
@@ -214,7 +214,7 @@ class AssociationFieldNeverRead(DataclassException):
 
 
 @dataclass(kw_only=True)
-class AssociationFieldNotSubstitutable(DataclassException):
+class AssociationFieldNotSubstitutable(DomainModellingSkillIssue):
     """
     Raised when a field read off the objects of a class is declared nearer to the class,
     by the class or one of its association classes, in a way that is not substitutable

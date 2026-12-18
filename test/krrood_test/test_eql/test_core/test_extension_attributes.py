@@ -14,6 +14,7 @@ from krrood.entity_query_language.core.mapped_variable import (
     TakenRole,
 )
 from krrood.entity_query_language.factories import entity, variable
+from krrood.exceptions import DomainModellingSkillIssue
 from krrood.patterns.exceptions import (
     AssociationFieldNeverRead,
     AssociationFieldNotSubstitutable,
@@ -224,4 +225,9 @@ def test_a_subclass_method_hiding_an_association_field_is_refused():
 
 def test_an_association_field_the_class_declares_itself_is_refused():
     with pytest.raises(AssociationFieldNeverRead):
+        variable(Bin, domain=[]).capacity
+
+
+def test_a_conflict_between_association_fields_is_a_modelling_mistake():
+    with pytest.raises(DomainModellingSkillIssue):
         variable(Bin, domain=[]).capacity
