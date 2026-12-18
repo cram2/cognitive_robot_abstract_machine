@@ -454,30 +454,20 @@ class Match(
         """
         if expression._id_ in (self._variable_._id_, self._symbolic_expression_._id_):
             return [self]
-        if isinstance(expression, Attribute):
-            return [
-                pattern._kwargs_[expression._attribute_name_]
-                for pattern in self._patterns_at_(expression=expression._child_)
-                if expression._attribute_name_ in pattern._kwargs_
-            ]
-        if isinstance(expression, IndexByValue):
-            return [
-                collection[expression._key_]
-                for collection in self._stated_values_at_(expression=expression._child_)
-                if isinstance(collection, (list, tuple))
-            ]
-        if (
-            isinstance(expression, Variable)
-            and expression._expression_read_from_ is not None
-        ):
-            return [
-                element
-                for collection in self._stated_values_at_(
-                    expression=expression._expression_read_from_
-                )
-                for element in StatedValue.from_value(value=collection).values
-            ]
-        return []
+        return expression._values_stated_by_pattern_(pattern=self)
+
+    def _elements_stated_at_(self, *, expression: SymbolicExpression) -> list[Any]:
+        """
+        :param expression: An expression as :meth:`_patterns_at_` takes it, for a
+            collection.
+        :return: The elements this pattern states for that collection, other than
+            ``...``.
+        """
+        return [
+            element
+            for collection in self._stated_values_at_(expression=expression)
+            for element in StatedValue.from_value(value=collection).values
+        ]
 
     @property
     def _matched_instances_are_callable_(self) -> bool:
