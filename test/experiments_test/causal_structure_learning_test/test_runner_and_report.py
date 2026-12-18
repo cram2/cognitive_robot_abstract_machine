@@ -213,3 +213,9 @@ def test_a_run_whose_graph_breaks_the_edge_constraints_is_read_as_refused():
         RefusalReason.found_in(output=output)
         is RefusalReason.LEARNED_GRAPH_VIOLATES_EDGE_CONSTRAINTS
     )
+
+
+def test_a_run_whose_graph_stands_for_no_member_graph_is_read_as_refused():
+    output = "InconsistentGraph: None of the orientations of the graph's 1 undirected edges\n"
+
+    assert RefusalReason.found_in(output=output) is RefusalReason.INCONSISTENT_GRAPH

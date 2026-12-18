@@ -165,6 +165,11 @@ ACTIONS = (
         ("GraspingAction",),
     ),
     PinnedClass(
+        "insert_screw",
+        "coraplex.robot_plans.actions.core.screwing.InsertScrewAction",
+        ("InsertScrewAction",),
+    ),
+    PinnedClass(
         "look_at",
         "coraplex.robot_plans.actions.core.navigation.LookAtAction",
         ("LookAtAction",),
@@ -223,6 +228,21 @@ ACTIONS = (
         "reach",
         "coraplex.robot_plans.actions.core.pick_up.ReachAction",
         ("ReachAction",),
+    ),
+    PinnedClass(
+        "screw_by_hand",
+        "coraplex.robot_plans.actions.core.screwing.ScrewByHandAction",
+        ("ScrewByHandAction",),
+    ),
+    PinnedClass(
+        "screw_joint",
+        "coraplex.robot_plans.actions.core.screwing.ScrewJointAction",
+        ("ScrewJointAction",),
+    ),
+    PinnedClass(
+        "screw_with_tool",
+        "coraplex.robot_plans.actions.core.screwing.ScrewWithToolAction",
+        ("ScrewWithToolAction",),
     ),
     PinnedClass(
         "set_gripper",

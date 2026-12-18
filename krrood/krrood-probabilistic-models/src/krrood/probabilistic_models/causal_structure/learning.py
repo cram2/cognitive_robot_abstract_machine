@@ -44,6 +44,7 @@ from causallearn.score.LocalScoreFunction import (
     local_score_BIC_from_cov,
 )
 from causallearn.score.LocalScoreFunctionClass import LocalScoreClass
+from causallearn.utils.cit import CIT
 from causallearn.utils.DAG2CPDAG import dag2cpdag
 from causallearn.utils.GESUtils import (
     Combinatorial,
@@ -123,6 +124,7 @@ from krrood.probabilistic_models.causal_structure.graph import (
     GraphEdge,
     GraphNode,
     MarkedGraphType,
+    MemberGraph,
     NodeLevel,
 )
 from krrood.probabilistic_models.causal_structure.identification import (
@@ -490,6 +492,37 @@ class DiscretizedTableStructureLearner(
             )
         return translated
 
+    @staticmethod
+    def translate_constraints(
+        *,
+        domain_knowledge: CausalLearnKnowledge,
+        node_of: dict[str, CausalLearnNode],
+        first_tier: int = 0,
+    ) -> CausalLearnKnowledge:
+        """
+        :param domain_knowledge: The tiers and the required and forbidden edges.
+        :param node_of: The node each kept name becomes.
+        :param first_tier: The number the earliest tier takes.
+        :return: The tiers and edges over the kept names' nodes; an edge or a tier entry
+            naming any other is left out.
+        """
+        translated = CausalLearnKnowledge()
+        rules = (
+            (domain_knowledge.forbidden_rules_specs, translated.add_forbidden_by_node),
+            (domain_knowledge.required_rules_specs, translated.add_required_by_node),
+        )
+        for specifications, add in rules:
+            for parent, child in specifications:
+                if {parent.get_name(), child.get_name()} <= node_of.keys():
+                    add(node_of[parent.get_name()], node_of[child.get_name()])
+        for tier, tier_nodes in domain_knowledge.tier_map.items():
+            for node in tier_nodes:
+                if node.get_name() in node_of:
+                    translated.add_node_to_tier(
+                        node_of[node.get_name()], tier + first_tier
+                    )
+        return translated
+
     @classmethod
     def edges_oriented_by_knowledge(
         cls,
@@ -645,6 +678,29 @@ class HasIndependenceTest(Mixin):
 
 
 @dataclass(kw_only=True)
+class HasContextColumn(Mixin):
+    """
+    A learner that takes one of the columns as the context, such as the domain or the
+    regime a row was recorded in.
+    """
+
+    context_name: str
+    """
+    The name of the column that holds the context.
+    """
+
+    def position_of_context(self, *, names: list[str]) -> int:
+        """
+        :param names: The names of the learned columns, in their order.
+        :return: The position of the context among them.
+        :raises UnknownGraphNode: If no column is named :attr:`context_name`.
+        """
+        if self.context_name not in names:
+            raise UnknownGraphNode(name=self.context_name, known_names=names)
+        return names.index(self.context_name)
+
+
+@dataclass(kw_only=True)
 class PeterClarkStructureLearner(
     HasIndependenceTest, DiscretizedTableStructureLearner[CausalGraph]
 ):
@@ -673,7 +729,7 @@ class PeterClarkStructureLearner(
 
 @dataclass(kw_only=True)
 class ChangingDistributionStructureLearner(
-    HasIndependenceTest, DiscretizedTableStructureLearner[CausalGraph]
+    HasContextColumn, HasIndependenceTest, DiscretizedTableStructureLearner[CausalGraph]
 ):
     """
     Phases 1 and 2 of causal discovery from nonstationary or heterogeneous data (CD-NOD)
@@ -691,11 +747,6 @@ class ChangingDistributionStructureLearner(
         skeleton is found, and a found graph that breaks them raises.
     """
 
-    context_name: str
-    """
-    The name of the column that holds the context.
-    """
-
     def learn_edges(
         self,
         *,
@@ -708,10 +759,7 @@ class ChangingDistributionStructureLearner(
         :raises LearnedGraphViolatesEdgeConstraints: If the found graph breaks the
             required or forbidden edges.
         """
-        names = [node.name for node in nodes]
-        if self.context_name not in names:
-            raise UnknownGraphNode(name=self.context_name, known_names=names)
-        context_index = names.index(self.context_name)
+        context_index = self.position_of_context(names=[node.name for node in nodes])
         ordered = [
             *(node for node in nodes if node.name != self.context_name),
             nodes[context_index],
@@ -756,21 +804,144 @@ class ChangingDistributionStructureLearner(
         node_of = {
             name: CausalLearnNode(f"X{index + 1}") for index, name in enumerate(names)
         }
-        translated = CausalLearnKnowledge()
-        for parent, child in domain_knowledge.forbidden_rules_specs:
-            translated.add_forbidden_by_node(
-                node_of[parent.get_name()], node_of[child.get_name()]
-            )
-        for parent, child in domain_knowledge.required_rules_specs:
-            translated.add_required_by_node(
-                node_of[parent.get_name()], node_of[child.get_name()]
-            )
-        for tier, tier_nodes in domain_knowledge.tier_map.items():
-            for node in tier_nodes:
-                translated.add_node_to_tier(node_of[node.get_name()], tier + 1)
+        translated = self.translate_constraints(
+            domain_knowledge=domain_knowledge, node_of=node_of, first_tier=1
+        )
         if node_of[self.context_name] not in translated.tier_value_map:
             translated.add_node_to_tier(node_of[self.context_name], 0)
         return translated
+
+
+@dataclass(kw_only=True)
+class SparseMechanismShiftStructureLearner(
+    HasContextColumn, HasIndependenceTest, DiscretizedTableStructureLearner[CausalGraph]
+):
+    """
+    The equivalence class the Peter-Clark algorithm finds in the rows pooled over the
+    contexts, narrowed to its member graphs of the lowest mechanism shift score: how
+    often a variable's mechanism changes between two contexts :cite:p:`perry2022causal`.
+
+    .. note::
+        A mechanism changes between two contexts where the test on their rows rejects
+        the variable's independence of the context given its parents. It assumes few
+        changes, no hidden common cause and an acyclic graph. The context gets no edge,
+        and tiers and required and forbidden edges naming it are left out.
+    """
+
+    def learn_edges(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :raises UnknownGraphNode: If no varying column is named :attr:`context_name`.
+        :raises EquivalenceClassTooLarge: If the pooled equivalence class stands for
+            more member graphs than :class:`CausalGraph` lists.
+        :raises InconsistentGraph: If the graph found in the pooled rows stands for no
+            member graph.
+        """
+        names = [node.name for node in nodes]
+        context = self.position_of_context(names=names)
+        others = [index for index in range(len(nodes)) if index != context]
+        other_nodes = [nodes[index] for index in others]
+        pooled = CausalGraph.from_edges(
+            nodes=other_nodes,
+            edges=PeterClarkStructureLearner(
+                significance_level=self.significance_level,
+                independence_test=self.independence_test,
+            ).learn_edges(
+                levels=levels[:, others],
+                nodes=other_nodes,
+                domain_knowledge=self.translate_constraints(
+                    domain_knowledge=domain_knowledge,
+                    node_of={
+                        name: CausalLearnNode(name)
+                        for name in names
+                        if name != self.context_name
+                    },
+                ),
+            ),
+        )
+        members = pooled.member_graphs()
+        scores = self.mechanism_shift_scores(
+            levels=levels, nodes=nodes, members=members
+        )
+        lowest = min(scores)
+        return self.edges_agreed_by(
+            members=[
+                member for member, score in zip(members, scores) if score == lowest
+            ],
+            pooled=pooled,
+        )
+
+    def mechanism_shift_scores(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        members: list[MemberGraph],
+    ) -> list[int]:
+        """
+        :param levels: The columns as :meth:`encode` gives them, the context among them.
+        :param nodes: Their nodes, in their order.
+        :param members: Graphs over the nodes other than the context.
+        :return: For each member graph, the number of its variables and pairs of
+            contexts between which the variable's mechanism changes.
+        """
+        context = self.position_of_context(names=[node.name for node in nodes])
+        tests = [
+            CIT(levels[np.isin(levels[:, context], pair)], self.independence_test)
+            for pair in itertools.combinations(np.unique(levels[:, context]), 2)
+        ]
+        column_of = {node: index for index, node in enumerate(nodes)}
+        scores = []
+        for member in members:
+            parent_columns = {
+                node: sorted(
+                    column_of[parent] for parent in member.predecessors(node=node)
+                )
+                for node in member.nodes()
+            }
+            scores.append(
+                sum(
+                    test(column_of[node], context, parents) < self.significance_level
+                    for node, parents in parent_columns.items()
+                    for test in tests
+                )
+            )
+        return scores
+
+    @staticmethod
+    def edges_agreed_by(
+        *, members: list[MemberGraph], pooled: CausalGraph
+    ) -> list[GraphEdge]:
+        """
+        :param members: Member graphs of the pooled equivalence class.
+        :param pooled: The pooled equivalence class.
+        :return: Each edge of the class, directed where every member graph orients it
+            the same way, undirected otherwise.
+        """
+        edges = []
+        for edge in pooled.edges():
+            forward = {
+                member.has_edge(parent=edge.first, child=edge.second)
+                for member in members
+            }
+            if forward == {True}:
+                edges.append(
+                    GraphEdge.directed_edge(parent=edge.first, child=edge.second)
+                )
+            elif forward == {False}:
+                edges.append(
+                    GraphEdge.directed_edge(parent=edge.second, child=edge.first)
+                )
+            else:
+                edges.append(
+                    GraphEdge.undirected_edge(first=edge.first, second=edge.second)
+                )
+        return edges
 
 
 @dataclass(kw_only=True)
