@@ -714,7 +714,9 @@ def torch_parameters_after_training(
             arguments=(data,), random_number_generator=training.row_order_generator
         ):
             if takes_steps_one_by_one:
-                trainer.step(optimizer=training.optimizer, arguments=batch)
+                trainer.step(
+                    optimizer=training.optimizer, arguments=batch, random_numbers=None
+                )
             else:
                 training.step_on_batch(batch=batch)
     return [parameter.detach().cpu().numpy() for parameter in trainer.parameters]
