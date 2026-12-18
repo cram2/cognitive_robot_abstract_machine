@@ -6,7 +6,6 @@ from __future__ import annotations
 
 # %% Imports
 
-from contextlib import ExitStack
 from dataclasses import dataclass
 from sys import maxsize
 
@@ -93,20 +92,6 @@ class PerceptionExecutor(StatechartExecutor):
             statechart.add_node(node=end)
             end.start_condition = pipeline.is_terminated
         self.compile(statechart=statechart)
-
-    def compile(self, *, statechart: Statechart) -> None:
-        """
-        Differs from :meth:`~cramph.executor.StatechartExecutor.compile` in telling the
-        ticking extensions that the tick it runs happened, as after any other tick.
-
-        :param statechart: Chart whose initial tick may already produce viewer data.
-        """
-        super().compile(statechart=statechart)
-        with ExitStack() as failed_compilation:
-            failed_compilation.callback(self.finish_run)
-            for extension in self.ticking_extensions:
-                extension.after_tick(executor=self)
-            failed_compilation.pop_all()
 
     def execute(self) -> None:
         """

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 # %% Imports
 
-from dataclasses import dataclass, field
+from unittest.mock import Mock, call
 
 import pytest
 from cramph.data_types import LifeCycleValue, ObservationStateValue
@@ -237,42 +237,29 @@ def test_a_second_camera_registry_cannot_replace_the_first(
     assert raised.value.extension_type is PerceptionContext
 
 
-# %% the tick of compilation
+# %% Executor extension lifecycle
 
 
-@dataclass(kw_only=True)
-class ExtensionCountingTicks(TickingExecutorExtension):
-    """
-    Counts the ticks it was told about.
-    """
-
-    told_ticks: list[int] = field(default_factory=list)
-    """
-    The tick count of the executor at every tick this extension was told about.
-    """
-
-    def after_tick(self, *, executor: PerceptionExecutor) -> None:
-        """
-        Record the tick count of `executor`.
-        """
-        self.told_ticks.append(executor.tick_count)
-
-
-def test_the_ticking_extensions_are_told_about_the_tick_of_compilation(
+def test_only_regular_ticks_notify_ticking_extensions(
     camera_of_the_test: CameraDeliveringFramesOfTheTest,
 ) -> None:
     """
-    Compilation ticks the statechart once and tells the ticking extensions about it, as
-    about every later tick.
+    Each executor tick delivers one pair of callbacks, starting after compilation.
     """
-    extension = ExtensionCountingTicks()
+    extension = Mock(spec=TickingExecutorExtension)
     pipeline = create_annotating_pipeline(annotator=AnnotatorRecordingItsCAS())
     executor = PerceptionExecutor(
         context=camera_context(camera=camera_of_the_test),
         extensions=[extension],
     )
     executor.compile_pipeline(pipeline=pipeline, once=False)
+    extension.before_tick.assert_not_called()
+    extension.after_tick.assert_not_called()
 
+    extension.reset_mock()
     executor.tick()
 
-    assert extension.told_ticks == [0, 1]
+    assert extension.method_calls == [
+        call.before_tick(executor=executor),
+        call.after_tick(executor=executor),
+    ]

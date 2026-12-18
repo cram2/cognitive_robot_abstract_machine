@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
     from cramph.executor import Executor, StatechartExecutor
     from cramph.visualization import RvizVisualization
+    from semantic_digital_twin.world import World
 
     from robokudo.statechart.perception_context import PerceptionVisualizationContext
     from robokudo.vis.pipeline_view_manager import PipelineViewManager
@@ -122,7 +123,10 @@ class ManualRestartExtension(TickingExecutorExtension):
 @dataclass(kw_only=True)
 class ViewerExecutorExtension(TickingExecutorExtension):
     """
-    Pump the desktop on the executor thread after perception publishes its output.
+    Open the desktop views once the pipeline registry is ready.
+
+    Register this extension after :class:`VisualizationExecutorExtension` so each update
+    sees the latest published results.
     """
 
     view_manager: PipelineViewManager | None
@@ -135,13 +139,37 @@ class ViewerExecutorExtension(TickingExecutorExtension):
     RViz view for a world local to this process.
     """
 
+    def after_compile(self, *, executor: Executor) -> None:
+        """
+        Open waiting views before the first tick at
+        :meth:`ExecutorExtension.after_compile`.
+
+        :param executor: Executor whose pipelines have just been registered.
+        """
+        self._update_views(world=executor.context.world)
+
+    def after_recompile(self, *, executor: StatechartExecutor) -> None:
+        """
+        Defer rendering to the next settled tick when the graph changes.
+        :meth:`TickingExecutorExtension.after_recompile` normally repeats startup.
+
+        :param executor: Executor updating the active graph.
+        """
+
     def after_tick(self, *, executor: StatechartExecutor) -> None:
         """
-        Update the local views at :meth:`TickingExecutorExtension.after_tick`.
+        Refresh local views at :meth:`TickingExecutorExtension.after_tick`.
 
         :param executor: Executor whose latest tick has settled.
         """
-        world = executor.context.world
+        self._update_views(world=executor.context.world)
+
+    def _update_views(self, *, world: World) -> None:
+        """
+        Start RViz once the world has a root and process desktop events.
+
+        :param world: Perception world to render when local visualization is enabled.
+        """
         if (
             self.world_visualization is not None
             and world.root is not None

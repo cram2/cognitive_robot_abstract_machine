@@ -23,6 +23,11 @@ from robokudo.annotators.outputs import AnnotatorOutputStruct
 from robokudo.cas import CAS, CASViews
 from robokudo.io.camera_interface import CameraInterface
 from robokudo.scripts.statechart_main import MainOption, parse_options
+from robokudo.statechart.executor import PerceptionExecutor
+from robokudo.statechart.executor_extensions import (
+    ViewerExecutorExtension,
+    VisualizationExecutorExtension,
+)
 from robokudo.statechart.nodes import (
     AnnotatorNode,
     CameraReaderNode,
@@ -591,7 +596,6 @@ def test_delayed_worker_keeps_its_original_cas_and_output(
 
 
 def test_desktop_viewers_open_before_a_camera_delivers_its_first_frame(
-    compile_chart: Callable[..., StatechartExecutor],
     entry_pipeline: PerceptionPipeline,
     visualization: PerceptionVisualizationContext,
     view_manager: PipelineViewManager,
@@ -608,19 +612,32 @@ def test_desktop_viewers_open_before_a_camera_delivers_its_first_frame(
     monkeypatch.setattr(pipeline_view_manager, "Application", Mock())
     monkeypatch.setattr(view_manager.ros_images, "publish", publish_image)
     view_manager.enable_open3d = True
-    executor = compile_chart()
+    context = camera_context(camera=CameraProvidingAnImage())
+    context.add_extension(extension=visualization)
+    executor = PerceptionExecutor(
+        context=context,
+        extensions=[
+            VisualizationExecutorExtension(visualization=visualization),
+            ViewerExecutorExtension(
+                view_manager=view_manager, world_visualization=None
+            ),
+        ],
+    )
+    executor.compile_pipeline(pipeline=entry_pipeline, once=True)
     pipeline_name = visualization.pipelines[entry_pipeline].pipeline_view_name
     window_title = f"RoboKudo/{pipeline_name}"
-
-    view_manager.pump()
 
     assert visualization.snapshots == ()
     open_image_window.assert_called_once_with(window_title)
     open_geometry_window.assert_called_once_with(f"{window_title}_3D")
     publish_image.assert_not_called()
 
+    application = pipeline_view_manager.Application.instance
+    application.run_one_tick.assert_called_once_with()
+    executor.statechart.request_rebuild(node=entry_pipeline)
+    application.run_one_tick.assert_called_once_with()
     tick_to_publication(executor=executor, visualization=visualization)
-    view_manager.pump()
+    executor.finish_run()
 
     assert open_image_window.call_count == open_geometry_window.call_count == 1
     assert publish_image.call_count == 1 + len(
