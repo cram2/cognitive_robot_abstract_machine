@@ -27,6 +27,7 @@ from ..dataset.semantic_world_like_classes import (
 from krrood.entity_query_language.factories import (
     a,
     entity,
+    implies,
     variable,
     and_,
     or_,
@@ -117,6 +118,25 @@ def test_translate_or_condition(session, database):
     assert len(result) == 2
     assert zs == [4, 10]
     assert xs == [1, 2]
+
+
+def test_implication_translates_to_sql(session, database):
+    """
+    An implication selects the rows that violate the antecedent or satisfy the
+    consequent.
+    """
+    from ..dataset.ormatic_interface import KRROODPositionDAO
+
+    session.add(KRROODPositionDAO(x=1, y=2, z=3))
+    session.add(KRROODPositionDAO(x=1, y=2, z=4))
+    session.add(KRROODPositionDAO(x=2, y=9, z=10))
+    session.commit()
+
+    position = variable(type_=KRROODPosition, domain=[])
+    query = an(entity(position).where(implies(position.x == 1, position.z == 4)))
+
+    result = eql_to_sql(query, session).evaluate()
+    assert {(row.x, row.z) for row in result} == {(1, 4), (2, 10)}
 
 
 def test_translate_join_one_to_one(session, database):
