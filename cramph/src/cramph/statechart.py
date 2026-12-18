@@ -936,13 +936,10 @@ class Statechart(SubclassJSONSerializer):
     def _let_waiting_nodes_choose_their_child(self) -> None:
         """
         Lets every node waiting for a child whose children this framework may change
-        choose one, in one :meth:`modify` block, so the statechart compiles at most once
-        for all of them. The others wait for the change of the framework that ticks
-        them.
+        choose one, in one :meth:`modify` block, so the statechart compiles at most once.
+        The others wait for the change of the framework that ticks them.
 
-        Choosing blocks the tick the way compiling does, so it waits until every
-        :class:`~cramph.compiler.RecompileCallback` is at rest, and a choice is made
-        against a world that holds still.
+        Choosing waits until every :class:`~cramph.compiler.RecompileCallback` is at rest.
         """
         waiting_nodes = [
             node

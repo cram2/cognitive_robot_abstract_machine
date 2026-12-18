@@ -884,9 +884,9 @@ class NodeArtifacts:
     """
     A symbolic expression that describes the observation state of this node.
 
-    Instead of setting this attribute directly, you may also implement the `on_tick` method of a node.
-    The advantage of using observation is that you can reuse expressions the node builds
-    anyway.
+    Instead of setting it, you may implement :meth:`on_tick`; setting it lets you reuse
+    expressions the node builds anyway.
+
     .. warning:: the result of `on_tick` takes precedence over the observation expression.
     """
 
@@ -972,14 +972,11 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
 
     _node_id: str = field(init=False, default=None)
     """
-    Process-unique identifier assigned at construction and used to name this node's
-    state variables.
+    Process-unique identifier assigned at construction, which names this node's state
+    variables.
 
-    Unlike :attr:`index` it exists before the node is added to a
-    statechart, so variable names are unique from construction time. A
-    deserialized node gets a new one: the serialized identifier only
-    tells apart the nodes of one JSON document, which is also how a
-    serialized condition names its nodes.
+    Unlike :attr:`index` it exists before the node joins a statechart. A deserialized
+    node gets a new one.
     """
 
     parent_node_index: int | None = field(
@@ -2405,21 +2402,10 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
     @property
     def is_failed_or_interrupted(self) -> sm.Scalar:
         """
-        Whether this node ended any way but by succeeding.
-
-        A node that was interrupted is of no more use than one that failed.
+        Whether this node failed or was interrupted, so it ended without succeeding.
 
         .. note:: This is not a :class:`~cramph.data_types.LifeCyclePredicate`
             but the disjunction of :attr:`is_failed` and :attr:`is_interrupted`.
-
-        ================  =====
-        life cycle state  this
-        ================  =====
-        before it ends    false
-        succeeded         false
-        failed            true
-        interrupted       true
-        ================  =====
 
         :return: True once this node ended without succeeding, false before that.
         """
@@ -3345,8 +3331,7 @@ class EndStatechart(TerminalNode):
         Factory method for creating an EndStatechart node that activates while the given
         node has a false observation state.
 
-        Unlike :meth:`when_true` this asks only what the node observes now, so it stops
-        mattering once that node ends rather than latching onto the outcome it earned.
+        Unlike :meth:`when_true` this asks only what the node observes now.
 
         .. note:: Use :meth:`when_failed` to wait for a node to end short of its goal.
 
@@ -3394,9 +3379,8 @@ class CancelStatechart(TerminalNode):
     Ends the statechart by raising :attr:`exception` at the end of the tick it starts
     in, even if it is interrupted again within that tick.
 
-    Its factory methods mirror :class:`EndStatechart`'s: they read whether a node
-    reached its goal, which keeps answering once that node has ended, rather than the
-    observation behind it, which is gone by then.
+    Its factory methods mirror :class:`EndStatechart`'s, reading whether a node reached
+    its goal, which keeps answering once the node has ended.
     """
 
     exception: DataclassException

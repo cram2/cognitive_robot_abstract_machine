@@ -63,6 +63,9 @@ class GiskardTester(ABC):
     """
 
     def __post_init__(self):
+        """
+        Set up the Giskard under test, start its motion server and add a client node.
+        """
         self.giskard = self.setup_giskard()
         self.giskard.setup()
         self.default_root = self.world.root

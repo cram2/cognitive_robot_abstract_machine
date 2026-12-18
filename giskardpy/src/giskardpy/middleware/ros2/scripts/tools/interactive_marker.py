@@ -79,17 +79,10 @@ class RootTipPair:
 @dataclass(kw_only=True)
 class InteractiveMarkerNode:
     """
-    ROS 2 node that manages interactive markers for Cartesian pose control.
+    ROS 2 node that runs a Giskard motion towards an interactive marker moved in RViz,
+    cancelling the motion that still runs.
 
-    This node creates interactive markers for specified kinematic chains and allows
-    users to manipulate them via RViz. When a marker is moved, it runs a motion towards
-    it with Giskard, cancelling the motion that still runs.
-
-    The chains to control may be supplied directly as a constructor argument. When
-    omitted, they are read from the ``root_links`` and ``tip_links`` ROS 2 node
-    parameters, which allows configuration via a launch file.
-
-    Example Node for .launch.py:
+    Without :attr:`chains`, the ``root_links`` and ``tip_links`` parameters name them:
 
     .. code-block:: python
 
