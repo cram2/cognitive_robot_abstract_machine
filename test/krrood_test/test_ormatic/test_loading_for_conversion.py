@@ -7,7 +7,7 @@ from __future__ import annotations
 from sqlalchemy import event
 
 from krrood.entity_query_language.factories import an, entity, variable
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.eql_interface import eql_to_sql
 from krrood.ormatic.result_loading import RelationshipLoading, ResultLoading
 from ..dataset.example_classes import KRROODOrientation, KRROODPose, KRROODPosition
@@ -22,8 +22,8 @@ def store_poses(session, *, pose_count: int) -> None:
     """
     for index in range(pose_count):
         session.add(
-            to_dao(
-                KRROODPose(
+            to_data_access_object(
+                source_object=KRROODPose(
                     position=KRROODPosition(x=float(index), y=0, z=0),
                     orientation=KRROODOrientation(x=0, y=0, z=0, w=1),
                 )
@@ -54,7 +54,7 @@ def count_statements_converting_poses(session) -> int:
                 relationship_loading=RelationshipLoading.FOR_CONVERSION
             ),
         ).evaluate():
-            dao.from_dao()
+            dao.from_data_access_object()
     finally:
         event.remove(session.bind, "after_cursor_execute", count_statement)
     session.expunge_all()

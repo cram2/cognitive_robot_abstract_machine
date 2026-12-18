@@ -5,7 +5,7 @@ Statecharts and their nodes survive being stored through cramph's ORM interface.
 import pytest
 from krrood.ormatic.data_access_objects.helper import (
     get_data_access_object_class,
-    to_dao,
+    to_data_access_object,
 )
 from krrood.ormatic.utils import create_engine
 from sqlalchemy import select
@@ -73,11 +73,11 @@ def store_and_read_back(session: Session, statechart: Statechart) -> Statechart:
     :param statechart: The statechart to store.
     :return: `statechart` as read back from the database.
     """
-    stored = to_dao(statechart)
+    stored = to_data_access_object(source_object=statechart)
     session.add(stored)
     session.commit()
     session.expunge_all()
-    return session.scalars(select(type(stored))).one().from_dao()
+    return session.scalars(select(type(stored))).one().from_data_access_object()
 
 
 @pytest.fixture
@@ -128,7 +128,7 @@ class TestStatechartNodeSurvivesRoundTrip:
     ) -> None:
         from cramph.orm.ormatic_interface import CountTicksDAO
 
-        session.add(to_dao(tick_counting_node))
+        session.add(to_data_access_object(source_object=tick_counting_node))
         session.commit()
         session.expunge_all()
 

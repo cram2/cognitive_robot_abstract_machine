@@ -246,3 +246,37 @@ def linear_uniform_collider(row_count: int = 1000, seed: int = 0) -> pd.DataFram
     causes = {name: random_state.uniform(-1, 1, row_count) for name in "ABCDE"}
     child = sum(causes.values()) + random_state.uniform(-1, 1, row_count)
     return pd.DataFrame({**causes, "F": child})
+
+
+# %% nonlinear additive
+
+
+def nonlinear_hidden_confounder_of_a_child(
+    row_count: int = 1000, seed: int = 0
+) -> pd.DataFrame:
+    """
+    :return: Rows of A → B, L → B, L → C without the column of L, each child a sum of
+        one nonlinear function per parent plus Gaussian noise.
+    """
+    random_state = np.random.default_rng(seed)
+    a = random_state.uniform(-2, 2, row_count)
+    hidden = random_state.uniform(-2, 2, row_count)
+    b = np.sin(2 * a) + hidden**2 + 0.3 * random_state.standard_normal(row_count)
+    c = np.tanh(2 * hidden) + 0.3 * random_state.standard_normal(row_count)
+    return pd.DataFrame({"A": a, "B": b, "C": c})
+
+
+# %% deterministic relations
+
+
+def linear_deterministic_collider(row_count: int = 2000, seed: int = 0) -> pd.DataFrame:
+    """
+    :return: Rows of A → C ← B, C → D, C the sum of A and B without noise and the
+        others Gaussian.
+    """
+    random_state = np.random.default_rng(seed)
+    a, b = random_state.standard_normal((2, row_count))
+    c = a + b
+    return pd.DataFrame(
+        {"A": a, "B": b, "C": c, "D": 0.8 * c + random_state.standard_normal(row_count)}
+    )

@@ -178,6 +178,16 @@ class RunGroup:
     The datasets' mechanism.
     """
 
+    regime_count: int
+    """
+    How many regimes the datasets were recorded under.
+    """
+
+    deterministic_count: int
+    """
+    How many of the datasets' nodes are functions of their parents without noise.
+    """
+
     sample_count: int | None
     """
     How many rows the datasets have; ``None`` where every sample count is pooled.
@@ -239,6 +249,16 @@ class GroupColumns(ExperimentResult):
     The datasets' mechanism.
     """
 
+    regime_count: int
+    """
+    How many regimes the datasets were recorded under.
+    """
+
+    deterministic_count: int
+    """
+    How many of the datasets' nodes are functions of their parents without noise.
+    """
+
     rows: int | None
     """
     How many rows the datasets have; absent where every sample count is pooled.
@@ -264,6 +284,8 @@ class GroupColumns(ExperimentResult):
             knowledge=group.knowledge,
             network=group.network,
             mechanism=group.mechanism,
+            regime_count=group.regime_count,
+            deterministic_count=group.deterministic_count,
             rows=group.sample_count,
             finished=group.finished(),
             refused=group.refused(),
@@ -507,24 +529,42 @@ class BenchmarkReport:
     def groups(self, *, assumptions_hold: bool) -> list[RunGroup]:
         """
         :return: The runs whose learners' assumptions hold or not, grouped per learner,
-            knowledge, network and mechanism, and per sample count where they hold.
+            knowledge, network, mechanism, regime count and deterministic count, and per
+            sample count where they hold.
         """
         runs = self.runs
         runs = runs[runs["assumptions_hold"] == assumptions_hold].fillna(
             {"network": ""}
         )
-        keys = ["learner", "knowledge", "network", "mechanism"]
+        keys = [
+            "learner",
+            "knowledge",
+            "network",
+            "mechanism",
+            "regime_count",
+            "deterministic_count",
+        ]
         if assumptions_hold:
             keys.append("sample_count")
         groups = []
         for values, grouped in runs.groupby(keys, sort=False):
-            learner, knowledge, network, mechanism, *sample_count = values
+            (
+                learner,
+                knowledge,
+                network,
+                mechanism,
+                regime_count,
+                deterministic_count,
+                *sample_count,
+            ) = values
             groups.append(
                 RunGroup(
                     learner=BenchmarkLearner[learner],
                     knowledge=KnowledgeCondition[knowledge],
                     network=BayesianNetworkName[network] if network else None,
                     mechanism=Mechanism[mechanism],
+                    regime_count=int(regime_count),
+                    deterministic_count=int(deterministic_count),
                     sample_count=int(sample_count[0]) if sample_count else None,
                     runs=grouped,
                 )
@@ -532,18 +572,22 @@ class BenchmarkReport:
         return sorted(groups, key=lambda group: self.group_order(group=group))
 
     @staticmethod
-    def group_order(*, group: RunGroup) -> tuple[int, int, int, int, int]:
+    def group_order(*, group: RunGroup) -> tuple[int, int, int, int, int, int, int]:
         """
         :return: Where the group stands in a table: by learner, knowledge, network,
-            mechanism and sample count.
+            mechanism, regime count, deterministic count and sample count.
         """
         return (
             list(BenchmarkLearner).index(group.learner),
             list(KnowledgeCondition).index(group.knowledge),
-            -1
-            if group.network is None
-            else list(BayesianNetworkName).index(group.network),
+            (
+                -1
+                if group.network is None
+                else list(BayesianNetworkName).index(group.network)
+            ),
             list(Mechanism).index(group.mechanism),
+            group.regime_count,
+            group.deterministic_count,
             group.sample_count or 0,
         )
 
@@ -558,7 +602,15 @@ class BenchmarkReport:
             (runs["status"] == RunStatus.FINISHED.name) & runs["assumptions_hold"]
         ].fillna({"network": ""})
         dataset = runs[
-            ["network", "mechanism", "node_count", "hidden_count", "sample_count"]
+            [
+                "network",
+                "mechanism",
+                "node_count",
+                "hidden_count",
+                "regime_count",
+                "deterministic_count",
+                "sample_count",
+            ]
         ].astype(str).agg(".".join, axis=1) + runs["seed_sequence"].astype(str)
         tests = []
         for knowledge, measurement in itertools.product(
