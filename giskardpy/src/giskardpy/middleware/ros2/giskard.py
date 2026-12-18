@@ -29,6 +29,7 @@ from giskardpy.middleware.ros2.child_choices import (
 from giskardpy.middleware.ros2.client_presence import ClientWatchdog, HeartbeatPresence
 from giskardpy.middleware.ros2.control_loop import ControlLoop
 from cramph.reported_statechart import NodeStatesPublisher
+from cramph.ros.statechart_topic import StatechartSynchronizerOnTopic, StatechartTopic
 from giskardpy.middleware.ros2.feedback_publisher import ActionFeedbackPublisher
 from giskardpy.middleware.ros2.graceful_shutdown import GracefulShutdownSignals
 from giskardpy.middleware.ros2.cycle_counter import CycleCounter
@@ -103,6 +104,18 @@ class Giskard:
     The control frequency and the tuning of the controller.
     """
 
+    publishes_visualization_markers: bool = True
+    """
+    Whether Giskard publishes its world and the closest points of its collision checks
+    as visualization markers.
+    """
+
+    existing_tf_waiting_time: int = 5
+    """
+    Seconds :meth:`setup` waits for frames that others already publish on tf, which
+    Giskard then leaves to them instead of publishing them itself.
+    """
+
     world: World = field(init=False)
     """
     The world Giskard controls, created from :attr:`world_source` during :meth:`setup`.
@@ -143,8 +156,8 @@ class Giskard:
     Publishes the world as visualization markers.
     """
 
-    collision_marker_publisher: CollisionVisualizationMarkerPublisher = field(
-        init=False
+    collision_marker_publisher: CollisionVisualizationMarkerPublisher | None = field(
+        init=False, default=None
     )
     """
     Publishes the closest points of the collision checks as visualization markers.
@@ -245,6 +258,12 @@ class Giskard:
         outgoing_world_updates = OutgoingWorldUpdates(
             world_synchronizer=self.world_synchronizer
         )
+        statechart_synchronizer = StatechartSynchronizerOnTopic(
+            sender=self.world_synchronizer.origin.sender,
+            topic=StatechartTopic(node=background_node.get_node()),
+            required_participants=[self.world_synchronizer],
+        )
+        self.executor.extensions.append(statechart_synchronizer)
         feedback_publisher = ActionFeedbackPublisher(
             executor=self.executor,
             action_server=action_server,
@@ -252,6 +271,7 @@ class Giskard:
             node_states_publisher=NodeStatesPublisher(
                 sender=self.world_synchronizer.origin.sender
             ),
+            statechart_synchronizer=statechart_synchronizer,
         )
         cycle_counter = CycleCounter()
         world_updates = IncomingWorldUpdates(
@@ -283,6 +303,7 @@ class Giskard:
             idle_frequency=self.server_config.idle_frequency,
             debug_expression_publishing=self.debug_expression_publishing,
             trajectory_recording=self.trajectory_recording,
+            statechart_synchronizer=statechart_synchronizer,
         )
 
     def receive_child_choices(
@@ -352,8 +373,12 @@ class Giskard:
             "Listening for frames that are already published on tf."
         )
         self.tf_publisher = TFPublisher.create_with_ignore_existing_tf(
-            node=background_node.get_node(), world=self.world
+            node=background_node.get_node(),
+            world=self.world,
+            wait_for_existing_tf=self.existing_tf_waiting_time,
         )
+        if not self.publishes_visualization_markers:
+            return
         background_node.get_node().get_logger().info("Starting the visualization.")
         self.viz_marker_publisher = VizMarkerPublisher(
             node=background_node.get_node(), _world=self.world

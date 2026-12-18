@@ -5,6 +5,7 @@ Tests of the annotation conversion utilities.
 # %% Imports
 
 from __future__ import annotations
+
 import sys
 from dataclasses import replace
 
@@ -12,57 +13,60 @@ import numpy as np
 import pytest
 from builtin_interfaces.msg import Time
 from geometry_msgs.msg import PoseStamped
-from scipy.spatial.transform import Rotation as R
-
-from robokudo.cas import CAS
-from robokudo.types.annotation import (
-    PoseAnnotation,
-    StampedPoseAnnotation,
-    PositionAnnotation,
-    SemanticColor,
-    Classification,
-    StampedPositionAnnotation,
-    Shape,
-    Cuboid,
-    Cylinder,
-    Sphere,
-    LocationAnnotation,
-)
-from robokudo.types.core import Annotation
-from robokudo.types.camera import CameraObservation
-from robokudo.types.cv import BoundingBox3D
-from robokudo.utils.annotation_conversion import (
-    PoseAnnotationToStampedPoseAnnotationConverter,
-    PositionAnnotationToStampedPoseAnnotationConverter,
-    SemanticColor2ODConverter,
-    Classification2ODConverter,
-    StampedPose2ODConverter,
-    Pose2ODConverter,
-    Position2ODConverter,
-    StampedPosition2ODConverter,
-    BoundingBox3DForShapeSizeConverter,
-    Shape2ODConverter,
-    Cuboid2ODConverter,
-    Cylinder2ODConverter,
-    Sphere2ODConverter,
-    Location2ODConverter,
-)
-from robokudo_msgs.msg import ObjectDesignator, ShapeSize
-
-from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
-from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
-from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
-from semantic_digital_twin.robots.robot_parts import Camera
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
 )
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
+from robokudo.cas import CAS
+from robokudo.types.annotation import (
+    Classification,
+    Cuboid,
+    Cylinder,
+    LocationAnnotation,
+    PoseAnnotation,
+    PositionAnnotation,
+    SemanticColor,
+    Shape,
+    Sphere,
+    StampedPoseAnnotation,
+    StampedPositionAnnotation,
+)
+from robokudo.types.camera import CameraObservation
+from robokudo.types.core import Annotation
+from robokudo.types.cv import BoundingBox3D
+from robokudo.utils.annotation_conversion import (
+    BoundingBox3DForShapeSizeConverter,
+    Classification2ODConverter,
+    Cuboid2ODConverter,
+    Cylinder2ODConverter,
+    Location2ODConverter,
+    Pose2ODConverter,
+    PoseAnnotationToStampedPoseAnnotationConverter,
+    Position2ODConverter,
+    PositionAnnotationToStampedPoseAnnotationConverter,
+    SemanticColor2ODConverter,
+    Shape2ODConverter,
+    Sphere2ODConverter,
+    StampedPose2ODConverter,
+    StampedPosition2ODConverter,
+)
+from robokudo_msgs.msg import ObjectDesignator, ShapeSize
+from scipy.spatial.transform import Rotation as R
+from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
+from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world_description.geometry import (
     Box as SemDTBox,
+)
+from semantic_digital_twin.world_description.geometry import (
     Cylinder as SemDTCylinder,
+)
+from semantic_digital_twin.world_description.geometry import (
     Sphere as SemDTSphere,
 )
 from semantic_digital_twin.world_description.world_entity import Body, Region
+
 from . import _assertions
 
 # %% Camera behavior
@@ -252,7 +256,7 @@ class TestUtilsAnnotationConversion(object):
         assert converter.can_convert(annotation=PoseAnnotation())
         assert not converter.can_convert(annotation=Annotation())
 
-    def test_pose_2_od_converter_convert_in_camera(self, cas_with_tf: CAS):
+    def test_pose_2_od_converter_convert_in_camera(self, *, cas_with_tf: CAS):
         cas_with_tf.camera_observation = replace(
             cas_with_tf.require_camera_observation(), world_T_camera=None
         )
@@ -288,7 +292,7 @@ class TestUtilsAnnotationConversion(object):
         assert pose.pose.orientation.z == pose_annotation.rotation[2]
         assert pose.pose.orientation.w == pose_annotation.rotation[3]
 
-    def test_pose_2_od_converter_convert_in_world(self, cas_with_tf: CAS):
+    def test_pose_2_od_converter_convert_in_world(self, *, cas_with_tf: CAS):
         camera_to_world_quat = (
             cas_with_tf.require_camera_observation()
             .world_T_camera_or_raise()
@@ -339,7 +343,7 @@ class TestUtilsAnnotationConversion(object):
         assert converter.can_convert(annotation=position_annotation)
         assert not converter.can_convert(annotation=other_ann)
 
-    def test_position_2_od_converter_convert(self, cas_with_tf: CAS):
+    def test_position_2_od_converter_convert(self, *, cas_with_tf: CAS):
         camera_to_world_quat = (
             cas_with_tf.require_camera_observation()
             .world_T_camera_or_raise()
@@ -378,7 +382,7 @@ class TestUtilsAnnotationConversion(object):
         assert converter.can_convert(annotation=StampedPositionAnnotation())
         assert not converter.can_convert(annotation=Annotation())
 
-    def test_stamped_position_2_od_converter_convert(self, cas_with_tf: CAS):
+    def test_stamped_position_2_od_converter_convert(self, *, cas_with_tf: CAS):
         camera_to_world_quat = (
             cas_with_tf.require_camera_observation()
             .world_T_camera_or_raise()

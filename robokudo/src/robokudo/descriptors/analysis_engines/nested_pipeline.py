@@ -112,8 +112,8 @@ class AnalysisEngine(AnalysisEngineInterface):
         for annotator in [
             ClearAnnotatorOutputs(),
             CollectionReaderAnnotator(descriptor=kinect_config),
-            ImagePreprocessorAnnotator("ImagePreprocessor"),
-            SlowAnnotator("SlowAnnotator"),
+            ImagePreprocessorAnnotator(name="ImagePreprocessor"),
+            SlowAnnotator(name="SlowAnnotator"),
         ]:
             seq.add_child(annotator)
 

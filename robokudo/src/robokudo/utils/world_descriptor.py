@@ -23,7 +23,7 @@ def load_world_descriptor(annotator: BaseAnnotator) -> BaseWorldDescriptor:
     loader = module_loader.ModuleLoader()
     try:
         return loader.load_world_descriptor(
-            ros_pkg_name=ros_package, module_name=module_name
+            ros_package_name=ros_package, module_name=module_name
         )
     except Exception as error:
         raise WorldDescriptorLoadError(

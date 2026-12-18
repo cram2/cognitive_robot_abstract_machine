@@ -37,7 +37,6 @@ from robokudo.annotators.cluster_color import ClusterColorAnnotator, Color
 from robokudo.defs import PACKAGE_NAME
 from robokudo.types.annotation import (
     BoundingBox3DAnnotation,
-    Classification,
     SemanticColor,
 )
 from robokudo.types.scene import ObjectHypothesis

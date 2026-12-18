@@ -24,6 +24,7 @@ from krrood.probabilistic_models.causal_structure.identification import (
     UnidentifiedReason,
 )
 
+from experiments.causal_structure_learning.learners import BenchmarkLearner
 from experiments.causal_structure_learning.metrics import (
     EffectQuestion,
     GraphScores,
@@ -52,6 +53,7 @@ def test_the_true_equivalence_class_scores_perfectly():
 
     scores = GraphScores.between(
         learned=truth.equivalence_class(knowledge=DomainCausalKnowledge()),
+        learner=BenchmarkLearner.PETER_CLARK_G_SQUARED,
         truth=truth,
         knowledge=DomainCausalKnowledge(),
     )
@@ -72,8 +74,12 @@ def test_one_reversed_edge_counts_once():
     scores = GraphScores.between(
         learned=CausalGraph.from_edges(
             nodes=truth.observed_nodes,
-            edges=[GraphEdge.directed_edge(a, c), GraphEdge.directed_edge(c, b)],
+            edges=[
+                GraphEdge.directed_edge(parent=a, child=c),
+                GraphEdge.directed_edge(parent=c, child=b),
+            ],
         ),
+        learner=BenchmarkLearner.PETER_CLARK_G_SQUARED,
         truth=truth,
         knowledge=DomainCausalKnowledge(),
     )
@@ -86,11 +92,71 @@ def test_a_graph_without_edges_has_no_adjacency_precision():
 
     scores = GraphScores.between(
         learned=CausalGraph.from_edges(nodes=truth.observed_nodes, edges=[]),
+        learner=BenchmarkLearner.PETER_CLARK_G_SQUARED,
         truth=truth,
         knowledge=DomainCausalKnowledge(),
     )
 
     assert (scores.adjacency_precision, scores.adjacency_recall) == (None, 0.0)
+
+
+def test_a_learner_identifying_the_graph_is_scored_against_the_graph_itself():
+    """
+    The true chain is perfect for DirectLiNGAM, which identifies its directions, and two
+    wrongly oriented edges for the Peter-Clark algorithm, whose equivalence class leaves
+    them undirected.
+    """
+    truth = GraphTruth(
+        graph=DirectedGraphWithHiddenNodes(directed=[("A", "B"), ("B", "C")])
+    )
+
+    distances = [
+        GraphScores.between(
+            learned=truth.observed_graph,
+            learner=learner,
+            truth=truth,
+            knowledge=DomainCausalKnowledge(),
+        ).structural_hamming_distance
+        for learner in (
+            BenchmarkLearner.DIRECT_LINEAR_NON_GAUSSIAN,
+            BenchmarkLearner.PETER_CLARK_G_SQUARED,
+        )
+    ]
+
+    assert distances == [0, 2]
+
+
+def test_the_scores_leave_out_the_context():
+    """
+    A learner that does not see the context is scored on the same nodes as one that
+    does; the reversed edge at the context counts for neither.
+    """
+    truth = GraphTruth(
+        graph=DirectedGraphWithHiddenNodes(directed=[("R", "A"), ("A", "B")]),
+        context_name="R",
+    )
+    a, b, context = truth.observed_nodes
+
+    scores = GraphScores.between(
+        learned=CausalGraph.from_edges(
+            nodes=truth.observed_nodes,
+            edges=[
+                GraphEdge.directed_edge(parent=a, child=context),
+                GraphEdge.directed_edge(parent=a, child=b),
+            ],
+        ),
+        learner=BenchmarkLearner.PETER_CLARK_G_SQUARED,
+        truth=truth,
+        knowledge=DomainCausalKnowledge(),
+    )
+
+    assert scores == GraphScores(
+        adjacency_precision=1.0,
+        adjacency_recall=1.0,
+        arrowhead_precision=1.0,
+        arrowhead_recall=1.0,
+        structural_hamming_distance=0,
+    )
 
 
 # %% identification outcomes
@@ -107,44 +173,50 @@ def adjustment_of(truth: GraphTruth, *names: str) -> AdjustmentSet:
     """
     :return: The set of the named nodes.
     """
-    return AdjustmentSet(frozenset(truth.graph.node_named(name=name) for name in names))
+    return AdjustmentSet(
+        nodes=frozenset(truth.graph.node_named(name=name) for name in names)
+    )
 
 
 @pytest.mark.parametrize(
     "identification_of, hidden, outcome",
     [
         (
-            lambda truth: IdentifiedEffect(adjustment_of(truth, "Z")),
+            lambda truth: IdentifiedEffect(adjustment=adjustment_of(truth, "Z")),
             [],
             IdentificationOutcome.IDENTIFIED_VALID,
         ),
         (
-            lambda truth: IdentifiedEffect(adjustment_of(truth)),
+            lambda truth: IdentifiedEffect(adjustment=adjustment_of(truth)),
             [],
             IdentificationOutcome.IDENTIFIED_INVALID,
         ),
         (
             lambda truth: PartiallyIdentifiedEffect(
-                [adjustment_of(truth), adjustment_of(truth, "Z")], False
+                parent_sets=[adjustment_of(truth), adjustment_of(truth, "Z")],
+                includes_member_without_causal_path=False,
             ),
             [],
             IdentificationOutcome.PARTIAL_COVERS_VALID,
         ),
         (
-            lambda truth: PartiallyIdentifiedEffect([adjustment_of(truth)], False),
+            lambda truth: PartiallyIdentifiedEffect(
+                parent_sets=[adjustment_of(truth)],
+                includes_member_without_causal_path=False,
+            ),
             [],
             IdentificationOutcome.PARTIAL_ALL_INVALID,
         ),
         (
             lambda truth: UnidentifiedEffect(
-                UnidentifiedReason.NO_VALID_SET_AMONG_ELIGIBLE
+                reason=UnidentifiedReason.NO_VALID_SET_AMONG_ELIGIBLE
             ),
             [],
             IdentificationOutcome.REFUSED_WHERE_VALID_SET_EXISTS,
         ),
         (
             lambda truth: UnidentifiedEffect(
-                UnidentifiedReason.NO_VALID_SET_AMONG_ELIGIBLE
+                reason=UnidentifiedReason.NO_VALID_SET_AMONG_ELIGIBLE
             ),
             ["Z"],
             IdentificationOutcome.REFUSED_CORRECTLY,

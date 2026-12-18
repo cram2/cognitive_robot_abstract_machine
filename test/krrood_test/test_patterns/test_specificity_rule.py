@@ -13,6 +13,7 @@ from krrood.patterns.classproperty import classproperty
 from krrood.patterns.specificity_ranking import (
     SpecificityRankedAlternative,
     SpecificityRule,
+    concrete_subclasses,
     mro_depth,
 )
 
@@ -211,3 +212,34 @@ def test_a_family_chooses_with_its_own_guard_and_specificity(subject, alternativ
     :class:`int`, although neither alternative subclasses the other.
     """
     assert TypeHandlingAlternative.most_applicable(subject=subject) is alternative
+
+
+# %% subclasses reached along several inheritance paths
+
+
+class Vessel:
+    """
+    The root of a diamond of classes.
+    """
+
+
+class Cup(Vessel):
+    """
+    One side of the diamond.
+    """
+
+
+class Bowl(Vessel):
+    """
+    The other side of the diamond.
+    """
+
+
+class SoupMug(Cup, Bowl):
+    """
+    The class both sides of the diamond lead to.
+    """
+
+
+def test_a_subclass_reached_along_two_inheritance_paths_is_listed_once():
+    assert concrete_subclasses(Vessel) == [Cup, Bowl, SoupMug]

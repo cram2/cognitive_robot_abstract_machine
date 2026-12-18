@@ -35,7 +35,7 @@ from cramph.composites import PausedUntilTrue, Sequence
 from cramph.data_types import LifeCycleValue
 from cramph.node import StatechartNode
 import krrood.symbolic_math.symbolic_math as sm
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     PouringCup,
@@ -348,7 +348,7 @@ def test_mixing_action_orm_roundtrip(tool_action_world, coraplex_testing_session
     action = MixingAction(container=container, arm=robot.right_arm, tool=whisk)
     expand(action, extensions)
 
-    dao = to_dao(action)
+    dao = to_data_access_object(source_object=action)
     coraplex_testing_session.add(dao)
     coraplex_testing_session.commit()
 

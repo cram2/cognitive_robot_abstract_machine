@@ -35,7 +35,7 @@ from cramph.node import StatechartNode
 from coraplex.robot_plans.actions.composite.transporting import TransportAction
 from coraplex.robot_plans.actions.core.robot_body import MoveTorsoAction, ParkArmsAction
 from coraplex.testing import setup_world
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.eql_interface import eql_to_sql
 from krrood.ormatic.utils import create_engine, drop_database
 from semantic_digital_twin.adapters.mesh import STLParser
@@ -75,7 +75,7 @@ from cramph.statechart import Statechart
 _DATABASE_PATH = Path(__file__).parent / "querying.db"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BehaviourQuery:
     """
     A natural-language question paired with the EQL query that answers it.
@@ -103,7 +103,7 @@ class BehaviourQuery:
         return f"BehaviourQuery({self.question!r})"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BehaviourQueryResult(ExperimentResult):
     """
     One row of the behaviour-query experiment table.
@@ -554,7 +554,7 @@ def run_experiment(
                 sql_number_of_results=sql_count,
             )
         )
-    return ExperimentsTable(rows)
+    return ExperimentsTable(experiments=rows)
 
 
 # ---------------------------------------------------------------------------
@@ -579,7 +579,7 @@ def persist_plan(plan: StatechartNode) -> tuple[Session, Engine]:
     drop_database(engine)
     Base.metadata.create_all(bind=engine)
 
-    dao = to_dao(plan)
+    dao = to_data_access_object(source_object=plan)
 
     session = sessionmaker(engine)()
     session.add(dao)
@@ -607,7 +607,7 @@ def main() -> None:
         session.close()
         engine.dispose()
 
-    print(TypstRenderer(table).render_table())
+    print(TypstRenderer(experiments_table=table).render_table())
 
 
 if __name__ == "__main__":

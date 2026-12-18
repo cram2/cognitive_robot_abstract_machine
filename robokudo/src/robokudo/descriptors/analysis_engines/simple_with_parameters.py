@@ -58,26 +58,15 @@ class AnalysisEngine(AnalysisEngineInterface):
         return "simple_with_parameters"
 
     def implementation(self) -> Pipeline:
-        """Create a pipeline with custom parameter configuration.
-
-        This method constructs a processing pipeline that demonstrates how to
-        configure annotator parameters. It specifically shows how to set a
-        custom depth truncation value for the image preprocessor.
-
-        Pipeline configuration:
-
-        * Kinect camera interface setup
-        * Image preprocessor with depth_trunc = 4.5m
-        * Slow annotator for processing simulation
-
-        :return: The configured pipeline with custom parameters
+        """
+        Create a Kinect pipeline with a configured depth cutoff and processing delay.
         """
         kinect_config = CollectionReaderDescriptorFactory.create_descriptor(
             camera="kinect"
         )
 
-        image_preprocessor_config = ImagePreprocessorAnnotator.Descriptor()
-        image_preprocessor_config.parameters.depth_trunc = 4.5
+        image_preprocessor_config = ImagePreprocessorAnnotator.descriptor_type()
+        image_preprocessor_config.parameters.depth_truncation = 4.5
 
         seq = Pipeline("RWPipeline")
         seq.add_children(
@@ -85,9 +74,9 @@ class AnalysisEngine(AnalysisEngineInterface):
                 pipeline_init(),
                 CollectionReaderAnnotator(descriptor=kinect_config),
                 ImagePreprocessorAnnotator(
-                    "ImagePreprocessor", descriptor=image_preprocessor_config
+                    name="ImagePreprocessor", descriptor=image_preprocessor_config
                 ),
-                SlowAnnotator("SlowAnnotator"),
+                SlowAnnotator(name="SlowAnnotator"),
                 WorldUpdatingAnnotator(),
             ]
         )

@@ -4,7 +4,9 @@
 #include <vector>
 #include <tuple>
 #include <memory>
+#include <stdexcept>
 #include <string>
+#include <typeinfo>
 
 // FORWARD DECLARATIONS
 class AbstractSimpleSet;
@@ -30,12 +32,17 @@ SimpleSetSetPtr_t make_shared_simple_set_set(Args&&... args) {
     return std::make_shared<SimpleSetSet_t>(std::forward<Args>(args)...);
 }
 
-static std::string EMPTY_SET_SYMBOL = "∅";
+inline const std::string EMPTY_SET_SYMBOL = "∅";
 
-union ElementaryVariant {
-    float f;
-    int i;
-};
+/**
+ * Mix a hash into an accumulated hash, so that the order of the mixed hashes matters.
+ *
+ * @param seed The accumulated hash, updated in place.
+ * @param value The hash to mix in.
+ */
+inline void hash_combine(std::size_t &seed, const std::size_t value) {
+    seed ^= value + 0x9e3779b97f4a7c15ULL + (seed << 6) + (seed >> 2);
+}
 
 template <typename T>
 bool compare_sets(const T &lhs, const T &rhs) {
@@ -76,15 +83,6 @@ public:
     virtual SimpleSetSetPtr_t complement()= 0;
 
     /**
-    * Check if an elementary event is contained in this.
-    *
-    * @param element The element_index to check.
-    * @return True if the element_index is contained in this.
-    */
-    virtual bool contains(const ElementaryVariant *element)= 0;
-
-
-    /**
     * This method depends on the type of simple set and has to be overwritten.
     *
     * @return True if this is empty.
@@ -99,9 +97,34 @@ public:
     */
     SimpleSetSetPtr_t difference_with(const AbstractSimpleSetPtr_t& other);
 
-    virtual std::string *non_empty_to_string()= 0;
+    /**
+     * @return A string representation of this, which is not empty.
+     */
+    virtual std::string non_empty_to_string()= 0;
 
-    std::string *to_string();
+    /**
+     * @return A string representation of this, the empty set symbol if it is empty.
+     */
+    std::string to_string();
+
+    /**
+     * @return A hash of the value of this, equal for equal simple sets.
+     */
+    virtual std::size_t hash() const = 0;
+
+    /**
+     * @param other Another simple set.
+     * @return The other simple set as the kind of simple set this is.
+     * @throws std::invalid_argument If the other simple set is of another kind.
+     */
+    template<typename T>
+    const T &same_kind(const AbstractSimpleSet &other) const {
+        if (typeid(other) != typeid(*this)) {
+            throw std::invalid_argument(
+                std::string("a ") + typeid(*this).name() + " cannot be combined with a " + typeid(other).name());
+        }
+        return static_cast<const T &>(other);
+    }
 
     virtual bool operator==(const AbstractSimpleSet &other)= 0;
 
@@ -177,10 +200,20 @@ public:
      */
     virtual AbstractCompositeSetPtr_t make_new_empty() const = 0;
 
-    virtual /**
+    /**
      * @return A string representation of this.
      */
-    std::string *to_string();
+    virtual std::string to_string();
+
+    /**
+     * @return A hash of the value of this, combining the hashes of its simple sets in order.
+     */
+    std::size_t hash() const;
+
+    /**
+     * @return A new composite set of the same kind holding the simple sets of this.
+     */
+    AbstractCompositeSetPtr_t copy() const;
 
     bool operator==(const AbstractCompositeSet &other) const;
     bool operator!=(const AbstractCompositeSet &other) const;

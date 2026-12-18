@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pytest
+from typing_extensions import Iterator
 
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.datastructures.definitions import GripperState
@@ -18,7 +19,7 @@ from semantic_digital_twin.exceptions import (
 from semantic_digital_twin.robots.hsrb import HSRB, HSRBJoint
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.robots.robot_part_mixins import HasTwoFingers
-from semantic_digital_twin.robots.robot_parts import Camera, EndEffector
+from semantic_digital_twin.robots.robot_parts import AbstractRobot, Camera, EndEffector
 from semantic_digital_twin.robots.tracy import Tracy
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
 from krrood_spatial_math.spatial_types import (
@@ -56,10 +57,16 @@ Where the body a gripper holds sits relative to the tool frame.
 
 
 @pytest.fixture(scope="module")
-def _worlds_of_supported_robots_setup(supported_abstract_robots) -> list[World]:
+def _worlds_of_supported_robots_setup(
+    supported_abstract_robots: list[type[AbstractRobot]],
+) -> Iterator[list[World]]:
     """
     One world per supported robot, parsed from its description and annotated once for
     the module and only ever copied.
+
+    .. note::
+        The list is emptied when the module finishes, since pytest holds it until after
+        the check for leaked worlds.
     """
     worlds = []
     for abstract_robot in supported_abstract_robots:
@@ -68,18 +75,25 @@ def _worlds_of_supported_robots_setup(supported_abstract_robots) -> list[World]:
         ).create_world()
         abstract_robot.from_world(world=world)
         worlds.append(world)
-    return worlds
+    yield worlds
+    worlds.clear()
 
 
 @pytest.fixture
 def worlds_of_supported_robots(
     _worlds_of_supported_robots_setup: list[World],
-) -> list[World]:
+) -> Iterator[list[World]]:
     """
     Copies of the worlds of the supported robots whose annotations are in the symbol
     graph of the test that uses them.
+
+    .. note::
+        The list is emptied after the test, since pytest holds the last test's fixtures
+        until after the check for leaked worlds.
     """
-    return [deepcopy(world) for world in _worlds_of_supported_robots_setup]
+    copies = [deepcopy(world) for world in _worlds_of_supported_robots_setup]
+    yield copies
+    copies.clear()
 
 
 @pytest.fixture
@@ -604,6 +618,33 @@ def test_a_gripper_opens_as_wide_as_its_fingertips_stand_in_its_open_state(
     np.testing.assert_array_equal(world.state.positions, positions_before)
 
 
+def test_the_separation_expression_follows_the_fingers_as_they_move(
+    pr2_gripper,
+) -> None:
+    """
+    One expression of the separation, built once, reads how wide the fingertips stand
+    in whichever state the gripper is moved to afterwards.
+    """
+    world = pr2_gripper._world
+    separation = pr2_gripper.fingertips.separation_expression
+    readings = {}
+    with world.reset_state_context():
+        for state_type in (GripperState.OPEN, GripperState.CLOSE):
+            pr2_gripper.get_joint_state_by_type(state_type=state_type).apply_to(
+                world=world
+            )
+            readings[state_type] = float(separation.evaluate().item())
+
+    assert readings == {
+        GripperState.OPEN: pytest.approx(
+            pr2_gripper.separation_in(state_type=GripperState.OPEN)
+        ),
+        GripperState.CLOSE: pytest.approx(
+            pr2_gripper.separation_in(state_type=GripperState.CLOSE)
+        ),
+    }
+
+
 def test_a_gripper_stands_as_wide_in_a_state_as_its_fingertips_do_there(
     pr2_gripper,
 ) -> None:
@@ -705,9 +746,9 @@ def test_every_two_finger_gripper_stands_narrower_closed_than_open(
                         world=world
                     )
                     separations[state_type] = gripper.fingertips.separation
-            assert separations[GripperState.CLOSE] < separations[GripperState.OPEN], (
-                gripper.name
-            )
+            assert (
+                separations[GripperState.CLOSE] < separations[GripperState.OPEN]
+            ), gripper.name
 
 
 def test_a_robotiq_2f_85_opens_as_wide_as_its_name_says(tracy_world) -> None:

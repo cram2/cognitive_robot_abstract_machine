@@ -64,6 +64,7 @@ from krrood_spatial_math.spatial_types import (
     RotationMatrix,
     Vector3Dimensional,
 )
+from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Floor
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
@@ -111,6 +112,7 @@ from semantic_digital_twin.world_description.world_modification import (
     AddKinematicStructureEntityModification,
     AddActuatorModification,
     AddConnectionModification,
+    MoveBranchModification,
 )
 from krrood.patterns.called_positionally import called_positionally
 
@@ -534,7 +536,7 @@ class BodyConverter(KinematicStructureEntityConverter, ABC):
         :return: A dictionary of body properties, including additional mass and inertia properties.
         """
         body_props = KinematicStructureEntityConverter._convert(self, entity=entity)
-        inertial = entity.inertial
+        inertial = HasRootBody.material_inertial(body=entity)
         if inertial is not None:
             mass = inertial.mass
             inertia_pos = inertial.center_of_mass.to_np()[:3]
@@ -3121,8 +3123,11 @@ class MujocoBuilder(MultiSimBuilder):
                 source_file_path=mesh_file_path, suffix=f".{MeshFileFormat.OBJ}"
             )
         )
+        mesh = trimesh.load(mesh_file_path, force="mesh")
+        if isinstance(mesh.visual, TextureVisuals):
+            mesh.visual.material.name = copy_file_path.stem
         text, resources = trimesh.exchange.obj.export_obj(
-            trimesh.load(mesh_file_path, force="mesh"),
+            mesh,
             return_texture=True,
             mtl_name=copy_file_path.with_suffix(".mtl").name,
         )
@@ -4320,10 +4325,17 @@ class MultiSimSynchronizer(ModelChangeCallback, ABC):
                     element_names=self.element_names,
                 )
             elif isinstance(modification, AddConnectionModification):
-                connection = modification.connection
                 self.entity_spawner.spawn(
                     simulator=self.simulator,
-                    entity=connection,
+                    entity=modification.connection,
+                    element_names=self.element_names,
+                )
+            elif isinstance(modification, MoveBranchModification):
+                self.entity_spawner.spawn(
+                    simulator=self.simulator,
+                    entity=self._world.get_parent_connection_by_child_id(
+                        child_id=modification.child_id
+                    ),
                     element_names=self.element_names,
                 )
             elif isinstance(modification, AddActuatorModification):
@@ -4619,16 +4631,9 @@ class MujocoSynchronizer(MultiSimSynchronizer):
     ) -> None:
         """
         Push ``world.state`` into ``_mj_data.qpos`` for every joint-backed
-        connection whose DoF values differ from ``previous_positions``.
-
-        ``_model_lock`` is what serialises access to ``_mj_data`` against the
-        physics thread, and holding it here is not just about torn reads: the
-        model integrates with RK4, and ``mj_step`` writes the integrated qpos
-        back from state it saved at the top of the step, so a write that lands
-        mid-step is overwritten and vanishes. The body then simply carries on
-        from its old pose, with nothing raised anywhere. Acquired inside
-        ``_world_lock`` to match the order ``modify_world`` already
-        establishes.
+        connection whose DoF values differ from ``previous_positions``. A joint
+        without an actuator outside the robots, such as a door hinge, is left to the
+        physics: the next read back replaces the position the world gives it.
 
         :param positions: The current ``world.state`` positions.
         :param previous_positions: The positions as of the last notification,
@@ -4636,6 +4641,9 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         """
         state_index = self._world.state._index
         actuator_name_by_dof_id = self._actuator_names_by_degree_of_freedom()
+        robot_bodies = self._world.robot_body_to_robot_mapping
+        # The integrator overwrites a qpos write that lands mid-step, so the write holds
+        # the model lock, taken inside the world lock in the order modify_world uses.
         with self.simulator._model_lock:
             for joint_backed in self._joint_backed_connections():
                 connection = joint_backed.connection
@@ -4652,6 +4660,8 @@ class MujocoSynchronizer(MultiSimSynchronizer):
                         # An actuated joint is commanded by
                         # :meth:`_command_actuators` instead.
                         if connection.raw_dof.id in actuator_name_by_dof_id:
+                            continue
+                        if connection.child not in robot_bodies:
                             continue
                         self._write_1dof_to_qpos(
                             connection=connection,

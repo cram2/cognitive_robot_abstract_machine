@@ -17,6 +17,9 @@ from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
     DirectedGraphWithHiddenNodes,
 )
 from krrood.probabilistic_models.causal_structure.identification import AdjustmentSet
+from krrood.probabilistic_models.causal_structure.mixed_graph import (
+    AcyclicDirectedMixedGraph,
+)
 
 from experiments.causal_structure_learning.truth import GraphTruth
 
@@ -41,8 +44,8 @@ def test_the_equivalence_class_of_a_chain_is_undirected():
     graph = truth.equivalence_class(knowledge=DomainCausalKnowledge())
 
     assert set(graph.edges()) == {
-        GraphEdge.undirected_edge(a, b),
-        GraphEdge.undirected_edge(b, c),
+        GraphEdge.undirected_edge(first=a, second=b),
+        GraphEdge.undirected_edge(first=b, second=c),
     }
 
 
@@ -55,8 +58,8 @@ def test_tiers_orient_the_chain_and_what_they_imply():
     )
 
     assert set(graph.edges()) == {
-        GraphEdge.directed_edge(a, b),
-        GraphEdge.directed_edge(b, c),
+        GraphEdge.directed_edge(parent=a, child=b),
+        GraphEdge.directed_edge(parent=b, child=c),
     }
 
 
@@ -72,6 +75,12 @@ def test_a_causal_graph_has_no_true_graph_with_hidden_nodes():
     )
 
 
+def test_the_true_graph_over_the_observed_nodes_is_undefined_with_hidden_nodes():
+    truth = GraphTruth(graph=noisy_or_fork(hidden=["Z"]).graph)
+
+    assert truth.observed_graph is None
+
+
 def test_an_ancestral_graph_is_compared_with_the_partial_ancestral_graph():
     graph = noisy_or_fork(hidden=["Z"]).graph
     truth = GraphTruth(graph=graph)
@@ -84,6 +93,47 @@ def test_an_ancestral_graph_is_compared_with_the_partial_ancestral_graph():
     assert set(target.edges()) == set(graph.partial_ancestral_graph().edges())
 
 
+def test_a_mixed_graph_is_compared_with_the_latent_projection():
+    graph = noisy_or_fork(hidden=["Z"]).graph
+    truth = GraphTruth(graph=graph)
+
+    target = truth.graph_in_class_of(
+        learned=AcyclicDirectedMixedGraph.from_edges(
+            nodes=truth.observed_nodes, edges=[]
+        ),
+        knowledge=DomainCausalKnowledge(),
+    )
+
+    assert set(target.edges()) == set(graph.latent_projection().edges())
+
+
+def context_truth() -> GraphTruth:
+    """
+    :return: The truth R → A → B with R the context.
+    """
+    return GraphTruth(
+        graph=DirectedGraphWithHiddenNodes(directed=[("R", "A"), ("A", "B")]),
+        context_name="R",
+    )
+
+
+def test_the_context_orients_its_edges_and_what_they_imply():
+    truth = context_truth()
+
+    graph = truth.equivalence_class(knowledge=DomainCausalKnowledge())
+
+    assert sorted(
+        (edge.is_directed, edge.parent.name, edge.child.name) for edge in graph.edges()
+    ) == [(True, "A", "B"), (True, truth.context_name, "A")]
+
+
+def test_the_context_is_in_no_asked_pair():
+    truth = context_truth()
+    a, b = (truth.graph.node_named(name=name) for name in "AB")
+
+    assert truth.ancestral_pairs() == [(a, b)]
+
+
 # %% adjustment in the truth
 
 
@@ -93,7 +143,7 @@ def test_the_confounder_is_the_smallest_valid_set_of_the_fork():
 
     assert truth.smallest_valid_adjustment(
         cause=x, effect=y, maximum_adjustment_size=3
-    ) == AdjustmentSet(frozenset({z}))
+    ) == AdjustmentSet(nodes=frozenset({z}))
 
 
 def test_a_hidden_confounder_leaves_no_valid_set():

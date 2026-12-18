@@ -55,6 +55,48 @@ assert LengthReading.get_type_of_generic_parameter(parameter=UnitType) is str
 typed `str`. This is what other languages call an *associated type*: `Reading[M]`'s unit
 is `M`'s unit.
 
+## Members of a type that is not generic
+
+A `DerivedGenericParameter` reads what the source type binds, so that type has to be a
+`SubClassSafeGeneric`. Where the source type fixes the parameter through a member
+instead, such as a ROS action and its `Goal` and `Result` message classes, a
+`MemberTypeDerivedGenericParameter` reads it with a function of the source type:
+
+```python
+from krrood.patterns.subclass_safe_generic import MemberTypeDerivedGenericParameter
+
+ActionType = TypeVar("ActionType")
+GoalType = TypeVar("GoalType")
+
+
+class MoveAction:
+    class Goal:
+        pass
+
+
+@dataclass(kw_only=True)
+class ActionCall(Generic[ActionType], SubClassSafeGeneric):
+    goal: GoalType
+
+    @classproperty
+    def derived_generic_parameters(cls) -> tuple[DerivedGenericParameter, ...]:
+        return (
+            MemberTypeDerivedGenericParameter(
+                parameter=GoalType,
+                source=ActionType,
+                member_type=lambda action: action.Goal,
+            ),
+        )
+
+
+@dataclass(kw_only=True)
+class MoveCall(ActionCall[MoveAction]):
+    pass
+
+
+assert MoveCall.get_type_of_generic_parameter(parameter=GoalType) is MoveAction.Goal
+```
+
 ## Which parameter to bind
 
 Derive only where the bound type determines the derived one. A vector type fixes one kind

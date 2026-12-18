@@ -20,8 +20,12 @@ from typing_extensions import Any, Generic, TypeVar
 RoleTakerT = TypeVar("RoleTakerT")
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Role(Generic[RoleTakerT]):
+    """
+    A role that delegates the attributes it lacks to the taker it is held by.
+    """
+
     role_taker: RoleTakerT
 
     def __getattr__(self, name: str) -> Any:
@@ -29,35 +33,55 @@ class Role(Generic[RoleTakerT]):
 
 
 # --- An inheritance chain on the taker side -----------------------------------
-@dataclass
+@dataclass(kw_only=True)
 class Entity:
+    """
+    An entity with an identifier.
+    """
+
     id: int
 
     def describe(self) -> str:
         return f"<{type(self).__name__} {self.id}>"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Person(Entity):
+    """
+    An entity with a name and an age.
+    """
+
     name: str
     age: int
 
 
 # --- A direct role ------------------------------------------------------------
-@dataclass
+@dataclass(kw_only=True)
 class Teacher(Role[Person]):
+    """
+    A role a person takes on, with the courses taught.
+    """
+
     courses: list[str] = field(default_factory=list)
 
 
 # --- A transitive role (subclass of a role) -----------------------------------
-@dataclass
+@dataclass(kw_only=True)
 class SeniorTeacher(Teacher):
+    """
+    A teacher with the years of tenure given.
+    """
+
     tenure_years: int = 0
 
 
 # --- A nested role (the taker is itself a role) -------------------------------
-@dataclass
+@dataclass(kw_only=True)
 class Department(Role[Teacher]):
+    """
+    A role a teacher takes on, with a budget.
+    """
+
     budget: float = 0.0
 
 

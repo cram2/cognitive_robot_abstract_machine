@@ -7,7 +7,6 @@ statecharts, for the tests of RoboKudo's statechart nodes.
 from __future__ import annotations
 
 # %% Imports
-
 import threading
 import time
 from dataclasses import dataclass, field
@@ -17,8 +16,6 @@ from cramph.data_types import ObservationStateValue
 from cramph.executor import StatechartExecutor
 from cramph.node import EndedByOwner, StatechartNode, SucceedsOnObservingTrue
 from cramph.statechart import Statechart
-from typing_extensions import Callable
-
 from robokudo.cas import CAS
 from robokudo.statechart.nodes import (
     AnnotatorNode,
@@ -27,6 +24,7 @@ from robokudo.statechart.nodes import (
     ThreadedAnnotatorNode,
 )
 from robokudo.types.core import Query
+from typing_extensions import Callable
 
 from ..dataset.camera_mimics import CameraName
 

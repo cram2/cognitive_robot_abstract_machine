@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 import pytest
+from krrood.patterns.called_positionally import called_positionally
 from krrood.patterns.exceptions import InterfaceInstantiationError
 from typing_extensions import Self
 
@@ -40,6 +41,7 @@ from .graphs import (
     proxied_confounder,
     two_step_back_door,
     undirected_cause_and_effect,
+    undirected_chain,
     undirected_parent,
     without_member_graphs,
 )
@@ -53,7 +55,7 @@ def nodes_of(graph: CausalGraph, names: set[str]) -> frozenset[GraphNode]:
     :param names: The names of some of its nodes.
     :return: Those nodes.
     """
-    return frozenset(graph.node(name) for name in names)
+    return frozenset(graph.node(name=name) for name in names)
 
 
 def adjustment_of(graph: CausalGraph, names: set[str]) -> AdjustmentSet:
@@ -62,7 +64,7 @@ def adjustment_of(graph: CausalGraph, names: set[str]) -> AdjustmentSet:
     :param names: The names of some of its nodes.
     :return: The set adjusting for those nodes.
     """
-    return AdjustmentSet(nodes_of(graph, names))
+    return AdjustmentSet(nodes=nodes_of(graph, names))
 
 
 def identify(
@@ -80,8 +82,11 @@ def identify(
     :param effect: The name of the effect.
     :return: What the graph says about the effect of the cause on the effect.
     """
-    return AdjustmentSelector(graph).identify(
-        graph.node(cause), graph.node(effect), set(nodes_of(graph, eligible)), rows
+    return AdjustmentSelector(graph=graph).identify(
+        cause=graph.node(name=cause),
+        effect=graph.node(name=effect),
+        eligible=set(nodes_of(graph, eligible)),
+        training_rows=rows,
     )
 
 
@@ -94,9 +99,9 @@ def failure_of(
     :return: Why the set fails the adjustment criterion, or ``None`` if it passes.
     """
     [member] = graph.member_graphs()
-    return AdjustmentCheck(member, graph.node("X"), graph.node("Y")).failure_reason(
-        adjustment_of(graph, adjustment)
-    )
+    return AdjustmentCheck(
+        member_graph=member, cause=graph.node(name="X"), effect=graph.node(name="Y")
+    ).failure_reason(adjustment=adjustment_of(graph, adjustment))
 
 
 @pytest.mark.parametrize(
@@ -148,13 +153,17 @@ def test_adjustment_criterion(
 def test_confounder_is_the_adjustment_set():
     graph = confounded()
 
-    assert identify(graph, {"Z"}) == IdentifiedEffect(adjustment_of(graph, {"Z"}))
+    assert identify(graph, {"Z"}) == IdentifiedEffect(
+        adjustment=adjustment_of(graph, {"Z"})
+    )
 
 
 def test_proxied_confounder_is_chosen_over_its_proxy():
     graph = proxied_confounder()
 
-    assert identify(graph, {"N", "E"}) == IdentifiedEffect(adjustment_of(graph, {"N"}))
+    assert identify(graph, {"N", "E"}) == IdentifiedEffect(
+        adjustment=adjustment_of(graph, {"N"})
+    )
 
 
 @pytest.fixture
@@ -180,7 +189,7 @@ def test_support_ranking_prefers_populated_cells(two_step_back_door_rows: pd.Dat
     graph = two_step_back_door()
 
     assert identify(graph, {"A", "B"}, two_step_back_door_rows) == IdentifiedEffect(
-        adjustment_of(graph, {"B"})
+        adjustment=adjustment_of(graph, {"B"})
     )
 
 
@@ -195,6 +204,7 @@ class FitCountingDiscretizer(Discretizer):
     How often :meth:`fit` was called.
     """
 
+    @called_positionally
     def fit(self, rows: pd.DataFrame, labels: None = None) -> Self:
         self.fit_count += 1
         return super().fit(rows, labels)
@@ -209,11 +219,11 @@ def test_ranking_the_valid_sets_discretizes_the_training_rows_once(
     graph = two_step_back_door()
     discretizer = FitCountingDiscretizer()
 
-    AdjustmentSelector(graph, discretizer=discretizer).identify(
-        graph.node("X"),
-        graph.node("Y"),
-        set(nodes_of(graph, {"A", "B"})),
-        two_step_back_door_rows,
+    AdjustmentSelector(graph=graph, discretizer=discretizer).identify(
+        cause=graph.node(name="X"),
+        effect=graph.node(name="Y"),
+        eligible=set(nodes_of(graph, {"A", "B"})),
+        training_rows=two_step_back_door_rows,
     )
 
     assert discretizer.fit_count == 1
@@ -243,13 +253,28 @@ def test_graph_without_member_graphs_leaves_the_effect_unidentified():
         without_member_graphs(), {"C", "D"}, cause="A", effect="B"
     )
 
-    assert identification == UnidentifiedEffect(UnidentifiedReason.NO_MEMBER_GRAPH)
+    assert identification == UnidentifiedEffect(
+        reason=UnidentifiedReason.NO_MEMBER_GRAPH
+    )
 
 
 def test_graph_whose_directed_edges_form_a_cycle_leaves_the_effect_unidentified():
     identification = identify(directed_cycle(), {"C"}, cause="A", effect="B")
 
-    assert identification == UnidentifiedEffect(UnidentifiedReason.NO_MEMBER_GRAPH)
+    assert identification == UnidentifiedEffect(
+        reason=UnidentifiedReason.NO_MEMBER_GRAPH
+    )
+
+
+def test_too_many_member_graphs_leave_the_effect_unidentified():
+    graph = undirected_chain(3)
+    graph.maximum_member_graphs = len(graph.nodes()) - 1
+
+    identification = identify(graph, {"N1", "N2"}, cause="N0", effect="N3")
+
+    assert identification == UnidentifiedEffect(
+        reason=UnidentifiedReason.TOO_MANY_MEMBER_GRAPHS
+    )
 
 
 # %% what an identification offers to adjust for
@@ -258,7 +283,7 @@ def test_graph_whose_directed_edges_form_a_cycle_leaves_the_effect_unidentified(
 def test_identified_effect_offers_its_one_set():
     graph = confounded()
     adjustment = adjustment_of(graph, {"Z"})
-    identification = IdentifiedEffect(adjustment)
+    identification = IdentifiedEffect(adjustment=adjustment)
 
     assert (
         identification.candidate_adjustments,
@@ -282,7 +307,7 @@ def test_partially_identified_effect_offers_every_parent_set():
 
 
 def test_unidentified_effect_offers_nothing():
-    identification = UnidentifiedEffect(UnidentifiedReason.NO_MEMBER_GRAPH)
+    identification = UnidentifiedEffect(reason=UnidentifiedReason.NO_MEMBER_GRAPH)
 
     assert (
         identification.candidate_adjustments,
@@ -298,8 +323,10 @@ def test_declared_mediator_is_refused():
     graph = mediated()
 
     with pytest.raises(InvalidAdjustmentSet) as refusal:
-        AdjustmentSelector(graph).check_declared(
-            graph.node("X"), graph.node("Y"), adjustment_of(graph, {"M"})
+        AdjustmentSelector(graph=graph).check_declared(
+            cause=graph.node(name="X"),
+            effect=graph.node(name="Y"),
+            declared=adjustment_of(graph, {"M"}),
         )
 
     assert refusal.value.reason is InvalidAdjustmentReason.CONTAINS_FORBIDDEN_NODE
@@ -308,11 +335,13 @@ def test_declared_mediator_is_refused():
 def test_declared_confounder_is_accepted():
     graph = confounded()
 
-    identification = AdjustmentSelector(graph).check_declared(
-        graph.node("X"), graph.node("Y"), adjustment_of(graph, {"Z"})
+    identification = AdjustmentSelector(graph=graph).check_declared(
+        cause=graph.node(name="X"),
+        effect=graph.node(name="Y"),
+        declared=adjustment_of(graph, {"Z"}),
     )
 
-    assert identification == IdentifiedEffect(adjustment_of(graph, {"Z"}))
+    assert identification == IdentifiedEffect(adjustment=adjustment_of(graph, {"Z"}))
 
 
 # %% what to do with a declared adjustment set
@@ -337,14 +366,14 @@ def test_a_repair_keeps_a_declared_set_as_far_as_the_graph_allows(
     graph: CausalGraph, declared: set[str], eligible: set[str], kept: set[str]
 ):
     identification = InvalidDeclaredAdjustmentRepair().identify(
-        AdjustmentSelector(graph),
-        graph.node("X"),
-        graph.node("Y"),
-        adjustment_of(graph, declared),
-        set(nodes_of(graph, eligible)),
+        selector=AdjustmentSelector(graph=graph),
+        cause=graph.node(name="X"),
+        effect=graph.node(name="Y"),
+        declared=adjustment_of(graph, declared),
+        eligible=set(nodes_of(graph, eligible)),
     )
 
-    assert identification == IdentifiedEffect(adjustment_of(graph, kept))
+    assert identification == IdentifiedEffect(adjustment=adjustment_of(graph, kept))
 
 
 def test_a_repair_ranks_its_valid_sets_from_one_discretization(
@@ -358,12 +387,12 @@ def test_a_repair_ranks_its_valid_sets_from_one_discretization(
     discretizer = FitCountingDiscretizer()
 
     InvalidDeclaredAdjustmentRepair().identify(
-        AdjustmentSelector(graph, discretizer=discretizer),
-        graph.node("X"),
-        graph.node("Y"),
-        AdjustmentSet(),
-        set(nodes_of(graph, {"A", "B"})),
-        two_step_back_door_rows,
+        selector=AdjustmentSelector(graph=graph, discretizer=discretizer),
+        cause=graph.node(name="X"),
+        effect=graph.node(name="Y"),
+        declared=AdjustmentSet(),
+        eligible=set(nodes_of(graph, {"A", "B"})),
+        training_rows=two_step_back_door_rows,
     )
 
     assert discretizer.fit_count == 1
@@ -379,11 +408,11 @@ def test_a_refusal_raises_for_an_invalid_declared_set():
 
     with pytest.raises(InvalidAdjustmentSet):
         InvalidDeclaredAdjustmentRefusal().identify(
-            AdjustmentSelector(graph),
-            graph.node("X"),
-            graph.node("Y"),
-            adjustment_of(graph, {"M"}),
-            set(nodes_of(graph, {"M"})),
+            selector=AdjustmentSelector(graph=graph),
+            cause=graph.node(name="X"),
+            effect=graph.node(name="Y"),
+            declared=adjustment_of(graph, {"M"}),
+            eligible=set(nodes_of(graph, {"M"})),
         )
 
 

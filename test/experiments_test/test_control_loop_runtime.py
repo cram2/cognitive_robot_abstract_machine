@@ -9,7 +9,7 @@ from experiments.control_loop_experiments.control_loop_profiler import (
 # %% owners whose profiled method is inherited
 
 
-@dataclass
+@dataclass(kw_only=True)
 class ProfiledMethodOwner:
     """
     Defines the method a profiled phase is measured on.
@@ -19,7 +19,7 @@ class ProfiledMethodOwner:
         return "measured"
 
 
-@dataclass
+@dataclass(kw_only=True)
 class InheritingProfiledMethodOwner(ProfiledMethodOwner):
     """
     Takes the profiled method over from its base class instead of defining it.
@@ -59,7 +59,9 @@ class TestProfilerInstallation:
         again, so that profiling never turns an inherited method into an own one.
         """
         definition = PhaseDefinition(
-            InheritingProfiledMethodOwner, "measured", "control_cycle"
+            owner=InheritingProfiledMethodOwner,
+            method_name="measured",
+            phase_name="control_cycle",
         )
         profiler = ControlLoopProfiler(
             scenario_name="inherited",

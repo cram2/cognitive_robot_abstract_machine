@@ -8,9 +8,8 @@ pipeline's CAS on the tick thread or in a thread of their own.
 from __future__ import annotations
 
 # %% Imports
-
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from cramph.composites import ControlStructureNodeRunningItsChildrenInTurn, Sequence
 from cramph.context import ContextExtension
@@ -259,7 +258,7 @@ class AnnotatorNode(
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class ThreadedAnnotatorNode(AnnotatorNode, ThreadedNode, ABC):
+class ThreadedAnnotatorNode(AnnotatorNode, ThreadedNode[CAS], ABC):
     """
     Annotates the CAS of its start in a thread of its own, observing unknown until that
     returned, so a slow annotator does not hold up the ticks.
@@ -268,21 +267,11 @@ class ThreadedAnnotatorNode(AnnotatorNode, ThreadedNode, ABC):
     which a later CAS of its pipeline replaced, and its outcome is discarded.
     """
 
-    _started_cas: CAS | None = field(default=None, init=False, repr=False)
-    """
-    The CAS of this node's pipeline when this node last started.
-    """
+    def capture_work_input(self) -> CAS:
+        return self.cas
 
-    def on_start(self) -> None:
-        """
-        Take the CAS of this node's pipeline, then start :meth:`run`, see
-        :meth:`~cramph.threaded_nodes.ThreadedNode.on_start`.
-        """
-        self._started_cas = self.cas
-        super().on_start()
-
-    def run(self) -> bool:
-        return self.annotate(cas=self._started_cas)
+    def run(self, *, work_input: CAS) -> bool:
+        return self.annotate(cas=work_input)
 
     def on_tick(self) -> ObservationStateValue:
         """

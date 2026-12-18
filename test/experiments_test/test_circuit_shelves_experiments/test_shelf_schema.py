@@ -18,7 +18,7 @@ from experiments.shelf_generation_experiments.shelf_schema import (
     RelationalCircuitExperimentShelfLayer,
 )
 from experiments.shelf_generation_experiments.utils import MeshCandidate, ObjectType
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.utils import create_engine
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
@@ -69,15 +69,15 @@ def close_and_oversized_book_candidates(
         )
     return (
         MeshCandidate(
-            tmp_path,
-            "close_match",
-            ObjectType.BOOK,
+            scene_directory=tmp_path,
+            source_id="close_match",
+            object_type=ObjectType.BOOK,
             scale=Scale(x=0.05, y=0.1, z=0.2),
         ),
         MeshCandidate(
-            tmp_path,
-            "oversized",
-            ObjectType.BOOK,
+            scene_directory=tmp_path,
+            source_id="oversized",
+            object_type=ObjectType.BOOK,
             scale=Scale(x=0.25, y=0.6, z=1.5),
         ),
     )
@@ -167,7 +167,11 @@ def test_shelf_mounts_at_the_origin_of_the_parent_it_is_given(
     """
     shelf = _make_shelf()
     shelf.source_ids = [
-        MeshCandidate(chair_mesh_directory, "chair_src", ObjectType.BOOK)
+        MeshCandidate(
+            scene_directory=chair_mesh_directory,
+            source_id="chair_src",
+            object_type=ObjectType.BOOK,
+        )
     ]
 
     world = World()
@@ -201,7 +205,7 @@ def test_content_frame_yaw_adds_the_offset_to_the_shelfs_own_yaw() -> None:
     offset_degrees = 30.0
 
     content_frame_yaw = RelationalCircuitExperimentShelf.content_frame_yaw(
-        shelf_yaw_radians, offset_degrees=offset_degrees
+        shelf_yaw_radians=shelf_yaw_radians, offset_degrees=offset_degrees
     )
 
     assert content_frame_yaw == pytest.approx(
@@ -235,12 +239,12 @@ def test_theme_dominant_type_survives_a_database_round_trip() -> None:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(bind=engine)
     session = Session(engine)
-    session.add(to_dao(shelf))
+    session.add(to_data_access_object(source_object=shelf))
     session.commit()
     session.expunge_all()
 
     [stored] = session.query(RelationalCircuitExperimentShelfDAO).all()
-    restored = stored.from_dao()
+    restored = stored.from_data_access_object()
 
     assert restored.theme_dominant_type is ObjectType.BOOK
     assert [layer.theme_dominant_type for layer in restored.layers] == [ObjectType.BOOK]
@@ -281,8 +285,10 @@ def test_the_corpus_interior_matches_the_shelfs_learned_dimensions() -> None:
     wide = _make_shelf(scale=Scale(x=0.40, y=1.43, z=1.5))
 
     corpus_wall_thickness = 0.03
-    narrow_footprint = narrow.corpus_footprint(corpus_wall_thickness)
-    wide_footprint = wide.corpus_footprint(corpus_wall_thickness)
+    narrow_footprint = narrow.corpus_footprint(
+        corpus_wall_thickness=corpus_wall_thickness
+    )
+    wide_footprint = wide.corpus_footprint(corpus_wall_thickness=corpus_wall_thickness)
     assert narrow_footprint.y == pytest.approx(
         0.62 + 2 * corpus_wall_thickness, abs=1e-6
     )
@@ -396,9 +402,9 @@ def test_an_object_on_the_shelfs_top_is_not_rejected_for_lack_of_headroom(
     shelf = _make_shelf(relative_heights=(1.0,), scale=Scale(x=0.4, y=0.8, z=1.0))
     shelf.source_ids = [
         MeshCandidate(
-            chair_mesh_directory,
-            "chair_src",
-            ObjectType.BOOK,
+            scene_directory=chair_mesh_directory,
+            source_id="chair_src",
+            object_type=ObjectType.BOOK,
             scale=Scale(x=0.05, y=0.1, z=0.2),
         )
     ]
@@ -436,7 +442,7 @@ def test_a_shelf_without_mesh_candidates_matches_no_meshes() -> None:
     shelf = _make_shelf(relative_heights=(0.3, 1.0))
     shelf.source_ids = None
 
-    matches = shelf.match_meshes(shelf.layers_with_geometry())
+    matches = shelf.match_meshes(layers=shelf.layers_with_geometry())
 
     assert matches == {layer_index: {} for layer_index in range(len(shelf.layers))}
 

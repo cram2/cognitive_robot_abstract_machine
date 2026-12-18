@@ -8,7 +8,11 @@ import numpy as np
 import pytest
 
 from krrood.entity_query_language.factories import a, an
-from krrood.parametrization.parameterizer import UnderspecifiedParameters
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
+from krrood.parametrization.parameterizer import (
+    RandomVariableGeneration,
+    UnderspecifiedParameters,
+)
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Cup, Pot
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.world_entity import Body
@@ -36,7 +40,12 @@ def test_underspecified_query_has_exactly_one_mass_variable():
     would catch the change first.
     """
     query = a(Cup)(root=a(Body)(inertial=an(Inertial)(mass=...)))
-    parameters = UnderspecifiedParameters(statement=query)
+    parameters = UnderspecifiedParameters(
+        statement=query,
+        field_generation=RandomVariableGeneration(
+            unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
+        ),
+    )
     assert len(parameters.variables) == 1
 
 
@@ -49,8 +58,12 @@ def mass_distributions():
     Familiar mass distributions for twenty cups and twenty pots.
     """
     return [
-        MassDistribution(Cup, mean=0.25, standard_deviation=0.03, number_of_samples=20),
-        MassDistribution(Pot, mean=2.50, standard_deviation=0.20, number_of_samples=20),
+        MassDistribution(
+            object_class=Cup, mean=0.25, standard_deviation=0.03, number_of_samples=20
+        ),
+        MassDistribution(
+            object_class=Pot, mean=2.50, standard_deviation=0.20, number_of_samples=20
+        ),
     ]
 
 
@@ -107,10 +120,10 @@ def test_generated_objects_flow_into_the_confidence_model_unchanged(mass_distrib
     """
     np.random.seed(0)
     generated = generate_familiar_objects(mass_distributions)
-    model = ConfidenceModel.fit_from_instances(generated)
+    model = ConfidenceModel.fit_from_instances(instances=generated)
 
     familiar_probe = Cup(root=Body(inertial=Inertial(mass=0.25)))
     outlier_probe = Cup(root=Body(inertial=Inertial(mass=50.0)))
 
-    assert model.is_familiar(familiar_probe)
-    assert not model.is_familiar(outlier_probe)
+    assert model.is_familiar(instance=familiar_probe)
+    assert not model.is_familiar(instance=outlier_probe)

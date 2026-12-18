@@ -9,7 +9,12 @@ from __future__ import annotations
 import functools
 from dataclasses import dataclass, field
 
-from typing_extensions import Any, Callable
+from typing_extensions import TYPE_CHECKING, Any, Callable
+
+if TYPE_CHECKING:
+    from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
+        Layer,
+    )
 
 # %% cache
 
@@ -71,6 +76,27 @@ class QueryCache:
         """
         return self.results[QueryCacheKey.from_query(query=query, layer=layer)]
 
+    known_rows: dict[int, Any] = field(default_factory=dict)
+    """
+    Whether the value of every node of a layer is known in every row, by the :func:`id`
+    of the layer, for the layers that integrated an unknown value out in this pass.
+    """
+
+    def record_known_rows(self, *, layer: Any, known: Any) -> None:
+        """
+        :param layer: A layer evaluated in this pass.
+        :param known: Whether the value of every node of the layer is known in every
+            row, shape (#events, 1) or (#events, #nodes).
+        """
+        self.known_rows[id(layer)] = known
+
+    def read_result(self, *, key: QueryCacheKey) -> Any:
+        """
+        :param key: Which query, evaluated for which layer in this pass, is read.
+        :return: Its result, kept for every later read.
+        """
+        return self.results[key]
+
     def stored_result(self, *, key: QueryCacheKey, result: Any) -> Any:
         """
         :param key: Which query, evaluated for which layer, gave the result.
@@ -78,6 +104,54 @@ class QueryCache:
         :return: What the pass stores and returns as the result, the result itself; a
             cache that changes results on their way up the circuit overrides it.
         """
+        return result
+
+
+@dataclass(kw_only=True)
+class ReleasingQueryCache(QueryCache):
+    """
+    The results of a pass in which a layer's result is read only by its parent layers,
+    each once: a result is dropped once every parent of its layer has read it, so that
+    a pass holds only the results its remaining layers still need.
+
+    .. warning::
+        A result read after the pass, or by a layer that is not its parent, is computed
+        again.
+    """
+
+    parents: dict[int, int]
+    """
+    The number of parent layers of every layer of the circuit, by the :func:`id` of the
+    layer.
+    """
+
+    reads: dict[QueryCacheKey, int] = field(default_factory=dict)
+    """
+    How often every kept result was read so far.
+    """
+
+    @classmethod
+    def from_root(cls, *, root: Layer) -> ReleasingQueryCache:
+        """
+        :param root: The root layer of the circuit the pass evaluates.
+        :return: An empty cache that counts the parents of every layer of the circuit.
+        """
+        parents: dict[int, int] = {}
+        for layer in root.all_layers():
+            for child_layer in layer.child_layers:
+                parents[id(child_layer)] = parents.get(id(child_layer), 0) + 1
+        return cls(parents=parents)
+
+    def read_result(self, *, key: QueryCacheKey) -> Any:
+        """
+        :meth:`QueryCache.read_result`, which drops the result once every parent of its
+        layer, or the caller of the root, has read it.
+        """
+        result = self.results[key]
+        self.reads[key] = self.reads.get(key, 0) + 1
+        if self.reads[key] >= max(self.parents.get(key.layer_id, 0), 1):
+            del self.results[key]
+            del self.reads[key]
         return result
 
 
@@ -107,6 +181,6 @@ def memoized(method: Callable) -> Callable:
             cache.results[key] = cache.stored_result(
                 key=key, result=method(self, *args, cache=cache, **kwargs)
             )
-        return cache.results[key]
+        return cache.read_result(key=key)
 
     return wrapper

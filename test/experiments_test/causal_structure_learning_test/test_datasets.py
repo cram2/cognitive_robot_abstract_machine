@@ -5,6 +5,8 @@ noisy-or mechanism, scaling, tiers and sortability.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -15,16 +17,24 @@ from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
 
 from krrood.probabilistic_models.seed_sequence import ComparableSeedSequence
 
+from experiments.causal_structure_learning.exceptions import (
+    DeterministicNodesNeedRandomContinuousGraphs,
+    RegimesNeedRandomDiscreteGraphs,
+    TooFewNodesWithParents,
+)
 from experiments.causal_structure_learning.datasets import (
     Dataset,
     DatasetGenerator,
     DatasetSpecification,
     Mechanism,
 )
+from experiments.causal_structure_learning.networks import BayesianNetworkName
 from experiments.causal_structure_learning.structural_causal_models import (
+    CategoricalMechanism,
     LinearMechanism,
     NoiseDistribution,
     NoisyOrMechanism,
+    RegimeMechanism,
     StructuralCausalModel,
 )
 
@@ -173,3 +183,256 @@ def test_two_nodes_tie_in_their_coefficient_of_determination():
     dataset.all_rows = dataset.all_rows[["A", "B"]]
 
     assert dataset.coefficient_of_determination_sortability() == 0.5
+
+
+# %% several regimes
+
+
+def regime_dataset() -> Dataset:
+    """
+    :return: A categorical dataset of 8 nodes drawn from three regimes.
+    """
+    return DatasetGenerator().dataset(
+        specification=DatasetSpecification(
+            mechanism=Mechanism.CATEGORICAL,
+            node_count=8,
+            hidden_count=0,
+            sample_count=600,
+            seed_sequence=ComparableSeedSequence(entropy=(3,)),
+            regime_count=3,
+        )
+    )
+
+
+def test_the_regime_is_a_column_whose_children_change_their_mechanism():
+    dataset = regime_dataset()
+    regime = DatasetSpecification.context_name
+    children = [
+        child for parent, child in dataset.model.graph.directed if parent == regime
+    ]
+
+    assert (
+        sorted(dataset.rows[regime].unique().tolist()),
+        1 <= len(children) <= 2,
+        all(
+            isinstance(dataset.model.mechanisms[child], RegimeMechanism)
+            for child in children
+        ),
+    ) == ([0, 1, 2], True, True)
+
+
+def test_pooled_rows_hide_the_regime():
+    dataset = regime_dataset().hiding_context()
+
+    assert DatasetSpecification.context_name not in dataset.rows.columns
+
+
+def test_a_continuous_mechanism_has_no_regimes():
+    with pytest.raises(RegimesNeedRandomDiscreteGraphs):
+        DatasetGenerator().dataset(
+            specification=DatasetSpecification(
+                mechanism=Mechanism.LINEAR_GAUSSIAN,
+                node_count=5,
+                hidden_count=0,
+                sample_count=100,
+                seed_sequence=ComparableSeedSequence(entropy=(0,)),
+                regime_count=2,
+            )
+        )
+
+
+def test_a_network_has_no_regimes():
+    with pytest.raises(RegimesNeedRandomDiscreteGraphs):
+        DatasetGenerator().model(
+            specification=DatasetSpecification(
+                mechanism=Mechanism.CATEGORICAL,
+                node_count=None,
+                network=BayesianNetworkName.ASIA,
+                hidden_count=0,
+                sample_count=100,
+                seed_sequence=ComparableSeedSequence(entropy=(0,)),
+                regime_count=3,
+            )
+        )
+
+
+def test_the_regime_is_not_among_the_nodes_no_edge_touches():
+    assert (
+        DatasetSpecification.context_name not in regime_dataset().model.graph.isolated
+    )
+
+
+def test_each_regime_follows_its_own_mechanism():
+    """
+    In the first regime the node is always off, in the second always on, whatever its
+    other parent.
+    """
+    mechanism = RegimeMechanism(
+        parents=["X", "R"],
+        mechanisms=[
+            CategoricalMechanism(parents=["X"], table=np.array([[1.0, 0.0]] * 2)),
+            CategoricalMechanism(parents=["X"], table=np.array([[0.0, 1.0]] * 2)),
+        ],
+    )
+
+    probabilities = mechanism.probabilities(
+        parent_values=[np.array([0, 1, 0, 1]), np.array([0, 0, 1, 1])]
+    )
+
+    assert probabilities.tolist() == [[1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.0, 1.0]]
+
+
+# %% deterministic nodes
+
+
+def deterministic_specification(
+    *, mechanism: Mechanism, deterministic_count: int
+) -> DatasetSpecification:
+    """
+    :return: A dataset of 8 nodes without hidden ones, some deterministic.
+    """
+    return DatasetSpecification(
+        mechanism=mechanism,
+        node_count=8,
+        hidden_count=0,
+        sample_count=200,
+        seed_sequence=ComparableSeedSequence(entropy=(3,)),
+        deterministic_count=deterministic_count,
+    )
+
+
+@pytest.mark.parametrize(
+    "mechanism", [Mechanism.LINEAR_NON_GAUSSIAN, Mechanism.NONLINEAR_ADDITIVE]
+)
+def test_deterministic_nodes_keep_a_graph_with_enough_parents_and_lose_their_noise(
+    mechanism: Mechanism,
+):
+    """
+    The graph drawn without deterministic nodes has enough nodes with parents for two,
+    so it is not drawn again.
+    """
+    generator = DatasetGenerator()
+    noisy = generator.model(
+        specification=deterministic_specification(
+            mechanism=mechanism, deterministic_count=0
+        )
+    )
+    specification = deterministic_specification(
+        mechanism=mechanism, deterministic_count=2
+    )
+    deterministic = generator.model(specification=specification)
+    changed = {
+        name
+        for name in noisy.mechanisms
+        if deterministic.mechanisms[name] != noisy.mechanisms[name]
+    }
+
+    assert deterministic.graph == noisy.graph
+    assert {name: deterministic.mechanisms[name] for name in changed} == {
+        name: replace(noisy.mechanisms[name], noise=NoiseDistribution.ABSENT)
+        for name in changed
+    }
+    assert len(changed) == specification.deterministic_count
+
+
+def test_a_node_without_noise_is_the_sum_of_its_parents_terms():
+    rows = DatasetGenerator().dataset(
+        specification=deterministic_specification(
+            mechanism=Mechanism.LINEAR_GAUSSIAN, deterministic_count=1
+        )
+    )
+    name, mechanism = next(
+        (name, mechanism)
+        for name, mechanism in rows.model.mechanisms.items()
+        if mechanism.noise is NoiseDistribution.ABSENT
+    )
+
+    expected = sum(
+        weight * rows.all_rows[parent]
+        for weight, parent in zip(mechanism.weights, mechanism.parents)
+    )
+
+    np.testing.assert_allclose(rows.all_rows[name], expected)
+
+
+def test_a_discrete_mechanism_has_no_deterministic_nodes():
+    with pytest.raises(DeterministicNodesNeedRandomContinuousGraphs):
+        DatasetGenerator().model(
+            specification=deterministic_specification(
+                mechanism=Mechanism.NOISY_OR, deterministic_count=1
+            )
+        )
+
+
+def test_a_node_without_noise_is_determined_by_the_others():
+    dataset = DatasetGenerator().dataset(
+        specification=deterministic_specification(
+            mechanism=Mechanism.LINEAR_GAUSSIAN, deterministic_count=1
+        )
+    )
+    determined = next(
+        name
+        for name, mechanism in dataset.model.mechanisms.items()
+        if mechanism.noise is NoiseDistribution.ABSENT
+    )
+
+    coefficients = dataset.coefficients_of_determination()
+
+    assert coefficients[dataset.model.graph.names.index(determined)] == pytest.approx(
+        1.0
+    )
+
+
+def test_the_coefficients_of_determination_follow_the_precision_matrix():
+    dataset = DatasetGenerator().dataset(
+        specification=specification_of(Mechanism.LINEAR_GAUSSIAN, hidden_count=0)
+    )
+    precision = np.linalg.inv(
+        np.corrcoef(dataset.all_rows[dataset.model.graph.names].to_numpy().T)
+    )
+
+    np.testing.assert_allclose(
+        dataset.coefficients_of_determination(), 1.0 - 1.0 / np.diag(precision)
+    )
+
+
+def test_a_graph_with_too_few_nodes_with_parents_is_drawn_again():
+    """
+    The first graph of this seed has one node with parents, too few for two
+    deterministic nodes.
+    """
+    specification = DatasetSpecification(
+        mechanism=Mechanism.LINEAR_GAUSSIAN,
+        node_count=6,
+        hidden_count=0,
+        sample_count=1000,
+        seed_sequence=ComparableSeedSequence(entropy=(6,)),
+        deterministic_count=2,
+    )
+
+    model = DatasetGenerator().model(specification=specification)
+
+    assert (
+        len(
+            [
+                name
+                for name, mechanism in model.mechanisms.items()
+                if mechanism.noise is NoiseDistribution.ABSENT
+            ]
+        )
+        == specification.deterministic_count
+    )
+
+
+def test_no_graph_with_enough_nodes_with_parents_raises():
+    with pytest.raises(TooFewNodesWithParents):
+        DatasetGenerator(maximum_graph_attempts=1).model(
+            specification=DatasetSpecification(
+                mechanism=Mechanism.LINEAR_GAUSSIAN,
+                node_count=6,
+                hidden_count=0,
+                sample_count=1000,
+                seed_sequence=ComparableSeedSequence(entropy=(6,)),
+                deterministic_count=2,
+            )
+        )

@@ -36,6 +36,7 @@ from krrood.entity_query_language.operators.core_logical_operators import Not
 from krrood.entity_query_language.operators.logical_quantifiers import Exists, ForAll
 from krrood.entity_query_language.verbalization import _example_domain as example_domain
 from krrood.entity_query_language.verbalization.pipeline import verbalize_expression
+from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 
 #: Every package this harness scans for ``>>>`` doctest examples.
 _SCANNED_PACKAGES = [verbalization_package, testing_package, parametrization_package]
@@ -73,6 +74,7 @@ _GLOBS.update(
     Exists=Exists,
     ForAll=ForAll,
     datetime=datetime,
+    ProbabilisticBackend=ProbabilisticBackend,
 )
 # The example-domain classes (defined in that module, not imported into it).
 _GLOBS.update(

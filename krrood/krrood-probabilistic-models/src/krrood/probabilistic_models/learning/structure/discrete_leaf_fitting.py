@@ -21,6 +21,11 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
     leaf,
 )
 from krrood.probabilistic_models.utils import MissingDict
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    HostSampleValues,
+    StateIndices,
+    StateValues,
+)
 
 
 # %% discrete leaves
@@ -40,11 +45,11 @@ class DiscreteLeafFitting:
     """
 
     def smoothed_frequencies(
-        self, *, keys: list[int], counts: npt.NDArray[np.int64]
+        self, *, keys: list[int], counts: StateValues
     ) -> MissingDict:
         """
         :param keys: The key of every state in the probability table of a distribution.
-        :param counts: How often every state occurs.
+        :param counts: How often every state occurs, counting every row by its weight.
         :return: The smoothed frequency of every state, leaving out the states whose
             frequency is zero.
         """
@@ -63,12 +68,14 @@ class DiscreteLeafFitting:
         *,
         circuit: ProbabilisticCircuit,
         variable: Symbolic,
-        indices: npt.NDArray[np.int64],
+        indices: StateIndices,
+        weights: HostSampleValues | None = None,
     ) -> Unit:
         """
         :param circuit: The circuit the leaf is added to.
         :param variable: The variable of the leaf.
         :param indices: The position in the domain of every value.
+        :param weights: The weight of every value, one each if ``None``.
         :return: The leaf of the smoothed frequencies of the domain elements.
         """
         simple_sets = variable.domain.simple_sets
@@ -76,8 +83,10 @@ class DiscreteLeafFitting:
             SymbolicDistribution(
                 variable=variable,
                 probabilities=self.smoothed_frequencies(
-                    keys=[hash(simple_set) for simple_set in simple_sets],
-                    counts=np.bincount(indices, minlength=len(simple_sets)),
+                    keys=[simple_set.element_index for simple_set in simple_sets],
+                    counts=np.bincount(
+                        indices, weights=weights, minlength=len(simple_sets)
+                    ),
                 ),
             ),
             circuit,
@@ -88,8 +97,9 @@ class DiscreteLeafFitting:
         *,
         circuit: ProbabilisticCircuit,
         variable: Integer,
-        values: npt.NDArray[np.float64],
+        values: HostSampleValues,
         candidates: npt.NDArray[np.float64],
+        weights: HostSampleValues | None = None,
     ) -> Unit:
         """
         :param circuit: The circuit the leaf is added to.
@@ -97,6 +107,7 @@ class DiscreteLeafFitting:
         :param values: The values of the variable.
         :param candidates: The sorted values that can get a probability, every one of
             the values among them.
+        :param weights: The weight of every value, one each if ``None``.
         :return: The leaf of the smoothed frequencies of the candidates.
         """
         return leaf(
@@ -105,7 +116,9 @@ class DiscreteLeafFitting:
                 probabilities=self.smoothed_frequencies(
                     keys=[int(candidate) for candidate in candidates],
                     counts=np.bincount(
-                        np.searchsorted(candidates, values), minlength=len(candidates)
+                        np.searchsorted(candidates, values),
+                        weights=weights,
+                        minlength=len(candidates),
                     ),
                 ),
             ),

@@ -31,6 +31,7 @@ from krrood_spatial_math.spatial_types import (
     Pose3Dimensional,
     ScrewAxis,
 )
+from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     Connection6DoF,
@@ -749,6 +750,36 @@ def test_a_simulated_body_weighs_what_its_inertial_says_not_what_its_shapes_woul
         simulation.stop_simulation()
 
     assert simulated_mass == pytest.approx(link.inertial.mass)
+
+
+def test_a_simulated_body_without_an_inertial_weighs_what_its_annotations_density_says():
+    """
+    A body that states no inertial weighs the middle of its annotation's measured mass
+    density times its volume, here milk's.
+    """
+    world = World()
+    with world.modify_world():
+        root = Body(name=PrefixedName(name="root"))
+        world.add_body(body=root)
+        carton = Body(
+            name=PrefixedName(name="carton"),
+            collision=ShapeCollection(shapes=[Box(scale=Scale(x=0.07, y=0.07, z=0.2))]),
+        )
+        world.add_kinematic_structure_entity(kinematic_structure_entity=carton)
+        world.add_connection(connection=FixedConnection(parent=root, child=carton))
+        milk = Milk(root=carton)
+        world.add_semantic_annotation(semantic_annotation=milk)
+
+    simulation = MujocoSim(world=world, headless=True)
+    simulation.start_stepped_simulation()
+    try:
+        simulated_mass = simulation.simulator._mj_model.body("carton").mass[0]
+    finally:
+        simulation.stop_simulation()
+
+    assert simulated_mass == pytest.approx(
+        milk.mass_density.value.center() * carton.collision[0].volume
+    )
 
 
 def test_builder_keeps_a_visual_only_geom_contactless_despite_its_bitmasks(tmp_path):
@@ -2016,6 +2047,49 @@ def test_a_textured_mesh_written_as_glb_keeps_its_texture(tmp_path):
 
     [texture] = builder.spec.textures
     assert Image.open(texture.file).convert("RGB").getpixel((0, 0)) == texture_color
+
+
+def test_textured_glb_meshes_in_one_directory_each_keep_their_own_texture(tmp_path):
+    """
+    Two GLB meshes whose materials have no name, lying in one directory, are each
+    textured with their own image in the scene MuJoCo loads.
+    """
+    texture_colors = {"milk_carton": (250, 250, 250), "cereal_box": (200, 120, 0)}
+    shared_directory = tmp_path / "objects"
+    shared_directory.mkdir()
+    world = World()
+    with world.modify_world():
+        root = Body(name=PrefixedName(name="root"))
+        world.add_body(body=root)
+        for mesh_name, texture_color in texture_colors.items():
+            written_file = _textured_tetrahedron_as_glb(
+                tmp_path, texture_color=texture_color
+            )
+            glb_file = shared_directory / f"{mesh_name}.{MeshFileFormat.GLB}"
+            os.replace(written_file, glb_file)
+            body = Body(
+                name=PrefixedName(name=mesh_name),
+                visual=ShapeCollection(
+                    shapes=[Mesh(filename=str(glb_file), scale=Scale(x=1, y=1, z=1))]
+                ),
+            )
+            world.add_kinematic_structure_entity(kinematic_structure_entity=body)
+            world.add_connection(connection=FixedConnection(parent=root, child=body))
+    builder = MujocoBuilder()
+    scene_file = tmp_path / "scene.xml"
+
+    builder.build_world(world=world, file_path=str(scene_file))
+
+    model = mujoco.MjModel.from_xml_path(str(scene_file))
+    rendered_colors = {}
+    for mesh_name in texture_colors:
+        [geom] = builder.spec.body(mesh_name).geoms
+        texture_id = model.mat_texid[model.material(geom.material).id][
+            mujoco.mjtTextureRole.mjTEXROLE_RGB
+        ]
+        texture_pixels = model.tex_data[model.tex_adr[texture_id] :]
+        rendered_colors[mesh_name] = tuple(int(value) for value in texture_pixels[:3])
+    assert rendered_colors == texture_colors
 
 
 # %% stepped simulation

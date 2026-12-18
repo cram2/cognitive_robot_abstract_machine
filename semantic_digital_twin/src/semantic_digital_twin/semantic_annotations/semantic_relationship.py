@@ -140,6 +140,27 @@ class HasSemanticRelationships(SemanticAnnotation, Mixin):
         [match] = matches
         return match
 
+    def _field_holding_entity(
+        self, *, entity: Any, relationship_type: type[IsSemanticRelationship]
+    ) -> WrappedField | None:
+        """
+        :param entity: The entity this annotation may be related to.
+        :param relationship_type: The kind of relationship.
+        :return: The first field of ``relationship_type`` that holds ``entity``, as its
+            value or as an element of its list. ``None`` when no field holds it.
+        """
+        for wrapped_field in self.semantic_relationship_fields(
+            relationship_type=relationship_type
+        ):
+            value = getattr(self, wrapped_field.field.name)
+            if wrapped_field.is_many_to_many_relationship:
+                holds_entity = entity in value
+            else:
+                holds_entity = value == entity
+            if holds_entity:
+                return wrapped_field
+        return None
+
     def _store_in_field(self, *, entity: Any, wrapped_field: WrappedField) -> None:
         """
         Put ``entity`` into ``wrapped_field``: appended when the field holds a list,
@@ -149,3 +170,14 @@ class HasSemanticRelationships(SemanticAnnotation, Mixin):
             getattr(self, wrapped_field.field.name).append(entity)
         else:
             setattr(self, wrapped_field.field.name, entity)
+
+    def _remove_from_field(self, *, entity: Any, wrapped_field: WrappedField) -> None:
+        """
+        Take ``entity`` out of ``wrapped_field``.
+
+        A list field drops the element, and any other field is set to ``None``.
+        """
+        if wrapped_field.is_many_to_many_relationship:
+            getattr(self, wrapped_field.field.name).remove(entity)
+        else:
+            setattr(self, wrapped_field.field.name, None)

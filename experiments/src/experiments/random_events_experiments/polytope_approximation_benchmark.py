@@ -57,7 +57,7 @@ def exact_volume(points: npt.NDArray[np.float64]) -> float:
     return ConvexHull(points).volume
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PolytopeApproximationBenchmarkResult(ExperimentResult):
     """
     One measurement of
@@ -162,7 +162,7 @@ def run_benchmark(
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PolytopeApproximationBenchmarkSweep:
     """
     One sweep of :func:`run_benchmark` over a range of point counts, at a fixed
@@ -185,7 +185,10 @@ class PolytopeApproximationBenchmarkSweep:
     """
 
 
-def main():
+def main() -> None:
+    """
+    Print the polytope approximation benchmark for 2- and 3-dimensional polytopes.
+    """
     sweeps = [
         PolytopeApproximationBenchmarkSweep(
             number_of_dimensions=2,
@@ -210,11 +213,11 @@ def main():
                     sweep.min_volume_fraction,
                 )
             )
-    table = ExperimentsTable(results)
+    table = ExperimentsTable(experiments=results)
 
     print(
-        TypstRenderer(table, reported_decimals=4).render_figure(
-            "Timings and approximation quality of inner_box_approximation and "
+        TypstRenderer(experiments_table=table, reported_decimals=4).render_figure(
+            caption="Timings and approximation quality of inner_box_approximation and "
             "outer_box_approximation on convex hulls of random point clouds in 2D "
             "and 3D. min_volume is the minimum-volume threshold passed to both "
             "algorithms. inner_volume_diff and outer_volume_diff are the exact gap "

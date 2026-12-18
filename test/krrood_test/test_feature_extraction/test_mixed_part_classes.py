@@ -14,7 +14,7 @@ from sqlalchemy import select
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a
 from krrood.entity_query_language.query.match import Match
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     SeveralPartClassesError,
     UnknownPartClassError,
@@ -67,11 +67,10 @@ def tools_relation(toolbox_circuit) -> ExchangeableRelation:
 @pytest.fixture
 def two_hammers_and_a_screwdriver() -> Match:
     query = a(Toolbox)(
-        capacity=...,
         tools=[
-            a(Hammer)(mass=..., head_mass=...),
-            a(Hammer)(mass=..., head_mass=...),
-            a(Screwdriver)(mass=..., tip_width=...),
+            a(Hammer),
+            a(Hammer),
+            a(Screwdriver),
         ],
     )
     query.resolve()
@@ -180,7 +179,7 @@ def test_the_template_of_a_relation_with_several_part_classes_is_ambiguous(
 def test_grounding_uses_the_template_of_the_class_of_each_part(
     toolbox_circuit, two_hammers_and_a_screwdriver
 ):
-    grounded = toolbox_circuit.ground(two_hammers_and_a_screwdriver)
+    grounded = toolbox_circuit.ground(query=two_hammers_and_a_screwdriver)
     names = {variable.name for variable in grounded.variables}
     assert grounded.is_valid()
     assert {
@@ -195,22 +194,22 @@ def test_grounding_conditions_the_owner_on_the_counts_of_the_query(
     toolbox_circuit, toolbox_packing, two_hammers_and_a_screwdriver
 ):
     np.random.seed(0)
-    grounded = toolbox_circuit.ground(two_hammers_and_a_screwdriver)
+    grounded = toolbox_circuit.ground(query=two_hammers_and_a_screwdriver)
     capacity = next(
         variable
         for variable in grounded.variables
         if variable.name == "Toolbox.capacity"
     )
-    capacities = grounded.marginal([capacity]).sample(2000)[:, 0]
+    capacities = grounded.marginal(variables=[capacity]).sample(amount=2000)[:, 0]
     assert capacities.min() >= 3 * toolbox_packing.litres_per_tool - 0.05
     assert capacities.max() <= 3 * toolbox_packing.litres_per_tool + 0.15
 
 
 def test_grounding_a_part_of_a_class_never_fitted_raises(toolbox_circuit):
-    query = a(Toolbox)(capacity=..., tools=[a(Wrench)(mass=..., jaw_width=...)])
+    query = a(Toolbox)(tools=[a(Wrench)])
     query.resolve()
     with pytest.raises(UnknownPartClassError):
-        toolbox_circuit.ground(query)
+        toolbox_circuit.ground(query=query)
 
 
 # %% serialization
@@ -223,10 +222,12 @@ def test_a_deserialized_circuit_keeps_the_template_of_every_part_class(
     np.random.seed(0)
     assert {
         variable.name
-        for variable in restored.ground(two_hammers_and_a_screwdriver).variables
+        for variable in restored.ground(query=two_hammers_and_a_screwdriver).variables
     } == {
         variable.name
-        for variable in toolbox_circuit.ground(two_hammers_and_a_screwdriver).variables
+        for variable in toolbox_circuit.ground(
+            query=two_hammers_and_a_screwdriver
+        ).variables
     }
 
 
@@ -240,7 +241,7 @@ def test_a_stored_circuit_loads_back_with_the_template_of_every_part_class(
         RelationalProbabilisticCircuitDAO,
     )
 
-    session.add(to_dao(toolbox_circuit))
+    session.add(to_data_access_object(source_object=toolbox_circuit))
     session.commit()
     session.expire_all()
     loaded = (
@@ -250,7 +251,7 @@ def test_a_stored_circuit_loads_back_with_the_template_of_every_part_class(
             )
         )
         .one()
-        .from_dao()
+        .from_data_access_object()
     )
 
     template = loaded.exchangeable_distribution_templates["tools"]
@@ -266,8 +267,10 @@ def test_a_stored_circuit_loads_back_with_the_template_of_every_part_class(
     np.random.seed(0)
     assert {
         variable.name
-        for variable in loaded.ground(two_hammers_and_a_screwdriver).variables
+        for variable in loaded.ground(query=two_hammers_and_a_screwdriver).variables
     } == {
         variable.name
-        for variable in toolbox_circuit.ground(two_hammers_and_a_screwdriver).variables
+        for variable in toolbox_circuit.ground(
+            query=two_hammers_and_a_screwdriver
+        ).variables
     }
