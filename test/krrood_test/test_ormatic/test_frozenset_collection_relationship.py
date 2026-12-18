@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import configure_mappers, sessionmaker
 
 from krrood.class_diagrams.class_diagram import ClassDiagram
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.helper import get_classes_of_ormatic_interface
 from krrood.ormatic.ormatic import ORMatic
 from krrood.ormatic.utils import create_engine
@@ -75,10 +75,10 @@ def test_frozenset_fields_are_loaded_as_frozensets_of_the_stored_elements(
         tags=frozenset({"red", "round"}),
     )
 
-    dao = to_dao(original)
+    dao = to_data_access_object(source_object=original)
     session.add(dao)
     session.commit()
-    reconstructed = session.scalars(select(type(dao))).one().from_dao()
+    reconstructed = session.scalars(select(type(dao))).one().from_data_access_object()
 
     assert type(reconstructed.members) is frozenset
     assert reconstructed.members == original.members

@@ -10,7 +10,7 @@ import time
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.utils import drop_database
 from semantic_digital_twin.adapters.ros.world_fetcher import fetch_world_from_service
 from semantic_digital_twin.orm.utils import semantic_digital_twin_sessionmaker
@@ -38,7 +38,7 @@ def save_fetched_world() -> None:
 
     hsrb_world = fetch_world_from_service(node)
 
-    dao = to_dao(hsrb_world)
+    dao = to_data_access_object(source_object=hsrb_world)
     session.add(dao)
     session.commit()
 

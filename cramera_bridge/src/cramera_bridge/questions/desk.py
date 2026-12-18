@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 from typing_extensions import Any, Callable, Generic, List, Optional, Sequence, TypeVar
 
-from cramera_protocol.questions import (
+from cramera_bridge.questions.contract import (
     Members,
     PresetCatalog,
     QueryAnswer,

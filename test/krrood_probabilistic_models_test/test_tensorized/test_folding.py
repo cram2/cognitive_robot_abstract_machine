@@ -254,9 +254,10 @@ def test_folded_conditioning(circuit, samples):
     conditioned_samples[:, continuous_column] = point[
         circuit.variables[continuous_column]
     ]
-    conditioned_samples[:, symbolic_column] = hash(
-        point[circuit.variables[symbolic_column]]
-    )
+    symbolic_variable = circuit.variables[symbolic_column]
+    conditioned_samples[:, symbolic_column] = symbolic_variable.domain.element_indices[
+        point[symbolic_variable]
+    ]
     np.testing.assert_allclose(
         folded.distribution.log_likelihood(events=conditioned_samples),
         conditioned.distribution.log_likelihood(events=conditioned_samples),

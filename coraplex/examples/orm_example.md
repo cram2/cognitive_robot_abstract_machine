@@ -114,9 +114,9 @@ The data obtained throughout the plan execution, including robot states, poses, 
 logged into the database once we insert the plan.
 
 ```python
-from krrood.ormatic.data_access_objects.helper import to_dao, get_data_access_object_class
+from krrood.ormatic.data_access_objects.helper import to_data_access_object, get_data_access_object_class
 
-session.add(to_dao(plan))
+session.add(to_data_access_object(source_object=plan))
 session.commit()
 ```
 

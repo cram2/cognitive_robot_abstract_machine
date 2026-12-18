@@ -6,7 +6,7 @@ field typed with one of its parametrizations gives that parametrization a table.
 from __future__ import annotations
 
 from krrood.entity_query_language.factories import an, entity, variable
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.eql_interface import eql_to_sql
 from krrood.ormatic.result_loading import (
     RelationshipLoading,
@@ -28,7 +28,7 @@ def test_a_query_for_a_generic_base_selects_its_subclasses_objects(session, data
     """
     Selecting the objects of a generic base class finds those of a subclass binding it.
     """
-    session.add(to_dao(RoverBase(label="rover")))
+    session.add(to_data_access_object(source_object=RoverBase(label="rover")))
     session.commit()
     base = variable(WheeledBase, domain=None)
 
@@ -44,7 +44,11 @@ def test_a_query_for_a_field_typed_with_a_parametrized_generic_selects_its_objec
     Selecting the objects that a field typed with a parametrization of a generic holds
     finds them.
     """
-    session.add(to_dao(WheeledBaseHolder(base=WheeledBase(label="plain"))))
+    session.add(
+        to_data_access_object(
+            source_object=WheeledBaseHolder(base=WheeledBase(label="plain"))
+        )
+    )
     session.commit()
     holder = variable(WheeledBaseHolder, domain=None)
 
@@ -61,13 +65,13 @@ def test_a_field_typed_with_a_parametrization_round_trips_a_subclass_binding_it(
     that binds that parametrization, and loads it back as that subclass.
     """
     holder = WheeledBaseHolder(base=RoverBase(label="rover"))
-    session.add(to_dao(holder))
+    session.add(to_data_access_object(source_object=holder))
     session.commit()
     session.expunge_all()
     holder_variable = variable(WheeledBaseHolder, domain=None)
 
     [dao] = eql_to_sql(an(entity(holder_variable)), session).evaluate()
-    reconstructed = dao.from_dao()
+    reconstructed = dao.from_data_access_object()
 
     assert (type(reconstructed.base), reconstructed.base.label) == (
         RoverBase,
@@ -84,8 +88,8 @@ def test_a_query_for_a_generic_base_filters_on_a_field_of_its_type_parameter(
     """
     for value in [3, 4]:
         session.add(
-            to_dao(
-                SubClassGenericThatUpdatesGenericTypeToBuiltInType(
+            to_data_access_object(
+                source_object=SubClassGenericThatUpdatesGenericTypeToBuiltInType(
                     attribute_using_generic=value
                 )
             )

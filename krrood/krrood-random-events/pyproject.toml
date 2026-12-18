@@ -12,6 +12,7 @@ dependencies = [
     "sortedcontainers",
     "pybind11",
     "setuptools-scm",
+    "krrood-core==26.11.0",
     "krrood-serialization==26.11.0",
 ]
 description = "Random events and sigma algebras for probabilistic reasoning."
@@ -84,11 +85,13 @@ dependencies = [
     "plotly",
     "typing-extensions",
     "sortedcontainers",
+    "krrood-core",
     "krrood-serialization",
 ]
 
 [dependency-groups]
 workspace = [
+    "krrood-core",
     "krrood-serialization",
 ]
 

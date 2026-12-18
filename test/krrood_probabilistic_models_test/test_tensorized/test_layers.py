@@ -607,12 +607,10 @@ def test_dirac_delta_layer_agrees_with_the_scalar_truncation(
         assert float(log_probabilities[node]) == float(expected)
 
 
-def test_dirac_delta_layer_contains_a_location_an_interval_cannot_hold_exactly(x):
+def test_dirac_delta_layer_contains_its_location_as_a_singleton(x):
     """
-    An interval holds its bounds with less precision than a location, so a singleton
-    built from a location does not hold that location exactly.
-
-    The layer still recognises it, or a circuit gives its own support probability zero.
+    A singleton at a location that is no short binary fraction holds the location of a
+    Dirac delta layer, or a circuit gives its own support probability zero.
     """
     location = 3.427709925174713
     layer = DiracDeltaLayer(
@@ -620,7 +618,6 @@ def test_dirac_delta_layer_contains_a_location_an_interval_cannot_hold_exactly(x
         location=np.array([location]),
         density_cap=np.array([1.0]),
     )
-    assert singleton(location).simple_sets[0].lower != location
     assert layer.probability_of_simple_event_of_nodes(
         event=SimpleEvent.from_data({x: singleton(location)}), variables=SortedSet([x])
     ) == np.array([1.0])

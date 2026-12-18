@@ -39,7 +39,7 @@ from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.executor import Pacer, StatechartExecutor
 from cramph.node import CancelStatechart
 from cramph.nodes_for_testing import NodeFailingOnObservingFalse
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from sqlalchemy import select
 from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.exceptions import CollisionViolatedError
@@ -257,11 +257,13 @@ def test_a_plan_given_up_on_keeps_the_stalled_tasks_in_its_stored_history(
         executor_reaching_out_of_range.execute()
     statechart = executor_reaching_out_of_range.statechart
 
-    coraplex_testing_session.add(to_dao(statechart))
+    coraplex_testing_session.add(to_data_access_object(source_object=statechart))
     coraplex_testing_session.commit()
     coraplex_testing_session.expunge_all()
     statechart_read_back = (
-        coraplex_testing_session.scalars(select(StatechartMappingDAO)).one().from_dao()
+        coraplex_testing_session.scalars(select(StatechartMappingDAO))
+        .one()
+        .from_data_access_object()
     )
     read_back = statechart_read_back.state_history.latest_item.cancellation_error
 

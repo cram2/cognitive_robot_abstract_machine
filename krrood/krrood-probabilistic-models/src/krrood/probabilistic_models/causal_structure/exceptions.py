@@ -14,7 +14,10 @@ if TYPE_CHECKING:
         KnownEdge,
     )
     from krrood.probabilistic_models.causal_structure.graph import GraphEdge, GraphNode
-    from krrood.probabilistic_models.causal_structure.learning import KnowledgeKind
+    from krrood.probabilistic_models.causal_structure.learning import (
+        GraphScore,
+        KnowledgeKind,
+    )
     from krrood.probabilistic_models.causal_structure.identification import (
         AdjustmentSet,
         InvalidAdjustmentReason,
@@ -160,6 +163,45 @@ class EquivalenceClassTooLarge(ProbabilisticModelException):
         )
 
 
+@dataclass(kw_only=True)
+class NeitherDirectedNorBidirectedEdge(ProbabilisticModelException):
+    """
+    Raised when a graph of directed and bidirected edges is given an edge of another
+    kind.
+    """
+
+    edge: GraphEdge
+    """
+    The edge given.
+    """
+
+    def error_message(self) -> str:
+        return f"The edge {self.edge} is neither directed nor bidirected."
+
+    def suggest_correction(self) -> str:
+        return "Give the graph only directed and bidirected edges."
+
+
+@dataclass(kw_only=True)
+class CyclicDirectedEdges(ProbabilisticModelException):
+    """
+    Raised when a graph whose directed edges form a cycle is asked for the directed
+    acyclic graphs it stands for, of which there are none.
+    """
+
+    cycle: list[GraphNode]
+    """
+    The nodes of one cycle, in its order.
+    """
+
+    def error_message(self) -> str:
+        listed = " → ".join(node.name for node in [*self.cycle, self.cycle[0]])
+        return f"The directed edges form the cycle {listed}."
+
+    def suggest_correction(self) -> str:
+        return "Remove one of the cycle's edges."
+
+
 # %% learning a graph
 
 
@@ -188,6 +230,36 @@ class TooFewVariablesToScore(ProbabilisticModelException):
 
     def suggest_correction(self) -> str:
         return "Learn the graph of this table with the Peter-Clark algorithm instead."
+
+
+@dataclass(kw_only=True)
+class UnsupportedScore(ProbabilisticModelException):
+    """
+    Raised when a search that causal-learn runs itself is given a score it does not
+    compute.
+    """
+
+    score: GraphScore
+    """
+    The score given.
+    """
+
+    accepted: frozenset[GraphScore]
+    """
+    The scores the search computes.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"This search, which causal-learn runs itself, cannot compute {self.score}."
+        )
+
+    def suggest_correction(self) -> str:
+        names = ", ".join(sorted(score.name for score in self.accepted))
+        return (
+            f"Give it one of the scores it computes: {names}; or learn by this score "
+            "with greedy equivalence search, which takes any score."
+        )
 
 
 @dataclass(kw_only=True)
@@ -360,6 +432,80 @@ class RequiredEdgesFormACycle(ProbabilisticModelException):
 
     def suggest_correction(self) -> str:
         return "Remove the required edge that closes the cycle."
+
+
+@dataclass(kw_only=True)
+class UnsupportedRequiredOrForbiddenEdges(ProbabilisticModelException):
+    """
+    Raised when required or forbidden edges are given to a learner that takes only
+    tiers, which it reads as which directed paths may exist.
+    """
+
+    kind: KnowledgeKind
+    """
+    The kind of edges given.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The learner takes only tiers, as which directed paths may exist, and "
+            f"cannot use {self.kind}, which name direct edges."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Give tiers instead, or learn with the Peter-Clark algorithm."
+
+
+@dataclass(kw_only=True)
+class UnsupportedEdgeConstraints(ProbabilisticModelException):
+    """
+    Raised when tiers, or required or forbidden edges, are given to a learner that takes
+    none of them.
+    """
+
+    kind: KnowledgeKind
+    """
+    The kind of constraint given.
+    """
+
+    def error_message(self) -> str:
+        return (
+            "The learner takes no tiers and no required or forbidden edges, and "
+            f"cannot use {self.kind}."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Learn without them, or with fast causal inference, which also allows "
+            "hidden common causes and takes required edges."
+        )
+
+
+@dataclass(kw_only=True)
+class FewValuedColumns(ProbabilisticModelException):
+    """
+    Raised when a learner of continuous columns is given columns of a few values, which
+    its model of the columns does not describe.
+    """
+
+    column_names: list[str]
+    """
+    The names of the columns of few values.
+    """
+
+    maximum_value_count: int
+    """
+    The most distinct values a column may hold and still be refused.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{', '.join(self.column_names)} hold at most {self.maximum_value_count} "
+            "distinct values, too few for a continuous column."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Learn from these columns with a learner of discrete columns."
 
 
 # %% adjustment sets

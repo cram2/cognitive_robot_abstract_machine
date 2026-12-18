@@ -10,10 +10,14 @@ from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
+from typing_extensions import TYPE_CHECKING
 
 from krrood.exceptions import DataclassException
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import UsageError
+
+if TYPE_CHECKING:
+    from semantic_digital_twin.world_description.geometry import Shape
 
 # %% Inertial properties
 
@@ -123,6 +127,24 @@ class TooFewRegionPointsError(UsageError):
 
     def suggest_correction(self) -> str:
         return f"Give at least {self.minimum_point_count} distinct points."
+
+
+@dataclass(kw_only=True)
+class CollisionShapeIsNotASphereError(UsageError):
+    """
+    Raised when a body is given a collision sphere that is another kind of shape.
+    """
+
+    shape: Shape
+    """
+    The shape that is not a sphere.
+    """
+
+    def error_message(self) -> str:
+        return f"Collision spheres must be spheres, got a {type(self.shape).__name__}."
+
+    def suggest_correction(self) -> str:
+        return "Approximate the shape by spheres, or give it to the body's collision shapes instead."
 
 
 # %% Fill levels

@@ -1316,7 +1316,7 @@ def test_sharded_object_pass_keeps_shelf_contents_regardless_of_shard(
     assert sum(result.layer_count for result in results) == 1
     with Session(processed_engine) as session:
         [shelf_dao] = session.query(RelationalCircuitExperimentShelfDAO).all()
-        stored_shelf = shelf_dao.from_dao()
+        stored_shelf = shelf_dao.from_data_access_object()
     content_source_ids = {
         object_.source_id for layer in stored_shelf.layers for object_ in layer.objects
     }

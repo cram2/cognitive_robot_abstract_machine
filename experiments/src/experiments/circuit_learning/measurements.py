@@ -122,10 +122,11 @@ class TrainingMeasurement:
             else host_memory.peak_bytes()
         )
         circuit = learned.circuit
-        log_likelihoods = ChunkedLogLikelihoodEvaluation(circuit=circuit)
-        test = log_likelihoods.compute_log_likelihoods(
-            rows=self.dataset.encoded(frame=self.dataset.test)
+        test_rows = self.dataset.encoded(frame=self.dataset.test)
+        log_likelihoods = self.context.log_likelihood_evaluation(
+            circuit=circuit, setting=self.setting, rows=test_rows
         )
+        test = log_likelihoods.compute_log_likelihoods(rows=test_rows)
         train = log_likelihoods.compute_log_likelihoods(
             rows=self.dataset.encoded(frame=self.dataset.train)
         )

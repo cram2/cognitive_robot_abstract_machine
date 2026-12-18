@@ -62,7 +62,7 @@ def test_algebra_sequential_plan(apartment_world_pr2_copy_with_context):
     world, robot_view, extensions = apartment_world_pr2_copy_with_context
 
     target_location = a(Pose2Dimensional.from_xy_yaw)(
-        x=..., y=..., yaw=0.0, reference_frame=variable_from([robot_view.root])
+        yaw=0.0, reference_frame=variable_from([robot_view.root])
     )
 
     navigate_action = a(NavigateAction)(

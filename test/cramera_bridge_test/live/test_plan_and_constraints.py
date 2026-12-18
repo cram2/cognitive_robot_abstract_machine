@@ -414,12 +414,12 @@ def test_a_sub_action_left_to_be_found_is_named_by_what_it_matches():
         navigate=a(NavigateAction)(
             planar_goal_pose=variable(Pose2Dimensional, domain=[])
         ),
-        pick_up=a(PickUpAction)(),
+        pick_up=a(PickUpAction),
     )
     assert DesignatorSummary.render(pick_up, set()) == (
         "MoveAndPickUpAction: navigate NavigateAction, pick_up PickUpAction"
     )
-    assert DesignatorSummary.render(a(NavigateAction)(), set()) == "NavigateAction"
+    assert DesignatorSummary.render(a(NavigateAction), set()) == "NavigateAction"
 
 
 def test_a_value_left_open_is_named_by_its_type():

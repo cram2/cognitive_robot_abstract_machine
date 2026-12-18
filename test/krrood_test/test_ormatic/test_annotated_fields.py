@@ -8,7 +8,7 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from krrood.class_diagrams.class_diagram import ClassDiagram
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from ..dataset.annotated_fields import AnnotatedFieldMember, AnnotatedFieldOwner
 
 
@@ -40,9 +40,11 @@ def test_annotated_fields_round_trip_through_the_database(session, database):
     from ..dataset.ormatic_interface import AnnotatedFieldOwnerDAO
 
     original = AnnotatedFieldOwner(mass=2.5, member=AnnotatedFieldMember(label="a"))
-    session.add(to_dao(original))
+    session.add(to_data_access_object(source_object=original))
     session.commit()
 
-    restored = session.scalars(select(AnnotatedFieldOwnerDAO)).one().from_dao()
+    restored = (
+        session.scalars(select(AnnotatedFieldOwnerDAO)).one().from_data_access_object()
+    )
 
     assert restored == original

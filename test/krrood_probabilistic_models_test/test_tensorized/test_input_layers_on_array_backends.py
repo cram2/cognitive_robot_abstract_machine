@@ -326,17 +326,11 @@ def symbolic_case() -> InputLayerQueryCase:
     """
     letter = Symbolic(name="s", domain=Set.from_iterable(iterable=Letter))
     distributions = [
-        SymbolicDistribution(
-            variable=letter,
-            probabilities=MissingDict(
-                float, {hash(Letter.A): 0.3, hash(Letter.B): 0.7}
-            ),
+        SymbolicDistribution.from_probabilities_of_elements(
+            variable=letter, probabilities={Letter.A: 0.3, Letter.B: 0.7}
         ),
-        SymbolicDistribution(
-            variable=letter,
-            probabilities=MissingDict(
-                float, {hash(Letter.B): 0.4, hash(Letter.C): 0.6}
-            ),
+        SymbolicDistribution.from_probabilities_of_elements(
+            variable=letter, probabilities={Letter.B: 0.4, Letter.C: 0.6}
         ),
     ]
     layer = SymbolicLayer.from_distributions(
