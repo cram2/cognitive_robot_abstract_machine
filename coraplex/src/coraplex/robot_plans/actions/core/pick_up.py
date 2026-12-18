@@ -36,6 +36,7 @@ from coraplex.robot_plans.mixins import (
     MovesToolCenterPoint,
     OperatesGripper,
     ReattachesBranches,
+    TouchesTheSupportOfItsGrasp,
 )
 from giskardpy.motion_statechart.tasks.cartesian_tasks import CartesianPose
 from giskardpy.motion_statechart.weights import DefaultWeights
@@ -61,12 +62,13 @@ logger = logging.getLogger(__name__)
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class ReachAction(
+    TouchesTheSupportOfItsGrasp,
     MovesToolCenterPoint,
     OperatesGripper,
     SequentialAction,
+    HasGraspApproach,
     HasGraspCandidateParameter,
     HasArmParameter,
-    HasGraspApproach,
     HasPreApproachCruiseLinearVelocityParameter,
     HasFinalApproachCruiseLinearVelocityParameter,
     HasGraspDetectionThresholdParameter,
@@ -89,10 +91,10 @@ class ReachAction(
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """
-        :return: An allowance for the gripper to touch the surroundings of the grasp it
-            comes down onto.
+        :return: An allowance for the gripper to touch the object it comes down onto and
+            what :meth:`create_hand_contact_rules` lets it touch around it.
         """
-        return [AllowCollisionForEndEffector(end_effector=self.arm.end_effector)]
+        return self.create_hand_contact_rules()
 
     def create_steps(self) -> list[StatechartNode]:
         poses = self.grasp_pose_sequence(
@@ -128,12 +130,13 @@ class ReachAction(
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class PickUpAction(
+    TouchesTheSupportOfItsGrasp,
     MovesToolCenterPoint,
     ReattachesBranches,
     SequentialAction,
+    HasGraspApproach,
     HasGraspCandidateParameter,
     HasArmParameter,
-    HasGraspApproach,
     HasPreApproachCruiseLinearVelocityParameter,
     HasFinalApproachCruiseLinearVelocityParameter,
     HasMaxGraspClosingVelocityParameter,
@@ -196,9 +199,10 @@ class PickUpAction(
         """
         :return: An allowance for the gripper to touch the surroundings of its object,
             which it is around from reaching for it until it has lifted it clear, the
-            moment the object is put under it included.
+            moment the object is put under it included, as
+            :meth:`create_hand_contact_rules` limits it.
         """
-        return [AllowCollisionForEndEffector(end_effector=self.arm.end_effector)]
+        return self.create_hand_contact_rules()
 
     def create_steps(self) -> list[StatechartNode]:
         return [
@@ -238,12 +242,13 @@ class PickUpAction(
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class GraspingAction(
+    TouchesTheSupportOfItsGrasp,
     MovesToolCenterPoint,
     OperatesGripper,
     SequentialAction,
+    HasGraspApproach,
     HasGraspCandidateParameter,
     HasArmParameter,
-    HasGraspApproach,
     HasPreApproachCruiseLinearVelocityParameter,
     HasFinalApproachCruiseLinearVelocityParameter,
     HasMaxGraspClosingVelocityParameter,
@@ -286,10 +291,10 @@ class GraspingAction(
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
         """
-        :return: An allowance for the gripper to touch the surroundings of the grasp it
-            reaches and closes on.
+        :return: An allowance for the gripper to touch the object it reaches and closes
+            on and what :meth:`create_hand_contact_rules` lets it touch around it.
         """
-        return [AllowCollisionForEndEffector(end_effector=self.arm.end_effector)]
+        return self.create_hand_contact_rules()
 
     def create_steps(self) -> list[StatechartNode]:
         return [

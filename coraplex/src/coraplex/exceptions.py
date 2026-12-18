@@ -134,6 +134,38 @@ class GraspHasNoClosingGoal(DataclassException):
 
 
 @dataclass(kw_only=True)
+class GraspTooShallow(DataclassException):
+    """
+    Raised when a grasp stopped at the surface its object rests on would hold less of
+    the object between the fingers than it is required to.
+    """
+
+    plan_node: StatechartNode
+    """
+    The node of the grasp.
+    """
+
+    grip_depth: float
+    """
+    How deep the object reaches between the fingers at the grasp, in metres.
+    """
+
+    minimum_grip_depth: float
+    """
+    How deep it is required to reach, in metres.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{self.plan_node} holds only {self.grip_depth * 1000:.1f} mm of its "
+            f"object, less than the required {self.minimum_grip_depth * 1000:.1f} mm."
+        )
+
+    def suggest_correction(self) -> str:
+        return "grasp the object from another side, or lower the minimum grip depth"
+
+
+@dataclass(kw_only=True)
 class ToolPathNotFound(DataclassException):
     """
     Raised when the goal moving a tool along its path is asked for, but no such goal
