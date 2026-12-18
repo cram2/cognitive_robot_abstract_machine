@@ -1,8 +1,8 @@
 name: Find API breaks in pull requests
 
-# Runs the pull request's code, so it only gets a read-only token. pr_label.yml labels the
-# pull request after every run, and adds api-break when this workflow uploads the api-break
-# artifact.
+# Runs the pull request's code, so it only gets a read-only token. Every break it finds is
+# shown as a warning on the line of the pull request's diff that causes it; the check itself
+# never fails. pr_label.yml labels the pull request after every run.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -36,14 +36,6 @@ jobs:
             if ! git cat-file -e "HEAD^1:$package_init" 2>/dev/null; then
               continue
             fi
-            if ! griffe check "$(basename "$package_directory")" "${search_paths[@]}" \
-                --against HEAD^1 --format github; then
-              touch api-break-found
-            fi
+            griffe check "$(basename "$package_directory")" "${search_paths[@]}" \
+                --against HEAD^1 --format github || true
           done
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: api-break
-          path: api-break-found
-          if-no-files-found: ignore

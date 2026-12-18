@@ -20,6 +20,7 @@ from semantic_digital_twin.orm.utils import semantic_digital_twin_sessionmaker
 from semantic_digital_twin.robots.hsrb import HSRB
 from semantic_digital_twin.robots.pr2 import PR2, PR2RightArm
 from semantic_digital_twin.world_description.derivatives import DerivativeMap
+from semantic_digital_twin.testing import world_setup  # noqa: F401
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import ScrewAxisConnection
 from semantic_digital_twin.world_description.degree_of_freedom import (
@@ -46,6 +47,7 @@ from semantic_digital_twin.specifications.connections import (
     ScrewAxisConnectionSpecification,
 )
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
+    Airplane,
     Door,
     EntryWay,
     Handle,
@@ -57,7 +59,7 @@ from krrood.class_diagrams.class_diagram import WrappedClass
 
 if TYPE_CHECKING:
     from semantic_digital_twin.orm.ormatic_interface import DegreeOfFreedomLimitsDAO
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 
 
 import pytest
@@ -107,7 +109,7 @@ def test_table_world(session, table_world):
     fk = table_world.compute_forward_kinematics_np(
         root=revolute_connection.parent, tip=revolute_connection.child
     )
-    world_dao: WorldMappingDAO = to_dao(table_world)
+    world_dao: WorldMappingDAO = to_data_access_object(source_object=table_world)
 
     session.add(world_dao)
     session.commit()
@@ -116,7 +118,7 @@ def test_table_world(session, table_world):
     assert len(bodies_from_db) == len(table_world.kinematic_structure_entities)
 
     queried_world = session.scalar(select(WorldMappingDAO))
-    reconstructed: World = queried_world.from_dao()
+    reconstructed: World = queried_world.from_data_access_object()
 
     fk2 = reconstructed.compute_forward_kinematics_np(
         root=revolute_connection.parent, tip=revolute_connection.child
@@ -150,19 +152,19 @@ def test_insert(session):
     shape1 = Box(origin=origin, scale=scale, color=color)
     b1 = Body(name=PrefixedName(name="b1"), collision=ShapeCollection(shapes=[shape1]))
 
-    dao: BodyDAO = to_dao(b1)
+    dao: BodyDAO = to_data_access_object(source_object=b1)
     assert dao.collision.shapes[0].target.origin is not None
 
     session.add(dao)
     session.commit()
     queried_body = session.scalar(select(BodyDAO))
     assert queried_body.collision.shapes[0].target.origin is not None
-    reconstructed_body = queried_body.from_dao()
+    reconstructed_body = queried_body.from_data_access_object()
     assert reconstructed_body is reconstructed_body.collision[0].origin.reference_frame
 
     result = session.scalar(select(ShapeDAO))
     assert isinstance(result, BoxDAO)
-    box = result.from_dao()
+    box = result.from_data_access_object()
 
 
 @pytest.mark.skipif(
@@ -183,8 +185,8 @@ def test_degree_of_freedom_limits(session):
     upper.position = 2.0
     upper.velocity = 3.0
     obj = DegreeOfFreedomLimits(lower=lower, upper=upper)
-    dao: DegreeOfFreedomLimitsDAO = to_dao(obj)
-    reconstructed = dao.from_dao()
+    dao: DegreeOfFreedomLimitsDAO = to_data_access_object(source_object=obj)
+    reconstructed = dao.from_data_access_object()
 
     assert obj == reconstructed
 
@@ -199,14 +201,14 @@ def test_pr2_world(pr2_world_state_reset, session):
         WorldMappingDAO,
     )
 
-    dao: WorldMappingDAO = to_dao(pr2_world_state_reset)
+    dao: WorldMappingDAO = to_data_access_object(source_object=pr2_world_state_reset)
     session.add(dao)
     session.commit()
 
-    to_dao(pr2_world_state_reset).from_dao()
+    to_data_access_object(source_object=pr2_world_state_reset).from_data_access_object()
 
     queried_world = session.scalar(select(WorldMappingDAO))
-    reconstructed: World = queried_world.from_dao()
+    reconstructed: World = queried_world.from_data_access_object()
 
     # confirm the modification history
     deepcopy(reconstructed)
@@ -230,7 +232,7 @@ def test_pr2_semantic_annotation_and_safe_to_db(
         rclpy_node,
     )
 
-    dao = to_dao(pr2_world_copy)
+    dao = to_data_access_object(source_object=pr2_world_copy)
 
     session.add(dao)
     session.commit()
@@ -309,12 +311,12 @@ def test_hsrb_world(hsr_world_state_reset, session):
     """
     from semantic_digital_twin.orm.ormatic_interface import WorldMappingDAO
 
-    dao: WorldMappingDAO = to_dao(hsr_world_state_reset)
+    dao: WorldMappingDAO = to_data_access_object(source_object=hsr_world_state_reset)
     session.add(dao)
     session.commit()
 
     queried_world = session.scalar(select(WorldMappingDAO))
-    reconstructed: World = queried_world.from_dao()
+    reconstructed: World = queried_world.from_data_access_object()
 
     [hsrb] = reconstructed.get_semantic_annotations_by_type(
         semantic_annotation_type=HSRB
@@ -348,11 +350,13 @@ def test_part_whole_relationship_field_metadata_survives_orm_round_trip(session)
     assert _is_part_whole_relationship(Door, "handle")
     assert _is_part_whole_relationship(Door, "entry_way")
 
-    world_dao: WorldMappingDAO = to_dao(world)
+    world_dao: WorldMappingDAO = to_data_access_object(source_object=world)
     session.add(world_dao)
     session.commit()
 
-    reconstructed: World = session.scalar(select(WorldMappingDAO)).from_dao()
+    reconstructed: World = session.scalar(
+        select(WorldMappingDAO)
+    ).from_data_access_object()
     [reconstructed_door] = reconstructed.get_semantic_annotations_by_type(
         semantic_annotation_type=Door
     )
@@ -398,9 +402,11 @@ def test_door_swings_about_its_hinge_after_orm_round_trip(session):
             ),
         )
 
-    session.add(to_dao(world))
+    session.add(to_data_access_object(source_object=world))
     session.commit()
-    reconstructed: World = session.scalar(select(WorldMappingDAO)).from_dao()
+    reconstructed: World = session.scalar(
+        select(WorldMappingDAO)
+    ).from_data_access_object()
     [reconstructed_door] = reconstructed.get_semantic_annotations_by_type(
         semantic_annotation_type=Door
     )
@@ -409,6 +415,72 @@ def test_door_swings_about_its_hinge_after_orm_round_trip(session):
         reconstructed_door.movable_joint.connection_T_child_expression.to_np(),
         hinge_T_door.to_np(),
     )
+
+
+# %% a world whose history moved a branch
+
+
+def test_a_moved_branch_stays_moved_through_a_round_trip(session, world_setup):
+    """
+    A world is stored with the history it was built from, so the move of a branch has to
+    come back from the database as well.
+    """
+    from semantic_digital_twin.orm.ormatic_interface import WorldMappingDAO
+
+    world, l1, l2, bf, r1, r2 = world_setup
+    with world.modify_world():
+        world.move_branch(branch_root=r2, new_parent=bf)
+
+    session.add(to_data_access_object(source_object=world))
+    session.commit()
+    reconstructed: World = session.scalar(
+        select(WorldMappingDAO)
+    ).from_data_access_object()
+
+    moved = reconstructed.get_kinematic_structure_entity_by_id(entity_id=r2.id)
+    assert moved.parent_kinematic_structure_entity.id == bf.id
+    np.testing.assert_allclose(
+        moved.global_transform.to_np(), r2.global_transform.to_np()
+    )
+
+
+# %% airplanes
+
+
+def test_an_airplane_keeps_its_attached_parts_through_an_orm_round_trip(
+    session: Session, assembled_airplane_world: World
+) -> None:
+    """
+    Every part attached to an airplane, one or several of its kind, comes back in the
+    field of its kind once the world is stored and loaded.
+    """
+    [airplane] = assembled_airplane_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=Airplane
+    )
+    [reconstructed_airplane] = load_after_storing(
+        assembled_airplane_world, session
+    ).get_semantic_annotations_by_type(semantic_annotation_type=Airplane)
+
+    assert [part.name for part in reconstructed_airplane.wings] == [
+        part.name for part in airplane.wings
+    ]
+    assert [part.name for part in reconstructed_airplane.rear_wings] == [
+        part.name for part in airplane.rear_wings
+    ]
+    assert [part.name for part in reconstructed_airplane.motor_grills] == [
+        part.name for part in airplane.motor_grills
+    ]
+    assert reconstructed_airplane.landing_gear.name == airplane.landing_gear.name
+    assert reconstructed_airplane.under_body.name == airplane.under_body.name
+    assert [part.name for part in reconstructed_airplane.wheels] == [
+        part.name for part in airplane.wheels
+    ]
+    assert [part.name for part in reconstructed_airplane.propellers] == [
+        part.name for part in airplane.propellers
+    ]
+    assert [part.name for part in reconstructed_airplane.cockpit_windows] == [
+        part.name for part in airplane.cockpit_windows
+    ]
 
 
 # %% screw axis connection
@@ -436,9 +508,11 @@ def test_screw_axis_connection_survives_an_orm_round_trip(
     connection.position = 2.5
     parent_T_child = world.compute_forward_kinematics_np(root=parent, tip=child)
 
-    session.add(to_dao(world))
+    session.add(to_data_access_object(source_object=world))
     session.commit()
-    reconstructed: World = session.scalar(select(WorldMappingDAO)).from_dao()
+    reconstructed: World = session.scalar(
+        select(WorldMappingDAO)
+    ).from_data_access_object()
 
     reconstructed_connection = reconstructed.get_connections_by_type(
         connection_type=ScrewAxisConnection
@@ -470,7 +544,9 @@ def test_a_pose_given_by_the_world_state_is_stored_as_it_stands(
         root=world.root, tip=tool_frame
     )
 
-    stored = to_dao(world_T_tool_frame).from_dao()
+    stored = to_data_access_object(
+        source_object=world_T_tool_frame
+    ).from_data_access_object()
 
     np.testing.assert_allclose(
         stored.to_np(), tool_frame.global_pose.to_np(), atol=1e-12
@@ -507,9 +583,9 @@ def load_after_storing(world: World, session: Session) -> World:
     """
     from semantic_digital_twin.orm.ormatic_interface import WorldMappingDAO
 
-    session.add(to_dao(world))
+    session.add(to_data_access_object(source_object=world))
     session.commit()
-    return session.scalar(select(WorldMappingDAO)).from_dao()
+    return session.scalar(select(WorldMappingDAO)).from_data_access_object()
 
 
 def test_the_inertia_tensor_of_a_body_survives_a_round_trip(session, world_with_box):

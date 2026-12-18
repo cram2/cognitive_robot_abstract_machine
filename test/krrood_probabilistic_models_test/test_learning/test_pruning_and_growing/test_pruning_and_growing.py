@@ -122,7 +122,7 @@ def circuit_with_root(
     :param root: Another root over its variables.
     :return: The circuit of that root.
     """
-    return LayeredProbabilisticCircuit(circuit.variables, root)
+    return LayeredProbabilisticCircuit(variables=circuit.variables, root=root)
 
 
 # %% expected edge counts
@@ -136,11 +136,11 @@ def test_expected_edge_counts_of_the_root_add_up_to_the_number_of_rows(
     add up to the number of rows, and no count is negative.
     """
     rows = bits.rows()
-    placed = hidden_chow_liu_tree.to_namespace(jnp)
+    placed = hidden_chow_liu_tree.to_namespace(namespace=jnp)
 
     counts = ExpectedEdgeCounts.from_rows(
         learning=JaxExpectationMaximization(layer=placed.root),
-        data=jnp.asarray(placed.encoded(rows)),
+        data=jnp.asarray(rows),
         mini_batches=MiniBatches(batch_size=128),
     )
 
@@ -165,21 +165,21 @@ def test_expected_edge_counts_are_the_same_with_torch_as_with_jax(
         "krrood.probabilistic_models.learning.parameters.expectation_maximization.torch_expectation_maximization"
     )
     rows = bits.rows()
-    on_jax = hidden_chow_liu_tree.to_namespace(jnp)
+    on_jax = hidden_chow_liu_tree.to_namespace(namespace=jnp)
     on_torch = hidden_chow_liu_tree.to_namespace(
-        array_namespace(torch.zeros(0)), floating_point_type=torch.float64
+        namespace=array_namespace(torch.zeros(0)), floating_point_type=torch.float64
     )
 
     jax_counts = ExpectedEdgeCounts.from_rows(
         learning=JaxExpectationMaximization(layer=on_jax.root),
-        data=jnp.asarray(on_jax.encoded(rows)),
+        data=jnp.asarray(rows),
         mini_batches=MiniBatches(batch_size=128),
     )
     torch_counts = ExpectedEdgeCounts.from_rows(
         learning=torch_expectation_maximization.TorchExpectationMaximization(
             layer=on_torch.root
         ),
-        data=torch.asarray(on_torch.encoded(rows), dtype=torch.float64),
+        data=torch.asarray(rows, dtype=torch.float64),
         mini_batches=MiniBatches(batch_size=128),
     )
 
@@ -194,19 +194,34 @@ def test_expected_edge_counts_into_a_sum_unit_add_up_to_the_count_out_of_its_edg
 ):
     """
     The rows into the units of a mixture are the rows out of their edges: the expected
-    counts of the edges of each mixture below the root add up to the number of rows.
+    counts of the edges of the mixtures of each variable, the sum nodes over its units,
+    add up to the number of rows.
     """
-    placed = hidden_chow_liu_tree.to_namespace(jnp)
+    placed = hidden_chow_liu_tree.to_namespace(namespace=jnp)
 
     counts = ExpectedEdgeCounts.from_rows(
         learning=JaxExpectationMaximization(layer=placed.root),
-        data=jnp.asarray(placed.encoded(bits.rows())),
+        data=jnp.asarray(bits.rows()),
         mini_batches=MiniBatches(),
     )
 
-    assert [
-        layer_counts.sum() for layer_counts in counts.counts_of_sum_layers
-    ] == pytest.approx([len(bits.rows())] * len(counts.counts_of_sum_layers))
+    counts_of_variables = []
+    for layer, layer_counts in zip(
+        sum_layers(circuit=placed), counts.counts_of_sum_layers
+    ):
+        edges = layer.inner_layer_edges
+        edge_counts = np.asarray(layer_counts)
+        counts_of_units: dict[tuple[int, ...], float] = {}
+        for node in np.unique(edges.nodes).tolist():
+            of_node = edges.nodes == node
+            units = tuple(sorted(edges.child_nodes[of_node].tolist()))
+            counts_of_units[units] = counts_of_units.get(units, 0.0) + float(
+                edge_counts[of_node].sum()
+            )
+        counts_of_variables.extend(counts_of_units.values())
+    assert counts_of_variables == pytest.approx(
+        [len(bits.rows())] * bits.number_of_variables
+    )
 
 
 # %% pruning
@@ -578,7 +593,7 @@ def test_pruning_and_growing_a_trained_hidden_chow_liu_tree_gives_a_normalized_c
         circuit=trained, relearning=relearning
     )
 
-    host = run.circuit.to_namespace(np)
+    host = run.circuit.to_namespace(namespace=np)
     assert run.validation_log_likelihoods[0] == relearning.validation_log_likelihood(
         circuit=trained
     )

@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from colorsys import hsv_to_rgb, rgb_to_hsv
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum, StrEnum
 
 import numpy as np
 import webcolors
@@ -15,6 +15,67 @@ from typing_extensions import Self, Sequence
 
 from krrood.patterns.classproperty import classproperty
 from krrood_image.exceptions import MalformedHexadecimalColor
+
+# %% transfer function
+
+
+class StandardRedGreenBlueTransferFunction(float, Enum):
+    """
+    The transfer function of IEC 61966-2-1, the sRGB standard, between linear light and
+    the encoded channels a screen shows: a straight line for dark values, a power curve
+    above it.
+    """
+
+    STRAIGHT_SEGMENT_END = 0.0031308
+    """
+    The largest linear value encoded along the straight line instead of the curve.
+    """
+
+    STRAIGHT_SEGMENT_SLOPE = 12.92
+    """
+    The slope of the straight line: a linear value up to :attr:`STRAIGHT_SEGMENT_END` is
+    encoded as this factor times itself.
+    """
+
+    CURVE_EXPONENT = 2.4
+    """
+    The exponent of the curve: a linear value above :attr:`STRAIGHT_SEGMENT_END` is
+    encoded through its power of one over this exponent.
+    """
+
+    CURVE_OFFSET = 0.055
+    """
+    The offset of the curve, with which it meets the straight line at
+    :attr:`STRAIGHT_SEGMENT_END`.
+    """
+
+    @classmethod
+    def encode(cls, *, linear: float) -> float:
+        """
+        :param linear: A channel of linear light.
+        :return: The channel encoded as sRGB.
+        """
+        if linear <= cls.STRAIGHT_SEGMENT_END:
+            return cls.STRAIGHT_SEGMENT_SLOPE * linear
+        return (1 + cls.CURVE_OFFSET) * float(
+            np.power(linear, 1 / cls.CURVE_EXPONENT)
+        ) - cls.CURVE_OFFSET
+
+    @classmethod
+    def decode(cls, *, encoded: float) -> float:
+        """
+        :param encoded: A channel encoded as sRGB.
+        :return: The channel as linear light.
+        """
+        if encoded <= cls.STRAIGHT_SEGMENT_END * cls.STRAIGHT_SEGMENT_SLOPE:
+            return encoded / cls.STRAIGHT_SEGMENT_SLOPE
+        return float(
+            np.power(
+                (encoded + cls.CURVE_OFFSET) / (1 + cls.CURVE_OFFSET),
+                cls.CURVE_EXPONENT,
+            )
+        )
+
 
 # %% colours
 
@@ -160,6 +221,45 @@ class Color:
         color = cls(opacity=float(opacity))
         color.set_red_green_blue(red=red, green=green, blue=blue)
         return color
+
+    @classmethod
+    def from_linear_red_green_blue(
+        cls,
+        *,
+        red: float = 1.0,
+        green: float = 1.0,
+        blue: float = 1.0,
+        opacity: float = 1.0,
+    ) -> Self:
+        """
+        Create a color from red, green and blue light stated linearly, as renderers and
+        scene files state it, and an independent opacity, encoding each channel with
+        :class:`StandardRedGreenBlueTransferFunction`.
+
+        Encoded channels outside zero to one are limited to it.
+        """
+        red, green, blue = (
+            float(
+                np.clip(
+                    StandardRedGreenBlueTransferFunction.encode(linear=channel),
+                    0.0,
+                    1.0,
+                )
+            )
+            for channel in (red, green, blue)
+        )
+        return cls.from_red_green_blue(red=red, green=green, blue=blue, opacity=opacity)
+
+    def to_linear_red_green_blue(self) -> tuple[float, float, float]:
+        """
+        Return the red, green and blue channels decoded to linear light with
+        :class:`StandardRedGreenBlueTransferFunction`.
+        """
+        red, green, blue = (
+            StandardRedGreenBlueTransferFunction.decode(encoded=channel)
+            for channel in self.to_red_green_blue()
+        )
+        return red, green, blue
 
     @classmethod
     def from_hexadecimal(

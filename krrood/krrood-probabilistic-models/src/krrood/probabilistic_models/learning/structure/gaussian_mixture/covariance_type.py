@@ -44,6 +44,7 @@ class CovarianceType(enum.StrEnum):
 
     def full_covariances(
         self,
+        *,
         covariances: npt.NDArray,
         number_of_components: int,
         number_of_features: int,

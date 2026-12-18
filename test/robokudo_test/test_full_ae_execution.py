@@ -55,7 +55,7 @@ class TestFullAEExecution(object):
     """
 
     def test_run_simple_ae_successfully(
-        self, node, cup_on_counter_directory: Path
+        self, *, node, cup_on_counter_directory: Path
     ) -> None:
         # rclpy.init()
         # node = Node(robokudo.defs.TEST_ROS_NODE_NAME)
@@ -97,7 +97,7 @@ class TestFullAEExecution(object):
         assert types_of_annotations.count(robokudo.types.scene.ObjectHypothesis) == 1
 
     def test_run_file_reader_ae_keeps_the_perceived_object_in_the_semantic_digital_twin(
-        self, node, cup_on_counter_directory: Path
+        self, *, node, cup_on_counter_directory: Path
     ) -> None:
         cr_fr_config = CollectionReaderDescriptorFactory.create_descriptor(
             camera="file_reader",
@@ -233,7 +233,7 @@ class TestFullAEExecution(object):
         perceiving_robokudo.close()
         perceiving_node.destroy_node()
 
-    def test_run_semdt_raytracer_ae_successfully(self, node) -> None:
+    def test_run_semdt_raytracer_ae_successfully(self, *, node) -> None:
         raytracer_config = CollectionReaderDescriptorFactory.create_descriptor(
             camera=RayTracingCameraConfiguration.registry_name,
             source=WorldDescriptorSource(
@@ -322,7 +322,7 @@ class TestFullAEExecution(object):
         assert all(len(shapes[0].inliers) > 0 for shapes in object_shapes)
 
     def test_run_semdt_raytracer_tabletop_ae_loads_mesh_world_descriptor(
-        self, node
+        self, *, node
     ) -> None:
         raytracer_config = CollectionReaderDescriptorFactory.create_descriptor(
             camera=RayTracingCameraConfiguration.registry_name,

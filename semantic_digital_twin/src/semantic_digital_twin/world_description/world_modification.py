@@ -14,6 +14,7 @@ from typing_extensions import Any, Self, TYPE_CHECKING
 
 from krrood.class_diagrams.collection_kind import CollectionKind
 from krrood.adapters.json_serializer import (
+    DataclassJSONSerializer,
     SubclassJSONSerializer,
     shallow_diff_json,
     JSONAttributeDiff,
@@ -27,9 +28,12 @@ from semantic_digital_twin.exceptions import (
     MismatchingIDsInWorldModification,
 )
 from abc import abstractmethod, ABC
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from uuid import UUID
 
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
 )
@@ -207,44 +211,107 @@ class RemoveKinematicStructureEntityModification(WorldModification):
 
 
 @dataclass(kw_only=True)
-class AddConnectionModification(WorldModificationWithWorldEntityReference):
+class AddConnectionModification(
+    WorldModificationWithWorldEntityReference, SubclassJSONSerializer
+):
     """
     Addition of a connection to the world.
+
+    It replays, copies and serializes the connection where it was added, with every
+    other change made to the connection since.
     """
 
     connection: Connection
     """
-    The connection that was added.
+    The connection that was added, which may have moved under another parent since.
     """
 
     original_child_id: UUID | None = field(default=None)
-    original_parent_id: UUID | None = field(default=None)
+    """
+    The id of the child the connection was added with.
+    """
 
-    def __post_init__(self):
+    original_parent: KinematicStructureEntity | None = field(default=None)
+    """
+    The entity the connection was added under.
+    """
+
+    original_parent_T_connection: HomogeneousTransformationMatrix3Dimensional | None = (
+        field(default=None)
+    )
+    """
+    The pose of the connection relative to :attr:`original_parent` when it was added.
+    """
+
+    def __post_init__(self) -> None:
+        """
+        Records where :attr:`connection` is added, unless the modification already
+        carries it, as one read back from JSON or the database does.
+        """
+        if self.original_parent is not None:
+            return
         self.original_child_id = self.connection.child.id
-        self.original_parent_id = self.connection.parent.id
+        self.original_parent = self.connection.parent
+        self.original_parent_T_connection = HomogeneousTransformationMatrix3Dimensional(
+            data=self.connection.parent_T_connection_expression.to_np()
+        )
 
     @classmethod
     def from_kwargs(cls, *, kwargs: dict[str, Any]) -> Self:
         return cls(connection=kwargs["connection"])
 
     def apply(self, *, world: World) -> None:
-        if (
-            self.connection.parent.id != self.original_parent_id
-            or self.connection.child.id != self.original_child_id
-        ):
+        if self.connection.child.id != self.original_child_id:
             raise MismatchingIDsInWorldModification(
                 modification_type=self.__class__,
-                original_uuids=[self.original_child_id, self.original_parent_id],
-                actual_uuids=[self.connection.child.id, self.connection.parent.id],
+                original_uuids=[self.original_child_id],
+                actual_uuids=[self.connection.child.id],
             )
-        world.add_connection(connection=self.connection.copy_for_world(world=world))
+        world.add_connection(
+            connection=self.connection_as_added().copy_for_world(world=world)
+        )
 
     def revert(self, *, world: World) -> None:
         world.remove_connection(connection=self.connection)
 
     def update_reference_for_world(self, *, world: World) -> Self:
-        return self.__class__(connection=self.connection.copy_for_world(world=world))
+        return self.__class__(
+            connection=self.connection_as_added().copy_for_world(world=world)
+        )
+
+    def connection_as_added(self) -> Connection:
+        """
+        :return: :attr:`connection` under :attr:`original_parent` at
+            :attr:`original_parent_T_connection`, with every other change made to it
+            since; the connection itself if it is still where it was added.
+        """
+        if self.connection.parent.id == self.original_parent.id and np.allclose(
+            self.connection.parent_T_connection_expression.to_np(),
+            self.original_parent_T_connection.to_np(),
+        ):
+            return self.connection
+        return self.connection.copy_with_new_parent(
+            new_parent=self.original_parent,
+            parent_T_connection_expression=self.original_parent_T_connection,
+        )
+
+    def to_json(self, **kwargs: Any) -> dict[str, Any]:
+        """
+        Differs from :meth:`SubclassJSONSerializer.to_json` in writing
+        :meth:`connection_as_added`, so a reader replaying the history in order finds
+        every entity it refers to.
+        """
+        return DataclassJSONSerializer.to_json(
+            instance=replace(self, connection=self.connection_as_added()), **kwargs
+        )
+
+    @classmethod
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
+        """
+        Implements :meth:`SubclassJSONSerializer._from_json` for what :meth:`to_json`
+        writes, keeping the recorded original parent and offset.
+        """
+        return DataclassJSONSerializer.from_json(data=data, clazz=cls, **kwargs)
 
 
 @dataclass(kw_only=True)
@@ -286,6 +353,92 @@ class RemoveConnectionModification(WorldModification):
 
     def revert(self, *, world: World) -> None:
         world.add_connection(connection=self.connection)
+
+
+@dataclass(kw_only=True)
+class MoveBranchModification(WorldModification):
+    """
+    Moving the connection above a branch, and the branch with it, under another parent.
+
+    The connection itself stays in the world; only its parent, its pose relative to that
+    parent and its id, which follows from parent and child, change.
+    """
+
+    child_id: UUID
+    """
+    The id of the root of the moved branch, the child of the moved connection.
+    """
+
+    new_parent_id: UUID
+    """
+    The id of the entity the connection was moved under.
+    """
+
+    new_parent_T_connection: HomogeneousTransformationMatrix3Dimensional
+    """
+    The pose of the connection relative to its new parent.
+    """
+
+    old_parent_id: UUID
+    """
+    The id of the entity the connection was attached to before.
+    """
+
+    old_parent_T_connection: HomogeneousTransformationMatrix3Dimensional
+    """
+    The pose of the connection relative to its old parent, kept so this modification can
+    be reverted.
+    """
+
+    @classmethod
+    def from_kwargs(cls, *, kwargs: dict[str, Any]) -> Self:
+        connection = kwargs["connection"]
+        return cls(
+            child_id=connection.child.id,
+            new_parent_id=kwargs["new_parent"].id,
+            new_parent_T_connection=HomogeneousTransformationMatrix3Dimensional(
+                data=kwargs["parent_T_connection"].to_np()
+            ),
+            old_parent_id=connection.parent.id,
+            old_parent_T_connection=HomogeneousTransformationMatrix3Dimensional(
+                data=connection.parent_T_connection_expression.to_np()
+            ),
+        )
+
+    def apply(self, *, world: World) -> None:
+        self._move_connection(
+            world=world,
+            parent_id=self.new_parent_id,
+            parent_T_connection=self.new_parent_T_connection,
+        )
+
+    def revert(self, *, world: World) -> None:
+        self._move_connection(
+            world=world,
+            parent_id=self.old_parent_id,
+            parent_T_connection=self.old_parent_T_connection,
+        )
+
+    def _move_connection(
+        self,
+        *,
+        world: World,
+        parent_id: UUID,
+        parent_T_connection: HomogeneousTransformationMatrix3Dimensional,
+    ) -> None:
+        """
+        Move the connection above the branch in ``world`` under the parent with
+        ``parent_id``.
+
+        :param world: The world to modify.
+        :param parent_id: The id of the entity the connection is moved under.
+        :param parent_T_connection: The pose of the connection relative to that entity.
+        """
+        world._move_connection(
+            connection=world.get_parent_connection_by_child_id(child_id=self.child_id),
+            new_parent=world.get_kinematic_structure_entity_by_id(entity_id=parent_id),
+            parent_T_connection=parent_T_connection,
+        )
 
 
 @dataclass(kw_only=True)

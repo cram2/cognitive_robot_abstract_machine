@@ -24,11 +24,9 @@ def test_compiled_log_likelihood_is_the_log_likelihood_of_the_circuit(
     """
     case = mixture_of_products_case
     with jax.enable_x64(True):
-        circuit = case.circuit(jnp)
-        events = case.events(jnp)
-        compiled = CompiledLogLikelihood(circuit=circuit).log_likelihood(
-            encoded_events=circuit.encoded(events)
-        )
+        circuit = case.circuit(namespace=jnp)
+        events = case.events(namespace=jnp)
+        compiled = CompiledLogLikelihood(circuit=circuit).log_likelihood(events=events)
         assert isinstance(compiled, jax.Array)
         np.testing.assert_allclose(
             np.asarray(compiled),
@@ -46,16 +44,12 @@ def test_compiled_log_likelihood_of_a_second_shape_of_events(
     """
     case = mixture_of_products_case
     with jax.enable_x64(True):
-        circuit = case.circuit(jnp)
-        events = case.events(jnp)
+        circuit = case.circuit(namespace=jnp)
+        events = case.events(namespace=jnp)
         log_likelihood = CompiledLogLikelihood(circuit=circuit)
-        log_likelihood.log_likelihood(encoded_events=circuit.encoded(events))
+        log_likelihood.log_likelihood(events=events)
         np.testing.assert_allclose(
-            np.asarray(
-                log_likelihood.log_likelihood(
-                    encoded_events=circuit.encoded(events[:2])
-                )
-            ),
+            np.asarray(log_likelihood.log_likelihood(events=events[:2])),
             np.asarray(circuit.log_likelihood(events=events[:2])),
             rtol=1e-12,
         )

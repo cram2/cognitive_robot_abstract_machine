@@ -40,6 +40,7 @@ from krrood.entity_query_language.verbalization.grammar.framework.phrase_rule im
     RuleContext,
 )
 from krrood.entity_query_language.verbalization.microplanning.coordination import (
+    OwnedPayload,
     group_consecutive_by_owner,
     OwnerGroup,
 )
@@ -189,8 +190,8 @@ class SelectionAssembler:
 
     def _foldable_attribute(
         self, *, selection: SymbolicExpression
-    ) -> tuple[SymbolicExpression, PathStep] | None:
-        """:return: ``(owner, terminal_step)`` when *selection* is a plain genitive attribute that
+    ) -> OwnedPayload[PathStep] | None:
+        """:return: the terminal step, owned by its owner, when *selection* is a plain genitive attribute that
         can share an owner with siblings, else ``None`` — a relational terminal (*"the Robot to
         which …"*) does not coordinate cleanly, so it is left alone.
 
@@ -207,4 +208,4 @@ class SelectionAssembler:
         plan = self.context.microplan.plan_for(node=selection, planner=ChainPlanner)
         if not plan.parts or plan.parts[-1].is_relation:
             return None
-        return selection._child_, plan.parts[-1]
+        return OwnedPayload(owner=selection._child_, payload=plan.parts[-1])

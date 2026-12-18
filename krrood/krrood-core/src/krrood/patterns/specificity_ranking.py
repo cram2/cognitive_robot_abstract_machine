@@ -88,7 +88,7 @@ def concrete_subclasses(base: type[_T]) -> list[type[_T]]:
     excluded — the single subclass-discovery primitive.
 
     :param base: The family / rule base class.
-    :return: Its concrete transitive subclasses.
+    :return: Its concrete transitive subclasses, each once.
 
     >>> from abc import ABC, abstractmethod
     >>> class Shape(ABC):
@@ -103,7 +103,7 @@ def concrete_subclasses(base: type[_T]) -> list[type[_T]]:
     """
     return [
         subclass
-        for subclass in recursive_subclasses(base)
+        for subclass in dict.fromkeys(recursive_subclasses(base))
         if not inspect.isabstract(subclass)
     ]
 

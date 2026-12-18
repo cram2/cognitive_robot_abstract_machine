@@ -88,7 +88,7 @@ def deployment(
     monkeypatch.setenv(
         FixtureEnvironment.SOURCE_DIRECTORY, str(robot_workspace_sources)
     )
-    return DevelopmentEnvironment(directory, docker_executable)
+    return DevelopmentEnvironment(deployment_directory=directory, docker_executable=docker_executable)
 
 
 # %% Installation fixture

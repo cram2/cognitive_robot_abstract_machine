@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     )
 
 
-@dataclass
+@dataclass(kw_only=True)
 class OwnerOfAnnotationFromAnExtendedPackagePath:
     """
     Owner of a field whose annotation names a type found through an extended package

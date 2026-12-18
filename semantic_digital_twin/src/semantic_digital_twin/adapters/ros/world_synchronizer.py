@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from typing_extensions import Any, Iterator
 
 from krrood.adapters.json_serializer import from_json
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood_synchronization.messages import Message, ReceivedMessage, StreamPosition
 from krrood_synchronization.ros.topic_synchronizer import TopicSynchronizer
 from semantic_digital_twin.adapters.ros.exceptions import (
@@ -152,7 +152,7 @@ class ModelReloadSynchronizer(Synchronizer):
         """
         from semantic_digital_twin.orm.ormatic_interface import WorldMappingDAO  # type: ignore
 
-        dao = to_dao(self._world)
+        dao = to_data_access_object(source_object=self._world)
         self.session.add(dao)
         self.session.commit()
         message = LoadModel(
@@ -188,7 +188,7 @@ class ModelReloadSynchronizer(Synchronizer):
         query = select(WorldMappingDAO).where(
             WorldMappingDAO.database_id == msg.primary_key
         )
-        new_world = self.session.scalars(query).one().from_dao()
+        new_world = self.session.scalars(query).one().from_data_access_object()
         self._world._replace_with(other=new_world)
         self.record_applied(position=msg.position)
         for synchronizer in [
@@ -568,6 +568,7 @@ class WorldSynchronizer(Synchronizer, ModelChangeCallback, StateChangeCallback):
             for message in pending_messages:
                 self._handle_reporting_divergence(
                     received=message,
+                    receiver=self,
                     handle=lambda *, received: self.apply_message(
                         message=self.build_message(received=received)
                     ),

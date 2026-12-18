@@ -1091,7 +1091,7 @@ class WrappedTable(TableLike):
         own_foreign_key = f"{self.tablename}.{foreign_key_name}"
         # relationships have to be post updated since since it won't work in the case of subclasses with another ref otherwise
         # they also stay lazy: eager selectin would cascade through many-to-one
-        # cycles at query time; from_dao resolves them via the identity map instead
+        # cycles at query time; from_data_access_object resolves them via the identity map instead
         if target_wrapped_table.domain_class in self.ormatic.open_classes:
             root = module_and_class_name(StoredObjectDAO)
             self.ormatic.imported_modules.add(

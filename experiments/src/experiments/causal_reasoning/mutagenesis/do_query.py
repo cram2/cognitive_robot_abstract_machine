@@ -10,7 +10,7 @@ side.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from enum import StrEnum
 
 import numpy as np
@@ -192,27 +192,14 @@ class MutagenesisQuestion(ABC):
         that grounding has to retain the statistics over them rather than integrate them
         out.
 
-        :param specified: Molecule attributes to mark or fix; the rest are left open.
+        :param specified: Molecule attributes to mark or fix; the rest are generated.
         :return: The molecule query.
         """
         parts: dict[str, Any] = {
-            "atoms": [
-                a(MutagenesisAtom)(
-                    element=..., atom_type=..., charge=..., bond_count=...
-                )
-                for _ in range(self.atom_count)
-            ],
-            "bonds": [
-                a(MutagenesisBond)(bond_type=...) for _ in range(self.bond_count)
-            ],
+            "atoms": [a(MutagenesisAtom) for _ in range(self.atom_count)],
+            "bonds": [a(MutagenesisBond) for _ in range(self.bond_count)],
         }
-        attributes: dict[str, Any] = {
-            field.name: ...
-            for field in fields(MutagenesisMolecule)
-            if field.name not in parts
-        }
-        attributes.update(specified)
-        return a(MutagenesisMolecule)(**parts, **attributes)
+        return a(MutagenesisMolecule)(**parts, **specified)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -491,11 +478,11 @@ class MutagenesisDoQuery:
         [cause_variable] = causal_circuit.causal_variables
         [effect_variable] = causal_circuit.effect_variables
         conditioned_circuit = causal_circuit.backdoor_adjustment(
-            cause_variable, effect_variable
+            cause_variable=cause_variable, effect_variable=effect_variable
         )
         adjusted_circuit = causal_circuit.backdoor_adjustment(
-            cause_variable,
-            effect_variable,
+            cause_variable=cause_variable,
+            effect_variable=effect_variable,
             adjustment_variables=self._adjustment_variables(
                 causal_circuit=causal_circuit
             ),
@@ -517,7 +504,7 @@ class MutagenesisDoQuery:
                 ),
             )
             for region in causal_circuit._extract_disjoint_regions_for_variable(
-                cause_variable
+                variable=cause_variable
             )
         ]
         return DoQueryAnswer(
@@ -564,7 +551,7 @@ class MutagenesisDoQuery:
         """
         return [
             RelationalCausalCircuit.resolve_variable(
-                causal_circuit.probabilistic_circuit, name
+                circuit=causal_circuit.probabilistic_circuit, path=name
             )
             for name in self.question.adjustment_variable_names
         ]
@@ -581,7 +568,7 @@ class MutagenesisDoQuery:
         :return: The truncated circuit's probability of the effect's value.
         """
         truncated_circuit = interventional_circuit.truncated(
-            region.fill_missing_variables_pure(
+            event=region.fill_missing_variables_pure(
                 variables=interventional_circuit.variables
             )
         ).distribution
@@ -591,4 +578,4 @@ class MutagenesisDoQuery:
             .as_composite_set()
             .fill_missing_variables_pure(variables=truncated_circuit.variables)
         )
-        return float(truncated_circuit.probability(effect))
+        return float(truncated_circuit.probability(event=effect))

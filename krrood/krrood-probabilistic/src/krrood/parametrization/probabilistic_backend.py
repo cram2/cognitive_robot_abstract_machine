@@ -53,6 +53,7 @@ from krrood.parametrization.model_registries import (
     FullyFactorizedRegistry,
 )
 from krrood.parametrization.parameterizer import (
+    RandomVariableGeneration,
     UnderspecifiedParameters,
     SelectedAttributesParameters,
 )
@@ -79,7 +80,7 @@ T = TypeVar("T")
 
 
 @dataclass(kw_only=True)
-class ProbabilisticBackend(GenerativeBackend):
+class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
     """
     A backend that samples instances from a tractable probabilistic model.
 
@@ -182,7 +183,9 @@ class ProbabilisticBackend(GenerativeBackend):
         parameters = SelectedAttributesParameters(attributes=(attribute,))
         model = self.model_registry.get_model(parameters=parameters)
         [random_event_variable] = parameters.variables.values()
-        return model.expectation((random_event_variable,))[random_event_variable]
+        return model.expectation(variables=(random_event_variable,))[
+            random_event_variable
+        ]
 
     def _evaluate(self, *, expression: Match[T]) -> Iterable[T]:
         # Reject instances contradicting a value the model does not cover.
@@ -206,7 +209,9 @@ class ProbabilisticBackend(GenerativeBackend):
             its log-likelihood under the model, most likely first.
         :raises NoSolutionFound: If the match's conditions leave the model no solution.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(
+            statement=expression, field_generation=self
+        )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
@@ -214,7 +219,7 @@ class ProbabilisticBackend(GenerativeBackend):
             expression._get_expression_()._limit_ or self.number_of_samples
         )
 
-        samples = model.sample(number_of_samples)
+        samples = model.sample(amount=number_of_samples)
         log_likelihoods = model.log_likelihood(events=samples)
         most_likely_first = log_likelihoods.argsort()[::-1]
         for bindings, log_likelihood in zip(
@@ -243,7 +248,9 @@ class ProbabilisticBackend(GenerativeBackend):
         :raises ValueOutsideVariableDomain: If a value the bindings give is outside the
             domain of a variable of the model.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(
+            statement=expression, field_generation=self
+        )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
@@ -409,7 +416,7 @@ class ProbabilisticBackend(GenerativeBackend):
         return [
             variable
             for name, variable in parameters.variables.items()
-            if (reference := graph.reference_of(name)) is not None
+            if (reference := graph.reference_of(variable_name=name)) is not None
             and reference.node in ancestors
             and reference.part_index in (None, effect.part_index)
         ]
@@ -482,16 +489,19 @@ class ProbabilisticBackend(GenerativeBackend):
         )
         identification = (
             self.declared_adjustment_policy.identify(
-                selector,
-                cause.node,
-                effect.node,
-                declared,
-                set(eligible),
-                structure.training_rows,
+                selector=selector,
+                cause=cause.node,
+                effect=effect.node,
+                declared=declared,
+                eligible=set(eligible),
+                training_rows=structure.training_rows,
             )
             if declared.nodes
             else selector.identify(
-                cause.node, effect.node, set(eligible), structure.training_rows
+                cause=cause.node,
+                effect=effect.node,
+                eligible=set(eligible),
+                training_rows=structure.training_rows,
             )
         )
         return AdjustmentCandidates(
@@ -527,7 +537,9 @@ class ProbabilisticBackend(GenerativeBackend):
         :raises EffectNotIdentified: If the structure leaves the effect of a cause
             unidentified, with no candidate sets.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(
+            statement=expression, field_generation=self
+        )
         structure = self.causal_structures.get(parameters.queried_class)
         if structure is None:
             raise NoLearnedCausalStructure(
@@ -594,7 +606,9 @@ class ProbabilisticBackend(GenerativeBackend):
         includes_no_effect = candidates.identification.includes_no_effect
         interventional_circuits = [
             model.backdoor_adjustment(
-                candidates.cause_variable, effect_variable, adjustment.variables
+                cause_variable=candidates.cause_variable,
+                effect_variable=effect_variable,
+                adjustment_variables=adjustment.variables,
             )
             for adjustment in candidates.adjustments
         ]
@@ -603,7 +617,7 @@ class ProbabilisticBackend(GenerativeBackend):
         )
         regions = []
         for region in model._extract_disjoint_regions_for_variable(
-            candidates.cause_variable
+            variable=candidates.cause_variable
         ):
             probabilities = [
                 cls._probability_within(
@@ -639,13 +653,15 @@ class ProbabilisticBackend(GenerativeBackend):
         """
         if region is not None:
             circuit = circuit.truncated(
-                region.fill_missing_variables_pure(variables=circuit.variables)
+                event=region.fill_missing_variables_pure(variables=circuit.variables)
             ).distribution
             if circuit is None:
                 return 0.0
         return float(
             circuit.probability(
-                effect_event.fill_missing_variables_pure(variables=circuit.variables)
+                event=effect_event.fill_missing_variables_pure(
+                    variables=circuit.variables
+                )
             )
         )
 
@@ -664,7 +680,9 @@ class ProbabilisticBackend(GenerativeBackend):
         :return: Per node a cause may adjust for, what it stands for: the variables the
             query names, of no part or of that part, and every aggregation statistic.
         """
-        named = (graph.reference_of(name) for name in parameters.variables)
+        named = (
+            graph.reference_of(variable_name=name) for name in parameters.variables
+        )
         eligible = {
             reference.node: reference
             for reference in named
@@ -685,7 +703,7 @@ class ProbabilisticBackend(GenerativeBackend):
         :return: The node it stands for.
         :raises VariableNotInCausalGraph: If the graph has no node for it.
         """
-        reference = graph.reference_of(variable.name)
+        reference = graph.reference_of(variable_name=variable.name)
         if reference is None:
             raise VariableNotInCausalGraph(variable=variable)
         return reference
@@ -806,7 +824,9 @@ class ProbabilisticBackend(GenerativeBackend):
             :class:`~krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit.CausalCircuit`.
         :return: Every scoreable candidate, ranked highest-scoring first.
         """
-        parameters = UnderspecifiedParameters(statement=expression)
+        parameters = UnderspecifiedParameters(
+            statement=expression, field_generation=self
+        )
         if (
             not parameters.search_cause_variables
             and parameters.queried_class in self.causal_structures
@@ -857,25 +877,31 @@ class ProbabilisticBackend(GenerativeBackend):
             probability, or the effect has zero probability within that region.
         """
         interventional = model.backdoor_adjustment(
-            cause_variable, effect_variable, list(adjustment_variables)
+            cause_variable=cause_variable,
+            effect_variable=effect_variable,
+            adjustment_variables=list(adjustment_variables),
         )
 
         # `.truncated()` mutates the event it is given, so each call needs a fresh copy.
         if effect_truncation_event:
             effect_truncated = interventional.truncated(
-                copy.deepcopy(effect_truncation_event)
+                event=copy.deepcopy(effect_truncation_event)
             ).distribution
         else:
             effect_truncated = interventional
         if effect_truncated is None:
             return None
 
-        best_region = model._best_disjoint_region(cause_variable, effect_truncated)
+        best_region = model._best_disjoint_region(
+            variable=cause_variable, interventional_circuit=effect_truncated
+        )
         if best_region is None:
             return None
 
         region = interventional.truncated(
-            best_region.fill_missing_variables_pure(variables=interventional.variables)
+            event=best_region.fill_missing_variables_pure(
+                variables=interventional.variables
+            )
         )
         if region.distribution is None or region.probability <= 0.0:
             return None
@@ -887,7 +913,9 @@ class ProbabilisticBackend(GenerativeBackend):
                 narrowed_circuit=region.distribution,
             )
 
-        narrowed = region.distribution.truncated(copy.deepcopy(effect_truncation_event))
+        narrowed = region.distribution.truncated(
+            event=copy.deepcopy(effect_truncation_event)
+        )
         if narrowed.distribution is None or narrowed.probability <= 0.0:
             return None
         return ScoredIntervention(

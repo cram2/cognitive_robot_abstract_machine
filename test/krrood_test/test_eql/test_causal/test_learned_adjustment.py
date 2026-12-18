@@ -162,7 +162,11 @@ def summer_structures(edges: list[FieldEdge]) -> dict[type, LearnedCausalStructu
         )
         for summer_field in fields(SummerDay)
     ]
-    return {SummerDay: LearnedCausalStructure(relations, nodes, summer_rows())}
+    return {
+        SummerDay: LearnedCausalStructure(
+            relations=relations, nodes=nodes, training_rows=summer_rows()
+        )
+    }
 
 
 def true_summer_edges() -> list[FieldEdge]:
@@ -190,14 +194,16 @@ def summer_circuit_registry(causes: list[str]) -> CausalCircuitRegistry:
     circuit = StratifiedLearning(
         variables=[variable.name for variable in cause_variables],
         method=JointProbabilityTree(),
-    ).fit(rows, variables)
+    ).fit(data=rows, variables=variables)
     return CausalCircuitRegistry(
         circuits={
             SummerDay: CausalCircuit.from_probabilistic_circuit(
-                circuit,
-                MarginalDeterminismTreeNode.from_variable_order(cause_variables),
-                cause_variables,
-                [effect_variable],
+                circuit=circuit,
+                marginal_determinism_tree=MarginalDeterminismTreeNode.from_variable_order(
+                    causal_variables=cause_variables
+                ),
+                causal_variables=cause_variables,
+                effect_variables=[effect_variable],
             )
         }
     )
@@ -217,13 +223,8 @@ def ice_cream_query(declares_the_season: bool):
     :param declares_the_season: Whether the season is marked ``confounder``.
     :return: Does ice cream cause drowning?
     """
-    query = a(SummerDay)(
-        season=confounder if declares_the_season else ...,
-        ice_cream=cause,
-        sunscreen=...,
-        heat=...,
-        drowning=...,
-    )
+    declared = {"season": confounder} if declares_the_season else {}
+    query = a(SummerDay)(ice_cream=cause, **declared)
     query.causes_effect(query.drowning == 1)
     return query
 
@@ -258,9 +259,7 @@ def test_backend_without_a_structure_for_the_class_chooses_nothing():
 
 
 def test_each_cause_candidate_gets_its_own_adjustment_set():
-    query = a(SummerDay)(
-        season=..., ice_cream=cause, sunscreen=cause, heat=..., drowning=...
-    )
+    query = a(SummerDay)(ice_cream=cause, sunscreen=cause)
     query.causes_effect(query.drowning == 1)
     parameters = UnderspecifiedParameters(statement=query)
     backend = ProbabilisticBackend(
@@ -340,9 +339,7 @@ def test_repair_drops_a_declared_mediator():
 
 
 def test_repair_keeps_a_declared_bystander_and_adds_the_confounder():
-    query = a(SummerDay)(
-        season=..., ice_cream=cause, sunscreen=confounder, heat=..., drowning=...
-    )
+    query = a(SummerDay)(ice_cream=cause, sunscreen=confounder)
     query.causes_effect(query.drowning == 1)
 
     assert repaired_adjustment_names(summer_structures(true_summer_edges()), query) == [
@@ -392,7 +389,7 @@ class FixedEdgesLearner(CausalStructureLearner):
         return CausalGraph.from_edges(
             nodes=nodes,
             edges=[
-                GraphEdge.directed_edge(by_name[parent], by_name[child])
+                GraphEdge.directed_edge(parent=by_name[parent], child=by_name[child])
                 for child, parents in self.parent_names.items()
                 if child in by_name
                 for parent in parents
@@ -407,9 +404,9 @@ def room_query():
         objects?
     """
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=cause, y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(4)],
+        position=a(KRROODPosition)(x=cause),
+        orientation=a(KRROODOrientation),
+        objects=[a(SceneObject) for _ in range(4)],
     )
     query.causes_effect(query.position.y == 1.0)
     return query
@@ -427,13 +424,17 @@ def test_derived_count_survives_the_relational_trim(fitted_circuit, scenario, re
     [x] = parameters.search_cause_variables
     [y] = parameters.effect_variables_from_causes_effect
     learner = RelationalCausalStructureLearner(
-        ClassDiagram(
+        class_diagram=ClassDiagram(
             classes=[SceneRoom, SceneObject, KRROODPosition, KRROODOrientation]
         ),
-        FixedEdgesLearner(parent_names={x.name: [count.name], y.name: [count.name]}),
+        learner=FixedEdgesLearner(
+            parent_names={x.name: [count.name], y.name: [count.name]}
+        ),
     )
     backend = ProbabilisticBackend(
-        causal_structures={SceneRoom: learner.learn(circuit, list(scenario))}
+        causal_structures={
+            SceneRoom: learner.learn(circuit=circuit, instances=list(scenario))
+        }
     )
 
     backend.choose_adjustment_sets(parameters=parameters, expression=query)
@@ -460,11 +461,13 @@ def effect_probability_within(
     :return: The effect's probability within one region of the cause.
     """
     truncated = interventional.truncated(
-        region.fill_missing_variables_pure(variables=interventional.variables)
+        event=region.fill_missing_variables_pure(variables=interventional.variables)
     ).distribution
     return float(
         truncated.probability(
-            effect_event.fill_missing_variables_pure(variables=truncated.variables)
+            event=effect_event.fill_missing_variables_pure(
+                variables=truncated.variables
+            )
         )
     )
 
@@ -489,7 +492,11 @@ def test_range_spans_the_answers_of_each_candidate():
         statement=query
     ).truncation_assignments_from_where_conditions
     candidates = [
-        causal_circuit.backdoor_adjustment(ice_cream, drowning, adjustment)
+        causal_circuit.backdoor_adjustment(
+            cause_variable=ice_cream,
+            effect_variable=drowning,
+            adjustment_variables=adjustment,
+        )
         for adjustment in ([], [season])
     ]
 
@@ -507,7 +514,7 @@ def test_range_spans_the_answers_of_each_candidate():
                 for candidate in candidates
             ]
             for region in causal_circuit._extract_disjoint_regions_for_variable(
-                ice_cream
+                variable=ice_cream
             )
         )
     ]
@@ -521,9 +528,7 @@ def drowning_query(**causes: Any) -> Match[SummerDay]:
     :param causes: The fields to mark, by name.
     :return: What causes drowning, with the given fields marked.
     """
-    fields = dict(season=..., ice_cream=..., sunscreen=..., heat=..., drowning=...)
-    fields.update(causes)
-    query = a(SummerDay)(**fields)
+    query = a(SummerDay)(**causes)
     query.causes_effect(query.drowning == 1)
     return query
 

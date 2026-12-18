@@ -40,6 +40,7 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AllowNeverInCollision,
     AllowCollisionForAdjacentPairs,
     AllowCollisionBetweenFingers,
+    AllowCollisionWithFloor,
 )
 from semantic_digital_twin.collision_checking.collision_variable_managers import (
     ExternalCollisionVariableManager,
@@ -57,12 +58,13 @@ from semantic_digital_twin.exceptions import (
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from semantic_digital_twin.robots.minimal_robot import MinimalRobot
 from semantic_digital_twin.robots.pr2 import PR2
+from semantic_digital_twin.semantic_annotations.semantic_annotations import Floor
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     Connection6DoF,
     FixedConnection,
 )
-from semantic_digital_twin.world_description.geometry import Sphere
+from semantic_digital_twin.world_description.geometry import Box, Scale, Sphere
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -506,6 +508,10 @@ class TestCollisionRules:
         )
 
     def test_compute_self_collision_matrix(self, *, pr2_world_state_reset):
+        """
+        The matrix of the PR2 allows some of its pairs, and none with a body that is
+        allowed to collide with everything.
+        """
         pr2 = pr2_world_state_reset.get_semantic_annotations_by_type(
             semantic_annotation_type=PR2
         )[0]
@@ -524,7 +530,6 @@ class TestCollisionRules:
         )
         assert expected_check in rule.allowed_collision_pairs
         assert 0 < len(rule.allowed_collision_pairs) < len(collision_checks)
-        rule.save_self_collision_matrix(robot_name=pr2.name.name, file_name="test.srdf")
 
         rule = SelfCollisionMatrixRule()
         rule.allowed_collision_bodies = {base_link}
@@ -1220,6 +1225,87 @@ class TestOverlappingCollisionRules:
         assert matrix_distances == lookup_distances
 
 
+# %% floors below a robot
+
+
+def add_box(world: World, *, name: str) -> Body:
+    """
+    Add a box fixed to the root of a world.
+
+    :return: The body of the box.
+    """
+    with world.modify_world():
+        box = Body(
+            name=PrefixedName(name=name),
+            collision=ShapeCollection(shapes=[Box(scale=Scale(x=1, y=1, z=0.1))]),
+        )
+        world.add_connection(connection=FixedConnection(parent=world.root, child=box))
+    return box
+
+
+def bodies_checked_against(world: World, *, body: Body) -> set[Body]:
+    """
+    :return: The bodies the collision rules of a world check against `body`.
+    """
+    world.collision_manager.update_collision_matrix()
+    return {
+        other_body
+        for check in world.collision_manager.collision_matrix.collision_checks
+        if body in check.bodies()
+        for other_body in check.bodies()
+        if other_body != body
+    }
+
+
+class TestFloorBelowRobot:
+    """
+    A robot's base cannot move away from the floor it drives on, so only the rest of the
+    robot avoids floors.
+    """
+
+    def test_only_the_base_and_front_casters_of_the_pr2_ignore_a_floor(
+        self, *, pr2_world_copy: World
+    ) -> None:
+        """
+        A floor added after the robot is checked against every link another obstacle is
+        checked against, except for the base and the front casters.
+        """
+        floor_body = add_box(pr2_world_copy, name="floor")
+        obstacle = add_box(pr2_world_copy, name="obstacle")
+        with pr2_world_copy.modify_world():
+            pr2_world_copy.add_semantic_annotation(
+                semantic_annotation=Floor(root=floor_body)
+            )
+
+        assert bodies_checked_against(
+            pr2_world_copy, body=obstacle
+        ) - bodies_checked_against(pr2_world_copy, body=floor_body) == {
+            pr2_world_copy.get_body_by_name(name=name)
+            for name in [
+                "base_link",
+                "fl_caster_rotation_link",
+                "fr_caster_rotation_link",
+            ]
+        }
+
+    def test_a_body_is_ignored_once_it_is_annotated_as_a_floor(
+        self, *, pr2_world_copy: World
+    ) -> None:
+        """
+        The annotation alone changes what is checked, also after the first check.
+        """
+        base = pr2_world_copy.get_body_by_name(name="base_link")
+        floor_body = add_box(pr2_world_copy, name="floor")
+        assert base in bodies_checked_against(pr2_world_copy, body=floor_body)
+
+        with pr2_world_copy.modify_world():
+            pr2_world_copy.add_semantic_annotation(
+                semantic_annotation=Floor(root=floor_body)
+            )
+
+        assert base not in bodies_checked_against(pr2_world_copy, body=floor_body)
+
+
 # %% rules keep their distances when copied
 
 
@@ -1426,6 +1512,12 @@ class TestCollisionRuleEquality:
             pytest.param(
                 lambda robot: AllowCollisionForAdjacentPairs(), id="adjacent_pairs"
             ),
+            pytest.param(
+                lambda robot: AllowCollisionWithFloor(
+                    bodies_free_to_touch_floors=set(robot.bodies_with_collision)
+                ),
+                id="floor",
+            ),
         ],
     )
     def test_rule_equals_its_json_copy_after_an_update(
@@ -1555,7 +1647,7 @@ class TestDefaultStateOfRobot:
     """
 
     def test_every_degree_of_freedom_is_centred_in_its_position_limits(
-        self, pr2_world_state_reset
+        self, *, pr2_world_state_reset
     ):
         robot = pr2_world_state_reset.get_semantic_annotations_by_type(
             semantic_annotation_type=PR2
@@ -1586,3 +1678,51 @@ class TestDefaultStateOfRobot:
             for degree_of_freedom in degrees_of_freedom
         }
         assert positions == pytest.approx(expected_positions)
+
+
+# %% rebuilding the collision matrix only when the temporary rules change it
+
+
+@dataclass(kw_only=True)
+class RuleCountingItsApplications(AllowCollisionRule):
+    """
+    An allow rule that allows nothing and counts how often it was applied.
+    """
+
+    applications: int = 0
+    """
+    How many times the rule was applied to a collision matrix.
+    """
+
+    def _update(self, *, world: World) -> None:
+        return None
+
+    def apply_to_collision_matrix(self, *, collision_matrix: CollisionMatrix) -> None:
+        self.applications += 1
+
+
+def test_taking_out_rules_that_are_not_in_force_keeps_the_collision_matrix(
+    cylinder_bot_world,
+):
+    collision_manager = cylinder_bot_world.collision_manager
+    collision_manager.update_collision_matrix()
+    collision_matrix_before = collision_manager.collision_matrix
+
+    collision_manager.take_temporary_rules_out_of_force(
+        rules=[RuleCountingItsApplications()]
+    )
+
+    assert collision_manager.collision_matrix is collision_matrix_before
+
+
+def test_putting_rules_in_force_builds_the_matrix_once_for_each_order_they_are_checked_in(
+    cylinder_bot_world,
+):
+    collision_manager = cylinder_bot_world.collision_manager
+    rule_in_force = RuleCountingItsApplications()
+    collision_manager.put_temporary_rules_in_force(rules=[rule_in_force])
+    added_rule = RuleCountingItsApplications()
+
+    collision_manager.put_temporary_rules_in_force(rules=[added_rule])
+
+    assert added_rule.applications == 2
