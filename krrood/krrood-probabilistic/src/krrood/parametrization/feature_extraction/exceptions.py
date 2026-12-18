@@ -63,6 +63,33 @@ class InvalidAggregatedFieldError(InputError):
 
 
 @dataclass(kw_only=True)
+class InvalidExcludedFeatureError(InputError):
+    """
+    Raised when a feature definition excludes something other than a field of the class
+    it describes.
+    """
+
+    definition: type
+    """
+    The feature definition that excludes it.
+    """
+
+    excluded_feature: Any
+    """
+    What the definition excludes.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{self.definition.__name__} excludes {self.excluded_feature!r}, which is "
+            f"not a field of the class it describes."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Return attributes of the described class, e.g. [cls.symbolic_object.serial_number]."
+
+
+@dataclass(kw_only=True)
 class OutOfDomainValueError(ProbabilisticModelException):
     """
     Raised when a computed aggregation statistic falls outside the training domain of
