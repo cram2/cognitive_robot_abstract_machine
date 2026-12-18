@@ -125,6 +125,9 @@ class PiecewiseLinearLeafFitting:
     a histogram and, where the density is zero, the points half a bin beyond its outer
     edges; the density at a center is the bin's frequency smoothed by a pseudocount, per
     width of the bin.
+
+    The histogram reaches at least to given bounds, with a bin on either side that only
+    the pseudocount fills, so that every value within them has a positive density.
     """
 
     pseudocount: float = 1.0
@@ -140,14 +143,29 @@ class PiecewiseLinearLeafFitting:
     """
 
     def density(
-        self, *, values: HostSampleValues, weights: HostSampleValues
+        self,
+        *,
+        values: HostSampleValues,
+        weights: HostSampleValues,
+        lower: float,
+        upper: float,
     ) -> PiecewiseLinearDensity:
         """
         :param values: The values of a continuous variable.
         :param weights: The weight of every value.
-        :return: The fitted density; the bins are those of numpy's ``auto`` rule.
+        :param lower: The bound the histogram reaches at least below.
+        :param upper: The bound the histogram reaches at least above.
+        :return: The fitted density; the bins over the values are those of numpy's
+            ``auto`` rule.
         """
         edges = np.histogram_bin_edges(values, bins="auto")
+        edges = np.concatenate(
+            [
+                [lower] if lower < edges[0] else [],
+                edges,
+                [upper] if upper > edges[-1] else [],
+            ]
+        )
         counts, _ = np.histogram(values, bins=edges, weights=weights)
         widths = np.diff(edges)
         smoothed = (counts + self.pseudocount) / widths
@@ -188,14 +206,18 @@ class PiecewiseLinearLeafFitting:
         variable: Continuous,
         values: HostSampleValues,
         weights: HostSampleValues,
+        lower: float,
+        upper: float,
     ) -> Unit:
         """
         :param circuit: The circuit to add the leaf to.
         :param variable: The variable of the values.
         :param values: The values.
         :param weights: The weight of every value.
+        :param lower: The bound the density is positive from at least.
+        :param upper: The bound the density is positive up to at least.
         :return: The subcircuit of the fitted density.
         """
-        return self.density(values=values, weights=weights).subcircuit(
-            circuit=circuit, variable=variable
-        )
+        return self.density(
+            values=values, weights=weights, lower=lower, upper=upper
+        ).subcircuit(circuit=circuit, variable=variable)

@@ -31,11 +31,13 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
     Unit,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    HostSampleArray,
     HostSampleValues,
     SampleClusterValues,
     SampleFeatureValues,
     SampleRows,
     VariableIndices,
+    VariableValues,
 )
 
 # %% mixed sum product networks
@@ -105,8 +107,28 @@ class MixedSumProductNetwork(SumProductNetworkLearning):
         default_factory=PiecewiseLinearLeafFitting
     )
     """
-    The piecewise linear densities of continuous variables.
+    The piecewise linear densities of continuous variables, each positive over the range
+    of its variable in the training rows.
     """
+
+    smallest_values: VariableValues = field(init=False, repr=False, compare=False)
+    """
+    The smallest value of every variable in the training rows.
+    """
+
+    largest_values: VariableValues = field(init=False, repr=False, compare=False)
+    """
+    The largest value of every variable in the training rows.
+    """
+
+    def start_learning(self, *, data: HostSampleArray) -> None:
+        """
+        Like :meth:`SumProductNetworkLearning.start_learning`, finding the range of
+        every variable.
+        """
+        super().start_learning(data=data)
+        self.smallest_values = data.min(axis=0)
+        self.largest_values = data.max(axis=0)
 
     def expand(
         self, *, subcircuit_to_learn: RowsAndVariablesToLearn
@@ -231,4 +253,6 @@ class MixedSumProductNetwork(SumProductNetworkLearning):
             variable=self.variables[column],
             values=values,
             weights=weights,
+            lower=float(self.smallest_values[column]),
+            upper=float(self.largest_values[column]),
         )

@@ -139,3 +139,14 @@ def test_learned_mixed_circuit_is_a_density_over_its_training_rows(
     assert circuit.probability(
         event=whole_range.fill_missing_variables_pure(variables=mixed_variables)
     ) == pytest.approx(1.0)
+
+
+def test_a_row_between_clusters_is_possible():
+    generator = np.random.default_rng(0)
+    group = np.repeat([0, 1], 500)
+    rows = generator.normal(loc=group[:, None] * 10.0, size=(1000, 3))
+    variables = SortedSet(Continuous(name=f"x{index}") for index in range(3))
+
+    circuit = MixedSumProductNetwork(variables=variables).build_circuit(data=rows)
+
+    assert np.isfinite(circuit.log_likelihood(events=np.full((1, 3), 5.0)))[0]

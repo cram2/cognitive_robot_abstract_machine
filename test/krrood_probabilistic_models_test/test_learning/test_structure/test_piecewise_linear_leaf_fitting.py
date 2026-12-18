@@ -35,7 +35,10 @@ def density(values) -> PiecewiseLinearDensity:
     The unimodal piecewise linear density fitted to the values.
     """
     return PiecewiseLinearLeafFitting().density(
-        values=values, weights=np.ones(len(values))
+        values=values,
+        weights=np.ones(len(values)),
+        lower=float(values.min()),
+        upper=float(values.max()),
     )
 
 
@@ -79,7 +82,9 @@ def test_unimodal_regression_pools_the_values_that_break_the_order():
 def test_the_pseudocount_gives_empty_bins_mass():
     values = np.array([0.0, 0.0, 0.0, 10.0])
     fitting = PiecewiseLinearLeafFitting(pseudocount=1.0, is_unimodal=False)
-    density = fitting.density(values=values, weights=np.ones(len(values)))
+    density = fitting.density(
+        values=values, weights=np.ones(len(values)), lower=0.0, upper=10.0
+    )
     assert np.all(density.densities[1:-1] > 0)
 
 
@@ -89,7 +94,12 @@ def test_the_pseudocount_gives_empty_bins_mass():
 def test_the_leaf_has_the_density_at_every_knot(density, values, x):
     circuit = ProbabilisticCircuit()
     PiecewiseLinearLeafFitting().leaf(
-        circuit=circuit, variable=x, values=values, weights=np.ones(len(values))
+        circuit=circuit,
+        variable=x,
+        values=values,
+        weights=np.ones(len(values)),
+        lower=float(values.min()),
+        upper=float(values.max()),
     )
     np.testing.assert_allclose(
         circuit.likelihood(events=density.locations[1:-1, None]),
@@ -100,3 +110,13 @@ def test_the_leaf_has_the_density_at_every_knot(density, values, x):
         {x: closed(density.locations[0], density.locations[-1])}
     ).as_composite_set()
     assert circuit.probability(event=support) == pytest.approx(1.0)
+
+
+def test_the_density_is_positive_up_to_bounds_beyond_the_values():
+    values = np.random.default_rng(0).normal(size=200)
+    density = PiecewiseLinearLeafFitting().density(
+        values=values, weights=np.ones(len(values)), lower=-20.0, upper=30.0
+    )
+    circuit = ProbabilisticCircuit()
+    density.subcircuit(circuit=circuit, variable=Continuous(name="x"))
+    assert np.all(circuit.likelihood(events=np.array([[-20.0], [10.0], [30.0]])) > 0)

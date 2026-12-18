@@ -78,6 +78,9 @@ from krrood.probabilistic_models.learning.structure.learn_sum_product_network.le
     LearnSumProductNetwork,
     SumProductNetworkLearning,
 )
+from krrood.probabilistic_models.learning.structure.mixed_sum_product_network.mixed_sum_product_network import (
+    MixedSumProductNetwork,
+)
 from krrood.probabilistic_models.learning.structure.soft_learn_sum_product_network.soft_learn_sum_product_network import (
     SoftLearnSumProductNetwork,
     SoftRowClustering,
@@ -177,6 +180,7 @@ class LearningMethod(StrEnum):
     LATENT_VARIABLE_DISTILLATION = "latent variable distillation"
     LEARN_SUM_PRODUCT_NETWORK = "LearnSPN"
     SOFT_LEARN_SUM_PRODUCT_NETWORK = "SoftLearn"
+    MIXED_SUM_PRODUCT_NETWORK = "MSPN"
     PRUNING_AND_GROWING = "pruning and growing"
     REGULARIZED_HIDDEN_CHOW_LIU_TREE = "regularized hidden Chow-Liu tree"
     RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_PROBABILISTIC_DROPOUT = (
@@ -1327,6 +1331,46 @@ class SoftLearnSumProductNetworkByValidation(SumProductNetworkByValidation):
         return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
 
 
+@dataclass(kw_only=True)
+class MixedSumProductNetworkByValidation(SumProductNetworkByValidation):
+    """
+    The mixed sum product network learning of :cite:`molina2018mixed` with the threshold
+    of the randomized dependence coefficient chosen from a grid.
+    """
+
+    dependence_thresholds: tuple[float, ...] = (0.1, 0.3)
+    """
+    The coefficients above which two variables count as dependent that the grid search
+    tries.
+    """
+
+    minimum_rows: int = 200
+    """
+    The fewest rows whose variables are split by dependence rather than fully
+    factorized.
+    """
+
+    most_rows_compared: int | None = 10000
+    """
+    The most rows the coefficient and the clustering are computed on, see
+    :attr:`MixedSumProductNetwork.most_rows_compared`.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.MIXED_SUM_PRODUCT_NETWORK
+
+    def candidates(self, *, dataset: BenchmarkDataset) -> list[MixedSumProductNetwork]:
+        learners = a(MixedSumProductNetwork)(
+            variables=dataset.variables,
+            dependence_threshold=variable_from(self.dependence_thresholds),
+            minimum_rows=self.minimum_rows,
+            most_rows_compared=self.most_rows_compared,
+            seed_sequence=self.structure_seed_sequence,
+        )
+        return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
+
+
 # %% pruning and growing
 
 
@@ -2096,6 +2140,7 @@ class BenchmarkMethods:
             LatentVariableDistillationByExpectationMaximization(),
             LearnSumProductNetworkByValidation(),
             SoftLearnSumProductNetworkByValidation(),
+            MixedSumProductNetworkByValidation(),
             PruningAndGrowingFromHiddenChowLiuTree(),
             RegularizedHiddenChowLiuTree(),
             RandomTensorizedSumProductNetworkByProbabilisticDropout(),
