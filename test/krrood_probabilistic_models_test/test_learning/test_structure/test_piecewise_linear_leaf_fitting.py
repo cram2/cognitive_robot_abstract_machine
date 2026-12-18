@@ -134,3 +134,50 @@ def test_an_outlier_does_not_give_more_than_the_most_bins():
     )
     # the bins and the two zero-density knots beyond them
     assert len(density.locations) == fitting.most_bins + 2
+
+
+# %% the range the leaf covers
+
+
+@pytest.fixture
+def cluster_rows(values) -> TrainingRows:
+    """
+    Training rows whose variable ranges far beyond the values of the fixture.
+    """
+    return TrainingRows(
+        data=np.concatenate([values, [-50.0, 50.0]])[:, None],
+        variables=SortedSet([Continuous(name="x")]),
+    )
+
+
+def test_the_leaf_is_positive_over_the_training_range_by_default(values, cluster_rows):
+    circuit = ProbabilisticCircuit()
+    PiecewiseLinearLeafFitting().leaf(
+        circuit=circuit,
+        training_rows=cluster_rows,
+        column=0,
+        values=values,
+        weights=np.ones(len(values)),
+    )
+    assert np.all(circuit.likelihood(events=np.array([[-50.0], [50.0]])) > 0)
+
+
+def test_the_leaf_fitted_on_the_values_alone_is_their_density(
+    density, values, cluster_rows
+):
+    circuit = ProbabilisticCircuit()
+    PiecewiseLinearLeafFitting(reaches_training_range=False).leaf(
+        circuit=circuit,
+        training_rows=cluster_rows,
+        column=0,
+        values=values,
+        weights=np.ones(len(values)),
+    )
+    np.testing.assert_allclose(
+        circuit.likelihood(events=density.locations[1:-1, None]),
+        density.densities[1:-1],
+        rtol=1e-9,
+    )
+    np.testing.assert_array_equal(
+        circuit.likelihood(events=np.array([[-50.0], [50.0]])), [0.0, 0.0]
+    )

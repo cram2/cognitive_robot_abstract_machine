@@ -131,6 +131,15 @@ class PiecewiseLinearLeafFitting(ContinuousLeafFitting):
     outer edges; bins only the pseudocount fills extend it to given bounds.
     """
 
+    reaches_training_range: bool = True
+    """
+    Whether a leaf's histogram reaches the range of its variable in the training rows,
+    so that rows between clusters stay possible.
+
+    Otherwise it covers only the values the leaf is fitted to, which fits them better
+    and leaves every other value impossible.
+    """
+
     pseudocount: float = 1.0
     """
     The count added to every bin of the histogram, :math:`\\Delta` of
@@ -219,11 +228,13 @@ class PiecewiseLinearLeafFitting(ContinuousLeafFitting):
     ) -> Unit:
         """
         The fitted density is positive over the range of the variable in the training
-        rows.
+        rows if :attr:`reaches_training_range`, else over the range of the values.
         """
+        if self.reaches_training_range:
+            lower = float(training_rows.smallest_values[column])
+            upper = float(training_rows.largest_values[column])
+        else:
+            lower, upper = float(values.min()), float(values.max())
         return self.density(
-            values=values,
-            weights=weights,
-            lower=float(training_rows.smallest_values[column]),
-            upper=float(training_rows.largest_values[column]),
+            values=values, weights=weights, lower=lower, upper=upper
         ).subcircuit(circuit=circuit, variable=training_rows.variables[column])
