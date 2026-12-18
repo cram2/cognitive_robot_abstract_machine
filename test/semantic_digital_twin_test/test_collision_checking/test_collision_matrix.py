@@ -369,7 +369,7 @@ class TestCollisionRules:
         collision_manager.extend_temporary_rule(
             rules=[
                 AvoidAllCollisions(),
-                AllowCollisionForBodies(allowed_collision_bodies={allowed_body}),
+                AllowCollisionForBodies(bodies={allowed_body}),
             ]
         )
 
@@ -391,7 +391,7 @@ class TestCollisionRules:
         self, *, cylinder_bot_world
     ):
         allowed_body = cylinder_bot_world.get_body_by_name(name="environment")
-        rule = AllowCollisionForBodies(allowed_collision_bodies={allowed_body})
+        rule = AllowCollisionForBodies(bodies={allowed_body})
         rule.update(world=cylinder_bot_world)
 
         with cylinder_bot_world.modify_world():
@@ -405,6 +405,26 @@ class TestCollisionRules:
 
         assert rule.allowed_collision_bodies == {allowed_body}
 
+    def test_bodies_are_allowed_before_the_first_update(self, *, cylinder_bot_world):
+        allowed_body = cylinder_bot_world.get_body_by_name(name="environment")
+        bot = cylinder_bot_world.get_body_by_name(name="bot")
+        other_body = cylinder_bot_world.get_body_by_name(name="environment2")
+        remaining_check = CollisionCheck.create_and_validate(
+            body_a=bot, body_b=other_body
+        )
+        collision_matrix = CollisionMatrix(
+            collision_checks={
+                CollisionCheck.create_and_validate(body_a=bot, body_b=allowed_body),
+                remaining_check,
+            }
+        )
+
+        AllowCollisionForBodies(bodies={allowed_body}).apply_to_collision_matrix(
+            collision_matrix=collision_matrix
+        )
+
+        assert collision_matrix.collision_checks == {remaining_check}
+
     def test_allowed_bodies_are_not_checked_in_a_copied_world(
         self, *, cylinder_bot_world
     ):
@@ -413,9 +433,7 @@ class TestCollisionRules:
                 rules=[
                     AvoidAllCollisions(),
                     AllowCollisionForBodies(
-                        allowed_collision_bodies={
-                            cylinder_bot_world.get_body_by_name(name="environment")
-                        }
+                        bodies={cylinder_bot_world.get_body_by_name(name="environment")}
                     ),
                 ]
             )
@@ -1591,6 +1609,12 @@ class TestCollisionRuleEquality:
                     bodies_free_to_touch_floors=set(robot.bodies_with_collision)
                 ),
                 id="floor",
+            ),
+            pytest.param(
+                lambda robot: AllowCollisionForBodies(
+                    bodies=set(robot.bodies_with_collision)
+                ),
+                id="bodies",
             ),
         ],
     )
