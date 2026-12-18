@@ -78,6 +78,37 @@ class ShapeEnclosesNoVolume(DataclassException):
 
 
 @dataclass(kw_only=True)
+class MeshPartsOverlap(DataclassException):
+    """
+    Closed parts of a mesh overlap, so the mesh reports the overlap as outside and
+    counts its volume more than once.
+    """
+
+    overlap_volume: float
+    """
+    The volume the parts count more than once, in cubic meters.
+    """
+
+    mesh_volume: float
+    """
+    The volume of the mesh, overlap included, in cubic meters.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"Closed parts of the mesh overlap by {self.overlap_volume:.3g} m³, "
+            f"{self.overlap_volume / self.mesh_volume:.1%} of its volume of "
+            f"{self.mesh_volume:.3g} m³."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Merge the overlapping parts into one closed surface, keeping any intended "
+            "cavities, and repair the result until it is watertight."
+        )
+
+
+@dataclass(kw_only=True)
 class InvalidSphereCount(DataclassException):
     """
     The number of spheres asked for cannot be placed on the interior samples drawn.
