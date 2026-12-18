@@ -209,7 +209,7 @@ class FeatureExtractor:
         while queue:
             reached = queue.popleft()
             current_instance = reached.instance
-            definition = FeatureDefinition.class_for(
+            definition = FeatureDefinition.nearest_bound_class(
                 domain_class=type(current_instance)
             )
             if not reached.enter(starts_own_visit=definition is not None):
@@ -369,7 +369,9 @@ class FeatureExtractor:
         :return: A mapping from each collection field name to its aggregation variables.
         """
         result = defaultdict(list)
-        definition = FeatureDefinition.class_for(domain_class=type(current_instance))
+        definition = FeatureDefinition.nearest_bound_class(
+            domain_class=type(current_instance)
+        )
         if definition is None:
             return result
 
@@ -392,9 +394,9 @@ class FeatureExtractor:
         aggregation_features = self.aggregation_features
         result = []
         definition_of_instance = (
-            FeatureDefinition.class_for(domain_class=type(instance)).from_instance(
-                instance=instance
-            )
+            FeatureDefinition.nearest_bound_class(
+                domain_class=type(instance)
+            ).from_instance(instance=instance)
             if aggregation_features
             else None
         )

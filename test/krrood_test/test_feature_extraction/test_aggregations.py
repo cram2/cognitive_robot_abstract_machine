@@ -1,4 +1,6 @@
 from dataclasses import dataclass
+
+from krrood.class_diagrams.utils import T
 from typing_extensions import Self
 
 import pytest
@@ -46,7 +48,7 @@ def example_scenario():
 
 def test_single_aggregation(example_scenario):
     room = example_scenario
-    aggregation_cls = FeatureDefinition.class_for(domain_class=type(room))
+    aggregation_cls = FeatureDefinition.nearest_bound_class(domain_class=type(room))
     aggregation_instance = aggregation_cls(described_object=room)
     aggregation_features = aggregation_instance.aggregation_features_of_field(
         field_name="objects"
@@ -104,7 +106,7 @@ def test_multiple_exchangeable_parts():
 
 def test_aggregation_count_values(example_scenario):
     room = example_scenario
-    aggregation_cls = FeatureDefinition.class_for(domain_class=type(room))
+    aggregation_cls = FeatureDefinition.nearest_bound_class(domain_class=type(room))
     aggregation_instance = aggregation_cls(described_object=room)
     values = aggregation_instance.aggregation_statistics_of_field(field_name="objects")
     assert values["chair_count"] == SimpleInterval.from_data(
@@ -175,16 +177,16 @@ def test_inherited_statistics_are_visible_in_subclass():
         items: list[SceneObject]
 
     @dataclass(kw_only=True, eq=False)
-    class BaseAggregations(FeatureDefinition[Owner]):
+    class BaseAggregations(FeatureDefinition[T]):
         @aggregation_statistic(variable(Owner).items)
         def base_stat(self) -> int:
             return len(self.items)
 
     @dataclass(kw_only=True, eq=False)
-    class DerivedAggregations(BaseAggregations):
+    class OwnerAggregations(BaseAggregations[Owner]):
         pass
 
-    instance = DerivedAggregations(described_object=Owner(items=[]))
+    instance = OwnerAggregations(described_object=Owner(items=[]))
     assert {
         f.__name__ for f in instance.aggregation_features_of_field(field_name="items")
     } == {"base_stat"}
@@ -196,33 +198,31 @@ def test_own_registry_contains_only_directly_defined_methods():
         items: list[SceneObject]
 
     @dataclass(kw_only=True, eq=False)
-    class BaseAggregations(FeatureDefinition[Owner]):
+    class BaseAggregations(FeatureDefinition[T]):
         @aggregation_statistic(variable(Owner).items)
         def base_stat(self) -> int:
             return len(self.items)
 
     @dataclass(kw_only=True, eq=False)
-    class DerivedAggregations(BaseAggregations):
+    class OwnerAggregations(BaseAggregations[Owner]):
         @aggregation_statistic(variable(Owner).items)
         def derived_stat(self) -> int:
             return 0
 
-    own_names = {f.__name__ for f in DerivedAggregations.aggregation_registry["items"]}
+    own_names = {f.__name__ for f in OwnerAggregations.aggregation_registry["items"]}
     assert own_names == {"derived_stat"}
 
-    instance = DerivedAggregations(described_object=Owner(items=[]))
+    instance = OwnerAggregations(described_object=Owner(items=[]))
     assert {
         f.__name__ for f in instance.aggregation_features_of_field(field_name="items")
-    } == {
-        "base_stat",
-        "derived_stat",
-    }
+    } == {"base_stat", "derived_stat"}
 
 
 def test_aggregation_class_discovered_for_concrete_subclasses():
-    assert FeatureDefinition.class_for(domain_class=SceneRoom) is not None
+    assert FeatureDefinition.nearest_bound_class(domain_class=SceneRoom) is not None
     assert (
-        FeatureDefinition.class_for(domain_class=SceneWithExchangeableParts) is not None
+        FeatureDefinition.nearest_bound_class(domain_class=SceneWithExchangeableParts)
+        is not None
     )
 
 
@@ -338,7 +338,10 @@ def test_the_definition_found_is_scene_room_aggregations_for_scene_room():
     The registry must resolve SceneRoom to SceneRoomAggregations specifically, not just
     any FeatureDefinition subclass.
     """
-    assert FeatureDefinition.class_for(domain_class=SceneRoom) is SceneRoomAggregations
+    assert (
+        FeatureDefinition.nearest_bound_class(domain_class=SceneRoom)
+        is SceneRoomAggregations
+    )
 
 
 def test_the_definition_found_is_scene_with_exchangeable_parts_aggregations_for_scene_with_exchangeable_parts():
@@ -347,7 +350,7 @@ def test_the_definition_found_is_scene_with_exchangeable_parts_aggregations_for_
     SceneWithExchangeablePartsAggregations specifically.
     """
     assert (
-        FeatureDefinition.class_for(domain_class=SceneWithExchangeableParts)
+        FeatureDefinition.nearest_bound_class(domain_class=SceneWithExchangeableParts)
         is SceneWithExchangeablePartsAggregations
     )
 

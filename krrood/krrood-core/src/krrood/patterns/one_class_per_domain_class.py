@@ -25,10 +25,32 @@ class OneClassPerDomainClass(ABC):
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         """
-        Forget the classes found so far, which a new class of a family may change.
+        Refuse a new class bound to a domain class that its family already binds, and
+        forget the classes found so far, which an accepted class may change.
+
+        :raises SeveralClassesForOneDomainClass: If another class of the family is bound
+            to the same domain class.
         """
         super().__init_subclass__(**kwargs)
+        domain_class = cls.bound_domain_class()
+        family = None if domain_class is None else cls.family_root()
+        if family is not None:
+            family._single_claimant(
+                domain_class=domain_class,
+                claimants=OneClassPerDomainClass._find_classes_bound_to(
+                    family=family, domain_class=domain_class
+                ),
+            )
         OneClassPerDomainClass._classes_bound_to.cache_clear()
+
+    @classmethod
+    @abstractmethod
+    def family_root(cls) -> type[OneClassPerDomainClass] | None:
+        """
+        :return: The class whose subclasses form the family this class belongs to, in
+            which a domain class has at most one class; ``None`` for a class that
+            belongs to no family yet, such as a base of several families.
+        """
 
     @classmethod
     @abstractmethod
@@ -47,9 +69,23 @@ class OneClassPerDomainClass(ABC):
         :raises SeveralClassesForOneDomainClass: If several classes of this family are
             bound to it.
         """
-        claimants = OneClassPerDomainClass._classes_bound_to(
-            family=cls, domain_class=domain_class
+        return cls._single_claimant(
+            domain_class=domain_class,
+            claimants=OneClassPerDomainClass._classes_bound_to(
+                family=cls, domain_class=domain_class
+            ),
         )
+
+    @classmethod
+    def _single_claimant(
+        cls, *, domain_class: type, claimants: tuple[type[Self], ...]
+    ) -> type[Self] | None:
+        """
+        :param domain_class: A domain class.
+        :param claimants: The classes of this family bound to it.
+        :return: The one claimant; ``None`` if there is none.
+        :raises SeveralClassesForOneDomainClass: If there are several.
+        """
         if len(claimants) > 1:
             raise SeveralClassesForOneDomainClass(
                 family=cls, domain_class=domain_class, claimants=claimants
@@ -57,7 +93,7 @@ class OneClassPerDomainClass(ABC):
         return claimants[0] if claimants else None
 
     @classmethod
-    def class_for(cls, *, domain_class: type) -> type[Self] | None:
+    def nearest_bound_class(cls, *, domain_class: type) -> type[Self] | None:
         """
         :param domain_class: A domain class.
         :return: The class of this family bound to the class or to its nearest
@@ -74,6 +110,18 @@ class OneClassPerDomainClass(ABC):
     @staticmethod
     @lru_cache(maxsize=None)
     def _classes_bound_to(
+        *, family: type[OneClassPerDomainClass], domain_class: type
+    ) -> tuple[type[OneClassPerDomainClass], ...]:
+        """
+        :return: What :meth:`_find_classes_bound_to` finds, kept until a class joins a
+            family.
+        """
+        return OneClassPerDomainClass._find_classes_bound_to(
+            family=family, domain_class=domain_class
+        )
+
+    @staticmethod
+    def _find_classes_bound_to(
         *, family: type[OneClassPerDomainClass], domain_class: type
     ) -> tuple[type[OneClassPerDomainClass], ...]:
         """

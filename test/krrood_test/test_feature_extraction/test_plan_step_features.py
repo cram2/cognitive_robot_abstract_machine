@@ -126,7 +126,9 @@ def test_a_field_holding_a_class_is_a_feature(plans):
 
 
 def test_the_definition_of_a_class_is_found_by_the_class():
-    assert FeatureDefinition.class_for(domain_class=Gripper) is GripperFeatures
+    assert (
+        FeatureDefinition.nearest_bound_class(domain_class=Gripper) is GripperFeatures
+    )
 
 
 def test_an_object_is_learned_by_its_fields_and_the_additional_features():

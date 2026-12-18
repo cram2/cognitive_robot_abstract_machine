@@ -99,6 +99,11 @@ class StructureRun(ExperimentResult):
     How many regimes the rows were drawn from.
     """
 
+    deterministic_count: int = 0
+    """
+    How many observed nodes are functions of their parents without noise.
+    """
+
     network: BayesianNetworkName | None
     """
     The network the dataset was drawn from; ``None`` for a random graph.

@@ -80,7 +80,9 @@ class CollectionAssociation(Association):
         are of one class and the owner declares aggregation statistics of the relation,
         which then describe it.
         """
-        definition = FeatureDefinition.class_for(domain_class=self.source.clazz)
+        definition = FeatureDefinition.nearest_bound_class(
+            domain_class=self.source.clazz
+        )
         if (
             len(self.part_classes) == 1
             and definition is not None

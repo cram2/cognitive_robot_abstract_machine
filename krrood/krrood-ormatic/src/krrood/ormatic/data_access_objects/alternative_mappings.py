@@ -59,6 +59,10 @@ class AlternativeMapping(
         clear_dao_lookup_caches()
 
     @classmethod
+    def family_root(cls) -> type[OneClassPerDomainClass]:
+        return AlternativeMapping
+
+    @classmethod
     def bound_domain_class(cls) -> type | None:
         if not cls.binds_generic_parameter(parameter=T):
             return None

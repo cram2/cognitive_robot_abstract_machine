@@ -911,7 +911,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         owner_class = attribute_match.attribute._owner_class_
         if owner_class is None:
             return attribute_match.name_from_variable_access_path, None
-        definition = FeatureDefinition.class_for(domain_class=owner_class)
+        definition = FeatureDefinition.nearest_bound_class(domain_class=owner_class)
         if definition is None:
             return attribute_match.name_from_variable_access_path, None
         name = f"{definition.__name__}.{attribute_match.attribute_name}()"

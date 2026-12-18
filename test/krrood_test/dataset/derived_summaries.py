@@ -1,6 +1,5 @@
 """
-A family of derived associations, summaries of animals and plants, in which one plant
-class has two summaries.
+A family of derived associations, summaries of animals and plants.
 """
 
 from __future__ import annotations
@@ -45,7 +44,7 @@ class Puppy(Dog):
 @dataclass(kw_only=True, eq=False)
 class Plant:
     """
-    A plant, which two summaries claim.
+    A plant, which has a summary of its own.
     """
 
 
@@ -66,6 +65,10 @@ class Summary(DerivedAssociation[T], ABC):
     @classmethod
     def associated_object_field_name(cls) -> str:
         return "summarized"
+
+    @classmethod
+    def family_root(cls) -> type[Summary]:
+        return Summary
 
 
 @dataclass(kw_only=True, eq=False)
@@ -99,17 +102,6 @@ class DogSummary(Summary[Dog]):
 class PlantSummary(Summary[Plant]):
     """
     One summary of a plant.
-    """
-
-    @classmethod
-    def from_instance(cls, *, instance: Plant) -> Self:
-        return cls(summarized=instance)
-
-
-@dataclass(kw_only=True, eq=False)
-class OtherPlantSummary(Summary[Plant]):
-    """
-    Another summary of a plant, which the family does not allow.
     """
 
     @classmethod

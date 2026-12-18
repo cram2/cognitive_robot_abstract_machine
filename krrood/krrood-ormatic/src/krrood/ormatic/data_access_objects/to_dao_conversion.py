@@ -108,7 +108,9 @@ class ToDataAccessObjectConversion:
         :param state: The conversion state.
         """
         for family in state.stored_alongside:
-            association_class = family.class_for(domain_class=type(source_object))
+            association_class = family.nearest_bound_class(
+                domain_class=type(source_object)
+            )
             if association_class is None:
                 continue
             association = association_class.from_instance(instance=source_object)

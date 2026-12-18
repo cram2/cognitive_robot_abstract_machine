@@ -201,7 +201,7 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
         """
         statistics = {}
         field_name = self.relation.wrapped_field.name
-        definition = FeatureDefinition.class_for(domain_class=query._type_)
+        definition = FeatureDefinition.nearest_bound_class(domain_class=query._type_)
         if definition is not None and definition.aggregation_features_of_field(
             field_name=field_name
         ):

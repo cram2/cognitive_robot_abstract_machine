@@ -148,6 +148,15 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
         return "described_object"
 
     @classmethod
+    def family_root(cls) -> type[FeatureDefinition]:
+        """
+        Unlike :meth:`~krrood.patterns.dataclass_association_with_delegation.DerivedAsso
+        ciation.family_root`, feature definitions form a family, so a described class
+        has at most one.
+        """
+        return FeatureDefinition
+
+    @classmethod
     def from_instance(cls, *, instance: TDescribedObject) -> Self:
         """
         Unlike :meth:`~krrood.patterns.dataclass_association_with_delegation.DerivedAsso
@@ -208,7 +217,7 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
         :return: The names of its fields that are not learned; none for a class without
             a definition.
         """
-        definition = cls.class_for(domain_class=described_class)
+        definition = cls.nearest_bound_class(domain_class=described_class)
         return frozenset() if definition is None else definition.excluded_field_names()
 
     # %% additional features
