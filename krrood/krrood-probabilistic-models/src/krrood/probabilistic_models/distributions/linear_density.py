@@ -58,10 +58,11 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
     def __post_init__(self) -> None:
         """
         :raises NegativeDensityError: If the line is negative at a bound of the
-            interval or zero on all of it.
+            interval, beyond a rounding error, or zero on all of it.
         """
         at_bounds = self.unnormalized_density(values=np.array([self.lower, self.upper]))
-        if np.any(at_bounds < 0) or self.normalizing_constant <= 0:
+        rounding_error = 1e-9 * np.abs(at_bounds).max()
+        if np.any(at_bounds < -rounding_error) or self.normalizing_constant <= 0:
             raise NegativeDensityError(
                 intercept=self.intercept, slope=self.slope, interval=self.interval
             )
@@ -86,7 +87,8 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
     def log_likelihood_without_bounds_check(self, *, x: npt.NDArray) -> npt.NDArray:
         with np.errstate(divide="ignore"):
             return np.log(
-                self.unnormalized_density(values=x[:, 0]) / self.normalizing_constant
+                np.maximum(self.unnormalized_density(values=x[:, 0]), 0.0)
+                / self.normalizing_constant
             )
 
     def cumulative_distribution_function(self, *, events: npt.NDArray) -> npt.NDArray:

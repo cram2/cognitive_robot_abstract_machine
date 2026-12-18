@@ -15,8 +15,8 @@ from scipy.sparse import csr_array
 from scipy.special import logsumexp, softmax
 
 from krrood.probabilistic_models.learning.structure.learn_sum_product_network.learn_sum_product_network import (
+    IndependenceTestSumProductNetworkLearning,
     NaiveBayesMixture,
-    SumProductNetworkLearning,
 )
 from krrood.probabilistic_models.learning.structure.soft_learn_sum_product_network.exceptions import (
     NoClustersError,
@@ -227,7 +227,7 @@ class WeightedKMeans(SoftRowClustering):
 
 
 @dataclass(kw_only=True)
-class SoftLearnSumProductNetwork(SumProductNetworkLearning):
+class SoftLearnSumProductNetwork(IndependenceTestSumProductNetworkLearning):
     """
     SoftLearn of :cite:`ghandi2024soft`: a sum shares the weight of every row among the
     clusters of a soft clustering, independence is Pearson's chi-square test on the
