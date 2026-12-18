@@ -115,6 +115,11 @@ supplies or checks that set. Estimation stays in the circuit; nothing in
   column whose edges point away from it, so an edge from the context marks a mechanism
   that changes. It assumes any hidden common cause is a function of the context;
   causal-learn does not implement phase 3, orientation by independent changes.
+  `learning.SparseMechanismShiftStructureLearner` takes the same context column but
+  learns the equivalence class from the rows pooled over the contexts, then keeps only
+  its member graphs whose mechanisms change least often between two contexts, the
+  mechanism shift score of Perry et al. (2022); an edge those graphs orient alike is
+  directed.
   `learning.FastCausalInferenceStructureLearner`,
   `learning.RepetitiveCausalDiscoveryStructureLearner` and
   `learning.CausalAdditiveModelWithUnobservedVariablesStructureLearner` allow hidden
