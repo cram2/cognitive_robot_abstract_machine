@@ -209,13 +209,12 @@ class InteractiveMarkerNode:
 
         :raises WorldEntityNotFoundError: If entities cannot be found after all retries.
         """
+        world = self.giskard.context.world
         for chain in self.chains:
-            root_body = self.giskard.world.get_kinematic_structure_entity_by_name(
+            root_body = world.get_kinematic_structure_entity_by_name(
                 name=chain.root_link
             )
-            tip_body = self.giskard.world.get_kinematic_structure_entity_by_name(
-                name=chain.tip_link
-            )
+            tip_body = world.get_kinematic_structure_entity_by_name(name=chain.tip_link)
             kinematic_chain = KinematicChainMarker(
                 root_link=chain.root_link,
                 tip_link=chain.tip_link,
