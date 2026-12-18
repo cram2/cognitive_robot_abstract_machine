@@ -104,13 +104,14 @@ def installed_object_directory(directory: Optional[Path]) -> Path:
 
 # %% robots
 
-STANDING_HEIGHTS: Dict[str, float] = {"unitree_g1": 0.7923}
+STANDING_HEIGHTS: Dict[str, float] = {"unitree_g1": 0.7923, "walker_s2": 0.904}
 """
 How high a robot's root stands above the floor with its joints at zero, in metres, by
 the robot's identifier, for robots whose root is not on the floor; others stand at 0.
 
 The Unitree G1's root is its pelvis; the height is coraplex's
-``PELVIS_HEIGHT_ABOVE_FLOOR`` of its G1 warehouse demo.
+``PELVIS_HEIGHT_ABOVE_FLOOR`` of its G1 warehouse demo. The Walker S2's root is its
+pelvis too; the height is how far its soles' collision geometry reaches below it.
 """
 
 
