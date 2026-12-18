@@ -177,6 +177,15 @@ class DerivedAssociation(
         """
 
     @classmethod
+    def family_root(cls) -> type[OneClassPerDomainClass] | None:
+        """
+        :return: ``None``, since derived associations form one family per class that
+            overrides this method to return itself.
+        """
+        return None
+
+    @classmethod
     def bound_domain_class(cls) -> type | None:
-        type_ = get_generic_type_parameters(cls, DataclassAssociationWithDelegation)[0]
-        return None if isinstance(type_, TypeVar) else type_
+        if not cls.binds_generic_parameter(parameter=T):
+            return None
+        return cls.get_type_of_generic_parameter(parameter=T)

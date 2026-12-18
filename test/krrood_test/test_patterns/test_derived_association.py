@@ -5,12 +5,18 @@ declare from the object, and a class of objects has at most one class of each fa
 
 from __future__ import annotations
 
+from abc import ABC
+from dataclasses import dataclass
+
 import pytest
+
+from krrood.class_diagrams.utils import T
 
 from krrood.patterns.exceptions import (
     AssociationFieldNotDeclaredError,
     SeveralClassesForOneDomainClass,
 )
+from krrood.patterns.dataclass_association_with_delegation import DerivedAssociation
 
 from ..dataset.derived_summaries import (
     Animal,
@@ -18,6 +24,7 @@ from ..dataset.derived_summaries import (
     Dog,
     DogSummary,
     Plant,
+    PlantSummary,
     Puppy,
     Summary,
 )
@@ -37,9 +44,63 @@ def test_a_class_with_no_bound_ancestor_has_none():
     assert Summary.class_for(domain_class=str) is None
 
 
-def test_two_classes_bound_to_one_domain_class_are_refused():
+def new_family() -> type[DerivedAssociation]:
+    """
+    :return: A family of derived associations of its own, so that a class it refuses,
+        which stays one of its subclasses, reaches no other test.
+    """
+
+    @dataclass(kw_only=True, eq=False)
+    class Description(DerivedAssociation[T], ABC):
+        """
+        A family of descriptions, each of one class of objects.
+        """
+
+        described: T
+        """
+        The object the description is about.
+        """
+
+        @classmethod
+        def associated_object_field_name(cls) -> str:
+            return "described"
+
+        @classmethod
+        def family_root(cls) -> type[Description]:
+            return Description
+
+    return Description
+
+
+def test_a_second_class_bound_to_one_domain_class_is_refused_when_defined():
+    family = new_family()
+
+    @dataclass(kw_only=True, eq=False)
+    class PlantDescription(family[Plant]):
+        """
+        The description of a plant.
+        """
+
     with pytest.raises(SeveralClassesForOneDomainClass):
-        Summary.class_for(domain_class=Plant)
+
+        @dataclass(kw_only=True, eq=False)
+        class OtherPlantDescription(family[Plant]):
+            """
+            A second description of a plant, which the family does not allow.
+            """
+
+
+def test_another_family_may_bind_the_same_domain_class():
+    family = new_family()
+
+    @dataclass(kw_only=True, eq=False)
+    class PlantDescription(family[Plant]):
+        """
+        A description of a plant, beside its summary.
+        """
+
+    assert family.class_for(domain_class=Plant) is PlantDescription
+    assert Summary.class_for(domain_class=Plant) is PlantSummary
 
 
 # %% delegation
