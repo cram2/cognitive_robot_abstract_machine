@@ -177,6 +177,39 @@ class OR(LogicalBinaryOperator):
             )
 
 
+@dataclass(kw_only=True, eq=False, repr=False)
+class Implies(OR):
+    """
+    The implication of a consequent by an antecedent: the disjunction of the negated
+    antecedent and the consequent, which is evaluated only where the antecedent holds.
+    """
+
+    @classmethod
+    def from_operands(
+        cls, *, antecedent: SymbolicExpression, consequent: ConditionType
+    ) -> Implies:
+        """
+        :param antecedent: The condition that implies the other one.
+        :param consequent: The condition that holds wherever the antecedent does.
+        :return: The implication.
+        """
+        return cls(left=Not(_child_=antecedent), right=consequent)
+
+    @property
+    def antecedent(self) -> SymbolicExpression:
+        """
+        The condition that implies the other one.
+        """
+        return self.left._child_
+
+    @property
+    def consequent(self) -> SymbolicExpression:
+        """
+        The condition that holds wherever the antecedent does.
+        """
+        return self.right
+
+
 def chained_logic(
     operator: type[LogicalBinaryOperator], *conditions: ConditionType
 ) -> SymbolicExpression:
