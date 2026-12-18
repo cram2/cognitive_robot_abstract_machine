@@ -18,11 +18,12 @@ from krrood_compute_resources.memory import (
     PeakTrackingMemory,
 )
 from krrood_compute_resources.torch_memory import TorchDeviceMemory
-from typing_extensions import Self
+from typing_extensions import TYPE_CHECKING, Self
 
 from experiments.circuit_learning.exceptions import ChunkTooLargeForMemoryError
 
 from krrood.probabilistic_models.jax_log_likelihood import CompiledLogLikelihood
+from krrood.probabilistic_models.torch_log_likelihood import RecordedLogLikelihood
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     HostSampleArray,
 )
@@ -32,6 +33,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.has_parameter_
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
+
+if TYPE_CHECKING:
+    import torch
 
 
 # %% evaluation
@@ -97,7 +101,7 @@ class ChunkedLogLikelihoodEvaluation:
             memory of the device while it is computed.
         """
         if self.compiled_log_likelihood is not None:
-            padded = self.padded_chunk(chunk=chunk)
+            padded = self.padded_jax_chunk(chunk=chunk)
             analysis = (
                 self.compiled_log_likelihood.compiled.lower(
                     parameters=self.circuit.root.circuit_parameters, events=padded
@@ -136,6 +140,16 @@ class ChunkedLogLikelihoodEvaluation:
             return None
         return CompiledLogLikelihood(circuit=self.circuit)
 
+    @cached_property
+    def recorded_log_likelihood(self) -> RecordedLogLikelihood | None:
+        """
+        The log-likelihood of a circuit with torch parameters, replayed from a CUDA
+        graph where it can be, ``None`` for any other backend.
+        """
+        if not is_torch_array(self.circuit.parameters[0]):
+            return None
+        return RecordedLogLikelihood(circuit=self.circuit)
+
     def compute_log_likelihoods(self, *, rows: np.ndarray) -> np.ndarray:
         """
         :param rows: Rows whose symbolic values are positions in the domain.
@@ -154,31 +168,55 @@ class ChunkedLogLikelihoodEvaluation:
         """
         :param chunk: At most :attr:`chunk_rows` rows.
         :return: Their log-likelihoods, on the host. A circuit with jax parameters
-            computes them with :attr:`compiled_log_likelihood`, on the chunk padded to
-            :attr:`chunk_rows` rows so that every chunk reuses one compiled program.
+            computes them with :attr:`compiled_log_likelihood` and one with torch
+            parameters with :attr:`recorded_log_likelihood`, on the chunk padded to
+            :attr:`chunk_rows` rows so that every chunk reuses one program.
         """
-        parameter = self.circuit.parameters[0]
-        if self.compiled_log_likelihood is None:
-            data = array_namespace(parameter).asarray(
-                chunk, dtype=parameter.dtype, device=device(parameter)
+        if self.compiled_log_likelihood is not None:
+            log_likelihoods = self.compiled_log_likelihood.log_likelihood(
+                events=self.padded_jax_chunk(chunk=chunk)
             )
+        elif self.recorded_log_likelihood is not None:
+            log_likelihoods = self.recorded_log_likelihood.log_likelihood(
+                events=self.padded_torch_chunk(chunk=chunk)
+            )
+        else:
+            parameter = self.circuit.parameters[0]
             return np.asarray(
-                HasParameterArrays.host_copy(
-                    array=self.circuit.log_likelihood(events=data)
+                self.circuit.log_likelihood(
+                    events=np.asarray(chunk, dtype=parameter.dtype)
                 )
             )
-        log_likelihoods = self.compiled_log_likelihood.log_likelihood(
-            events=self.padded_chunk(chunk=chunk)
-        )
-        return np.asarray(log_likelihoods)[: len(chunk)]
+        return np.asarray(HasParameterArrays.host_copy(array=log_likelihoods))[
+            : len(chunk)
+        ]
 
-    def padded_chunk(self, *, chunk: HostSampleArray) -> jax.Array:
+    def padded_rows(self, *, chunk: HostSampleArray) -> HostSampleArray:
         """
         :param chunk: At most :attr:`chunk_rows` rows.
-        :return: The chunk with its last row repeated up to :attr:`chunk_rows` rows, on
-            the device of the circuit's jax parameters, so that every chunk reuses one
-            compiled program.
+        :return: The chunk with its last row repeated up to :attr:`chunk_rows` rows.
+        """
+        return np.pad(chunk, ((0, self.chunk_rows - len(chunk)), (0, 0)), "edge")
+
+    def padded_torch_chunk(self, *, chunk: HostSampleArray) -> torch.Tensor:
+        """
+        :param chunk: At most :attr:`chunk_rows` rows.
+        :return: The chunk on the device of the circuit's torch parameters, as
+            :meth:`padded_rows` if the log-likelihood is replayed from a recording.
         """
         parameter = self.circuit.parameters[0]
-        padded = np.pad(chunk, ((0, self.chunk_rows - len(chunk)), (0, 0)), "edge")
-        return jax.device_put(padded.astype(parameter.dtype), device(parameter))
+        if self.recorded_log_likelihood.replays_recorded_computations:
+            chunk = self.padded_rows(chunk=chunk)
+        return array_namespace(parameter).asarray(
+            chunk, dtype=parameter.dtype, device=device(parameter)
+        )
+
+    def padded_jax_chunk(self, *, chunk: HostSampleArray) -> jax.Array:
+        """
+        :param chunk: At most :attr:`chunk_rows` rows.
+        :return: :meth:`padded_rows` on the device of the circuit's jax parameters.
+        """
+        parameter = self.circuit.parameters[0]
+        return jax.device_put(
+            self.padded_rows(chunk=chunk).astype(parameter.dtype), device(parameter)
+        )
