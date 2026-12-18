@@ -269,7 +269,11 @@ class RetraceDemonstration(RobotDemonstration):
         )
         recorder = RecentJointStates(
             name="recent joint states",
-            connections=robot.right_arm.active_connections,
+            degrees_of_freedom=[
+                degree_of_freedom
+                for connection in robot.right_arm.active_connections
+                for degree_of_freedom in connection.active_dofs
+            ],
         )
         reach_remembering_its_steps = Parallel(
             name="reach remembering its steps",

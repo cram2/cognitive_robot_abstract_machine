@@ -165,7 +165,9 @@ class ParkArmsAction(ParallelAction, HasMaxJointVelocityParameter):
         return [
             joint_goal,
             JointVelocityLimit(
-                connections=list(park_state.connections),
+                degrees_of_freedom=[
+                    connection.raw_dof for connection in park_state.connections
+                ],
                 max_joint_velocity=self.max_joint_velocity,
             ),
         ]

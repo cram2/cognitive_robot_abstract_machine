@@ -282,13 +282,10 @@ def _symmetric_prismatic_limits(
     )
 
 
-def _make_prismatic_world(
-    dof_limits: list[DegreeOfFreedomLimits],
-    revolute_indices: frozenset[int] = frozenset(),
-) -> World:
+def _make_prismatic_world(dof_limits: list[DegreeOfFreedomLimits]) -> World:
     """
-    Builds a world with one Z-axis connection per given degree-of-freedom limit set,
-    prismatic except for those at `revolute_indices`, which are revolute.
+    Builds a world with one Z-axis prismatic connection per given degree-of-freedom
+    limit set.
     """
     world = World()
     with world.modify_world():
@@ -301,14 +298,8 @@ def _make_prismatic_world(
             world.add_degree_of_freedom(dof=dof)
             world.add_connection(
                 connection=ScrewAxisConnection(
-                    screw_axis=(
-                        ScrewAxisConnection.create_revolute_screw_axis(
-                            axis=Vector3Dimensional.Z()
-                        )
-                        if index in revolute_indices
-                        else ScrewAxisConnection.create_prismatic_screw_axis(
-                            axis=Vector3Dimensional.Z()
-                        )
+                    screw_axis=ScrewAxisConnection.create_prismatic_screw_axis(
+                        axis=Vector3Dimensional.Z()
                     ),
                     parent=map_body,
                     child=child,
@@ -328,17 +319,6 @@ def prismatic_bot():
 def prismatic_bot2():
     return _make_prismatic_world(
         [_symmetric_prismatic_limits(1, 1), _symmetric_prismatic_limits(0.5, 0.5)]
-    )
-
-
-@pytest.fixture()
-def revolute_and_prismatic_bot() -> World:
-    """
-    A world of a revolute connection followed by a prismatic one, both about Z.
-    """
-    return _make_prismatic_world(
-        [_symmetric_prismatic_limits(1, 1), _symmetric_prismatic_limits(1, 1)],
-        revolute_indices=frozenset({0}),
     )
 
 

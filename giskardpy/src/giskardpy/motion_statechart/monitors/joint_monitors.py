@@ -17,7 +17,7 @@ from cramph.data_types import ObservationStateValue
 from cramph.node import EndedByOwner
 from giskardpy.motion_statechart.graph_node import MotionStatechartNode
 from giskardpy.motion_statechart.mixins import (
-    HasConnectionsParameter,
+    HasDegreesOfFreedomParameter,
     HasThresholdParameter,
 )
 from cramph.node import NodeArtifacts
@@ -66,10 +66,12 @@ class JointPositionReached(MotionStatechartNode, EndedByOwner, HasThresholdParam
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class RecentJointStates(MotionStatechartNode, EndedByOwner, HasConnectionsParameter):
+class RecentJointStates(
+    MotionStatechartNode, EndedByOwner, HasDegreesOfFreedomParameter
+):
     """
-    Records the positions the connections hold in every control cycle it runs in, timed
-    by the tick, so a pause shows as a gap in time; observes False throughout.
+    Records the positions the degrees of freedom hold in every control cycle it runs in,
+    timed by the tick, so a pause shows as a gap in time; observes False throughout.
     """
 
     remembered_duration: timedelta = timedelta(seconds=10)
@@ -86,10 +88,10 @@ class RecentJointStates(MotionStatechartNode, EndedByOwner, HasConnectionsParame
     def on_start(self) -> None:
         """
         Differs from :meth:`~cramph.node.StatechartNode.on_start` in dropping what was
-        recorded before and recording the positions the connections start at.
+        recorded before and recording the positions the degrees of freedom start at.
         """
         self.trajectory = JointTrajectory(
-            connections=self.connections,
+            degrees_of_freedom=self.degrees_of_freedom,
             points=deque(maxlen=self.remembered_control_cycles),
         )
         self.trajectory.append(point=self._current_point)
@@ -98,7 +100,7 @@ class RecentJointStates(MotionStatechartNode, EndedByOwner, HasConnectionsParame
     def remembered_control_cycles(self) -> int:
         """
         How many control cycles :attr:`remembered_duration` covers, at least the one the
-        connections start at.
+        degrees of freedom start at.
         """
         return max(
             1,
@@ -111,11 +113,11 @@ class RecentJointStates(MotionStatechartNode, EndedByOwner, HasConnectionsParame
     @property
     def _current_point(self) -> JointTrajectoryPoint:
         """
-        The positions the connections hold now, timed by the current tick.
+        The positions the degrees of freedom hold now, timed by the current tick.
         """
         return JointTrajectoryPoint(
             time=self.context.tick_count * self.context.require_tick_duration(),
-            positions=self.connection_positions,
+            positions=self.degree_of_freedom_positions,
         )
 
     @property

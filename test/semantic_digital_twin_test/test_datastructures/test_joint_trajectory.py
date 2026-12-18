@@ -19,10 +19,10 @@ from semantic_digital_twin.world import World
 
 def _trajectory(world: World, times: list[float]) -> JointTrajectory:
     """
-    :return: A trajectory of the connection of `world` that holds the position `time`
-        at each of `times`.
+    :return: A trajectory of the degree of freedom of `world` that holds the position
+        `time` at each of `times`.
     """
-    trajectory = JointTrajectory(connections=list(world.connections))
+    trajectory = JointTrajectory(degrees_of_freedom=list(world.degrees_of_freedom))
     for time in times:
         trajectory.append(
             point=JointTrajectoryPoint(time=time, positions=np.array([time]))
@@ -47,7 +47,7 @@ def test_a_point_not_later_than_the_latest_is_rejected(mini_world: World) -> Non
 
 def test_positions_hold_one_row_per_point(mini_world: World) -> None:
     """
-    The positions are a matrix of points by connections.
+    The positions are a matrix of points by degrees of freedom.
     """
     trajectory = _trajectory(mini_world, [0.0, 0.5, 2.0])
 

@@ -1,5 +1,5 @@
 """
-Joint trajectories: the positions a fixed group of connections held over time.
+Joint trajectories: the positions a fixed group of degrees of freedom held over time.
 """
 
 from __future__ import annotations
@@ -13,8 +13,8 @@ from typing_extensions import TYPE_CHECKING
 from semantic_digital_twin.exceptions import NonMonotonicTimeError
 
 if TYPE_CHECKING:
-    from semantic_digital_twin.world_description.connections import (
-        ActiveConnection1DOF,
+    from semantic_digital_twin.world_description.degree_of_freedom import (
+        DegreeOfFreedom,
     )
 
 # %% points of a joint trajectory
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class JointTrajectoryPoint:
     """
-    The positions the connections of a :class:`JointTrajectory` held at one time.
+    The positions the degrees of freedom of a :class:`JointTrajectory` held at one time.
     """
 
     time: float
@@ -33,7 +33,8 @@ class JointTrajectoryPoint:
 
     positions: np.ndarray
     """
-    One position per connection of the trajectory, in their order, in rad or m.
+    One position per degree of freedom of the trajectory, in their order, each in its
+    own unit.
     """
 
 
@@ -43,15 +44,16 @@ class JointTrajectoryPoint:
 @dataclass(kw_only=True)
 class JointTrajectory:
     """
-    The positions a fixed group of connections held over time, the earliest first.
+    The positions a fixed group of degrees of freedom held over time, the earliest
+    first.
 
     .. note:: The points need not be evenly spaced in time: a gap between two points is
         a time nothing was recorded in.
     """
 
-    connections: list[ActiveConnection1DOF]
+    degrees_of_freedom: list[DegreeOfFreedom]
     """
-    The connections whose positions the points hold.
+    The degrees of freedom whose positions the points hold.
     """
 
     points: deque[JointTrajectoryPoint] = field(default_factory=deque)
@@ -83,10 +85,11 @@ class JointTrajectory:
     @property
     def positions(self) -> np.ndarray:
         """
-        The positions of every point, one row per point and one column per connection.
+        The positions of every point, one row per point and one column per degree of
+        freedom.
         """
         return np.array([point.positions for point in self.points]).reshape(
-            len(self.points), len(self.connections)
+            len(self.points), len(self.degrees_of_freedom)
         )
 
     def cropped(self, *, start_time: float) -> JointTrajectory:
@@ -95,7 +98,7 @@ class JointTrajectory:
             `start_time`.
         """
         return JointTrajectory(
-            connections=self.connections,
+            degrees_of_freedom=self.degrees_of_freedom,
             points=deque(point for point in self.points if point.time >= start_time),
         )
 
@@ -106,7 +109,7 @@ class JointTrajectory:
         """
         latest_time = self.points[-1].time
         return JointTrajectory(
-            connections=self.connections,
+            degrees_of_freedom=self.degrees_of_freedom,
             points=deque(
                 JointTrajectoryPoint(
                     time=latest_time - point.time, positions=point.positions

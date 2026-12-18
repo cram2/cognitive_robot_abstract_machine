@@ -20,7 +20,7 @@ from semantic_digital_twin.datastructures.joint_trajectory import (
 class FixedWaypointPath(JointWaypointPath):
     """
     A waypoint path whose planner always returns the same waypoints, and remembers where
-    the connections were when it was asked to plan.
+    the degrees of freedom were when it was asked to plan.
     """
 
     waypoints: list[np.ndarray]
@@ -30,12 +30,12 @@ class FixedWaypointPath(JointWaypointPath):
 
     planned_from: np.ndarray | None = field(init=False, default=None)
     """
-    The positions of the connections when the path was planned.
+    The positions of the degrees of freedom when the path was planned.
     """
 
     def plan_waypoints(self) -> JointTrajectory:
-        self.planned_from = self.connection_positions
-        waypoints = JointTrajectory(connections=self.connections)
+        self.planned_from = self.degree_of_freedom_positions
+        waypoints = JointTrajectory(degrees_of_freedom=self.degrees_of_freedom)
         for index, positions in enumerate(self.waypoints):
             waypoints.append(
                 point=JointTrajectoryPoint(time=float(index), positions=positions)

@@ -223,9 +223,10 @@ def _orientation(world: World) -> RotationMatrix:
 
 def _recorder_and_retrace(world: World) -> list[StatechartNode]:
     """
-    :return: A recorder of the first connection and the retrace of what it recorded.
+    :return: A recorder of the degree of freedom of the first connection and the
+        retrace of what it recorded.
     """
-    recorder = RecentJointStates(connections=[_connection(world)])
+    recorder = RecentJointStates(degrees_of_freedom=[_connection(world).raw_dof])
     return [recorder, RetraceRecentJointStates(recent_joint_states=recorder)]
 
 
@@ -750,7 +751,7 @@ def _monitor_cases() -> list[NodeRoundTripCase]:
         NodeRoundTripCase(
             node_type=RecentJointStates,
             build_nodes=lambda world: [
-                RecentJointStates(connections=[_connection(world)])
+                RecentJointStates(degrees_of_freedom=[_connection(world).raw_dof])
             ],
             world_fixture=WorldFixture.PR2_WORLD,
         ),
@@ -871,7 +872,7 @@ def _joint_and_base_cases() -> list[NodeRoundTripCase]:
         NodeRoundTripCase(
             node_type=JointVelocityLimit,
             build_nodes=lambda world: [
-                JointVelocityLimit(connections=[_connection(world)])
+                JointVelocityLimit(degrees_of_freedom=[_connection(world).raw_dof])
             ],
             world_fixture=WorldFixture.PR2_WORLD,
         ),
