@@ -10,7 +10,10 @@ from dataclasses import dataclass, field
 import numpy as np
 from typing_extensions import TYPE_CHECKING
 
-from semantic_digital_twin.exceptions import NonMonotonicTimeError
+from semantic_digital_twin.exceptions import (
+    NonMonotonicTimeError,
+    WrongWorldModelVersion,
+)
 
 if TYPE_CHECKING:
     from semantic_digital_twin.world_description.degree_of_freedom import (
@@ -63,12 +66,46 @@ class JointTrajectory:
     A bounded deque drops the earliest point when it is full.
     """
 
+    world_model_version: int = field(init=False)
+    """
+    The version of the world model the degrees of freedom belonged to when this
+    trajectory was created; the trajectory is only valid for that version.
+    """
+
+    def __post_init__(self) -> None:
+        """
+        Take the current version of the world model as the one this trajectory is valid
+        for.
+        """
+        self.world_model_version = self._current_world_model_version
+
+    @property
+    def _current_world_model_version(self) -> int:
+        """
+        The version the model of the world of the degrees of freedom has now.
+        """
+        return self.degrees_of_freedom[0]._world.get_world_model_manager().version
+
+    def _raise_if_world_model_changed(self) -> None:
+        """
+        :raises WrongWorldModelVersion: If the world model changed since this trajectory
+            was created.
+        """
+        if self._current_world_model_version != self.world_model_version:
+            raise WrongWorldModelVersion(
+                expected_version=self.world_model_version,
+                actual_version=self._current_world_model_version,
+            )
+
     def append(self, *, point: JointTrajectoryPoint) -> None:
         """
         Add `point` as the latest point of this trajectory.
 
         :raises NonMonotonicTimeError: If `point` is not later than the latest point.
+        :raises WrongWorldModelVersion: If the world model changed since this trajectory
+            was created.
         """
+        self._raise_if_world_model_changed()
         if self.points and point.time <= self.points[-1].time:
             raise NonMonotonicTimeError(
                 last_time=self.points[-1].time, attempted_time=point.time
@@ -96,7 +133,10 @@ class JointTrajectory:
         """
         :return: A new trajectory of the points of this one held at or after
             `start_time`.
+        :raises WrongWorldModelVersion: If the world model changed since this trajectory
+            was created.
         """
+        self._raise_if_world_model_changed()
         return JointTrajectory(
             degrees_of_freedom=self.degrees_of_freedom,
             points=deque(point for point in self.points if point.time >= start_time),
@@ -106,7 +146,10 @@ class JointTrajectory:
         """
         :return: A new trajectory through the points of this one from the latest to the
             earliest, each timed by how long before the latest point it was held.
+        :raises WrongWorldModelVersion: If the world model changed since this trajectory
+            was created.
         """
+        self._raise_if_world_model_changed()
         latest_time = self.points[-1].time
         return JointTrajectory(
             degrees_of_freedom=self.degrees_of_freedom,

@@ -11,7 +11,10 @@ from semantic_digital_twin.datastructures.joint_trajectory import (
     JointTrajectory,
     JointTrajectoryPoint,
 )
-from semantic_digital_twin.exceptions import NonMonotonicTimeError
+from semantic_digital_twin.exceptions import (
+    NonMonotonicTimeError,
+    WrongWorldModelVersion,
+)
 from semantic_digital_twin.world import World
 
 # %% helpers
@@ -40,6 +43,33 @@ def test_a_point_not_later_than_the_latest_is_rejected(mini_world: World) -> Non
     trajectory = _trajectory(mini_world, [0.0, 1.0])
 
     with pytest.raises(NonMonotonicTimeError):
+        trajectory.append(
+            point=JointTrajectoryPoint(time=1.0, positions=np.array([0.0]))
+        )
+
+
+def test_a_trajectory_is_valid_for_the_world_model_it_was_created_in(
+    mini_world: World,
+) -> None:
+    """
+    A trajectory carries the version of the world model it was created in.
+    """
+    trajectory = _trajectory(mini_world, [0.0])
+
+    assert (
+        trajectory.world_model_version == mini_world.get_world_model_manager().version
+    )
+
+
+def test_a_point_after_a_world_model_change_is_rejected(mini_world: World) -> None:
+    """
+    Points are only recorded while the world model is the one the trajectory was created
+    in.
+    """
+    trajectory = _trajectory(mini_world, [0.0])
+    mini_world._notify_model_change()
+
+    with pytest.raises(WrongWorldModelVersion):
         trajectory.append(
             point=JointTrajectoryPoint(time=1.0, positions=np.array([0.0]))
         )
