@@ -12,7 +12,7 @@ from krrood.random_events.product_algebra import SimpleEvent, VariableMap
 from krrood.probabilistic_models.distributions.linear_density import (
     LinearDensityDistribution,
 )
-from krrood.probabilistic_models.exceptions import NegativeDensityError
+from krrood.probabilistic_models.distributions.exceptions import NegativeDensityError
 
 # %% fixtures
 

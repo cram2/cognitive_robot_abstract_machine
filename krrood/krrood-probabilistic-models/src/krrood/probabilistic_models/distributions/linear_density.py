@@ -19,7 +19,7 @@ from krrood.probabilistic_models.constants import PDF_TRACE_COLOR, PDF_TRACE_NAM
 from krrood.probabilistic_models.distributions.distributions import (
     ContinuousDistributionWithConstrainedSupport,
 )
-from krrood.probabilistic_models.exceptions import NegativeDensityError
+from krrood.probabilistic_models.distributions.exceptions import NegativeDensityError
 from krrood.probabilistic_models.probabilistic_model import (
     CenterType,
     MomentType,
