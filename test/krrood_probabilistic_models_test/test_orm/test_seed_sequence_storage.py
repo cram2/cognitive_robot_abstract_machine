@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     MiniBatches,
 )
@@ -37,8 +37,8 @@ def test_the_seed_sequence_of_mini_batches_is_loaded_equal(
 
     mini_batches = MiniBatches(batch_size=16, seed_sequence=seed_sequence)
 
-    session.add(to_dao(mini_batches))
+    session.add(to_data_access_object(source_object=mini_batches))
     session.commit()
-    loaded = session.scalars(select(MiniBatchesDAO)).one().from_dao()
+    loaded = session.scalars(select(MiniBatchesDAO)).one().from_data_access_object()
 
     assert loaded.seed_sequence == seed_sequence

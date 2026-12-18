@@ -10,6 +10,7 @@ import dataclasses
 import logging
 import inspect
 import os
+import sys
 import types
 from abc import ABC
 from copy import copy
@@ -338,6 +339,53 @@ class WrappedClass(Generic[T], SubClassSafeGeneric):
         :return: The class where the introspector should be called on.
         """
         return self.clazz
+
+    @cached_property
+    def type_hints(self) -> dict[str, Any]:
+        """
+        The resolved type hints of every field of the wrapped class, resolved together
+        on first use.
+        """
+        return get_type_hints_of_object(
+            self.class_to_introspect,
+            namespace=tuple(self._build_initial_namespace().items()),
+            wrapped_class=self,
+        )
+
+    def _build_initial_namespace(self) -> dict:
+        """
+        Build the fallback namespace for resolving the class's annotations.
+
+        It holds the class diagram's classes whose names the declaring modules do not
+        bind, such as names imported only for type checking, so that a module's own
+        binding wins over a same-named class from another module.
+        """
+        if self._class_diagram is None:
+            return {}
+        names_bound_by_declaring_modules = self._names_bound_by_declaring_modules_()
+        namespace = {}
+        for cls in self._class_diagram.wrapped_classes:
+            # Only add to namespace if it's a real type.
+            # Specialized generics (which have _GenericAlias as clazz) are skipped
+            # to avoid shadowing the origin classes.
+            if (
+                isinstance(cls.clazz, type)
+                and cls.name not in names_bound_by_declaring_modules
+            ):
+                namespace[cls.name] = cls.clazz
+        return namespace
+
+    def _names_bound_by_declaring_modules_(self) -> set[str]:
+        """
+        :return: The global names of the modules of the introspected class and its base
+            classes, whose annotations the type resolution evaluates.
+        """
+        names = set()
+        for base in self.class_to_introspect.__mro__:
+            module = sys.modules.get(base.__module__)
+            if module is not None:
+                names.update(vars(module))
+        return names
 
     @cached_property
     def roles(self) -> tuple[WrappedClass, ...]:
@@ -918,6 +966,32 @@ class ClassDiagram:
             return self.get_wrapped_class(clazz=clazz)
         except ClassIsUnMappedInClassDiagram:
             return WrappedClass(clazz=clazz)
+
+    def find_field(self, *, clazz: type | None, name: str) -> WrappedField | None:
+        """
+        :param clazz: A class.
+        :param name: The public name of one of its fields.
+        :return: That field, as this diagram's introspector finds it on *clazz*, which
+            need not be mapped in the diagram; ``None`` if *clazz* is no dataclass or
+            has no field of that name.
+        """
+        if clazz is None or not is_dataclass(clazz):
+            return None
+        wrapped_class = self._cls_wrapped_cls_map.get(clazz)
+        if wrapped_class is None:
+            wrapped_class = WrappedClass(clazz=clazz)
+            wrapped_class._class_diagram = self
+        try:
+            _ = wrapped_class.fields
+            return wrapped_class._wrapped_field_name_map_.get(name)
+        except ParseError:
+            dataclass_field = next(
+                (field_ for field_ in dataclasses.fields(clazz) if field_.name == name),
+                None,
+            )
+            if dataclass_field is None:
+                return None
+            return WrappedField(clazz=wrapped_class, field=dataclass_field)
 
     def get_wrapped_class(self, *, clazz: type) -> WrappedClass:
         """

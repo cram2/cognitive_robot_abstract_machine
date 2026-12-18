@@ -25,6 +25,7 @@ from typing_extensions import (
     get_origin,
 )
 
+from krrood.symbol_graph.symbol_graph import SymbolGraph
 from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.class_diagrams.call_arguments import CallArguments
 from krrood.class_diagrams.call_signature import CallSignature
@@ -63,13 +64,13 @@ from krrood.patterns.factory_and_kwargs import HasFactoryAndKwargs
 from krrood.entity_query_language.class_diagram_lookup import (
     get_field_type_endpoint,
     get_method_return_type,
-    get_wrapped_field,
 )
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.operators.arithmetic import (
         ArithmeticOperation,
     )
+    from krrood.entity_query_language.query.match import Match
 
 
 def attribute_names_for_completion(type_: Any) -> set[str]:
@@ -785,6 +786,17 @@ class Attribute(SingleValueMapping[T, AttributeTerm]):
     The name of the attribute.
     """
 
+    def _values_stated_by_pattern_(self, *, pattern: Match) -> list[Any]:
+        """
+        Overrides :meth:`SymbolicExpression._values_stated_by_pattern_`: what every
+        pattern stated for the owner states for this attribute.
+        """
+        return [
+            stated._kwargs_[self._attribute_name_]
+            for stated in pattern._patterns_at_(expression=self._child_)
+            if self._attribute_name_ in stated._kwargs_
+        ]
+
     @cached_property
     def _owner_class_(self) -> type | None:
         """
@@ -806,7 +818,9 @@ class Attribute(SingleValueMapping[T, AttributeTerm]):
         """
         if not isinstance(self._owner_class_, type):
             return DeclaredValueKind.UNDECLARED
-        wrapped_field = get_wrapped_field(self._owner_class_, self._attribute_name_)
+        wrapped_field = SymbolGraph().class_diagram.find_field(
+            clazz=self._owner_class_, name=self._attribute_name_
+        )
         if wrapped_field is None:
             return DeclaredValueKind.UNDECLARED
         return wrapped_field.declared_value_kind
@@ -909,6 +923,17 @@ class IndexByValue(Index[T], SingleValueMapping[T, IndexTerm]):
 
     def _set_child_instance_value_(self, *, instance: Any, value: Any):
         instance[self._key_] = value
+
+    def _values_stated_by_pattern_(self, *, pattern: Match) -> list[Any]:
+        """
+        Overrides :meth:`SymbolicExpression._values_stated_by_pattern_`: the element
+        under the key of every list or tuple the pattern states for the indexed value.
+        """
+        return [
+            collection[self._key_]
+            for collection in pattern._stated_values_at_(expression=self._child_)
+            if isinstance(collection, (list, tuple))
+        ]
 
 
 @dataclass(kw_only=True, eq=False, repr=False)

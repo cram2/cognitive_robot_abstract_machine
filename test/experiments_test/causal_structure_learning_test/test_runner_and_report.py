@@ -59,6 +59,30 @@ def test_a_benchmark_with_every_row_stored_starts_no_run(
     assert benchmark.stored_keys() == {run.key for run in benchmark.runs()}
 
 
+def test_a_run_whose_dataset_cannot_be_drawn_is_recorded_as_failed(tmp_path: Path):
+    benchmark = StructureLearningBenchmark(
+        grid=Grid.QUICK,
+        learners=[BenchmarkLearner.PETER_CLARK_G_SQUARED],
+        output=tmp_path,
+    )
+    run = StructureLearningRun(
+        specification=DatasetSpecification(
+            mechanism=Mechanism.NOISY_OR,
+            node_count=6,
+            hidden_count=0,
+            sample_count=100,
+            seed_sequence=ComparableSeedSequence(entropy=(0,)),
+            deterministic_count=1,
+        ),
+        learner=BenchmarkLearner.PETER_CLARK_G_SQUARED,
+        knowledge=KnowledgeCondition.NONE,
+    )
+
+    benchmark.record_unfinished(run=run, status=RunStatus.FAILED, refusal=None)
+
+    assert benchmark.stored_keys() == {run.key}
+
+
 def test_a_learner_on_the_pooled_rows_of_several_regimes_is_scored_like_one_with_them():
     """
     The pooled rows hide the regime, which leaves the learner's own class without a true
@@ -85,7 +109,9 @@ def test_a_learner_on_the_pooled_rows_of_several_regimes_is_scored_like_one_with
 # %% reporting
 
 
-def row_of(learner: BenchmarkLearner, adjacency_recall: float) -> StructureRun:
+def row_of(
+    learner: BenchmarkLearner, adjacency_recall: float, deterministic_count: int = 0
+) -> StructureRun:
     """
     :return: A finished run on a noisy-or dataset whose assumptions hold, with only its
         adjacency scores measured.
@@ -98,6 +124,7 @@ def row_of(learner: BenchmarkLearner, adjacency_recall: float) -> StructureRun:
         hidden_count=0,
         expected_parent_count=1.5,
         regime_count=1,
+        deterministic_count=deterministic_count,
         network=None,
         sample_count=500,
         seed_sequence=ComparableSeedSequence(entropy=(0,)),
@@ -139,6 +166,37 @@ def test_the_report_summarizes_each_learners_runs_in_one_row():
     ]
 
 
+def test_runs_on_datasets_with_other_deterministic_counts_are_reported_apart():
+    report = BenchmarkReport(
+        rows=[
+            row_of(BenchmarkLearner.PETER_CLARK_G_SQUARED, 1.0, deterministic_count=0),
+            row_of(BenchmarkLearner.PETER_CLARK_G_SQUARED, 0.0, deterministic_count=1),
+        ]
+    )
+
+    [graph_section, *_] = report.sections()
+
+    assert [
+        (row.group.deterministic_count, row.adjacency_f1.mean)
+        for row in graph_section.table.experiments
+    ] == [(0, 1.0), (1, 0.0)]
+
+
+def test_datasets_with_other_deterministic_counts_are_paired_apart():
+    report = BenchmarkReport(
+        rows=[
+            row_of(learner, recall, deterministic_count=count)
+            for learner, recall in (
+                (BenchmarkLearner.PETER_CLARK_G_SQUARED, 1.0),
+                (BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_BAYESIAN_DIRICHLET, 0.5),
+            )
+            for count in (0, 1)
+        ]
+    )
+
+    assert [test.dataset_count for test in report.paired_tests()] == [2]
+
+
 def test_a_run_ending_with_a_known_refusal_is_read_as_refused():
     output = "raise EquivalenceClassTooLarge(self.maximum_member_graphs)\n"
 
@@ -155,3 +213,9 @@ def test_a_run_whose_graph_breaks_the_edge_constraints_is_read_as_refused():
         RefusalReason.found_in(output=output)
         is RefusalReason.LEARNED_GRAPH_VIOLATES_EDGE_CONSTRAINTS
     )
+
+
+def test_a_run_whose_graph_stands_for_no_member_graph_is_read_as_refused():
+    output = "InconsistentGraph: None of the orientations of the graph's 1 undirected edges\n"
+
+    assert RefusalReason.found_in(output=output) is RefusalReason.INCONSISTENT_GRAPH

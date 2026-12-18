@@ -90,6 +90,12 @@ class Grid(StrEnum):
     the regime as a context and their pooled baselines.
     """
 
+    DETERMINISTIC = "deterministic"
+    """
+    Random continuous graphs without hidden nodes in which none, one or two nodes are
+    functions of their parents without noise.
+    """
+
     FULL = "full"
     """
     Random graphs of every mechanism over three sizes, three hidden node counts, three
@@ -136,6 +142,21 @@ class Grid(StrEnum):
                     hidden_count=variable_from((0,)),
                     sample_count=variable_from((1000, 4000)),
                     regime_count=variable_from((3,)),
+                    seed_sequence=variable_from(self.seed_sequences(count=10)),
+                )
+            case Grid.DETERMINISTIC:
+                specifications = a(DatasetSpecification)(
+                    mechanism=variable_from(
+                        tuple(
+                            mechanism
+                            for mechanism in Mechanism
+                            if not mechanism.is_discrete
+                        )
+                    ),
+                    node_count=variable_from((6, 10, 15)),
+                    hidden_count=variable_from((0,)),
+                    sample_count=variable_from((1000, 4000)),
+                    deterministic_count=variable_from((0, 1, 2)),
                     seed_sequence=variable_from(self.seed_sequences(count=10)),
                 )
             case Grid.FULL:
@@ -472,11 +493,11 @@ class StructureLearningBenchmark:
         refusal: RefusalReason | None,
     ) -> None:
         """
-        Store the row of a run that did not finish, with why it was refused if it was.
+        Store the row of a run that did not finish, with why it was refused if it was,
+        and without its dataset's sortabilities.
         """
-        dataset = DatasetGenerator().dataset(specification=run.specification)
         self.database.store(
-            records=[run.row(dataset=dataset, status=status, refusal=refusal)]
+            records=[run.row(dataset=None, status=status, refusal=refusal)]
         )
 
     def run(self) -> None:

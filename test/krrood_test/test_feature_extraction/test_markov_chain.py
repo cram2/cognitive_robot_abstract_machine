@@ -142,9 +142,9 @@ def _scene_object_parts(count: int) -> list:
     part per exchangeable child.
     """
     room_query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(count)],
+        position=a(KRROODPosition),
+        orientation=a(KRROODOrientation),
+        objects=[a(SceneObject) for _ in range(count)],
     )
     room_query.resolve()
     return room_query._kwargs_["objects"]

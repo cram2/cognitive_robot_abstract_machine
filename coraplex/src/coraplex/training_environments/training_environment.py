@@ -234,11 +234,9 @@ class MoveToReachTrainingEnvironment(TrainingEnvironment[MoveToReach]):
         move_to_reach = a(MoveToReach)(
             reference_T_grasp=target_pose,
             target_pose_offset_robot=a(Pose2Dimensional)(
-                position=a(Point2Dimensional)(x=..., y=..., reference_frame=None),
-                yaw=...,
+                position=a(Point2Dimensional)(reference_frame=None),
                 reference_frame=None,
             ),
-            hip_rotation=...,
             arm=variable(Arm, world.semantic_annotations),
         )
 
