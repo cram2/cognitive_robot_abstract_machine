@@ -91,6 +91,14 @@ class StatedValue(ABC):
             return CollectionPattern(elements=value)
         return SequencePattern(elements=value)
 
+    @staticmethod
+    def is_left_open(*, value: Any) -> bool:
+        """
+        :param value: A value a pattern states for a field or for an element of one.
+        :return: Whether it leaves the value open, as ``...`` does.
+        """
+        return value is ...
+
     @property
     @abstractmethod
     def values(self) -> list[Any]:
@@ -175,7 +183,7 @@ class ElementwisePattern(StatedValue, ABC):
         :return: Whether it is a pattern, a variable or ``...``, which make a collection
             be matched element by element rather than as one value.
         """
-        return element is ... or isinstance(
+        return StatedValue.is_left_open(value=element) or isinstance(
             element, (AbstractMatchExpression, Variable)
         )
 
@@ -184,11 +192,15 @@ class ElementwisePattern(StatedValue, ABC):
         """
         Whether the pattern contains a ``...``.
         """
-        return any(element is ... for element in self.elements)
+        return any(StatedValue.is_left_open(value=element) for element in self.elements)
 
     @property
     def values(self) -> list[Any]:
-        return [element for element in self.elements if element is not ...]
+        return [
+            element
+            for element in self.elements
+            if not StatedValue.is_left_open(value=element)
+        ]
 
     def construct_value(
         self, *, attribute_matches: list[AttributeMatch], bindings: Bindings
@@ -226,12 +238,15 @@ class SequencePattern(ElementwisePattern):
             ``...``.
         """
         ellipses = [
-            index for index, element in enumerate(self.elements) if element is ...
+            index
+            for index, element in enumerate(self.elements)
+            if StatedValue.is_left_open(value=element)
         ]
         if not ellipses:
             return dict(enumerate(self.elements))
         if any(
-            element is not ... for element in self.elements[ellipses[0] : ellipses[-1]]
+            not StatedValue.is_left_open(value=element)
+            for element in self.elements[ellipses[0] : ellipses[-1]]
         ):
             raise StatedElementsBetweenEllipsesInPattern(elements=self.elements)
         after_the_last_ellipsis = self.elements[ellipses[-1] + 1 :]
