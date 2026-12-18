@@ -10,6 +10,7 @@ from functools import lru_cache
 from typing_extensions import Any, ClassVar, Iterator
 
 from krrood.class_diagrams.utils import T
+from krrood.patterns.classproperty import classproperty
 from krrood.patterns.dataclass_association_with_delegation import (
     DataclassAssociationWithDelegation,
 )
@@ -87,6 +88,16 @@ class Role(Symbol, DataclassAssociationWithDelegation[T]):
     @classmethod
     def associated_object_field_name(cls) -> str:
         return cls.role_taker_field_name()
+
+    @classproperty
+    def has_one_per_associated_object(cls) -> bool:
+        return False
+
+    @classmethod
+    def extended_class(cls) -> type | None:
+        if cls is Role:
+            return None
+        return cls.get_role_taker_type()
 
     @classmethod
     def get_role_taker_type(cls) -> type[T]:

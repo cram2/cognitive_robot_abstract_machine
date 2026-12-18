@@ -7,13 +7,15 @@ from __future__ import annotations
 
 import sys
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from functools import lru_cache
+from inspect import isabstract
 
 from typing_extensions import Any, Callable, Generic, Self, TypeVar
 
 from krrood.class_diagrams.method_classifier import is_factory_method
 from krrood.class_diagrams.utils import T
+from krrood.patterns.classproperty import classproperty
 from krrood.patterns.exceptions import (
     AssociationFieldNotDeclaredError,
     DelegatedFactoryMethodError,
@@ -21,7 +23,7 @@ from krrood.patterns.exceptions import (
 )
 from krrood.patterns.one_class_per_domain_class import OneClassPerDomainClass
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from krrood.utils import get_generic_type_parameters
+from krrood.utils import get_generic_type_parameters, recursive_subclasses
 
 # %% association with delegation
 
@@ -41,6 +43,22 @@ class DataclassAssociationWithDelegation(Generic[T], SubClassSafeGeneric, ABC):
     def associated_object_field_name(cls) -> str:
         """
         :return: The name of the field that holds the associated object.
+        """
+
+    @classproperty
+    @abstractmethod
+    def has_one_per_associated_object(cls) -> bool:
+        """
+        Whether an object has exactly one association of this class, rather than any
+        number of them.
+        """
+
+    @classmethod
+    @abstractmethod
+    def extended_class(cls) -> type | None:
+        """
+        :return: The class whose objects this association class extends, or a type
+            variable whose bound is that class; ``None`` if it extends no class yet.
         """
 
     @classmethod
@@ -168,6 +186,23 @@ class DerivedAssociation(
     each family of them.
     """
 
+    described_object: T = field(kw_only=True)
+    """
+    The object the association is derived from.
+    """
+
+    @classmethod
+    def associated_object_field_name(cls) -> str:
+        return "described_object"
+
+    @classproperty
+    def has_one_per_associated_object(cls) -> bool:
+        return True
+
+    @classmethod
+    def extended_class(cls) -> type | None:
+        return cls.bound_domain_class()
+
     @classmethod
     @abstractmethod
     def from_instance(cls, *, instance: T) -> Self:
@@ -189,3 +224,40 @@ class DerivedAssociation(
         if not cls.binds_generic_parameter(parameter=T):
             return None
         return cls.get_type_of_generic_parameter(parameter=T)
+
+
+# %% handlers of association families
+
+
+class AssociationFamilyHandler(ABC):
+    """
+    A class that handles the association classes of one family, such as roles, among
+    sibling classes that each handle another family.
+    """
+
+    @classproperty
+    @abstractmethod
+    def handled_association_family(cls) -> type[DataclassAssociationWithDelegation]:
+        """
+        The base class of the association classes this class handles.
+        """
+
+    @classmethod
+    def handler_of_association_class(
+        cls, *, association_class: type[DataclassAssociationWithDelegation]
+    ) -> type[Self]:
+        """
+        :param association_class: An association class.
+        :return: The concrete subclass of this class that handles the nearest family
+            of the association class.
+        """
+        handlers = {
+            handler.handled_association_family: handler
+            for handler in [cls, *recursive_subclasses(cls)]
+            if not isabstract(handler)
+        }
+        return next(
+            handlers[family]
+            for family in association_class.__mro__
+            if family in handlers
+        )

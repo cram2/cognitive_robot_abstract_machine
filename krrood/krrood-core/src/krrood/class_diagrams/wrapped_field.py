@@ -44,7 +44,9 @@ from krrood.class_diagrams.utils import (
 )
 from krrood.class_diagrams.collection_kind import CollectionKind, DeclaredValueKind
 from krrood.patterns.classproperty import classproperty
-from krrood.patterns.dataclass_association_with_delegation import DerivedAssociation
+from krrood.patterns.dataclass_association_with_delegation import (
+    DataclassAssociationWithDelegation,
+)
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import module_and_class_name, is_builtin_type
 
@@ -475,18 +477,20 @@ class WrappedField(FactoryParameter, Generic[FieldValue], SubClassSafeGeneric):
         return self.field.name == Role.role_taker_field_name()
 
     @cached_property
-    def is_derived_from_object(self) -> bool:
+    def associated_object_type(self) -> Any:
         """
-        Whether this is the field of a derived association bound to a class that holds
-        the object it is derived from.
+        The class of the associated object, as
+        :meth:`DataclassAssociationWithDelegation.extended_class` gives it, if this is
+        the field of an association class that holds the object; ``None`` otherwise.
         """
         owner = self._owner_class_
-        return (
+        if not (
             isinstance(owner, type)
-            and issubclass(owner, DerivedAssociation)
-            and owner.bound_domain_class() is not None
+            and issubclass(owner, DataclassAssociationWithDelegation)
             and self.field.name == owner.associated_object_field_name()
-        )
+        ):
+            return None
+        return owner.extended_class()
 
     @property
     def type_name(self) -> str:
