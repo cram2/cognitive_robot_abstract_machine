@@ -34,6 +34,7 @@ if TYPE_CHECKING:
         ObjectRelativeGrasp,
     )
     from semantic_digital_twin.robots.robot_parts import (
+        GripsWithASetForce,
         AbstractRobot,
         AbstractRobotPart,
         EndEffector,
@@ -2565,6 +2566,36 @@ class GripperAxesNotPerpendicular(UsageError):
         return (
             "return a closing axis at a right angle to the approach axis, both in the "
             "tool frame."
+        )
+
+
+@dataclass(kw_only=True)
+class GraspForceBeyondGripper(UsageError):
+    """
+    Raised when a gripper is asked to press its fingers with a force it cannot exert.
+    """
+
+    gripper: GripsWithASetForce
+    """
+    The gripper asked.
+    """
+
+    grasp_force: float
+    """
+    The force asked for, in newtons.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The gripper '{self.gripper.name}' was asked to press each finger with "
+            f"{self.grasp_force} N, but presses with more than nothing and at most "
+            f"{self.gripper.maximum_grasp_force} N."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "ask for a grasp force above 0 N and within the gripper's "
+            "maximum_grasp_force."
         )
 
 

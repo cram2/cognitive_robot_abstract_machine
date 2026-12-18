@@ -545,6 +545,37 @@ class TestMujocoSimulator:
             result.type is SimulatorCallbackResult.ResultType.FAILURE_WITHOUT_EXECUTION
         )
 
+    def test_set_actuator_force_limit_bounds_the_force_both_ways(self, *, simulator):
+        """
+        A gripper's driver presses with the force it is asked for, so the actuator's
+        force range follows a new limit in either direction, without recompiling the
+        model.
+        """
+        result = simulator.callbacks["set_actuator_force_limit"](
+            actuator_name="actuator1", limit=12.5
+        )
+        assert (
+            result.type
+            is SimulatorCallbackResult.ResultType.SUCCESS_AFTER_EXECUTION_ON_DATA
+        )
+
+        actuator_id = mujoco.mj_name2id(
+            simulator._mj_model, mujoco.mjtObj.mjOBJ_ACTUATOR, "actuator1"
+        )
+        assert list(simulator._mj_model.actuator_forcerange[actuator_id]) == [
+            -12.5,
+            12.5,
+        ]
+        assert simulator._mj_model.actuator_forcelimited[actuator_id] == 1
+
+    def test_set_actuator_force_limit_fails_for_unknown_actuator(self, *, simulator):
+        result = simulator.callbacks["set_actuator_force_limit"](
+            actuator_name="this_actuator_does_not_exist", limit=1.0
+        )
+        assert (
+            result.type is SimulatorCallbackResult.ResultType.FAILURE_WITHOUT_EXECUTION
+        )
+
 
 class TestMujocoSimulatorComplex:
     file_path = os.path.join(resources_path, "mjx_single_cube_no_mesh.xml")

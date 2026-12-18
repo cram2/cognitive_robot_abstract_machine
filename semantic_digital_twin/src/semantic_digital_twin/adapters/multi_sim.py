@@ -2074,6 +2074,13 @@ class MujocoSingleJoint(MujocoConnectionJoints[ConnectionType]):
             data = numpy.array(equality.data)
             data[: len(coefficients)] = coefficients
             equality.data = data
+            # A mimic is a rigid linkage, such as a geared second finger: tied as stiffly
+            # as MuJoCo Menagerie's Franka Hand ties its fingers, since under MuJoCo's
+            # soft default the follower gives way to what it presses on.
+            equality.solref = [0.005, 1.0]
+            solimp = numpy.array(equality.solimp)
+            solimp[:3] = [0.95, 0.99, 0.001]
+            equality.solimp = solimp
         mujoco_joint = self.connection.get_simulator_property_of_type(
             property_type=MujocoJoint
         )
@@ -4444,6 +4451,14 @@ class MujocoSynchronizer(MultiSimSynchronizer):
     only a changed one is handed over again.
     """
 
+    _sent_force_limits: dict[str, float] = field(
+        init=False, default_factory=dict, repr=False
+    )
+    """
+    The torque limit each position servo's actuator was last given, by the actuator's
+    name, starting from the one the model was built with.
+    """
+
     _position_set_points: dict[UUID, float] = field(
         init=False, default_factory=dict, repr=False
     )
@@ -4785,6 +4800,25 @@ class MujocoSynchronizer(MultiSimSynchronizer):
                 actuator_name=actuator_name, value=control
             )
             self._sent_controls[actuator_name] = control
+        self._limit_servo_forces()
+
+    def _limit_servo_forces(self) -> None:
+        """
+        Hand every position servo whose torque limit changed in the world its new limit,
+        as a gripper's driver presses with the force each grasp asks for.
+        """
+        for servo in self._world.actuators:
+            if not isinstance(servo, PositionServo):
+                continue
+            actuator_name = self.element_names.element_name(entity=servo)
+            limit = servo.gains.torque_limit
+            sent = self._sent_force_limits.setdefault(actuator_name, limit)
+            if sent == limit:
+                continue
+            self.simulator.set_actuator_force_limit(
+                actuator_name=actuator_name, limit=limit
+            )
+            self._sent_force_limits[actuator_name] = limit
 
     def command_actuators_from_world_state(self) -> None:
         """

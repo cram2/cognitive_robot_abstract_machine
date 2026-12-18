@@ -26,6 +26,7 @@ from coraplex.robot_plans.mixins import (
     HasArmParameter,
     HasAllowGripperCollisionParameter,
     HasGripperConfigurationParameter,
+    HasMaxGraspClosingVelocityParameter,
     HasTorsoStateParameter,
     MovesToolCenterPoint,
     OperatesGripper,
@@ -39,6 +40,7 @@ from cramph.node import StatechartNode
 from giskardpy.motion_statechart.binding_policy import GoalBindingPolicy
 from giskardpy.motion_statechart.mixins import (
     HasGoalPoseParameter,
+    HasGraspForceParameter,
     HasMaxJointVelocityParameter,
     HasThresholdParameter,
     HasTwoFingerGripperParameter,
@@ -84,7 +86,12 @@ class SetGripperAction(OperatesGripper, GoalAction, HasGripperConfigurationParam
 
 @dataclass(eq=False, repr=False, kw_only=True)
 class MoveFingersToWidthAction(
-    GoalAction, HasTwoFingerGripperParameter, HasWidthParameter, HasThresholdParameter
+    GoalAction,
+    HasTwoFingerGripperParameter,
+    HasWidthParameter,
+    HasThresholdParameter,
+    HasMaxGraspClosingVelocityParameter,
+    HasGraspForceParameter,
 ):
     """
     Closes a two-finger gripper until its fingertips stand a given distance apart,
@@ -142,6 +149,8 @@ class MoveFingersToWidthAction(
             width=max(0.0, self.width - 2 * self.squeeze),
             threshold=self.threshold,
             tolerate_finger_stall=self.squeeze > 0.0,
+            max_joint_velocity=self.max_grasp_closing_velocity,
+            grasp_force=self.grasp_force,
             name="MoveFingersToWidth",
         )
 
