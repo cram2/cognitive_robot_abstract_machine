@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from inspect import isclass
 
-from typing_extensions import TYPE_CHECKING
+from typing_extensions import TYPE_CHECKING, Any, TypeVar
 
 if TYPE_CHECKING:
     from krrood.class_diagrams.class_diagram import HasAssociatedObject
@@ -52,6 +52,19 @@ class FieldDeclaration:
             self.association is None or self.association.has_one_per_associated_object
         )
 
+    @property
+    def field_type(self) -> Any:
+        """
+        The type of the field; the bound of a type parameter for a field typed by one,
+        or :class:`object` for a parameter without a bound.
+        """
+        field_type = self.wrapped_field.resolved_type
+        if not isinstance(field_type, TypeVar):
+            return field_type
+        if field_type.__bound__ is None:
+            return object
+        return field_type.__bound__
+
     def is_substitutable_for(self, *, other: FieldDeclaration) -> bool:
         """
         :param other: A declaration of the same field farther up the class hierarchy.
@@ -60,12 +73,10 @@ class FieldDeclaration:
         """
         if self.has_one_value != other.has_one_value:
             return False
-        own_type = self.wrapped_field.resolved_type
-        other_type = other.wrapped_field.resolved_type
-        if own_type == other_type:
+        if self.field_type == other.field_type:
             return True
         return (
-            isclass(own_type)
-            and isclass(other_type)
-            and issubclass(own_type, other_type)
+            isclass(self.field_type)
+            and isclass(other.field_type)
+            and issubclass(self.field_type, other.field_type)
         )

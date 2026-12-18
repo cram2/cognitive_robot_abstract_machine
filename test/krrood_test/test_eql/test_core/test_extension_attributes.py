@@ -19,6 +19,7 @@ from krrood.class_diagrams.exceptions import (
     AssociationFieldClashesWithMember,
     AssociationFieldNeverRead,
     AssociationFieldNotSubstitutable,
+    RoleFieldNarrowedByRedeclaration,
     SeveralAssociationsDeclareField,
 )
 
@@ -29,6 +30,13 @@ from ...dataset.extended_grippers import (
     RackSlotOccupant,
     SuctionGripper,
     Tray,
+)
+from ...dataset.narrowed_role_fields import (
+    Barrel,
+    CoveredBarrel,
+    CoveredGlassBarrel,
+    GlassBarrel,
+    WoodenPallet,
 )
 from ...dataset.overridden_association_fields import (
     Bin,
@@ -232,3 +240,19 @@ def test_an_association_field_the_class_declares_itself_is_refused():
 def test_a_conflict_between_association_fields_is_a_modelling_mistake():
     with pytest.raises(DomainModellingSkillIssue):
         variable(Bin, domain=[]).capacity
+
+
+# %% roles narrowing the type of a field
+
+
+def test_a_role_narrowing_a_field_through_a_type_parameter_is_read_off_the_subclass():
+    assert variable(GlassBarrel, domain=[]).cover._child_._type_ is CoveredGlassBarrel
+
+
+def test_the_role_binding_the_wider_type_is_read_off_the_ancestor():
+    assert variable(Barrel, domain=[]).cover._child_._type_ is CoveredBarrel
+
+
+def test_a_role_narrowing_a_field_by_redeclaring_it_is_refused():
+    with pytest.raises(RoleFieldNarrowedByRedeclaration):
+        variable(WoodenPallet, domain=[]).load

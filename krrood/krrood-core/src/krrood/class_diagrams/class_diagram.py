@@ -59,6 +59,7 @@ from krrood.class_diagrams.exceptions import (
     ClassIsUnMappedInClassDiagram,
     CouldNotResolveType,
     FieldIsUnMappedInClassDiagram,
+    RoleFieldNarrowedByRedeclaration,
     SeveralAssociationsDeclareField,
 )
 from krrood.class_diagrams.field_declaration import FieldDeclaration
@@ -1052,6 +1053,8 @@ class ClassDiagram:
         :raises AssociationFieldNotSubstitutable: If a declaration of a field nearer to
             the class is not substitutable for the next one farther from it, and either
             of them is a field of an association class.
+        :raises RoleFieldNarrowedByRedeclaration: If both are fields of roles of
+            different types that no type parameter of a common class accounts for.
         """
         field_names = dict.fromkeys(
             field_name
@@ -1075,6 +1078,59 @@ class ClassDiagram:
                         nearer=nearer,
                         farther=farther,
                     )
+                if (
+                    isinstance(nearer.association, HasRoleTaker)
+                    and isinstance(farther.association, HasRoleTaker)
+                    and nearer.field_type != farther.field_type
+                    and not self.share_a_type_parameter_declaring(
+                        first=nearer, second=farther
+                    )
+                ):
+                    raise RoleFieldNarrowedByRedeclaration(
+                        associated_class=wrapped_class.clazz,
+                        nearer=nearer,
+                        farther=farther,
+                    )
+
+    def share_a_type_parameter_declaring(
+        self, *, first: FieldDeclaration, second: FieldDeclaration
+    ) -> bool:
+        """
+        :param first: A declaration of a field.
+        :param second: Another declaration of the same field.
+        :return: Whether both declaring classes inherit the field from one class that
+            types it by a type parameter, which each of them may bind differently.
+        """
+        return bool(
+            self.classes_typing_field_by_type_parameter(
+                wrapped_class=first.wrapped_field.clazz,
+                field_name=first.wrapped_field.name,
+            )
+            & self.classes_typing_field_by_type_parameter(
+                wrapped_class=second.wrapped_field.clazz,
+                field_name=second.wrapped_field.name,
+            )
+        )
+
+    @memoize
+    def classes_typing_field_by_type_parameter(
+        self, *, wrapped_class: WrappedClass, field_name: str
+    ) -> frozenset[WrappedClass]:
+        """
+        :param wrapped_class: A class of the diagram.
+        :param field_name: The name of one of its fields.
+        :return: The class and those of its ancestors whose field of that name is typed
+            by a type parameter.
+        """
+        return frozenset(
+            ancestor
+            for ancestor in self.ancestors_nearest_first(wrapped_class=wrapped_class)
+            if any(
+                wrapped_field.name == field_name
+                and isinstance(wrapped_field.resolved_type, TypeVar)
+                for wrapped_field in ancestor.fields
+            )
+        )
 
     @memoize
     def field_declarations_along(

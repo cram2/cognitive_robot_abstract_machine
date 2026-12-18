@@ -337,3 +337,41 @@ class AssociationFieldClashesWithMember(DomainModellingSkillIssue):
             f"Rename {self.field_name} in {self.association_class.__name__} or in "
             f"{self.member_class.__name__}."
         )
+
+
+@dataclass(kw_only=True)
+class RoleFieldNarrowedByRedeclaration(DomainModellingSkillIssue):
+    """
+    Raised when a role declares a field that a role farther up the class hierarchy of
+    their takers declares too, with another type that no type parameter accounts for.
+    """
+
+    associated_class: type
+    """
+    The class the field is read off.
+    """
+
+    nearer: FieldDeclaration
+    """
+    The declaration of the role nearer to the class.
+    """
+
+    farther: FieldDeclaration
+    """
+    The declaration of the role farther up the class hierarchy.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{self.nearer.wrapped_field.clazz.name}.{self.nearer.wrapped_field.name} "
+            f"redeclares "
+            f"{self.farther.wrapped_field.clazz.name}.{self.farther.wrapped_field.name} "
+            f"on {self.associated_class.__name__} with another type."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            f"Declare {self.farther.wrapped_field.name} once, typed by a type parameter "
+            f"of a generic role that inherits SubClassSafeGeneric, and bind the "
+            f"parameter in each role, or give it the same type."
+        )
