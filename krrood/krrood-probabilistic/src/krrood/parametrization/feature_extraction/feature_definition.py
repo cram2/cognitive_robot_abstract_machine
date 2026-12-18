@@ -54,7 +54,7 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
         Unlike :meth:`DerivedAssociation.from_instance`, implemented for a definition
         without additional features; one that has any overrides it.
         """
-        return cls(described_object=instance)
+        return cls(associated_object=instance)
 
     @classproperty
     def symbolic_object(cls) -> SymbolicVariable:
@@ -106,13 +106,13 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
     @classmethod
     def additional_feature_fields(cls) -> tuple[Field, ...]:
         """
-        :return: The fields that are features, which are all but
-            :attr:`described_object`.
+        :return: The fields that are features, which are all but the
+            :attr:`~DerivedAssociation.associated_object`.
         """
         return tuple(
             field_
             for field_ in fields(cls)
-            if field_.name != cls.associated_object_field_name()
+            if field_.name not in DerivedAssociation.declared_field_names()
         )
 
     @classmethod

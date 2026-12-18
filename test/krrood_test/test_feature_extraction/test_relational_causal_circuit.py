@@ -422,8 +422,8 @@ def test_fit_stratifies_the_class_circuit_by_every_given_variable(
     model.fit(instances=many_chair_count_rooms)
     joint_values = {
         (
-            SceneRoomAggregations(role_taker=room).chair_count(),
-            SceneRoomAggregations(role_taker=room).table_count(),
+            SceneRoomAggregations(associated_object=room).chair_count(),
+            SceneRoomAggregations(associated_object=room).table_count(),
         )
         for room in many_chair_count_rooms
     }

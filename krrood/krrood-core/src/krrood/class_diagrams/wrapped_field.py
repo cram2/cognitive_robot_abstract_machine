@@ -467,14 +467,9 @@ class WrappedField(FactoryParameter, Generic[FieldValue], SubClassSafeGeneric):
         # import cycle through symbol_graph -> class_diagram -> wrapped_field.
         from krrood.patterns.role import Role
 
-        owner = self._owner_class_
-        # The base ``Role`` declares ``role_taker`` as an abstract, unbound-generic slot; only a
-        # concrete role subclass binds it to a real taker type.
-        if not (
-            isinstance(owner, type) and issubclass(owner, Role) and owner is not Role
-        ):
-            return False
-        return self.field.name == Role.role_taker_field_name()
+        return self.associated_object_type is not None and issubclass(
+            self._owner_class_, Role
+        )
 
     @cached_property
     def associated_object_type(self) -> Any:
@@ -487,7 +482,8 @@ class WrappedField(FactoryParameter, Generic[FieldValue], SubClassSafeGeneric):
         if not (
             isinstance(owner, type)
             and issubclass(owner, DataclassAssociationWithDelegation)
-            and self.field.name == owner.associated_object_field_name()
+            and self.field.name
+            in DataclassAssociationWithDelegation.declared_field_names()
         ):
             return None
         return owner.extended_class()

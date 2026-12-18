@@ -116,30 +116,13 @@ def get_aggregation_class(owner: type) -> type[AggregationStatistic] | None:
 @dataclass(kw_only=True, eq=False)
 class AggregationStatistic(Role[TAggregatedObject]):
     """
-    Base class for aggregation statistics over a domain object's exchangeable-
-    part fields.
-
-    An aggregation statistic is a :class:`~krrood.patterns.role.Role` of the domain
-    object it describes: it adds statistics to the object without changing its type or
-    identity, and the object's own attributes are readable through it.
-
-    Subclasses bind ``TAggregatedObject`` to the type of the role taker and declare one
-    or more methods, each annotated with :func:`aggregation_statistic`.  Discovery
-    happens automatically via :func:`get_aggregation_class` — no explicit registration
-    is required.
-
-    Set :attr:`field_name` to scope :attr:`aggregation_features` and related methods to
-    a single exchangeable-part field.
+    A :class:`~krrood.patterns.role.Role` of a domain object that adds statistics over
+    its exchangeable-part fields, each a method marked with :func:`aggregation_statistic`.
 
     .. note::
-        Each owner class may have at most one ``AggregationStatistic`` subclass, which must
-        handle all of its exchangeable-part fields.  Shared logic across owner types should
-        be extracted to an intermediate abstract subclass whose concrete children each bind
-        their own role taker type.  The intermediate class declares its own bounded
-        TypeVar ``S = TypeVar("S", bound=Base)`` and inherits from
-        ``AggregationStatistic[S]``; when all owner types share a common supertype
-        ``Base``, this lets it access ``self.role_taker`` with the full interface of
-        ``Base`` without losing type safety in the concrete subclasses.
+        An owner class has at most one subclass, which handles all its exchangeable-part
+        fields; share logic through an intermediate subclass bound to a bounded type
+        variable.
     """
 
     field_name: str | None = None
@@ -279,7 +262,7 @@ def compute_aggregation_statistics(
     aggregation_class = get_aggregation_class(type(domain_object))
     if aggregation_class is None:
         return {}
-    aggregation_instance = aggregation_class(role_taker=domain_object)
+    aggregation_instance = aggregation_class(associated_object=domain_object)
     statistics = {}
     for feature_function in aggregation_class.symbolic_features_of_field(
         field_name=field_name

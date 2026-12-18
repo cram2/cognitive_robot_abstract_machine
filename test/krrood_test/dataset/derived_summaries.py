@@ -75,7 +75,7 @@ class AnimalSummary(Summary[Animal]):
 
     @classmethod
     def from_instance(cls, *, instance: Animal) -> Self:
-        return cls(described_object=instance, name_length=len(instance.name))
+        return cls(associated_object=instance, name_length=len(instance.name))
 
 
 @dataclass(kw_only=True, eq=False)
@@ -86,7 +86,7 @@ class DogSummary(Summary[Dog]):
 
     @classmethod
     def from_instance(cls, *, instance: Dog) -> Self:
-        return cls(described_object=instance)
+        return cls(associated_object=instance)
 
 
 @dataclass(kw_only=True, eq=False)
@@ -97,4 +97,4 @@ class PlantSummary(Summary[Plant]):
 
     @classmethod
     def from_instance(cls, *, instance: Plant) -> Self:
-        return cls(described_object=instance)
+        return cls(associated_object=instance)

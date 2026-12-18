@@ -62,7 +62,9 @@ class SerialNumberedGripperFeatures(FeatureDefinition[SerialNumberedGripper]):
 
     @classmethod
     def from_instance(cls, *, instance: SerialNumberedGripper) -> Self:
-        return cls(described_object=instance, is_mounted_high=instance.mount_height > 1)
+        return cls(
+            associated_object=instance, is_mounted_high=instance.mount_height > 1
+        )
 
     @classmethod
     def excluded_features(cls) -> list[Attribute]:

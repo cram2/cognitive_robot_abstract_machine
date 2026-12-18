@@ -55,7 +55,7 @@ def test_the_definition_of_a_class_is_found_by_the_class():
 
 def test_a_definition_holds_the_object_and_reads_the_rest_from_it(low_gripper):
     features = SerialNumberedGripperFeatures.from_instance(instance=low_gripper)
-    assert features.described_object is low_gripper
+    assert features.associated_object is low_gripper
     assert features.is_mounted_high is False
     assert features.mount_height == low_gripper.mount_height
 
@@ -74,7 +74,7 @@ def test_excluding_what_is_not_a_field_is_refused():
         LabelledToolFeatures.excluded_field_names()
 
 
-def test_the_additional_features_are_the_fields_but_the_described_object():
+def test_the_additional_features_are_the_fields_but_the_associated_object():
     assert [
         field_.name
         for field_ in SerialNumberedGripperFeatures.additional_feature_fields()
@@ -105,4 +105,4 @@ def test_a_query_selects_by_an_additional_feature(low_gripper, high_gripper):
 def test_a_plain_definition_has_no_additional_features():
     assert LabelledToolFeatures.additional_feature_fields() == ()
     tool = LabelledTool(label="hammer")
-    assert LabelledToolFeatures.from_instance(instance=tool).described_object is tool
+    assert LabelledToolFeatures.from_instance(instance=tool).associated_object is tool

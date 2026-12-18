@@ -62,7 +62,9 @@ class GripperFeatures(DerivedAssociation[Gripper]):
 
     @classmethod
     def from_instance(cls, *, instance: Gripper) -> Self:
-        return cls(described_object=instance, is_mounted_high=instance.mount_height > 1)
+        return cls(
+            associated_object=instance, is_mounted_high=instance.mount_height > 1
+        )
 
 
 # %% a role
@@ -108,7 +110,7 @@ class TrayFeatures(DerivedAssociation[Tray]):
 
     @classmethod
     def from_instance(cls, *, instance: Tray) -> Self:
-        return cls(described_object=instance, load=instance.weight)
+        return cls(associated_object=instance, load=instance.weight)
 
 
 @dataclass(kw_only=True, eq=False)

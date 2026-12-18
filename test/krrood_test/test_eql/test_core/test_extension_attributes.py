@@ -130,7 +130,7 @@ def test_a_field_of_a_derived_association_is_no_attribute_of_the_object_itself(
 
 def test_a_field_of_a_role_selects_the_takers_that_have_that_role(grasp_steps):
     occupants = [
-        RackSlotOccupant(role_taker=grasp_step.gripper, slot_number=slot_number)
+        RackSlotOccupant(associated_object=grasp_step.gripper, slot_number=slot_number)
         for slot_number, grasp_step in enumerate(grasp_steps)
     ]
     step = variable(GraspStep, domain=grasp_steps)
@@ -138,14 +138,14 @@ def test_a_field_of_a_role_selects_the_takers_that_have_that_role(grasp_steps):
     assert entity(step).where(step.gripper.slot_number == 1).tolist() == [
         grasp_step
         for grasp_step in grasp_steps
-        if grasp_step.gripper is occupants[1].role_taker
+        if grasp_step.gripper is occupants[1].associated_object
     ]
 
 
 def test_a_field_of_a_role_ranges_over_every_role_the_taker_takes():
     gripper = Gripper(mount_height=1.0)
     occupants = [
-        RackSlotOccupant(role_taker=gripper, slot_number=slot_number)
+        RackSlotOccupant(associated_object=gripper, slot_number=slot_number)
         for slot_number in (3, 4)
     ]
 

@@ -77,7 +77,7 @@ class PlainShelfFeatures(ShelfFeatures[Shelf, Material]):
 
     @classmethod
     def from_instance(cls, *, instance: Shelf) -> Self:
-        return cls(described_object=instance, material=Material())
+        return cls(associated_object=instance, material=Material())
 
 
 @dataclass(kw_only=True, eq=False)
@@ -88,7 +88,7 @@ class GlassShelfFeatures(ShelfFeatures[GlassShelf, Glass]):
 
     @classmethod
     def from_instance(cls, *, instance: GlassShelf) -> Self:
-        return cls(described_object=instance, material=Glass())
+        return cls(associated_object=instance, material=Glass())
 
 
 # %% a subclass's association narrowing the type by declaring the field again
@@ -122,7 +122,7 @@ class CupboardFeatures(DerivedAssociation[Cupboard]):
 
     @classmethod
     def from_instance(cls, *, instance: Cupboard) -> Self:
-        return cls(described_object=instance, door_material=Material())
+        return cls(associated_object=instance, door_material=Material())
 
 
 @dataclass(kw_only=True, eq=False)
@@ -138,7 +138,7 @@ class GlassCupboardFeatures(DerivedAssociation[GlassCupboard]):
 
     @classmethod
     def from_instance(cls, *, instance: GlassCupboard) -> Self:
-        return cls(described_object=instance, door_material=Glass())
+        return cls(associated_object=instance, door_material=Glass())
 
 
 # %% a subclass's association changing the type
@@ -176,7 +176,7 @@ class LampFeatures(DerivedAssociation[Lamp]):
 
     @classmethod
     def from_instance(cls, *, instance: Lamp) -> Self:
-        return cls(described_object=instance, brightness=instance.power * 10)
+        return cls(associated_object=instance, brightness=instance.power * 10)
 
 
 @dataclass(kw_only=True, eq=False)
@@ -192,7 +192,7 @@ class DeskLampFeatures(DerivedAssociation[DeskLamp]):
 
     @classmethod
     def from_instance(cls, *, instance: DeskLamp) -> Self:
-        return cls(described_object=instance, brightness="bright")
+        return cls(associated_object=instance, brightness="bright")
 
 
 # %% a subclass's role declaring a field of its ancestor's derived association
@@ -225,7 +225,7 @@ class CartFeatures(DerivedAssociation[Cart]):
 
     @classmethod
     def from_instance(cls, *, instance: Cart) -> Self:
-        return cls(described_object=instance, owner_name="")
+        return cls(associated_object=instance, owner_name="")
 
 
 @dataclass(kw_only=True, eq=False)
@@ -293,7 +293,7 @@ class BoxFeatures(DerivedAssociation[Box]):
 
     @classmethod
     def from_instance(cls, *, instance: Box) -> Self:
-        return cls(described_object=instance, volume=0.0)
+        return cls(associated_object=instance, volume=0.0)
 
 
 # %% an association declaring a field of the class itself
@@ -324,4 +324,4 @@ class BinFeatures(DerivedAssociation[Bin]):
 
     @classmethod
     def from_instance(cls, *, instance: Bin) -> Self:
-        return cls(described_object=instance, capacity=instance.capacity)
+        return cls(associated_object=instance, capacity=instance.capacity)

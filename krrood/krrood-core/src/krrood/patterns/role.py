@@ -33,7 +33,7 @@ class Role(Symbol, DataclassAssociationWithDelegation[T]):
     ... class Student(Role[Person]):
     ...     major: str = ""
     >>> person = Person(name="Alice")
-    >>> student = Student(role_taker=person)
+    >>> student = Student(associated_object=person)
     >>> student.name is person.name
     True
     >>> person == student
@@ -68,26 +68,6 @@ class Role(Symbol, DataclassAssociationWithDelegation[T]):
     Replace it with a fresh
     :class:`RoleRegistry <krrood.patterns.role_registry.RoleRegistry>` to isolate state.
     """
-
-    role_taker: T = field(kw_only=True)
-    """
-    The role taker instance wrapped by this role.
-
-    Keyword-only and required: constructing a role always passes the taker explicitly as ``role_taker=...``. Reading an undeclared attribute
-    delegates to this taker; assigning ``role_taker`` rebinds the underlying entity.
-    """
-
-    @classmethod
-    def role_taker_field_name(cls) -> str:
-        """
-        :return: The name of the field that holds the role taker instance.
-        """
-        # Must match the :attr:`role_taker` field declared on :class:`Role`.
-        return "role_taker"
-
-    @classmethod
-    def associated_object_field_name(cls) -> str:
-        return cls.role_taker_field_name()
 
     @classproperty
     def has_one_per_associated_object(cls) -> bool:
@@ -138,7 +118,7 @@ class Role(Symbol, DataclassAssociationWithDelegation[T]):
         """
         current = self
         while isinstance(current, Role):
-            current = current.role_taker
+            current = current.associated_object
         return current
 
     def __post_init__(self):
@@ -180,7 +160,9 @@ class Role(Symbol, DataclassAssociationWithDelegation[T]):
         """
         :return: All roles of this role's role taker instance.
         """
-        return self.get_taker_roles_of_type(role_taker=self.role_taker, role_type=Role)
+        return self.get_taker_roles_of_type(
+            role_taker=self.associated_object, role_type=Role
+        )
 
     @classmethod
     def get_taker_roles_of_type(
@@ -230,12 +212,12 @@ class Role(Symbol, DataclassAssociationWithDelegation[T]):
         :return: This role's taker and every transitive taker beneath it, ending at the root entity.
         """
         takers: list[Any] = []
-        current = self.role_taker
+        current = self.associated_object
         while True:
             takers.append(current)
             if not isinstance(current, Role):
                 return takers
-            current = current.role_taker
+            current = current.associated_object
 
     def __eq__(self, other: Any) -> bool:
         """

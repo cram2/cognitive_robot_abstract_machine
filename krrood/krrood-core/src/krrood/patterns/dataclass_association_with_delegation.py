@@ -38,12 +38,12 @@ class DataclassAssociationWithDelegation(Generic[T], SubClassSafeGeneric, ABC):
     assigning one raises :class:`~krrood.patterns.exceptions.AssociationFieldNotDeclaredError`.
     """
 
-    @classmethod
-    @abstractmethod
-    def associated_object_field_name(cls) -> str:
-        """
-        :return: The name of the field that holds the associated object.
-        """
+    associated_object: T = field(kw_only=True)
+    """
+    The object this association adds to.
+
+    Assigning it rebinds the association to another object.
+    """
 
     @classproperty
     @abstractmethod
@@ -82,13 +82,6 @@ class DataclassAssociationWithDelegation(Generic[T], SubClassSafeGeneric, ABC):
             type_ = type_.__bound__
         return type_
 
-    @property
-    def associated_object(self) -> T:
-        """
-        The object this association adds to.
-        """
-        return object.__getattribute__(self, type(self).associated_object_field_name())
-
     def __getattr__(self, item: str) -> Any:
         """
         Delegate attribute reads that are not native to the association to the
@@ -100,15 +93,9 @@ class DataclassAssociationWithDelegation(Generic[T], SubClassSafeGeneric, ABC):
         :param item: The attribute name being read.
         :return: The attribute value taken from the associated object.
         """
-        associated_object_field_name = type(self).associated_object_field_name()
-        if item == associated_object_field_name:
+        if item in type(self).declared_field_names():
             raise AttributeError(item)
-        try:
-            associated_object = object.__getattribute__(
-                self, associated_object_field_name
-            )
-        except AttributeError:
-            raise AttributeError(item)
+        associated_object = self.associated_object
         if not isinstance(
             associated_object, DataclassAssociationWithDelegation
         ) and is_factory_method(type(associated_object), item):
@@ -146,7 +133,7 @@ class DataclassAssociationWithDelegation(Generic[T], SubClassSafeGeneric, ABC):
 
     @classmethod
     @lru_cache
-    def _declared_field_names(cls) -> tuple[str, ...]:
+    def declared_field_names(cls) -> tuple[str, ...]:
         """
         :return: The names of the dataclass fields declared on the association class.
         """
@@ -165,7 +152,7 @@ class DataclassAssociationWithDelegation(Generic[T], SubClassSafeGeneric, ABC):
         :raises AssociationFieldNotDeclaredError: If *key* is neither a declared field
             nor private.
         """
-        if key.startswith("_") or key in type(self)._declared_field_names():
+        if key.startswith("_") or key in type(self).declared_field_names():
             super().__setattr__(key, value)
             return
         raise AssociationFieldNotDeclaredError(
@@ -185,15 +172,6 @@ class DerivedAssociation(
     built from that object alone; a class of associated objects has at most one class of
     each family of them.
     """
-
-    described_object: T = field(kw_only=True)
-    """
-    The object the association is derived from.
-    """
-
-    @classmethod
-    def associated_object_field_name(cls) -> str:
-        return "described_object"
 
     @classproperty
     def has_one_per_associated_object(cls) -> bool:
