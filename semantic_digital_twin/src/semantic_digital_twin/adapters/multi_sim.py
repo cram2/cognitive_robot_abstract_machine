@@ -11,7 +11,7 @@ import hashlib
 import os
 import tempfile
 from pathlib import Path
-from typing_extensions import Generic, Any, ClassVar, Iterator, TypeVar
+from typing_extensions import Generic, Any, ClassVar, Iterator, Self, TypeVar
 
 import time
 from datetime import timedelta
@@ -56,7 +56,11 @@ from semantic_digital_twin.exceptions import (
     SimulationNotStartedError,
     SnapshotDoesNotFitSimulationError,
 )
-from semantic_digital_twin.adapters.exceptions import ScrewJointUnsupportedByMujocoError
+from semantic_digital_twin.adapters.exceptions import (
+    ScrewJointUnsupportedByMujocoError,
+    SimulatedCameraNameTakenError,
+)
+from semantic_digital_twin.datastructures.camera_model import NoCameraDistortion
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
     Point3Dimensional,
@@ -66,6 +70,7 @@ from krrood_spatial_math.spatial_types import (
 )
 from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Floor
+from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
     ScrewAxisConnection,
@@ -1148,6 +1153,49 @@ class MujocoCamera(MultiSimCamera):
     """
     Orientation of the camera frame.
     """
+
+    @classproperty
+    def quaternion_in_optical_frame(cls) -> list[float]:
+        """
+        The :attr:`quaternion` of a camera on an optical frame that looks along it.
+
+        MuJoCo cameras look along their negative z axis with positive y up, optical
+        frames along positive z with positive y down.
+
+        :return: The quaternion orientation with the scalar component first.
+        """
+        return Rotation.from_euler("x", numpy.pi).as_quat(scalar_first=True).tolist()
+
+    @classmethod
+    def from_camera(cls, *, camera: Camera, name: str) -> Self:
+        """
+        A MuJoCo camera on the optical frame of ``camera`` that renders what it sees
+        through the pinhole projection of its camera model, without lens distortion,
+        which it warns of.
+
+        :param camera: The camera whose images to render.
+        :param name: The name of the MuJoCo camera.
+        :return: The MuJoCo camera, not added to the frame's simulator properties.
+        """
+        pinhole = camera.camera_model.to_pinhole()
+        if not isinstance(pinhole.distortion, NoCameraDistortion):
+            logger.warning(
+                f"MuJoCo renders the camera on {camera.root.name} without its lens "
+                f"distortion."
+            )
+        width, height = pinhole.resolution.width, pinhole.resolution.height
+        return cls(
+            name=name,
+            body=camera.root,
+            quaternion=cls.quaternion_in_optical_frame,
+            resolution=[float(width), float(height)],
+            focal_pixel=[pinhole.focal_length_x, pinhole.focal_length_y],
+            principal_pixel=[
+                width / 2 - float(pinhole.principal_point.x),
+                height / 2 - float(pinhole.principal_point.y),
+            ],
+            sensor_size=[float(width), float(height)],
+        )
 
     @staticmethod
     def _look_at_rotation(
@@ -2747,6 +2795,11 @@ class MultiSimBuilder(ABC):
         for actuator in world.actuators:
             self._build_actuator(actuator=actuator)
 
+        for camera in world.get_semantic_annotations_by_type(
+            semantic_annotation_type=Camera
+        ):
+            self._build_simulated_camera(camera=camera)
+
         self._end_build(file_path=file_path)
 
     def build_body(self, *, body: Body) -> None:
@@ -2862,6 +2915,19 @@ class MultiSimBuilder(ABC):
         Builds a camera in the simulator.
 
         :param camera: The camera to build.
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def _build_simulated_camera(self, *, camera: Camera) -> None:
+        """
+        Builds a camera in the simulator that renders what a camera of the world sees,
+        on its optical frame and named as that frame is built, unless the frame holds a
+        camera of that name already, such as one it carries as a simulator property.
+
+        :param camera: The camera of the world.
+        :raises SimulatedCameraNameTakenError: If another body holds a camera of that
+            name.
         """
         raise NotImplementedError
 
@@ -3494,6 +3560,10 @@ class MujocoBuilder(MultiSimBuilder):
         }
 
     def _build_camera(self, *, camera: MultiSimCamera) -> None:
+        """
+        Like :meth:`MultiSimBuilder._build_camera`, and makes the offscreen framebuffer
+        large enough for the camera's image.
+        """
         camera_name = camera.name
         camera_props = MujocoCameraConverter.convert(entity=camera)
         camera_props.pop("body")
@@ -3503,6 +3573,26 @@ class MujocoBuilder(MultiSimBuilder):
                 entity_name=camera_name,
                 entity_type=mujoco.mjtObj.mjOBJ_CAMERA,
                 action="add",
+            )
+        width, height = camera_props["resolution"]
+        offscreen_framebuffer = self.spec.visual.global_
+        offscreen_framebuffer.offwidth = max(offscreen_framebuffer.offwidth, int(width))
+        offscreen_framebuffer.offheight = max(
+            offscreen_framebuffer.offheight, int(height)
+        )
+
+    def _build_simulated_camera(self, *, camera: Camera) -> None:
+        name = self.element_names.element_name(entity=camera.root)
+        held_camera = self._find_entity(
+            entity_type=mujoco.mjtObj.mjOBJ_CAMERA, entity_name=name
+        )
+        if held_camera is None:
+            self._build_camera(
+                camera=MujocoCamera.from_camera(camera=camera, name=name)
+            )
+        elif held_camera.parent.name != self.body_spec_of(entity=camera.root).name:
+            raise SimulatedCameraNameTakenError(
+                camera_name=name, body_name=held_camera.parent.name
             )
 
     def _build_light(self, *, light: MultiSimLight) -> None:
@@ -5177,6 +5267,14 @@ class MultiSim(ABC):
 
     def is_running(self):
         return self.simulator.state == SimulatorState.RUNNING
+
+    def simulated_camera_name(self, *, camera: Camera) -> str:
+        """
+        :param camera: A camera of :attr:`world` when the simulation was built.
+        :return: The name of the camera the simulation built for ``camera``, by which
+            its images are rendered.
+        """
+        return self.synchronizer.element_names.element_name(entity=camera.root)
 
 
 @dataclass(kw_only=True)

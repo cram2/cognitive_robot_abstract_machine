@@ -49,6 +49,13 @@ class CameraModel(ABC):
         Return the image resolution represented by the model.
         """
 
+    @abstractmethod
+    def to_pinhole(self) -> PinholeCameraModel:
+        """
+        Return the pinhole model the camera projects with; a model without a calibration
+        projects through the image center without lens distortion.
+        """
+
     @staticmethod
     def _validate_field_of_view(*, field_of_view: FieldOfView) -> None:
         """
@@ -101,6 +108,11 @@ class FieldOfViewCameraModel(CameraModel):
     @property
     def resolution(self) -> CameraResolution:
         return self.image_resolution
+
+    def to_pinhole(self) -> PinholeCameraModel:
+        return PinholeCameraModel.from_field_of_view(
+            resolution=self.image_resolution, field_of_view=self.angular_extent
+        )
 
 
 @dataclass(eq=False, kw_only=True)
@@ -207,6 +219,9 @@ class PinholeCameraModel(CameraModel):
     @property
     def resolution(self) -> CameraResolution:
         return self.image_resolution
+
+    def to_pinhole(self) -> PinholeCameraModel:
+        return self
 
     @property
     def field_of_view(self) -> FieldOfView:
