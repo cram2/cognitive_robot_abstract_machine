@@ -61,6 +61,10 @@ from krrood.entity_query_language.utils import (
     cartesian_product_while_passing_the_bindings_around,
 )
 from krrood.patterns.factory_and_kwargs import HasFactoryAndKwargs
+from krrood.patterns.dataclass_association_with_delegation import (
+    DerivedAssociation,
+)
+from krrood.patterns.role import Role
 from krrood.entity_query_language.class_diagram_lookup import (
     get_field_type_endpoint,
     get_method_return_type,
@@ -160,9 +164,9 @@ class HasSymbolicOperations(Operand, Generic[T], ABC):
             raise SymbolicDunderAccessError(attribute_name=name)
         if self._is_own_name_(name=name):
             raise AttributeError(name)
-        return self._symbolic_expression_._get_mapped_variable_(
-            type_=Attribute, _attribute_name_=name
-        )
+        return self._symbolic_expression_._association_declaring_(
+            field_name=name
+        )._get_mapped_variable_(type_=Attribute, _attribute_name_=name)
 
     def __dir__(self) -> list[str]:
         """
@@ -441,6 +445,30 @@ class CanBehaveLikeAVariable(
         :return: This variable, which is what its own operations are built on.
         """
         return self
+
+    def _association_declaring_(self, *, field_name: str) -> CanBehaveLikeAVariable:
+        """
+        :param field_name: The name of an attribute read off this variable.
+        :return: The variable of this variable's roles or derived association that
+            declare the field, when this variable's class has no attribute of that name
+            and one of them declares it; this variable otherwise.
+        :raises DomainModellingSkillIssue: If the fields the roles and derived
+            associations of the class declare conflict.
+        """
+        if not isclass(self._type_):
+            return self
+        association_class = SymbolGraph().class_diagram.association_class_declaring(
+            clazz=self._type_, field_name=field_name
+        )
+        if association_class is None:
+            return self
+        if issubclass(association_class, Role):
+            return self._get_mapped_variable_(
+                type_=TakenRole, _role_class_=association_class
+            )
+        return self._get_mapped_variable_(
+            type_=DerivedAssociationValue, _association_class_=association_class
+        )
 
     @property
     def _expression_read_from_(self) -> CanBehaveLikeAVariable | None:
@@ -1202,55 +1230,80 @@ class CallWithExpressionArguments(Call[T], GroundTermExpression[CallTerm, T]):
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class Conversion(SingleValueMapping[T, CallTerm]):
+class DerivedAssociationValue(SingleValueMapping[T, CallTerm]):
     """
-    A variable whose value is its child's value converted by a function, such as an
-    alternative constructor that derives an object of another class from it.
+    A variable whose value is the derived association of one class that its child's
+    value has, built from that value.
     """
 
-    _conversion_: Callable[..., T]
+    _association_class_: type[DerivedAssociation]
     """
-    The function applied to the child's value, which it takes as its one parameter.
+    The class of the derived association.
     """
 
     @property
     def _name_(self) -> str:
         """
-        The name of the child, so the attributes of the converted value are named as if
-        they were read off the child itself.
+        The name of the child, so the fields of the association are named as if they
+        were read off the child itself.
         """
         return self._child_._name_
 
     def _update_type_(self) -> None:
         """
-        Read the type the conversion returns; a ``Self`` returned by a method bound to a
-        class is that class.
+        The class of the derived association, whatever the type of the child.
         """
-        return_type = get_type_hints_of_object(self._conversion_).get("return")
-        if return_type is Self and isclass(self._conversion_.__self__):
-            return_type = self._conversion_.__self__
-        self._type_ = return_type
-
-    @cached_property
-    def _parameter_name_(self) -> str:
-        """
-        The name of the one parameter of the conversion.
-        """
-        (parameter_name,) = CallSignature.from_callable(
-            callee=self._conversion_
-        ).parameters.parameters
-        return parameter_name
+        self._type_ = self._association_class_
 
     def _ground_term_(self, *, operand_values: tuple[Any, ...]) -> CallTerm:
         (value,) = operand_values
         return CallTerm.from_call(
-            callee=self._conversion_,
-            arguments=CallArguments(keyword={self._parameter_name_: value}),
+            callee=self._association_class_.from_instance,
+            arguments=CallArguments(keyword={"instance": value}),
         )
 
     def _rebuild_on_(self, *, child: CanBehaveLikeAVariable) -> MappedVariable:
         return child._get_mapped_variable_(
-            type_=Conversion, _conversion_=self._conversion_
+            type_=DerivedAssociationValue,
+            _association_class_=self._association_class_,
+        )
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class TakenRole(MappedVariable[T]):
+    """
+    A variable whose values are the roles of one class that its child's value takes.
+    """
+
+    _role_class_: type[Role]
+    """
+    The class of the roles reached, roles of its subclasses included.
+    """
+
+    @property
+    def _name_(self) -> str:
+        """
+        The name of the child, so the attributes of a role are named as if they were
+        read off its taker itself.
+        """
+        return self._child_._name_
+
+    def _update_type_(self) -> None:
+        """
+        The class of the roles reached, whatever the type of the child.
+        """
+        self._type_ = self._role_class_
+
+    def _apply_mapping_(
+        self, *, value: Any, sources: OperationResult | None = None
+    ) -> Iterable[T]:
+        yield from Role.yield_taker_roles_of_type(
+            role_taker=value, role_types=self._role_class_
+        )
+
+    def _rebuild_on_(self, *, child: CanBehaveLikeAVariable) -> MappedVariable:
+        return child._get_mapped_variable_(
+            type_=TakenRole, _role_class_=self._role_class_
         )
 
 
