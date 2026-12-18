@@ -17,11 +17,12 @@ from krrood.class_diagrams.utils import T
 from krrood.patterns.exceptions import (
     AssociationFieldNotDeclaredError,
     DelegatedFactoryMethodError,
+    SeveralAssociationsDeclareField,
     TypeVariableWithoutBound,
 )
 from krrood.patterns.one_class_per_domain_class import OneClassPerDomainClass
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from krrood.utils import get_generic_type_parameters
+from krrood.utils import get_generic_type_parameters, recursive_subclasses
 
 # %% association with delegation
 
@@ -42,6 +43,57 @@ class DataclassAssociationWithDelegation(Generic[T], SubClassSafeGeneric, ABC):
         """
         :return: The name of the field that holds the associated object.
         """
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """
+        Forget the association classes found to declare a field, which a new class may
+        change.
+        """
+        super().__init_subclass__(**kwargs)
+        DataclassAssociationWithDelegation.association_class_declaring.cache_clear()
+
+    @classmethod
+    @lru_cache(maxsize=None)
+    def association_class_declaring(
+        cls, *, associated_class: type, field_name: str
+    ) -> type[Self] | None:
+        """
+        :param associated_class: A class of associated objects.
+        :param field_name: The name of a field.
+        :return: The most general class of associations among the subclasses of this
+            class that declares the field and is associated with the class or its
+            nearest ancestor that has one; ``None`` if there is none.
+        :raises SeveralAssociationsDeclareField: If several unrelated classes associated
+            with that class declare the field.
+        """
+        for ancestor in associated_class.__mro__:
+            declaring_classes = [
+                association_class
+                for association_class in dict.fromkeys(recursive_subclasses(cls))
+                if association_class.binds_generic_parameter(parameter=T)
+                and association_class.get_type_of_generic_parameter(parameter=T)
+                is ancestor
+                and field_name in association_class._declared_field_names()
+                and field_name != association_class.associated_object_field_name()
+            ]
+            most_general = [
+                association_class
+                for association_class in declaring_classes
+                if not any(
+                    other is not association_class
+                    and issubclass(association_class, other)
+                    for other in declaring_classes
+                )
+            ]
+            if len(most_general) > 1:
+                raise SeveralAssociationsDeclareField(
+                    associated_class=ancestor,
+                    field_name=field_name,
+                    association_classes=tuple(most_general),
+                )
+            if most_general:
+                return most_general[0]
+        return None
 
     @classmethod
     def associated_type(cls) -> type[T]:

@@ -139,6 +139,44 @@ class SeveralClassesForOneDomainClass(DataclassException):
 
 
 @dataclass(kw_only=True)
+class SeveralAssociationsDeclareField(DataclassException):
+    """
+    Raised when several unrelated classes of associations with one class declare the
+    same field, which leaves reading that field off an object of the class ambiguous.
+    """
+
+    associated_class: type
+    """
+    The class the associations are associated with.
+    """
+
+    field_name: str
+    """
+    The name of the field they all declare.
+    """
+
+    association_classes: tuple[type, ...]
+    """
+    The classes of associations that declare it.
+    """
+
+    def error_message(self) -> str:
+        names = ", ".join(
+            association_class.__name__ for association_class in self.association_classes
+        )
+        return (
+            f"{names} all declare {self.field_name} for "
+            f"{self.associated_class.__name__}, so it is unclear which one to read."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            f"Rename {self.field_name} in all but one of them, or read it from the "
+            f"association you mean."
+        )
+
+
+@dataclass(kw_only=True)
 class UnmemoizableOwnerError(DataclassException):
     """
     Raised when a memoized call's owner cannot hold a cache.
