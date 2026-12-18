@@ -7,14 +7,9 @@ from __future__ import annotations
 import inspect
 from dataclasses import dataclass
 
-from typing_extensions import TYPE_CHECKING, Any, Callable, TypeVar
+from typing_extensions import Any, Callable, TypeVar
 
 from krrood.exceptions import DataclassException, DomainModellingSkillIssue
-
-if TYPE_CHECKING:
-    from krrood.patterns.dataclass_association_with_delegation import (
-        FieldDeclaration,
-    )
 
 
 @dataclass(kw_only=True)
@@ -140,116 +135,6 @@ class SeveralClassesForOneDomainClass(DomainModellingSkillIssue):
         return (
             f"Keep one {self.family.__name__} class of {self.domain_class.__name__}, or "
             f"bind the others to subclasses of it."
-        )
-
-
-@dataclass(kw_only=True)
-class SeveralAssociationsDeclareField(DomainModellingSkillIssue):
-    """
-    Raised when several unrelated classes of associations with one class declare the
-    same field, which leaves reading that field off an object of the class ambiguous.
-    """
-
-    associated_class: type
-    """
-    The class the associations are associated with.
-    """
-
-    field_name: str
-    """
-    The name of the field they all declare.
-    """
-
-    association_classes: tuple[type, ...]
-    """
-    The classes of associations that declare it.
-    """
-
-    def error_message(self) -> str:
-        names = ", ".join(
-            association_class.__name__ for association_class in self.association_classes
-        )
-        return (
-            f"{names} all declare {self.field_name} for "
-            f"{self.associated_class.__name__}, so it is unclear which one to read."
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            f"Rename {self.field_name} in all but one of them, or read it from the "
-            f"association you mean."
-        )
-
-
-@dataclass(kw_only=True)
-class AssociationFieldNeverRead(DomainModellingSkillIssue):
-    """
-    Raised when an association class declares a field that the class it is associated
-    with declares itself, so the field of the association is never read off its objects.
-    """
-
-    associated_class: type
-    """
-    The class that declares the field itself.
-    """
-
-    field_name: str
-    """
-    The name of the field.
-    """
-
-    association_class: type
-    """
-    The association class that declares it too.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"{self.association_class.__name__}.{self.field_name} is never read off a "
-            f"{self.associated_class.__name__}, which declares {self.field_name} itself."
-        )
-
-    def suggest_correction(self) -> str:
-        return f"Rename {self.field_name} in {self.association_class.__name__}."
-
-
-@dataclass(kw_only=True)
-class AssociationFieldNotSubstitutable(DomainModellingSkillIssue):
-    """
-    Raised when a field read off the objects of a class is declared nearer to the class,
-    by the class or one of its association classes, in a way that is not substitutable
-    for its declaration farther up the class hierarchy.
-    """
-
-    associated_class: type
-    """
-    The class the field is read off.
-    """
-
-    nearer: FieldDeclaration
-    """
-    The declaration nearer to the class, which is read.
-    """
-
-    farther: FieldDeclaration
-    """
-    The declaration farther up the class hierarchy, which it hides.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"{self.nearer.declaring_class.__name__}.{self.nearer.field_name} hides "
-            f"{self.farther.declaring_class.__name__}.{self.farther.field_name} on "
-            f"{self.associated_class.__name__}, but does not give as many values of "
-            f"the same type or a subtype."
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            f"Give {self.nearer.declaring_class.__name__}.{self.nearer.field_name} a "
-            f"subtype of the type of "
-            f"{self.farther.declaring_class.__name__}.{self.farther.field_name} and the "
-            f"same kind of association, or rename it."
         )
 
 

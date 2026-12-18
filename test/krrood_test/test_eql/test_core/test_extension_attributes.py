@@ -15,7 +15,7 @@ from krrood.entity_query_language.core.mapped_variable import (
 )
 from krrood.entity_query_language.factories import entity, variable
 from krrood.exceptions import DomainModellingSkillIssue
-from krrood.patterns.exceptions import (
+from krrood.class_diagrams.exceptions import (
     AssociationFieldNeverRead,
     AssociationFieldNotSubstitutable,
     SeveralAssociationsDeclareField,

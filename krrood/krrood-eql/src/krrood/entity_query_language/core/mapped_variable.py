@@ -62,7 +62,6 @@ from krrood.entity_query_language.utils import (
 )
 from krrood.patterns.factory_and_kwargs import HasFactoryAndKwargs
 from krrood.patterns.dataclass_association_with_delegation import (
-    DataclassAssociationWithDelegation,
     DerivedAssociation,
 )
 from krrood.patterns.role import Role
@@ -453,15 +452,13 @@ class CanBehaveLikeAVariable(
         :return: The variable of this variable's roles or derived association that
             declare the field, when this variable's class has no attribute of that name
             and one of them declares it; this variable otherwise.
-        :raises SeveralAssociationsDeclareField: If several unrelated classes of roles
-            or derived associations of the class declare it.
+        :raises DomainModellingSkillIssue: If the fields the roles and derived
+            associations of the class declare conflict.
         """
         if not isclass(self._type_):
             return self
-        association_class = (
-            DataclassAssociationWithDelegation.association_class_declaring(
-                associated_class=self._type_, field_name=field_name
-            )
+        association_class = SymbolGraph().class_diagram.association_class_declaring(
+            clazz=self._type_, field_name=field_name
         )
         if association_class is None:
             return self

@@ -8,26 +8,20 @@ from __future__ import annotations
 import sys
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, fields
-from functools import cached_property, lru_cache
-from inspect import isclass
-from itertools import pairwise
+from functools import lru_cache
 
 from typing_extensions import Any, Callable, Generic, Self, TypeVar
 
 from krrood.class_diagrams.method_classifier import is_factory_method
-from krrood.class_diagrams.utils import T, get_type_hints_of_object
-from krrood.patterns.classproperty import classproperty
+from krrood.class_diagrams.utils import T
 from krrood.patterns.exceptions import (
-    AssociationFieldNeverRead,
     AssociationFieldNotDeclaredError,
-    AssociationFieldNotSubstitutable,
     DelegatedFactoryMethodError,
-    SeveralAssociationsDeclareField,
     TypeVariableWithoutBound,
 )
 from krrood.patterns.one_class_per_domain_class import OneClassPerDomainClass
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from krrood.utils import get_generic_type_parameters, recursive_subclasses
+from krrood.utils import get_generic_type_parameters
 
 # %% association with delegation
 
@@ -48,191 +42,6 @@ class DataclassAssociationWithDelegation(Generic[T], SubClassSafeGeneric, ABC):
         """
         :return: The name of the field that holds the associated object.
         """
-
-    @classproperty
-    @abstractmethod
-    def has_one_per_associated_object(cls) -> bool:
-        """
-        Whether an associated object has exactly one association of this class, rather
-        than any number of them.
-        """
-
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        """
-        Forget what was found about the association classes, which a new class may
-        change.
-        """
-        super().__init_subclass__(**kwargs)
-        DataclassAssociationWithDelegation._association_classes_bound_to.cache_clear()
-        DataclassAssociationWithDelegation._field_declarations_along.cache_clear()
-        DataclassAssociationWithDelegation._refuse_conflicting_fields.cache_clear()
-
-    @classmethod
-    def association_class_declaring(
-        cls, *, associated_class: type, field_name: str
-    ) -> type[Self] | None:
-        """
-        :param associated_class: A class of associated objects.
-        :param field_name: The name of a field.
-        :return: The class of associations among the subclasses of this class whose
-            field is read off an object of the class under that name; ``None`` if the
-            class declares it itself or none declares it.
-        :raises SeveralAssociationsDeclareField: See :meth:`_field_declarations_along`.
-        :raises AssociationFieldNeverRead: See :meth:`_field_declarations_along`.
-        :raises AssociationFieldNotSubstitutable: See :meth:`_refuse_conflicting_fields`.
-        """
-        cls._refuse_conflicting_fields(associated_class=associated_class)
-        declarations = cls._field_declarations_along(
-            associated_class=associated_class, field_name=field_name
-        )
-        if not declarations or not declarations[0].is_declared_by_association:
-            return None
-        return declarations[0].declaring_class
-
-    @classmethod
-    @lru_cache(maxsize=None)
-    def _association_classes_bound_to(
-        cls, *, associated_class: type
-    ) -> tuple[type[Self], ...]:
-        """
-        :param associated_class: A class of associated objects.
-        :return: The subclasses of this class associated with exactly that class.
-        """
-        return tuple(
-            association_class
-            for association_class in dict.fromkeys(recursive_subclasses(cls))
-            if association_class.binds_generic_parameter(parameter=T)
-            and association_class.get_type_of_generic_parameter(parameter=T)
-            is associated_class
-        )
-
-    @classmethod
-    def _association_field_names(cls) -> tuple[str, ...]:
-        """
-        :return: The names of the fields this class adds to its associated object: those
-            declared by association classes along its method resolution order, not by
-            other bases such as :class:`~krrood.symbol_graph.symbol_graph.Symbol`.
-        """
-        declared_by_associations = {
-            name
-            for ancestor in cls.__mro__
-            if issubclass(ancestor, DataclassAssociationWithDelegation)
-            for name in vars(ancestor).get("__annotations__", {})
-        }
-        return tuple(
-            name
-            for name in cls._declared_field_names()
-            if name in declared_by_associations
-            and name != cls.associated_object_field_name()
-        )
-
-    @classmethod
-    @lru_cache(maxsize=None)
-    def _field_declarations_along(
-        cls, *, associated_class: type, field_name: str
-    ) -> tuple[FieldDeclaration, ...]:
-        """
-        :param associated_class: A class of associated objects.
-        :param field_name: The name of a field.
-        :return: For every class along the method resolution order of the class that
-            declares the field, nearest first, its own declaration or that of the most
-            general of its association classes that declare it.
-        :raises SeveralAssociationsDeclareField: If several unrelated association
-            classes of one of those classes declare the field.
-        :raises AssociationFieldNeverRead: If one of those classes and one of its
-            association classes both declare it.
-        """
-        declarations = []
-        for ancestor in associated_class.__mro__:
-            declaring_classes = [
-                association_class
-                for association_class in cls._association_classes_bound_to(
-                    associated_class=ancestor
-                )
-                if field_name in association_class._association_field_names()
-            ]
-            most_general = [
-                association_class
-                for association_class in declaring_classes
-                if not any(
-                    other is not association_class
-                    and issubclass(association_class, other)
-                    for other in declaring_classes
-                )
-            ]
-            if len(most_general) > 1:
-                raise SeveralAssociationsDeclareField(
-                    associated_class=ancestor,
-                    field_name=field_name,
-                    association_classes=tuple(most_general),
-                )
-            declares_itself = field_name in vars(ancestor) or field_name in vars(
-                ancestor
-            ).get("__annotations__", {})
-            if declares_itself and most_general:
-                raise AssociationFieldNeverRead(
-                    associated_class=ancestor,
-                    field_name=field_name,
-                    association_class=most_general[0],
-                )
-            if declares_itself:
-                declarations.append(
-                    FieldDeclaration(
-                        declaring_class=ancestor,
-                        field_name=field_name,
-                        is_declared_by_association=False,
-                        has_one_value=True,
-                    )
-                )
-            elif most_general:
-                declarations.append(
-                    FieldDeclaration(
-                        declaring_class=most_general[0],
-                        field_name=field_name,
-                        is_declared_by_association=True,
-                        has_one_value=most_general[0].has_one_per_associated_object,
-                    )
-                )
-        return tuple(declarations)
-
-    @classmethod
-    @lru_cache(maxsize=None)
-    def _refuse_conflicting_fields(cls, *, associated_class: type) -> None:
-        """
-        Refuse the fields that the association classes of a class or of its ancestors
-        declare in conflict with each other or with the attributes of those classes.
-
-        :param associated_class: A class of associated objects.
-        :raises SeveralAssociationsDeclareField: See :meth:`_field_declarations_along`.
-        :raises AssociationFieldNeverRead: See :meth:`_field_declarations_along`.
-        :raises AssociationFieldNotSubstitutable: If a declaration of a field nearer to
-            the class is not substitutable for the next one farther from it, and either
-            of them is a field of an association class.
-        """
-        field_names = dict.fromkeys(
-            field_name
-            for ancestor in associated_class.__mro__
-            for association_class in cls._association_classes_bound_to(
-                associated_class=ancestor
-            )
-            for field_name in association_class._association_field_names()
-        )
-        for field_name in field_names:
-            declarations = cls._field_declarations_along(
-                associated_class=associated_class, field_name=field_name
-            )
-            for nearer, farther in pairwise(declarations):
-                if not (
-                    nearer.is_declared_by_association
-                    or farther.is_declared_by_association
-                ):
-                    continue
-                if not nearer.is_substitutable_for(other=farther):
-                    raise AssociationFieldNotSubstitutable(
-                        associated_class=associated_class,
-                        nearer=nearer,
-                        farther=farther,
-                    )
 
     @classmethod
     def associated_type(cls) -> type[T]:
@@ -346,63 +155,6 @@ class DataclassAssociationWithDelegation(Generic[T], SubClassSafeGeneric, ABC):
         )
 
 
-# %% fields read off associated objects
-
-
-@dataclass(kw_only=True, frozen=True)
-class FieldDeclaration:
-    """
-    One declaration of a field read off the objects of a class: a declaration of the
-    class itself or of one of its association classes.
-    """
-
-    declaring_class: type
-    """
-    The class whose annotation or attribute declares the field.
-    """
-
-    field_name: str
-    """
-    The name of the field.
-    """
-
-    is_declared_by_association: bool
-    """
-    Whether the declaring class is an association class, whose field is read off the
-    associations of an object.
-    """
-
-    has_one_value: bool
-    """
-    Whether reading the field off one object gives exactly one value, rather than one
-    per association of the object.
-    """
-
-    @cached_property
-    def field_type(self) -> Any:
-        """
-        The type the declaring class annotates the field with; ``None`` for an attribute
-        without an annotation, such as a method.
-        """
-        return get_type_hints_of_object(self.declaring_class).get(self.field_name)
-
-    def is_substitutable_for(self, *, other: FieldDeclaration) -> bool:
-        """
-        :param other: A declaration of the same field farther up the class hierarchy.
-        :return: Whether reading this declaration gives what reading *other* promises:
-            as many values, each of its type or a subtype.
-        """
-        if self.has_one_value != other.has_one_value:
-            return False
-        if self.field_type is not None and self.field_type == other.field_type:
-            return True
-        return (
-            isclass(self.field_type)
-            and isclass(other.field_type)
-            and issubclass(self.field_type, other.field_type)
-        )
-
-
 # %% associations derived from their associated object
 
 
@@ -415,10 +167,6 @@ class DerivedAssociation(
     built from that object alone; a class of associated objects has at most one class of
     each family of them.
     """
-
-    @classproperty
-    def has_one_per_associated_object(cls) -> bool:
-        return True
 
     @classmethod
     @abstractmethod
