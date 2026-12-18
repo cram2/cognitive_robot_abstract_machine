@@ -903,9 +903,9 @@ class DeterminismAwareGreedyEquivalenceSearchStructureLearner(
     CausalLearnScoredSearch, ScoreBasedStructureLearner
 ):
     """
-    Determinism-aware greedy equivalence search (DGES) :cite:p:`li2024causal`: greedy
-    equivalence search that keeps every edge within a smallest set of variables one of
-    which the others determine, and adds the edges such a determination would hide.
+    Determinism-aware greedy equivalence search (DGES) :cite:p:`li2024causal`: it adds
+    the edges a determination would hide, and never removes one within a smallest set
+    of variables one of which the others determine.
 
     .. note::
         It assumes linear relations without hidden common causes; some variables may be
