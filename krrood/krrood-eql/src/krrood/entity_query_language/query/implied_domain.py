@@ -31,9 +31,9 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class ImpliedDomain:
     """
-    The values that a condition, such as ``HasType(variable=step, types_=DrillStep) >>
-    in_(step.tool, tools)``, allows for a field of the values of a variable that are of
-    a type.
+    The values that a condition, such as ``implies(HasType(variable=step,
+    types_=DrillStep), in_(step.tool, tools))``, allows for a field of the values of a
+    variable that are of a type.
     """
 
     checked_variable: SymbolicExpression

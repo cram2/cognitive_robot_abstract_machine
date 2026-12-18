@@ -297,8 +297,7 @@ def not_(operand: ConditionType) -> SymbolicExpression:
 
 def implies(antecedent: ConditionType, consequent: ConditionType) -> Implies:
     """
-    The condition that *consequent* holds wherever *antecedent* does, which can also be
-    written ``antecedent >> consequent``.
+    The condition that *consequent* holds wherever *antecedent* does.
 
     :param antecedent: The condition that implies the other one.
     :param consequent: The condition it implies, evaluated only where it holds.

@@ -27,6 +27,7 @@ from ..dataset.semantic_world_like_classes import (
 from krrood.entity_query_language.factories import (
     a,
     entity,
+    implies,
     variable,
     and_,
     or_,
@@ -132,7 +133,7 @@ def test_implication_translates_to_sql(session, database):
     session.commit()
 
     position = variable(type_=KRROODPosition, domain=[])
-    query = an(entity(position).where((position.x == 1) >> (position.z == 4)))
+    query = an(entity(position).where(implies(position.x == 1, position.z == 4)))
 
     result = eql_to_sql(query, session).evaluate()
     assert {(row.x, row.z) for row in result} == {(1, 4), (2, 10)}

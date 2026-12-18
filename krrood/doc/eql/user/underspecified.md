@@ -141,8 +141,9 @@ as a **truncation constraint** to the model.  All other dimensions remain unaffe
 
 ### A domain for a field that only some parts have
 
-A condition can give the same domain to a field that only some parts of a pattern have. It is a type
-check that implies, with `>>`, that the field is in a literal collection, such as a list, tuple or set:
+A condition can give the same domain to a field that only some parts of a pattern have. It is an
+`implies` whose antecedent is a type check and whose consequent is that the field is in a literal
+collection, such as a list, tuple or set:
 
 ```python
 plan = a(WorkPlan)(steps=[a(DrillStep)(), a(WaitStep)()])
@@ -150,7 +151,7 @@ step = variable_from(plan.steps)
 plan.where(
     for_all(
         step,
-        HasType(variable=step, types_=DrillStep) >> in_(step.tool, tools),
+        implies(HasType(variable=step, types_=DrillStep), in_(step.tool, tools)),
     )
 )
 ```

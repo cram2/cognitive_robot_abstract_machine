@@ -61,16 +61,12 @@ Negation can be particularly useful for "anti-joins" or excluding specific subse
 
 ## The Implication (IMPLIES)
 
-`a >> b`, or `implies(a, b)`, holds wherever `a` does not hold or `b` does. It is the same condition as
+`implies(a, b)` holds wherever `a` does not hold or `b` does. It is the same condition as
 `or_(not_(a), b)`, and `b` is evaluated only where `a` holds, so it may read a field that only some types have:
 
 ```python
 # Every robot, except drones that fly too low
-query = entity(r).where(HasType(variable=r, types_=Drone) >> (r.altitude > 10))
-```
-
-```{hint}
-Python binds `>>` tighter than comparisons, so put parentheses around a comparison on either side, as above.
+query = entity(r).where(implies(HasType(variable=r, types_=Drone), r.altitude > 10))
 ```
 
 ## Quantifiers (FOR ALL and EXISTS)
