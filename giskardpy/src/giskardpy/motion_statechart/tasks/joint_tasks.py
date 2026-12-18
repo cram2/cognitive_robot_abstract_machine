@@ -153,11 +153,9 @@ class JointWaypointPath(
     ConvergingTask, HasDegreesOfFreedomParameter, HasCruiseVelocityParameter, ABC
 ):
     """
-    Moves a group of degrees of freedom through waypoints planned once the task starts,
-    from wherever they are then.
+    Moves degrees of freedom through waypoints planned from where they are on start.
 
-    Its error is the distance still to cover along them, the largest over the degrees of
-    freedom per waypoint, each measured in its own unit.
+    Its error is the distance still to cover along them, each in its own unit.
 
     .. note:: A degree of freedom does not know its unit, so rad and m share one
         :attr:`threshold` and one :attr:`waypoint_threshold`, and are compared directly.
