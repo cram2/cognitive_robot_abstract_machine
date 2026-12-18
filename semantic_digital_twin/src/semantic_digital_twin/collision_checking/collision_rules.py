@@ -304,6 +304,12 @@ class AllowCollisionForBodies(AllowCollisionRule):
     The set of bodies for which all collisions should be allowed.
     """
 
+    def update(self, *, world: World) -> None:
+        """
+        Unlike :meth:`AllowCollisionRule.update`, keeps the allowed bodies when the world
+        model has changed.
+        """
+
     def _update(self, *, world: World) -> None: ...
 
 

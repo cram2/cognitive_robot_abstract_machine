@@ -361,6 +361,80 @@ class TestCollisionRules:
         rule.update(world=pr2_world_copy)
         assert grasped_body in rule.allowed_collision_bodies
 
+    def test_allowed_bodies_are_not_checked_by_the_collision_manager(
+        self, *, cylinder_bot_world
+    ):
+        allowed_body = cylinder_bot_world.get_body_by_name(name="environment")
+        collision_manager = cylinder_bot_world.collision_manager
+        collision_manager.extend_temporary_rule(
+            rules=[
+                AvoidAllCollisions(),
+                AllowCollisionForBodies(allowed_collision_bodies={allowed_body}),
+            ]
+        )
+
+        collision_manager.update_collision_matrix()
+
+        assert {
+            frozenset(check.bodies())
+            for check in collision_manager.collision_matrix.collision_checks
+        } == {
+            frozenset(
+                {
+                    cylinder_bot_world.get_body_by_name(name="bot"),
+                    cylinder_bot_world.get_body_by_name(name="environment2"),
+                }
+            )
+        }
+
+    def test_allowed_bodies_stay_allowed_when_the_world_model_changes(
+        self, *, cylinder_bot_world
+    ):
+        allowed_body = cylinder_bot_world.get_body_by_name(name="environment")
+        rule = AllowCollisionForBodies(allowed_collision_bodies={allowed_body})
+        rule.update(world=cylinder_bot_world)
+
+        with cylinder_bot_world.modify_world():
+            cylinder_bot_world.add_connection(
+                connection=FixedConnection(
+                    parent=cylinder_bot_world.root,
+                    child=Body(name=PrefixedName(name="added_later")),
+                )
+            )
+        rule.update(world=cylinder_bot_world)
+
+        assert rule.allowed_collision_bodies == {allowed_body}
+
+    def test_allowed_bodies_are_not_checked_in_a_copied_world(
+        self, *, cylinder_bot_world
+    ):
+        with cylinder_bot_world.modify_world():
+            cylinder_bot_world.collision_manager.extend_default_rules(
+                rules=[
+                    AvoidAllCollisions(),
+                    AllowCollisionForBodies(
+                        allowed_collision_bodies={
+                            cylinder_bot_world.get_body_by_name(name="environment")
+                        }
+                    ),
+                ]
+            )
+
+        copied_world = deepcopy(cylinder_bot_world)
+        copied_world.collision_manager.update_collision_matrix()
+
+        assert {
+            frozenset(check.bodies())
+            for check in copied_world.collision_manager.collision_matrix.collision_checks
+        } == {
+            frozenset(
+                {
+                    copied_world.get_body_by_name(name="bot"),
+                    copied_world.get_body_by_name(name="environment2"),
+                }
+            )
+        }
+
     def test_a_robot_holding_nothing_has_no_held_body_pairs(self, *, pr2_world_copy):
         rule = AllowCollisionBetweenEndEffectorsAndHeldBodies()
         rule.update(world=pr2_world_copy)
