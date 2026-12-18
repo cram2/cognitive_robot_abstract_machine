@@ -1,6 +1,7 @@
 """
 A field that a role or a derived association of a class declares is read off a variable
-of the class as if the class declared it, only inside queries.
+of the class as if the class declared it, only inside queries, and a declaration of it
+nearer to the class must be substitutable for one farther up.
 """
 
 from __future__ import annotations
@@ -13,7 +14,11 @@ from krrood.entity_query_language.core.mapped_variable import (
     TakenRole,
 )
 from krrood.entity_query_language.factories import entity, variable
-from krrood.patterns.exceptions import SeveralAssociationsDeclareField
+from krrood.patterns.exceptions import (
+    AssociationFieldNeverRead,
+    AssociationFieldNotSubstitutable,
+    SeveralAssociationsDeclareField,
+)
 
 from ...dataset.extended_grippers import (
     GraspStep,
@@ -22,6 +27,17 @@ from ...dataset.extended_grippers import (
     RackSlotOccupant,
     SuctionGripper,
     Tray,
+)
+from ...dataset.overridden_association_fields import (
+    Bin,
+    Crate,
+    CubeBox,
+    DeskLamp,
+    ElectricCart,
+    GlassShelf,
+    GlassShelfFeatures,
+    Lamp,
+    LampFeatures,
 )
 
 # %% fixtures
@@ -164,3 +180,48 @@ def test_a_field_no_extension_declares_is_read_off_the_object_itself(grasp_steps
 def test_a_field_two_unrelated_extensions_declare_is_refused():
     with pytest.raises(SeveralAssociationsDeclareField):
         variable(Tray, domain=[]).load
+
+
+# %% fields declared again nearer to the class
+
+
+def test_a_subclass_association_narrowing_the_type_is_read_off_the_subclass():
+    material = variable(GlassShelf, domain=[]).material
+
+    assert material._child_._type_ is GlassShelfFeatures
+
+
+def test_a_subclass_association_changing_the_type_is_refused():
+    with pytest.raises(AssociationFieldNotSubstitutable):
+        variable(DeskLamp, domain=[]).brightness
+
+
+def test_a_conflict_is_refused_whichever_field_is_read_first():
+    with pytest.raises(AssociationFieldNotSubstitutable):
+        variable(DeskLamp, domain=[]).power
+
+
+def test_the_ancestor_of_a_conflicting_subclass_is_read_as_before():
+    assert variable(Lamp, domain=[]).brightness._child_._type_ is LampFeatures
+
+
+def test_a_subclass_role_hiding_a_derived_association_field_is_refused():
+    with pytest.raises(AssociationFieldNotSubstitutable):
+        variable(ElectricCart, domain=[]).owner_name
+
+
+def test_a_subclass_field_of_a_subtype_hides_the_association_field():
+    volume = variable(Crate, domain=[]).volume
+
+    assert isinstance(volume, Attribute)
+    assert volume._child_._type_ is Crate
+
+
+def test_a_subclass_method_hiding_an_association_field_is_refused():
+    with pytest.raises(AssociationFieldNotSubstitutable):
+        variable(CubeBox, domain=[]).volume
+
+
+def test_an_association_field_the_class_declares_itself_is_refused():
+    with pytest.raises(AssociationFieldNeverRead):
+        variable(Bin, domain=[]).capacity

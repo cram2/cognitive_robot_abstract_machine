@@ -456,9 +456,7 @@ class CanBehaveLikeAVariable(
         :raises SeveralAssociationsDeclareField: If several unrelated classes of roles
             or derived associations of the class declare it.
         """
-        if not isclass(self._type_) or field_name in attribute_names_for_completion(
-            self._type_
-        ):
+        if not isclass(self._type_):
             return self
         association_class = (
             DataclassAssociationWithDelegation.association_class_declaring(
