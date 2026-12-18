@@ -46,10 +46,6 @@ path_patterns = [
 ]
 
 [[packages]]
-label = "cramera"
-path_patterns = ["cramera_bridge/*", "test/cramera_bridge_test/*"]
-
-[[packages]]
 label = "Cramph"
 path_patterns = ["cramph/*", "test/cramph_test/*"]
 

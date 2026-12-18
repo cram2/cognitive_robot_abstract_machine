@@ -74,6 +74,7 @@ def test_every_registered_ensemble_is_found_by_its_name(ensemble_type):
         LearningMethod.HIDDEN_CHOW_LIU_TREE,
         LearningMethod.LEARN_SUM_PRODUCT_NETWORK,
         LearningMethod.STRUDEL,
+        LearningMethod.CUTSET_NETWORK,
     }
 
 

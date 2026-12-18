@@ -259,12 +259,8 @@ def recorded_tremor_query(
     :param declares_the_nozzle: Whether the nozzle is marked ``confounder``.
     :return: Does the speed cause the spill?
     """
-    query = a(PourWithRecordedTremor)(
-        nozzle=confounder if declares_the_nozzle else ...,
-        tremor=...,
-        speed=cause,
-        spill=...,
-    )
+    declared = {"nozzle": confounder} if declares_the_nozzle else {}
+    query = a(PourWithRecordedTremor)(speed=cause, **declared)
     query.causes_effect(query.spill == 1)
     return query
 
@@ -273,7 +269,7 @@ def hidden_tremor_query() -> Match[PourWithHiddenTremor]:
     """
     :return: Does the speed cause the spill, the tremor unrecorded?
     """
-    query = a(PourWithHiddenTremor)(nozzle=..., speed=cause, spill=...)
+    query = a(PourWithHiddenTremor)(speed=cause)
     query.causes_effect(query.spill == 1)
     return query
 
@@ -375,7 +371,7 @@ def test_every_possible_ancestor_of_the_effect_is_a_possible_cause():
     """
     Every possible ancestor of the effect is a possible cause.
     """
-    query = a(PourWithRecordedTremor)(nozzle=..., tremor=..., speed=..., spill=...)
+    query = a(PourWithRecordedTremor)
     query.causes_effect(query.spill == 1)
     backend = ProbabilisticBackend(
         causal_structures=learned_structure(
@@ -437,7 +433,7 @@ def test_a_cause_linked_to_the_effect_only_by_a_hidden_confounder_is_no_possible
     """
     A cause linked to the effect only by a hidden confounder is no possible cause.
     """
-    query = a(PourWithHiddenTremor)(nozzle=..., speed=..., spill=...)
+    query = a(PourWithHiddenTremor)
     query.causes_effect(query.spill == 1)
     backend = ProbabilisticBackend(
         causal_structures=learned_structure(
@@ -521,9 +517,7 @@ def spill_query() -> Match[ConfoundedPour]:
     """
     :return: Does the speed cause the first drop to spill?
     """
-    query = a(ConfoundedPour)(
-        nozzle=..., tremor=..., speed=cause, drops=[a(PouredDrop)(spilled=...)]
-    )
+    query = a(ConfoundedPour)(speed=cause, drops=[a(PouredDrop)])
     query.causes_effect(query.drops[0].spilled == 1)
     return query
 

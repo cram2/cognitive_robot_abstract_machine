@@ -296,7 +296,8 @@ def test_an_expanded_differential_drive_goal_reaches_its_pose_after_a_json_round
                     semantic_annotation_type=MobileBase
                 )[0],
                 goal_pose=goal_pose,
-                threshold=0.05,
+                position_threshold=0.05,
+                orientation_threshold=0.05,
             )
         )
     )
@@ -338,7 +339,8 @@ def test_an_expanded_differential_drive_goal_binds_its_goal_frame_after_a_json_r
                 goal_pose=Pose3Dimensional.from_xyz_rpy(
                     x=1, reference_frame=cylinder_bot_diff_world.root
                 ),
-                threshold=0.05,
+                position_threshold=0.05,
+                orientation_threshold=0.05,
             )
         )
     )
@@ -349,7 +351,8 @@ def test_an_expanded_differential_drive_goal_binds_its_goal_frame_after_a_json_r
                     semantic_annotation_type=MobileBase
                 )[0],
                 goal_pose=Pose3Dimensional.from_xyz_rpy(x=0.5, reference_frame=bot),
-                threshold=0.05,
+                position_threshold=0.05,
+                orientation_threshold=0.05,
             )
         )
     )
@@ -373,5 +376,5 @@ def test_an_expanded_differential_drive_goal_binds_its_goal_frame_after_a_json_r
             root=cylinder_bot_diff_world.root, tip=bot
         )[:3, 3],
         [1.5, 0, 0],
-        atol=2 * second_leg.threshold,
+        atol=2 * second_leg.position_threshold,
     )

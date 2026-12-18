@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import pytest
 
 from krrood.entity_query_language.predicate import Symbol
-from krrood.patterns.exceptions import RoleAttributeNotDeclaredError
+from krrood.patterns.exceptions import AssociationFieldNotDeclaredError
 from krrood.patterns.role import Role
 
 
@@ -41,7 +41,7 @@ def test_assigning_an_undeclared_name_raises_and_leaves_the_taker_unchanged():
     entity = PersistentEntityWithName(name="original")
     role = RoleWithOwnField(role_taker=entity)
 
-    with pytest.raises(RoleAttributeNotDeclaredError):
+    with pytest.raises(AssociationFieldNotDeclaredError):
         role.name = "shadow"
 
     assert entity.name == "original"

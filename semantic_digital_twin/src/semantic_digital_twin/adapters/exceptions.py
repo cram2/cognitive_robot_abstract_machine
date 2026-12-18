@@ -6,8 +6,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from typing_extensions import TYPE_CHECKING
+
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import ParsingError, UsageError
+
+if TYPE_CHECKING:
+    from semantic_digital_twin.collision_checking.collision_matrix import (
+        CollisionCheck,
+    )
 
 
 @dataclass(kw_only=True)
@@ -104,3 +111,43 @@ class DegreeOfFreedomWithoutPositionServoError(UsageError):
         return (
             "command only degrees of freedom that a position servo of the world drives."
         )
+
+
+@dataclass(kw_only=True)
+class DisabledPairsWithoutMatchingReasons(UsageError):
+    """
+    Raised when a self-collision matrix is saved with reasons that are not for exactly
+    the pairs it disables.
+    """
+
+    pairs_without_reason: list[CollisionCheck]
+    """
+    The pairs the matrix disables that have no reason.
+    """
+
+    reasons_of_enabled_pairs: list[CollisionCheck]
+    """
+    The pairs that have a reason, but that the matrix does not disable.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"Disabled pairs without a reason: "
+            f"{self._link_names(collision_checks=self.pairs_without_reason)}; "
+            f"reasons for pairs that are not disabled: "
+            f"{self._link_names(collision_checks=self.reasons_of_enabled_pairs)}."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Give a reason for every pair the matrix disables, and for no other."
+
+    @staticmethod
+    def _link_names(*, collision_checks: list[CollisionCheck]) -> list[list[str]]:
+        """
+        :param collision_checks: Pairs of links.
+        :return: The names of the links of each pair, each sorted.
+        """
+        return [
+            sorted(body.name.name for body in collision_check.bodies())
+            for collision_check in collision_checks
+        ]

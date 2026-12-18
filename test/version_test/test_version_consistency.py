@@ -11,7 +11,6 @@ from pathlib import Path
 PACKAGES = [
     "cognitive_robot_abstract_machine",
     "coraplex",
-    "cramera_bridge",
     "cramph",
     "experiments",
     "giskardpy",

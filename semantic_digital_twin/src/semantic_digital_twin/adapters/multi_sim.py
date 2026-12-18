@@ -3129,8 +3129,11 @@ class MujocoBuilder(MultiSimBuilder):
                 source_file_path=mesh_file_path, suffix=f".{MeshFileFormat.OBJ}"
             )
         )
+        mesh = trimesh.load(mesh_file_path, force="mesh")
+        if isinstance(mesh.visual, TextureVisuals):
+            mesh.visual.material.name = copy_file_path.stem
         text, resources = trimesh.exchange.obj.export_obj(
-            trimesh.load(mesh_file_path, force="mesh"),
+            mesh,
             return_texture=True,
             mtl_name=copy_file_path.with_suffix(".mtl").name,
         )

@@ -1,3 +1,7 @@
+"""
+The state and the work items of converting objects to data access objects.
+"""
+
 from __future__ import annotations
 
 import inspect
@@ -5,7 +9,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing_extensions import get_origin, Any, TYPE_CHECKING
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.data_access_objects.base import (
     DataAccessObjectWorkItem,
     DataAccessObjectState,
@@ -13,6 +17,7 @@ from krrood.ormatic.data_access_objects.base import (
 
 from krrood.ormatic.data_access_objects.alternative_mappings import AlternativeMapping
 from krrood.ormatic.data_access_objects.base import InstanceDict
+from krrood.patterns.dataclass_association_with_delegation import DerivedAssociation
 
 if TYPE_CHECKING:
     from krrood.ormatic.data_access_objects.dao import (
@@ -58,6 +63,12 @@ class ToDataAccessObjectState(DataAccessObjectState[ToDataAccessObjectWorkItem])
     Dictionary that prevents objects from being garbage collected.
     """
 
+    stored_alongside: tuple[type[DerivedAssociation], ...] = ()
+    """
+    The families of derived associations stored alongside every converted object that
+    has a class of them.
+    """
+
     def push_work_item(
         self,
         *,
@@ -92,7 +103,7 @@ class ToDataAccessObjectState(DataAccessObjectState[ToDataAccessObjectWorkItem])
         """
         alternative_mapping_class = _get_alternative_mapping_class(dao_clazz)
         if alternative_mapping_class is not None:
-            return alternative_mapping_class.to_dao(
+            return alternative_mapping_class.to_data_access_object(
                 source_object=source_object, state=self
             )
         return source_object

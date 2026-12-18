@@ -10,6 +10,7 @@ import functools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+import array_api_compat
 import numpy as np
 from scipy.sparse import csc_array, csr_array, vstack
 from typing_extensions import TYPE_CHECKING, Generic, Self, TypeVar
@@ -394,7 +395,7 @@ class DenseProbabilityTable(ProbabilityTable[NodeStateValues]):
 
     @property
     def number_of_stored_entries(self) -> int:
-        return int(self.log_probabilities.size)
+        return int(array_api_compat.size(self.log_probabilities))
 
     def log_probabilities_of_states(
         self, *, indices: LeafStateIndices

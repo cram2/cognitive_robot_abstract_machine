@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from sqlalchemy import inspect, select
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from ..dataset.interface_typed_fields import (
     HolderOfLabelledPositions,
     LabelledPosition2D,
@@ -69,12 +69,14 @@ def test_interface_typed_fields_round_trip_to_their_implementations(session, dat
         ],
     )
 
-    session.add(to_dao(holder))
+    session.add(to_data_access_object(source_object=holder))
     session.commit()
     session.expunge_all()
 
     reconstructed = (
-        session.scalars(select(HolderOfLabelledPositionsDAO)).one().from_dao()
+        session.scalars(select(HolderOfLabelledPositionsDAO))
+        .one()
+        .from_data_access_object()
     )
 
     assert reconstructed == holder
