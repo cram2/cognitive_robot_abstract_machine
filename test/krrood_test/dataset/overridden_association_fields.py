@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from typing_extensions import Self
+from typing_extensions import Generic, Self, TypeVar
 
 from krrood.patterns.dataclass_association_with_delegation import DerivedAssociation
 from krrood.patterns.role import Role
@@ -29,7 +29,7 @@ class Glass(Material):
     """
 
 
-# %% a subclass's association narrowing the type
+# %% a subclass's association narrowing the type through a type parameter
 
 
 @dataclass(kw_only=True, eq=False)
@@ -46,18 +46,29 @@ class GlassShelf(Shelf):
     """
 
 
+TShelf = TypeVar("TShelf", bound=Shelf)
+"""
+The shelf the features describe.
+"""
+
+TShelfMaterial = TypeVar("TShelfMaterial", bound=Material)
+"""
+The material a shelf is made of.
+"""
+
+
 @dataclass(kw_only=True, eq=False)
-class ShelfFeatures(DerivedAssociation[Shelf]):
+class ShelfFeatures(DerivedAssociation[TShelf], Generic[TShelf, TShelfMaterial]):
     """
-    The material of a shelf.
+    The material of a shelf, whose type each kind of shelf binds.
     """
 
-    described_shelf: Shelf
+    described_shelf: TShelf
     """
     The shelf the features describe.
     """
 
-    material: Material
+    material: TShelfMaterial
     """
     What the shelf is made of.
     """
@@ -66,34 +77,95 @@ class ShelfFeatures(DerivedAssociation[Shelf]):
     def associated_object_field_name(cls) -> str:
         return "described_shelf"
 
+
+@dataclass(kw_only=True, eq=False)
+class PlainShelfFeatures(ShelfFeatures[Shelf, Material]):
+    """
+    The material of any shelf.
+    """
+
     @classmethod
     def from_instance(cls, *, instance: Shelf) -> Self:
         return cls(described_shelf=instance, material=Material())
 
 
 @dataclass(kw_only=True, eq=False)
-class GlassShelfFeatures(DerivedAssociation[GlassShelf]):
+class GlassShelfFeatures(ShelfFeatures[GlassShelf, Glass]):
     """
     The material of a glass shelf.
     """
 
-    described_shelf: GlassShelf
+    @classmethod
+    def from_instance(cls, *, instance: GlassShelf) -> Self:
+        return cls(described_shelf=instance, material=Glass())
+
+
+# %% a subclass's association narrowing the type by declaring the field again
+
+
+@dataclass(kw_only=True, eq=False)
+class Cupboard:
     """
-    The shelf the features describe.
+    A cupboard whose features name the material of its doors.
     """
 
-    material: Glass
+
+@dataclass(kw_only=True, eq=False)
+class GlassCupboard(Cupboard):
     """
-    The glass the shelf is made of.
+    A cupboard whose features name glass as the material of its doors, by declaring the
+    field again.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class CupboardFeatures(DerivedAssociation[Cupboard]):
+    """
+    The material of the doors of a cupboard.
+    """
+
+    described_cupboard: Cupboard
+    """
+    The cupboard the features describe.
+    """
+
+    door_material: Material
+    """
+    What the doors are made of.
     """
 
     @classmethod
     def associated_object_field_name(cls) -> str:
-        return "described_shelf"
+        return "described_cupboard"
 
     @classmethod
-    def from_instance(cls, *, instance: GlassShelf) -> Self:
-        return cls(described_shelf=instance, material=Glass())
+    def from_instance(cls, *, instance: Cupboard) -> Self:
+        return cls(described_cupboard=instance, door_material=Material())
+
+
+@dataclass(kw_only=True, eq=False)
+class GlassCupboardFeatures(DerivedAssociation[GlassCupboard]):
+    """
+    The glass of the doors of a glass cupboard.
+    """
+
+    described_cupboard: GlassCupboard
+    """
+    The cupboard the features describe.
+    """
+
+    door_material: Glass
+    """
+    The glass the doors are made of.
+    """
+
+    @classmethod
+    def associated_object_field_name(cls) -> str:
+        return "described_cupboard"
+
+    @classmethod
+    def from_instance(cls, *, instance: GlassCupboard) -> Self:
+        return cls(described_cupboard=instance, door_material=Glass())
 
 
 # %% a subclass's association changing the type

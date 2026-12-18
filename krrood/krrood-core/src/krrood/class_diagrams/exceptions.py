@@ -340,10 +340,11 @@ class AssociationFieldClashesWithMember(DomainModellingSkillIssue):
 
 
 @dataclass(kw_only=True)
-class RoleFieldNarrowedByRedeclaration(DomainModellingSkillIssue):
+class AssociationFieldNarrowedByRedeclaration(DomainModellingSkillIssue):
     """
-    Raised when a role declares a field that a role farther up the class hierarchy of
-    their takers declares too, with another type that no type parameter accounts for.
+    Raised when an association class, a role or a derived association, declares a field
+    that an association class farther up the class hierarchy of the classes they extend
+    declares too, with another type that no type parameter accounts for.
     """
 
     associated_class: type
@@ -353,12 +354,12 @@ class RoleFieldNarrowedByRedeclaration(DomainModellingSkillIssue):
 
     nearer: FieldDeclaration
     """
-    The declaration of the role nearer to the class.
+    The declaration of the association class nearer to the class.
     """
 
     farther: FieldDeclaration
     """
-    The declaration of the role farther up the class hierarchy.
+    The declaration of the association class farther up the class hierarchy.
     """
 
     def error_message(self) -> str:
@@ -371,7 +372,8 @@ class RoleFieldNarrowedByRedeclaration(DomainModellingSkillIssue):
 
     def suggest_correction(self) -> str:
         return (
-            f"Declare {self.farther.wrapped_field.name} once, typed by a type parameter "
-            f"of a generic role that inherits SubClassSafeGeneric, and bind the "
-            f"parameter in each role, or give it the same type."
+            f"Make {self.farther.wrapped_field.clazz.name} generic with respect to the "
+            f"type of {self.farther.wrapped_field.name}: type the field by a type "
+            f"parameter, inherit Generic and SubClassSafeGeneric, and bind the parameter "
+            f"in each association class instead of declaring the field again."
         )

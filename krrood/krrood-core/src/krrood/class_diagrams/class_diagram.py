@@ -54,12 +54,12 @@ from typing_extensions import Generic
 
 from krrood.class_diagrams.exceptions import (
     AssociationFieldClashesWithMember,
+    AssociationFieldNarrowedByRedeclaration,
     AssociationFieldNeverRead,
     AssociationFieldNotSubstitutable,
     ClassIsUnMappedInClassDiagram,
     CouldNotResolveType,
     FieldIsUnMappedInClassDiagram,
-    RoleFieldNarrowedByRedeclaration,
     SeveralAssociationsDeclareField,
 )
 from krrood.class_diagrams.field_declaration import FieldDeclaration
@@ -1053,8 +1053,9 @@ class ClassDiagram:
         :raises AssociationFieldNotSubstitutable: If a declaration of a field nearer to
             the class is not substitutable for the next one farther from it, and either
             of them is a field of an association class.
-        :raises RoleFieldNarrowedByRedeclaration: If both are fields of roles of
-            different types that no type parameter of a common class accounts for.
+        :raises AssociationFieldNarrowedByRedeclaration: If both are fields of
+            association classes of different types that no type parameter of a common
+            class accounts for.
         """
         field_names = dict.fromkeys(
             field_name
@@ -1079,14 +1080,14 @@ class ClassDiagram:
                         farther=farther,
                     )
                 if (
-                    isinstance(nearer.association, HasRoleTaker)
-                    and isinstance(farther.association, HasRoleTaker)
+                    nearer.is_declared_by_association
+                    and farther.is_declared_by_association
                     and nearer.field_type != farther.field_type
                     and not self.share_a_type_parameter_declaring(
                         first=nearer, second=farther
                     )
                 ):
-                    raise RoleFieldNarrowedByRedeclaration(
+                    raise AssociationFieldNarrowedByRedeclaration(
                         associated_class=wrapped_class.clazz,
                         nearer=nearer,
                         farther=farther,

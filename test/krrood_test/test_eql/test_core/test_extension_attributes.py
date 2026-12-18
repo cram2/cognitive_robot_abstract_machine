@@ -17,9 +17,9 @@ from krrood.entity_query_language.factories import entity, variable
 from krrood.exceptions import DomainModellingSkillIssue
 from krrood.class_diagrams.exceptions import (
     AssociationFieldClashesWithMember,
+    AssociationFieldNarrowedByRedeclaration,
     AssociationFieldNeverRead,
     AssociationFieldNotSubstitutable,
-    RoleFieldNarrowedByRedeclaration,
     SeveralAssociationsDeclareField,
 )
 
@@ -42,6 +42,7 @@ from ...dataset.overridden_association_fields import (
     Bin,
     Crate,
     CubeBox,
+    GlassCupboard,
     DeskLamp,
     ElectricCart,
     GlassShelf,
@@ -195,7 +196,7 @@ def test_a_field_two_unrelated_extensions_declare_is_refused():
 # %% fields declared again nearer to the class
 
 
-def test_a_subclass_association_narrowing_the_type_is_read_off_the_subclass():
+def test_a_subclass_association_narrowing_the_type_through_a_type_parameter_is_read_off_the_subclass():
     material = variable(GlassShelf, domain=[]).material
 
     assert material._child_._type_ is GlassShelfFeatures
@@ -254,5 +255,10 @@ def test_the_role_binding_the_wider_type_is_read_off_the_ancestor():
 
 
 def test_a_role_narrowing_a_field_by_redeclaring_it_is_refused():
-    with pytest.raises(RoleFieldNarrowedByRedeclaration):
+    with pytest.raises(AssociationFieldNarrowedByRedeclaration):
         variable(WoodenPallet, domain=[]).load
+
+
+def test_a_derived_association_narrowing_a_field_by_redeclaring_it_is_refused():
+    with pytest.raises(AssociationFieldNarrowedByRedeclaration):
+        variable(GlassCupboard, domain=[]).door_material
