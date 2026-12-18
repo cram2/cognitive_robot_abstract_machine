@@ -11,17 +11,21 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from typing_extensions import Self
+from typing_extensions import Any, Self
 
 from cramph.context import StatechartContext
 from cramph.state import LifeCycleState, ObservationState
 from cramph.state_history import StateHistoryItem
 from cramph.statechart import Statechart
+from krrood.adapters.json_serializer import from_json, to_json
 from krrood.ormatic.data_access_objects.alternative_mappings import AlternativeMapping
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
 )
 from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.world_entity import (
+    WorldEntityReferenceWriter,
+)
 
 # %% the history of a statechart's state
 
@@ -50,6 +54,12 @@ class NodeStatesAtTick:
     order.
     """
 
+    observation_data_changes: str
+    """
+    The observation data of every node whose data changed at that tick, by node index,
+    as JSON text naming the entities of the context's world by their id.
+    """
+
     cancelling_node_index: int | None = None
     """
     The index of the node whose cancellation ended the statechart with these values,
@@ -72,17 +82,33 @@ class NodeStatesAtTick:
             tick_count=item.tick_count,
             life_cycle_values=item.life_cycle_state.data.tolist(),
             observation_values=item.observation_state.data.tolist(),
+            observation_data_changes=json.dumps(
+                to_json(
+                    {
+                        node.index: observation
+                        for node, observation in item.observation_data_changes.items()
+                    },
+                    **WorldEntityReferenceWriter().create_kwargs(),
+                )
+            ),
             cancelling_node_index=(
                 None if item.cancelled_by is None else item.cancelled_by.index
             ),
             cancellation_error=item.cancellation_error,
         )
 
-    def item_of(self, *, statechart: Statechart) -> StateHistoryItem:
+    def item_of(
+        self, *, statechart: Statechart, **world_entity_kwargs: Any
+    ) -> StateHistoryItem:
         """
         :param statechart: The statechart whose nodes the values belong to.
+        :param world_entity_kwargs: Resolve the entities the observation data names
+            against the world of `statechart`.
         :return: The snapshot holding the values.
         """
+        changes_by_index = from_json(
+            json.loads(self.observation_data_changes), **world_entity_kwargs
+        )
         return StateHistoryItem(
             tick_count=self.tick_count,
             life_cycle_state=LifeCycleState(
@@ -93,6 +119,10 @@ class NodeStatesAtTick:
                 statechart=statechart,
                 data=np.array(self.observation_values, dtype=np.float64),
             ),
+            observation_data_changes={
+                statechart.get_node_by_index(index=index): observation
+                for index, observation in changes_by_index.items()
+            },
             cancelled_by=(
                 None
                 if self.cancelling_node_index is None
@@ -154,17 +184,20 @@ class StatechartMapping(AlternativeMapping[Statechart]):
 
     def to_domain_object(self) -> Statechart:
         world = self.context.world
+        world_entity_kwargs = WorldEntityWithIDKwargsTracker.from_world(
+            world=world
+        ).create_kwargs()
         statechart = Statechart.from_json(
             data=json.loads(self.structure),
             context=self.context,
             world=world,
-            **WorldEntityWithIDKwargsTracker.from_world(world=world).create_kwargs(),
+            **world_entity_kwargs,
         )
         statechart.pass_limit = self.pass_limit
         statechart.passes_per_nesting_level = self.passes_per_nesting_level
         for states in self.state_history:
             statechart.state_history.append(
-                next_item=states.item_of(statechart=statechart)
+                next_item=states.item_of(statechart=statechart, **world_entity_kwargs)
             )
         latest = statechart.state_history.latest_item
         if latest is not None:
@@ -174,6 +207,12 @@ class StatechartMapping(AlternativeMapping[Statechart]):
             statechart.observation_state.data = (
                 latest.observation_state.copy_covering_every_node().data
             )
+            for node in statechart.nodes:
+                statechart.observation_data[node] = (
+                    statechart.state_history.observation_data_at(
+                        node=node, tick=latest.tick_count
+                    )
+                )
         statechart.compiler.add_transitions()
         return statechart
 

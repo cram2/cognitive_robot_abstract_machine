@@ -9,13 +9,14 @@ from dataclasses import dataclass, field
 
 from cramph.data_types import (
     LifeCycleValue,
+    Observation,
     ObservationStateValue,
 )
 from cramph.node import (
     StatechartNode,
 )
 
-from cramph.state import LifeCycleState, ObservationState
+from cramph.state import LifeCycleState, ObservationData, ObservationState
 from cramph.compiled_tick import LifeCycleChange
 
 # %% recording how the state of a statechart changed
@@ -41,6 +42,14 @@ class StateHistoryItem:
     observation_state: ObservationState
     """
     The observation state of every node at that tick.
+    """
+
+    observation_data_changes: dict[StatechartNode, Observation | None] = field(
+        default_factory=dict
+    )
+    """
+    The observation data of every node whose data changed since the snapshot before,
+    None for a node whose data was cleared.
     """
 
     cancelled_by: StatechartNode | None = field(default=None, kw_only=True)
@@ -93,13 +102,15 @@ class StateHistoryItem:
     def __eq__(self, other: StateHistoryItem) -> bool:
         """
         :param other: The item to compare against.
-        :return: True if `other` has the same life cycle and observation state and was
-            ended by the same cancellation, if any.
+        :return: True if `other` has the same life cycle and observation state, the
+            same changes of observation data and was ended by the same cancellation, if
+            any.
         .. note:: :attr:`tick_count` is not compared.
         """
         return (
             other.life_cycle_state == self.life_cycle_state
             and other.observation_state == self.observation_state
+            and other.observation_data_changes == self.observation_data_changes
             and other.cancelled_by is self.cancelled_by
             and other.cancellation_error is self.cancellation_error
         )
@@ -235,6 +246,14 @@ class StateHistory:
     The observers subscribed to newly recorded snapshots.
     """
 
+    _latest_observation_data: dict[StatechartNode, Observation] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+    """
+    The observation data every node holds as of :attr:`latest_item`, leaving out the
+    nodes that hold none.
+    """
+
     def add_observer(self, *, observer: StateHistoryObserver) -> None:
         """
         Subscribe an observer once by identity.
@@ -267,8 +286,42 @@ class StateHistory:
         if latest_item is not None and next_item == latest_item:
             return
         self.items.append(next_item)
+        for node, observation in next_item.observation_data_changes.items():
+            if observation is None:
+                self._latest_observation_data.pop(node, None)
+            else:
+                self._latest_observation_data[node] = observation
         for observer in tuple(self.observers):
             observer.on_state_change(history=self)
+
+    def observation_data_changes(
+        self, *, observation_data: ObservationData
+    ) -> dict[StatechartNode, Observation | None]:
+        """
+        :param observation_data: The observation data of the statechart now.
+        :return: The data of every node of `observation_data` that differs from what
+            the node held as of :attr:`latest_item`, None for data that was cleared.
+        """
+        return {
+            node: observation
+            for node, observation in zip(
+                observation_data.statechart.nodes, observation_data.data
+            )
+            if observation != self._latest_observation_data.get(node)
+        }
+
+    def observation_data_at(
+        self, *, node: StatechartNode, tick: int
+    ) -> Observation | None:
+        """
+        :param node: A node of the statechart.
+        :param tick: A tick the history covers.
+        :return: The observation data `node` held at `tick`, None if it held none.
+        """
+        for item in reversed(self.items):
+            if item.tick_count <= tick and node in item.observation_data_changes:
+                return item.observation_data_changes[node]
+        return None
 
     @property
     def latest_item(self) -> StateHistoryItem | None:

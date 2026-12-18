@@ -12,8 +12,10 @@ from enum import StrEnum
 from typing_extensions import Any, Self
 
 from cramph.context import StatechartContext
+from cramph.data_types import Observation
 from cramph.exceptions import ReportedNodeNotInStatechartError
-from cramph.state_history import StateHistoryItem
+from cramph.node import StatechartNode
+from cramph.state import ObservationData
 from cramph.statechart import Statechart
 from krrood.adapters.json_serializer import from_json
 from krrood_synchronization.messages import (
@@ -93,6 +95,17 @@ class ReportedNodeStates(Message):
     The observation every node of :attr:`node_ids` took most recently.
     """
 
+    observation_data: dict[str, Observation] = field(default_factory=dict)
+    """
+    The observation data of every node of :attr:`node_ids` that holds any, by node id.
+    """
+
+    last_observation_data: dict[str, Observation] = field(default_factory=dict)
+    """
+    The data of the observation every node of :attr:`node_ids` took most recently, for
+    every node that holds any, by node id.
+    """
+
     @classmethod
     def from_statechart(
         cls, *, statechart: Statechart, tick_count: int, position: StreamPosition
@@ -116,7 +129,28 @@ class ReportedNodeStates(Message):
             last_observation_values=statechart.last_observation_state.data[
                 indices
             ].tolist(),
+            observation_data=cls._data_by_node_id(
+                nodes=nodes, observation_data=statechart.observation_data
+            ),
+            last_observation_data=cls._data_by_node_id(
+                nodes=nodes, observation_data=statechart.last_observation_data
+            ),
         )
+
+    @staticmethod
+    def _data_by_node_id(
+        *, nodes: list[StatechartNode], observation_data: ObservationData
+    ) -> dict[str, Observation]:
+        """
+        :param nodes: The reported nodes.
+        :param observation_data: The observation data of their statechart.
+        :return: The data of every node of `nodes` that holds any, by node id.
+        """
+        return {
+            node._node_id: observation_data[node]
+            for node in nodes
+            if observation_data[node] is not None
+        }
 
     def reports_same_states_as(self, *, other: ReportedNodeStates) -> bool:
         """
@@ -128,6 +162,8 @@ class ReportedNodeStates(Message):
             and self.life_cycle_values == other.life_cycle_values
             and self.observation_values == other.observation_values
             and self.last_observation_values == other.last_observation_values
+            and self.observation_data == other.observation_data
+            and self.last_observation_data == other.last_observation_data
         )
 
     def apply(self, *, statechart: Statechart) -> None:
@@ -139,24 +175,24 @@ class ReportedNodeStates(Message):
         :raises ReportedNodeNotInStatechartError: If a reported node is not in
             `statechart`.
         """
-        indices = self._indices_in(statechart=statechart)
+        nodes = self._nodes_in(statechart=statechart)
+        indices = [node.index for node in nodes]
         for state, values in (
             (statechart.life_cycle_state, self.life_cycle_values),
             (statechart.observation_state, self.observation_values),
             (statechart.last_observation_state, self.last_observation_values),
         ):
             state.data[indices] = values
-        statechart.state_history.append(
-            next_item=StateHistoryItem(
-                tick_count=self.tick_count,
-                life_cycle_state=statechart.life_cycle_state,
-                observation_state=statechart.observation_state,
+        for node_id, node in zip(self.node_ids, nodes):
+            statechart.observation_data[node] = self.observation_data.get(node_id)
+            statechart.last_observation_data[node] = self.last_observation_data.get(
+                node_id
             )
-        )
+        statechart.record_state(tick_count=self.tick_count)
 
-    def _indices_in(self, *, statechart: Statechart) -> list[int]:
+    def _nodes_in(self, *, statechart: Statechart) -> list[StatechartNode]:
         """
-        :return: The index every node of :attr:`node_ids` has in `statechart`.
+        :return: The node of `statechart` with every id of :attr:`node_ids`.
         :raises ReportedNodeNotInStatechartError: If a reported node is not in
             `statechart`.
         """
@@ -168,7 +204,7 @@ class ReportedNodeStates(Message):
         ]
         if missing:
             raise ReportedNodeNotInStatechartError(node_ids=missing)
-        return [node.index for node in nodes]
+        return nodes
 
 
 @dataclass(kw_only=True)

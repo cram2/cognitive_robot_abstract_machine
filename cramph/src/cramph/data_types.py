@@ -151,6 +151,25 @@ class ObservationStateValue(FloatEnum):
         return member
 
 
+@dataclass(kw_only=True)
+class Observation:
+    """
+    Data a node observed, beyond whether its observation is true.
+
+    Subclasses are dataclasses whose fields serialize to JSON, so the observation
+    survives a statechart's history, its database record and its report to a client.
+    """
+
+    @property
+    def truth_value(self) -> ObservationStateValue:
+        """
+        Override it for an observation that carries data and still counts as false.
+
+        :return: The truth value transition conditions read for this observation.
+        """
+        return ObservationStateValue.TRUE
+
+
 # %% transitions
 
 
