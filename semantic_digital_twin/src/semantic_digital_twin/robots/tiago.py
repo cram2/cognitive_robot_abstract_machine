@@ -90,6 +90,21 @@ class TiagoOdomTopic(StrEnum):
     """
 
 
+# %% speech recognition topic
+
+
+class TiagoSpeechRecognitionTopic(StrEnum):
+    """
+    Names of the topics the Tiago's speech recognition publishes on.
+    """
+
+    ANONYMOUS_SPEAKER = "/humans/voices/anonymous_speaker/speech"
+    """
+    The ROS4HRI topic of the sentences spoken by a voice the Tiago does not tell apart
+    from others.
+    """
+
+
 # %% Robot parts
 
 
@@ -675,6 +690,14 @@ class Tiago(AbstractRobot, HasMobileBase[TiagoMobileBase]):
     @classmethod
     def _get_root_body_name(cls) -> str:
         return "base_footprint"
+
+    @classproperty
+    def speech_recognition_topic(cls) -> str:
+        """
+        :return: The topic of the sentences the Tiago's ROS4HRI speech recognition
+            recognized, spoken by any voice.
+        """
+        return TiagoSpeechRecognitionTopic.ANONYMOUS_SPEAKER
 
     def _setup_collision_rules(self) -> None:
         srdf_path = os.path.join(
