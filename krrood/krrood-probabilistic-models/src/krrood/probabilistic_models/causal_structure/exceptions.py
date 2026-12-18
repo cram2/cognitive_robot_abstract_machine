@@ -235,8 +235,8 @@ class TooFewVariablesToScore(ProbabilisticModelException):
 @dataclass(kw_only=True)
 class UnsupportedScore(ProbabilisticModelException):
     """
-    Raised when a search over orders of the variables, which takes causal-learn's own
-    scores, is given another one.
+    Raised when a search that causal-learn runs itself is given a score it does not
+    compute.
     """
 
     score: GraphScore
@@ -244,14 +244,22 @@ class UnsupportedScore(ProbabilisticModelException):
     The score given.
     """
 
+    accepted: frozenset[GraphScore]
+    """
+    The scores the search computes.
+    """
+
     def error_message(self) -> str:
         return (
-            "The searches over orders of the variables take only causal-learn's own "
-            f"scores, and cannot use {self.score}."
+            f"This search, which causal-learn runs itself, cannot compute {self.score}."
         )
 
     def suggest_correction(self) -> str:
-        return "Learn by this score with greedy equivalence search instead."
+        names = ", ".join(sorted(score.name for score in self.accepted))
+        return (
+            f"Give it one of the scores it computes: {names}; or learn by this score "
+            "with greedy equivalence search, which takes any score."
+        )
 
 
 @dataclass(kw_only=True)

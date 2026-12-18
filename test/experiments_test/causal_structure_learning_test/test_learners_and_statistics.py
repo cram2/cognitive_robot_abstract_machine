@@ -279,6 +279,29 @@ def test_cam_uvs_assumptions_hold_with_hidden_causes_on_nonlinear_additive_colum
     } == {(Mechanism.NONLINEAR_ADDITIVE, 0), (Mechanism.NONLINEAR_ADDITIVE, 2)}
 
 
+@pytest.mark.parametrize(
+    "learner, holds",
+    [
+        (BenchmarkLearner.DETERMINISM_AWARE_GREEDY_EQUIVALENCE_SEARCH, True),
+        (BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_INFORMATION_CRITERION, False),
+        (BenchmarkLearner.PETER_CLARK_FISHER_Z, False),
+    ],
+)
+def test_only_determinism_aware_search_assumes_deterministic_nodes_may_exist(
+    learner: BenchmarkLearner, holds: bool
+):
+    specification = DatasetSpecification(
+        mechanism=Mechanism.LINEAR_GAUSSIAN,
+        node_count=6,
+        hidden_count=0,
+        sample_count=1000,
+        seed_sequence=ComparableSeedSequence(entropy=(0,)),
+        deterministic_count=1,
+    )
+
+    assert learner.assumptions_hold(specification=specification) is holds
+
+
 # %% paired tests
 
 

@@ -34,6 +34,10 @@ from causallearn.search.PermutationBased.BOSS import boss as best_order_score_se
 from causallearn.search.PermutationBased.GRaSP import (
     grasp as greedy_relaxations_of_the_sparsest_permutation,
 )
+from causallearn.search.ScoreBased.DGES import (
+    dges as determinism_aware_greedy_equivalence_search,
+    local_score_BIC_from_cov_deterministic,
+)
 from causallearn.search.ScoreBased.ExactSearch import bic_exact_search
 from causallearn.score.LocalScoreFunction import (
     local_score_BDeu,
@@ -203,6 +207,15 @@ class GraphScore(StrEnum):
     Gaussian model, consistent for such columns :cite:p:`chickering2002optimal`.
     """
 
+    DETERMINISM_AWARE_BAYESIAN_INFORMATION_CRITERION = (
+        "local_score_BIC_from_cov_deterministic"
+    )
+    """
+    The Bayesian information criterion of a linear Gaussian model with a small constant
+    added to each residual variance :cite:p:`li2024causal`, so that a node its parents
+    determine scores finitely.
+    """
+
     GENERALIZED_CROSS_VALIDATED_LIKELIHOOD = "generalized_cross_validated_likelihood"
     """
     The generalized score :cite:p:`huang2018generalized` of :class:`GeneralizedScore`,
@@ -218,13 +231,6 @@ class GraphScore(StrEnum):
         return self is GraphScore.BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM
 
     @property
-    def is_computed_by_causal_learn(self) -> bool:
-        """
-        :return: Whether causal-learn's own searches compute the score, given its name.
-        """
-        return self is not GraphScore.GENERALIZED_CROSS_VALIDATED_LIKELIHOOD
-
-    @property
     def local_score_function(self) -> Callable[..., float]:
         """
         :return: The function scoring one node given its parents, as causal-learn's
@@ -235,6 +241,8 @@ class GraphScore(StrEnum):
                 return local_score_BDeu
             case GraphScore.BAYESIAN_INFORMATION_CRITERION:
                 return local_score_BIC_from_cov
+            case GraphScore.DETERMINISM_AWARE_BAYESIAN_INFORMATION_CRITERION:
+                return local_score_BIC_from_cov_deterministic
             case GraphScore.GENERALIZED_CROSS_VALIDATED_LIKELIHOOD:
                 return GeneralizedScore().local_score
 
@@ -245,9 +253,14 @@ class GraphScore(StrEnum):
         :return: The parameters causal-learn's score takes; ``None`` for one without a
             penalty to set.
         """
-        if self is GraphScore.BAYESIAN_INFORMATION_CRITERION:
-            return {"lambda_value": penalty_coefficient}
-        return None
+        match self:
+            case (
+                GraphScore.BAYESIAN_INFORMATION_CRITERION
+                | GraphScore.DETERMINISM_AWARE_BAYESIAN_INFORMATION_CRITERION
+            ):
+                return {"lambda_value": penalty_coefficient}
+            case _:
+                return None
 
 
 class AdjacencyMatrixMark(IntEnum):
@@ -842,6 +855,28 @@ class ScoreBasedStructureLearner(DiscretizedTableStructureLearner[CausalGraph], 
 
 
 @dataclass(kw_only=True)
+class CausalLearnScoredSearch(Mixin):
+    """
+    A score-based learner whose search causal-learn runs itself, given the score by its
+    name, so that it takes only the scores that search computes.
+    """
+
+    @classproperty
+    @abstractmethod
+    def accepted_scores(cls) -> frozenset[GraphScore]:
+        """
+        :return: The scores the search computes.
+        """
+
+    def __post_init__(self) -> None:
+        """
+        :raises UnsupportedScore: If the search does not compute the learner's score.
+        """
+        if self.score not in self.accepted_scores:
+            raise UnsupportedScore(score=self.score, accepted=self.accepted_scores)
+
+
+@dataclass(kw_only=True)
 class GreedyEquivalenceSearchStructureLearner(ScoreBasedStructureLearner):
     """
     Greedy equivalence search :cite:p:`chickering2002optimal`, which moves between
@@ -864,7 +899,54 @@ class GreedyEquivalenceSearchStructureLearner(ScoreBasedStructureLearner):
 
 
 @dataclass(kw_only=True)
-class PermutationBasedStructureLearner(ScoreBasedStructureLearner, ABC):
+class DeterminismAwareGreedyEquivalenceSearchStructureLearner(
+    CausalLearnScoredSearch, ScoreBasedStructureLearner
+):
+    """
+    Determinism-aware greedy equivalence search (DGES) :cite:p:`li2024causal`: greedy
+    equivalence search that keeps every edge within a smallest set of variables one of
+    which the others determine, and adds the edges such a determination would hide.
+
+    .. note::
+        It assumes linear relations without hidden common causes; some variables may be
+        functions of their parents without noise. causal-learn skips the paper's third
+        phase, an exact search around each set.
+    """
+
+    score: GraphScore = GraphScore.DETERMINISM_AWARE_BAYESIAN_INFORMATION_CRITERION
+    """
+    The score of a graph.
+    """
+
+    determination_threshold: float = 1e-5
+    """
+    The residual variance below which a variable counts as determined by others.
+    """
+
+    residual_variance_offset: float = 0.01
+    """
+    The constant the determinism-aware criterion adds to each residual variance.
+    """
+
+    @classproperty
+    def accepted_scores(cls) -> frozenset[GraphScore]:
+        return frozenset((GraphScore.DETERMINISM_AWARE_BAYESIAN_INFORMATION_CRITERION,))
+
+    def search(self, *, levels: npt.NDArray, names: list[str]) -> GeneralGraph:
+        return determinism_aware_greedy_equivalence_search(
+            levels,
+            score_func=self.score,
+            parameters=self.score_parameters,
+            node_names=names,
+            det_threshold=self.determination_threshold,
+            det_epsilon=self.residual_variance_offset,
+        )["G"]
+
+
+@dataclass(kw_only=True)
+class PermutationBasedStructureLearner(
+    CausalLearnScoredSearch, ScoreBasedStructureLearner, ABC
+):
     """
     Searches over orders of the variables for the one whose graph scores best.
 
@@ -878,13 +960,14 @@ class PermutationBasedStructureLearner(ScoreBasedStructureLearner, ABC):
     The seed Python's :mod:`random` is set to before each search.
     """
 
-    def __post_init__(self) -> None:
-        """
-        :raises UnsupportedScore: If causal-learn's own searches do not compute the
-            score.
-        """
-        if not self.score.is_computed_by_causal_learn:
-            raise UnsupportedScore(score=self.score)
+    @classproperty
+    def accepted_scores(cls) -> frozenset[GraphScore]:
+        return frozenset(
+            (
+                GraphScore.BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM,
+                GraphScore.BAYESIAN_INFORMATION_CRITERION,
+            )
+        )
 
     def search(self, *, levels: npt.NDArray, names: list[str]) -> GeneralGraph:
         random.seed(self.seed)
