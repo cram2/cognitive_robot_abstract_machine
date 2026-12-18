@@ -174,6 +174,13 @@ class CollisionMatrix:
     def __hash__(self):
         return hash(id(self))
 
+    @property
+    def checked_distances(self) -> dict[tuple[Body, Body], float | None]:
+        """
+        :return: The distance every body pair of the matrix is checked at.
+        """
+        return {check.bodies(): check.distance for check in self.collision_checks}
+
     def apply_buffer(self, *, buffer: float) -> None:
         """
         Widen the distance of every check that has one by ``buffer``.
