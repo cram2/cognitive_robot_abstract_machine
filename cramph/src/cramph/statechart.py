@@ -57,7 +57,12 @@ from cramph.composites import CompositeNodeChoosingItsChild, ControlStructureNod
 from cramph.compiler import StatechartCompiler
 from cramph.plotters.graphviz import StatechartGraphviz
 from cramph.plotters.interactive_graph import StatechartGraphVisualizer
-from cramph.state import LastObservationState, LifeCycleState, ObservationState
+from cramph.state import (
+    LastObservationState,
+    LifeCycleState,
+    ObservationData,
+    ObservationState,
+)
 from cramph.state_history import StateHistory, StateHistoryItem
 from cramph.statechart_changes import (
     ChosenChildrenChange,
@@ -260,6 +265,18 @@ class Statechart(SubclassJSONSerializer):
     an efficient tick().
     """
 
+    observation_data: ObservationData = field(init=False)
+    """
+    The data every node observes, beside the truth values of
+    :attr:`observation_state`.
+    """
+
+    last_observation_data: ObservationData = field(init=False)
+    """
+    The data of the observation every node took most recently, beside the truth values
+    of :attr:`last_observation_state`.
+    """
+
     state_history: StateHistory = field(default_factory=StateHistory, init=False)
     """
     The history of how the state of the statechart changed over time.
@@ -344,11 +361,13 @@ class Statechart(SubclassJSONSerializer):
     def __post_init__(self) -> None:
         """
         Creates the (initially empty) life cycle, observation and last observation
-        states for this statechart, its compiler and its structure change recorder.
+        states and observation data for this statechart, its compiler and its structure change recorder.
         """
         self.life_cycle_state = LifeCycleState(statechart=self)
         self.observation_state = ObservationState(statechart=self)
         self.last_observation_state = LastObservationState(statechart=self)
+        self.observation_data = ObservationData(statechart=self)
+        self.last_observation_data = ObservationData(statechart=self)
         self.compiler = StatechartCompiler(statechart=self)
         self.structure_change_recorder = StructureChangeRecorderInStatechart(
             statechart=self
@@ -599,6 +618,8 @@ class Statechart(SubclassJSONSerializer):
         self.life_cycle_state.append_default_value()
         self.observation_state.append_default_value()
         self.last_observation_state.append_default_value()
+        self.observation_data.append_default_value()
+        self.last_observation_data.append_default_value()
         self._nodes.append(node)
         self._nodes_by_id[node._node_id] = node
         self.compiler.changed_since_compile = True
@@ -770,6 +791,8 @@ class Statechart(SubclassJSONSerializer):
             self.last_observation_state,
         ):
             state.data = state.data[kept_indices]
+        for observation_data in (self.observation_data, self.last_observation_data):
+            observation_data.keep_only(indices=kept_indices)
         for kept_node in kept_nodes:
             if kept_node.parent_node_index is not None:
                 kept_node.parent_node_index = new_index_of[kept_node.parent_node_index]
@@ -903,15 +926,39 @@ class Statechart(SubclassJSONSerializer):
             for change in changes:
                 change.run_callback()
         try:
-            self.state_history.append(
-                next_item=StateHistoryItem(
-                    tick_count=self.context.tick_count,
-                    life_cycle_state=self.life_cycle_state,
-                    observation_state=self.observation_state,
-                )
-            )
+            self.record_state(tick_count=self.context.tick_count)
         finally:
             self._end_if_cancelled()
+
+    def record_state(
+        self,
+        *,
+        tick_count: int,
+        cancelled_by: StatechartNode | None = None,
+        cancellation_error: Exception | None = None,
+    ) -> None:
+        """
+        Records the current state of every node in :attr:`state_history`, which tells
+        its observers.
+
+        :param tick_count: The number of ticks run by now.
+        :param cancelled_by: The node whose cancellation ends the statechart with this
+            state, None if it does not end it.
+        :param cancellation_error: The exception `cancelled_by` ends the statechart
+            with.
+        """
+        self.state_history.append(
+            next_item=StateHistoryItem(
+                tick_count=tick_count,
+                life_cycle_state=self.life_cycle_state,
+                observation_state=self.observation_state,
+                observation_data_changes=self.state_history.observation_data_changes(
+                    observation_data=self.observation_data
+                ),
+                cancelled_by=cancelled_by,
+                cancellation_error=cancellation_error,
+            )
+        )
 
     def _let_waiting_nodes_choose_their_child(self) -> None:
         """
@@ -1017,14 +1064,10 @@ class Statechart(SubclassJSONSerializer):
         for change in self._interrupt_unfinished_nodes(cancelling_node=cancelling_node):
             change.run_callback()
         try:
-            self.state_history.append(
-                next_item=StateHistoryItem(
-                    tick_count=self.context.tick_count,
-                    life_cycle_state=self.life_cycle_state,
-                    observation_state=self.observation_state,
-                    cancelled_by=cancelling_node,
-                    cancellation_error=cancelling_node.pending_exception,
-                )
+            self.record_state(
+                tick_count=self.context.tick_count,
+                cancelled_by=cancelling_node,
+                cancellation_error=cancelling_node.pending_exception,
             )
         finally:
             cancelling_node.raise_pending_exception()
