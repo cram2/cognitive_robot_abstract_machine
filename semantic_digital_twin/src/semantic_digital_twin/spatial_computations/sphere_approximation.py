@@ -9,7 +9,7 @@ from __future__ import annotations
 # %% Imports
 import math
 from dataclasses import asdict, dataclass
-from enum import Enum
+from enum import Enum, IntEnum
 from functools import cached_property
 
 import numpy as np
@@ -27,6 +27,7 @@ from semantic_digital_twin.spatial_computations.exceptions import (
     InvalidRadiusLimits,
     InvalidSphereCount,
     InvalidSurfacePointCount,
+    MeshPartsOverlap,
     ShapeEnclosesNoVolume,
 )
 from semantic_digital_twin.world_description.geometry import Shape, Sphere
@@ -295,7 +296,7 @@ class MeshSamples:
 
 # %% Loss
 @dataclass(kw_only=True)
-class LossTerm:
+class SphereApproximationLossTerm:
     """
     A part of :class:`SphereApproximationLoss`, with its gradient by the center and the
     radius of every sphere.
@@ -317,12 +318,14 @@ class LossTerm:
     The derivative of :attr:`value` by the radius of every sphere.
     """
 
-    def __add__(self, other: LossTerm) -> LossTerm:
+    def __add__(
+        self, other: SphereApproximationLossTerm
+    ) -> SphereApproximationLossTerm:
         """
         :param other: Another part of the same loss.
         :return: The sum of both parts, with the sum of their gradients.
         """
-        return LossTerm(
+        return SphereApproximationLossTerm(
             value=self.value + other.value,
             center_gradient=self.center_gradient + other.center_gradient,
             radius_gradient=self.radius_gradient + other.radius_gradient,
@@ -337,20 +340,20 @@ class LossTerm:
 
 
 @dataclass(kw_only=True)
-class ValuesAndSlopes:
+class ResidualPenalty:
     """
-    The values of a function of one argument at several arguments, with its derivative
-    at each.
+    The penalty a loss term puts on each of several residuals, with its derivative by
+    each residual.
     """
 
     values: npt.NDArray[np.float64]
     """
-    The value of the function at every argument.
+    The penalty of every residual.
     """
 
     slopes: npt.NDArray[np.float64]
     """
-    The derivative of the function at every argument.
+    The derivative of the penalty by every residual.
     """
 
 
@@ -421,7 +424,7 @@ class NearestSphere:
 
     def loss_term(
         self, *, value: float, sphere_distance_gradient: npt.NDArray[np.float64]
-    ) -> LossTerm:
+    ) -> SphereApproximationLossTerm:
         """
         :param value: A loss term that depends on the spheres only through the distance
             from every point to the surface of every sphere.
@@ -429,7 +432,7 @@ class NearestSphere:
             one point per row.
         :return: The loss term with its gradient by the centers and radii.
         """
-        return LossTerm(
+        return SphereApproximationLossTerm(
             value=value,
             center_gradient=-np.einsum(
                 "ps,psi->si",
@@ -490,7 +493,7 @@ class SphereApproximationLoss:
         )
         return float(loss.value), loss.flat_gradient
 
-    def _interior_term(self, *, sphere_set: SphereSet) -> LossTerm:
+    def _interior_term(self, *, sphere_set: SphereSet) -> SphereApproximationLossTerm:
         """
         :param sphere_set: The spheres to measure.
         :return: The weighted mean distance by which the interior samples lie outside
@@ -510,7 +513,7 @@ class SphereApproximationLoss:
             * interior.sphere_shares,
         )
 
-    def _surface_term(self, *, sphere_set: SphereSet) -> LossTerm:
+    def _surface_term(self, *, sphere_set: SphereSet) -> SphereApproximationLossTerm:
         """
         :param sphere_set: The spheres to measure.
         :return: The weighted means of how far the surface samples lie inside the
@@ -565,21 +568,23 @@ class SphereApproximationLoss:
                 * squared_quadric_residuals.mean()
             ),
             sphere_distance_gradient=sphere_distance_gradient,
-        ) + LossTerm(
+        ) + SphereApproximationLossTerm(
             value=0.0,
             center_gradient=-residual_gradient.T @ self.samples.surface_normals,
             radius_gradient=-residual_gradient.sum(axis=0),
         )
 
-    def _sphere_pair_term(self, *, sphere_set: SphereSet) -> LossTerm:
+    def _sphere_pair_term(
+        self, *, sphere_set: SphereSet
+    ) -> SphereApproximationLossTerm:
         """
         :param sphere_set: The spheres to measure.
         :return: The weighted means, over every ordered pair of different spheres, of
             the depth by which they overlap and of the squared depth by which the sphere
-            of a column lies inside the sphere of a row; zero for a single sphere.
+            of a row lies inside the sphere of a column; zero for a single sphere.
         """
         if self.sphere_count == 1:
-            return LossTerm(
+            return SphereApproximationLossTerm(
                 value=0.0, center_gradient=np.zeros((1, 3)), radius_gradient=np.zeros(1)
             )
         offsets = sphere_set.centers[:, None, :] - sphere_set.centers[None, :, :]
@@ -605,7 +610,7 @@ class SphereApproximationLoss:
             * containment.slopes
         )
         distance_gradient = -(overlap_gradient + containment_gradient)
-        return LossTerm(
+        return SphereApproximationLossTerm(
             value=(
                 self.weights.sphere_overlap * (pair_weights * overlap.values).sum()
                 + self.weights.sphere_containment
@@ -622,33 +627,50 @@ class SphereApproximationLoss:
             - containment_gradient.sum(axis=1),
         )
 
-    def _positive_part(self, *, values: npt.NDArray[np.float64]) -> ValuesAndSlopes:
+    def _positive_part(self, *, values: npt.NDArray[np.float64]) -> ResidualPenalty:
         """
         :param values: Any values.
         :return: The positive part of *values*, as a softplus when smoothed.
         """
         if self.smoothing == 0:
-            return ValuesAndSlopes(
+            return ResidualPenalty(
                 values=np.maximum(0, values), slopes=(values > 0).astype(np.float64)
             )
-        return ValuesAndSlopes(
+        return ResidualPenalty(
             values=np.maximum(0, values)
             + self.smoothing * np.log1p(np.exp(-np.abs(values) / self.smoothing)),
             slopes=scipy.special.expit(values / self.smoothing),
         )
 
-    def _absolute_value(self, *, values: npt.NDArray[np.float64]) -> ValuesAndSlopes:
+    def _absolute_value(self, *, values: npt.NDArray[np.float64]) -> ResidualPenalty:
         """
         :param values: Any values.
         :return: The absolute value of *values*, rounded near zero when smoothed.
         """
         if self.smoothing == 0:
-            return ValuesAndSlopes(values=np.abs(values), slopes=np.sign(values))
+            return ResidualPenalty(values=np.abs(values), slopes=np.sign(values))
         rounded = np.sqrt(values**2 + self.smoothing**2)
-        return ValuesAndSlopes(values=rounded - self.smoothing, slopes=values / rounded)
+        return ResidualPenalty(values=rounded - self.smoothing, slopes=values / rounded)
 
 
 # %% Approximation
+class RandomDraw(IntEnum):
+    """
+    The random draws of a fit, each from a stream of its own that depends only on
+    :attr:`SphereApproximation.seed`.
+    """
+
+    MESH_SAMPLES = 0
+    """
+    The points drawn inside and on the surface of the mesh.
+    """
+
+    INITIAL_SPHERES = 1
+    """
+    The centers and radii the optimisation starts from.
+    """
+
+
 @dataclass(kw_only=True)
 class SphereApproximation:
     """
@@ -734,9 +756,17 @@ class SphereApproximation:
     The seed of every random draw, so that the same inputs give the same spheres.
     """
 
+    part_overlap_tolerance: float = 1e-6
+    """
+    The fraction of the volume of the mesh that its closed parts may count more than
+    once before the mesh is rejected, which absorbs the rounding of their union.
+    """
+
     def __post_init__(self) -> None:
         """
         :raises ShapeEnclosesNoVolume: If the mesh of :attr:`shape` bounds no volume.
+        :raises MeshPartsOverlap: If closed parts of the mesh overlap by more than
+            :attr:`part_overlap_tolerance` of its volume.
         :raises InvalidSphereCount: If :attr:`sphere_count` spheres cannot be seeded on
             the interior samples.
         :raises InvalidRadiusLimits: If no positive, finite radius lies between
@@ -745,6 +775,10 @@ class SphereApproximation:
         """
         if not self.mesh.is_volume:
             raise ShapeEnclosesNoVolume(face_count=len(self.mesh.faces))
+        if self.part_overlap_volume > self.part_overlap_tolerance * self.mesh.volume:
+            raise MeshPartsOverlap(
+                overlap_volume=self.part_overlap_volume, mesh_volume=self.mesh.volume
+            )
         if (
             not 0 <= self.minimum_radius <= self.maximum_radius
             or self.maximum_radius == 0
@@ -781,11 +815,27 @@ class SphereApproximation:
         return min(max(unlimited_radius, self.minimum_radius), self.maximum_radius)
 
     @cached_property
-    def random_generator(self) -> np.random.Generator:
+    def part_overlap_volume(self) -> float:
         """
-        The source of randomness of every draw.
+        The volume that the outward-facing closed parts of the mesh count more than
+        once; zero for a mesh of one part. A cavity faces inward, so it is no such part.
         """
-        return np.random.default_rng(self.seed)
+        parts = [
+            part for part in self.mesh.split(only_watertight=False) if part.volume > 0
+        ]
+        if len(parts) < 2:
+            return 0.0
+        union = trimesh.boolean.union(parts, engine="manifold")
+        return sum(part.volume for part in parts) - union.volume
+
+    def random_generator(self, *, draw: RandomDraw) -> np.random.Generator:
+        """
+        :param draw: The draw to make.
+        :return: A generator that starts the stream of *draw* anew each time.
+        """
+        return np.random.default_rng(
+            np.random.SeedSequence(self.seed, spawn_key=(draw,))
+        )
 
     @cached_property
     def samples(self) -> MeshSamples:
@@ -796,7 +846,7 @@ class SphereApproximation:
             mesh=self.mesh,
             interior_point_count=self.interior_point_count,
             surface_point_count=self.surface_point_count,
-            random_generator=self.random_generator,
+            random_generator=self.random_generator(draw=RandomDraw.MESH_SAMPLES),
         )
 
     @cached_property
@@ -907,13 +957,12 @@ class SphereApproximation:
             distributed radii whose mean is :attr:`mean_radius` before they are
             limited to :attr:`minimum_radius` and :attr:`maximum_radius`.
         """
+        random_generator = self.random_generator(draw=RandomDraw.INITIAL_SPHERES)
         points = self.samples.interior_points
         centers = points[
-            self.random_generator.choice(
-                len(points), size=self.sphere_count, replace=False
-            )
+            random_generator.choice(len(points), size=self.sphere_count, replace=False)
         ].copy()
-        radii = self.random_generator.lognormal(
+        radii = random_generator.lognormal(
             mean=math.log(self.mean_radius) - self.initial_radius_spread**2 / 2,
             sigma=self.initial_radius_spread,
             size=self.sphere_count,
