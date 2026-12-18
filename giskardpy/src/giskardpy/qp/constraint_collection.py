@@ -30,6 +30,11 @@ from giskardpy.qp.enforcement_strategy import (
     IntegralStrategy,
     VelocityStrategy,
 )
+from giskardpy.qp.terminal_state_prediction_strategy import (
+    CoupledState,
+    TerminalStatePredictionConstraint,
+    TerminalStatePredictionStrategy,
+)
 
 if TYPE_CHECKING:
     from giskardpy.motion_statechart.graph_node import MotionStatechartNode
@@ -207,6 +212,53 @@ class ConstraintCollection:
             enforcement_strategy=IntegralStrategy,
         )
         self.add_constraint(constraint=constraint)
+
+    def add_terminal_state_prediction_constraint(
+        self,
+        *,
+        state_velocity: sm.SymbolicScalar,
+        state_variable: sm.FloatVariable,
+        goal_value: float,
+        quadratic_weight: sm.ScalarData,
+        cruise_velocity: sm.ScalarData,
+        name: str | None = None,
+        prediction_duration: float | None = None,
+        coupled_states: list[CoupledState] | None = None,
+    ) -> TerminalStatePredictionConstraint:
+        """
+        Add a constraint that drives the value a scalar state is predicted to reach at
+        the end of a prediction window toward ``goal_value``, for example a fill level
+        reached by tilting a cup or turning a valve.
+
+        :param state_velocity: Symbolic state rate at the current operating point; its
+            jacobian w.r.t. the joint variables drives the prediction.
+        :param state_variable: Symbolic current state, the position variable of a
+            passive degree of freedom.
+        :param goal_value: Target state value at the end of the prediction window.
+        :param quadratic_weight: How expensive it is to violate the constraint.
+        :param cruise_velocity: The rate the state is driven at; it caps the bound and
+            scales the weight.
+        :param name: Name of the constraint, required if a node adds more than one.
+        :param prediction_duration: Length of the prediction window in seconds; the
+            control horizon if not given.
+        :param coupled_states: Passive states the rate depends on that keep evolving
+            while the joints are held; none if not given.
+        :return: The constraint added.
+        """
+        constraint = TerminalStatePredictionConstraint(
+            name=name,
+            expression=state_velocity,
+            cruise_velocity=cruise_velocity,
+            velocity_scale=cruise_velocity,
+            quadratic_weight=quadratic_weight,
+            enforcement_strategy=TerminalStatePredictionStrategy,
+            state_variable=state_variable,
+            goal_value=goal_value,
+            prediction_duration=prediction_duration,
+            coupled_states=list(coupled_states or []),
+        )
+        self.add_constraint(constraint=constraint)
+        return constraint
 
     def add_inequality_constraint(
         self,
