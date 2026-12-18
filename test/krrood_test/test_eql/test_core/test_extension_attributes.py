@@ -9,7 +9,7 @@ import pytest
 
 from krrood.entity_query_language.core.mapped_variable import (
     Attribute,
-    Conversion,
+    DerivedAssociationValue,
     TakenRole,
 )
 from krrood.entity_query_language.factories import entity, variable
@@ -47,14 +47,14 @@ def test_a_field_of_a_derived_association_selects_by_its_derived_value(grasp_ste
     assert entity(step).where(step.gripper.is_mounted_high).tolist() == [grasp_steps[1]]
 
 
-def test_a_field_of_a_derived_association_is_read_through_its_alternative_constructor(
+def test_a_field_of_a_derived_association_is_read_through_the_association(
     grasp_steps,
 ):
     step = variable(GraspStep, domain=grasp_steps)
     is_mounted_high = step.gripper.is_mounted_high
 
-    assert isinstance(is_mounted_high._child_, Conversion)
-    assert is_mounted_high._child_._conversion_ == GripperFeatures.from_instance
+    assert isinstance(is_mounted_high._child_, DerivedAssociationValue)
+    assert is_mounted_high._child_._type_ is GripperFeatures
     assert is_mounted_high._type_ is bool
 
 
