@@ -152,7 +152,7 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
         probabilities = np.random.uniform(0.0, 1.0, amount)
         density_at_lower = self.intercept + self.slope * self.lower
         mass = probabilities * self.normalizing_constant
-        root = np.sqrt(density_at_lower**2 + 2 * self.slope * mass)
+        root = np.sqrt(np.maximum(density_at_lower**2 + 2 * self.slope * mass, 0.0))
         with np.errstate(divide="ignore", invalid="ignore"):
             offset = np.where(mass > 0, 2 * mass / (density_at_lower + root), 0.0)
         return (self.lower + offset).reshape(-1, 1)

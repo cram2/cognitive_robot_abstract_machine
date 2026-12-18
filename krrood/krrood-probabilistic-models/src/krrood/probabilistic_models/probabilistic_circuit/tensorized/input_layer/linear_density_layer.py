@@ -231,7 +231,7 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
         mass = (
             np.random.uniform(0.0, 1.0, len(nodes)) * self.normalizing_constant[nodes]
         )
-        root = np.sqrt(density_at_lower**2 + 2 * slope * mass)
+        root = np.sqrt(np.maximum(density_at_lower**2 + 2 * slope * mass, 0.0))
         with np.errstate(divide="ignore", invalid="ignore"):
             return lower + np.where(mass > 0, 2 * mass / (density_at_lower + root), 0.0)
 
