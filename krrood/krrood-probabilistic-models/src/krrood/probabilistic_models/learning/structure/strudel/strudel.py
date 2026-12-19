@@ -572,6 +572,26 @@ class StructuredDeterministicCircuit:
                     sum_unit.index, child.index, float(log_weight)
                 )
 
+    def fit(self, *, states: DistinctStates, pseudocount: float) -> Flows:
+        """
+        Estimate the parameters of the circuit from rows, as :meth:`estimate_parameters`
+        does.
+
+        :param states: The distinct rows.
+        :param pseudocount: The count added to every edge.
+        :return: The flows of the rows the parameters were estimated from.
+        """
+        result = self.flows(states=states)
+        self.estimate_parameters(flows=result, pseudocount=pseudocount)
+        return result
+
+    def mean_log_likelihood(self, *, states: DistinctStates) -> float:
+        """
+        :param states: The distinct rows.
+        :return: The mean log-likelihood of the rows under the circuit.
+        """
+        return self.flows(states=states).log_likelihood() / states.number_of_rows
+
     # %% splitting
 
     def split_variables(self, *, edge: SumEdge) -> list[int]:
@@ -961,9 +981,7 @@ class Strudel(StateDiscretization):
                 column=split.column,
                 copy_depth=self.copy_depth,
             )
-        result.estimate_parameters(
-            flows=result.flows(states=states), pseudocount=self.pseudocount
-        )
+        result.fit(states=states, pseudocount=self.pseudocount)
         return result
 
     def fitted_flows(
@@ -984,12 +1002,8 @@ class Strudel(StateDiscretization):
         :param scores: Extended by the mean log-likelihood of the validation rows.
         :return: The flows of the training rows the parameters were estimated from.
         """
-        result = circuit.flows(states=states)
-        circuit.estimate_parameters(flows=result, pseudocount=self.pseudocount)
-        scores.append(
-            circuit.flows(states=validation_states).log_likelihood()
-            / validation_states.number_of_rows
-        )
+        result = circuit.fit(states=states, pseudocount=self.pseudocount)
+        scores.append(circuit.mean_log_likelihood(states=validation_states))
         return result
 
     @staticmethod

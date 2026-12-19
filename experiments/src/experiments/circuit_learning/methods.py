@@ -111,6 +111,9 @@ from krrood.probabilistic_models.learning.structure.mutual_information import (
     MutualInformationEstimator,
 )
 from krrood.probabilistic_models.learning.structure.strudel.strudel import Strudel
+from krrood.probabilistic_models.learning.structure.learn_probabilistic_sentential_decision_diagram.learn_probabilistic_sentential_decision_diagram import (
+    LearnProbabilisticSententialDecisionDiagram,
+)
 from krrood.probabilistic_models.learning.structure.cutset_network.cutset_network import (
     CutsetNetworkLearning,
     MixtureOfCutsetNetworks,
@@ -194,6 +197,7 @@ class LearningMethod(StrEnum):
         "RAT-SPN, gradient descent with probabilistic dropout"
     )
     STRUDEL = "Strudel"
+    LEARN_PROBABILISTIC_SENTENTIAL_DECISION_DIAGRAM = "LearnPSDD"
     JOINT_PROBABILITY_TREE_BAGGING = f"{JOINT_PROBABILITY_TREE}, {EnsembleKind.BAGGING}"
     JOINT_PROBABILITY_TREE_BOOSTING = (
         f"{JOINT_PROBABILITY_TREE}, {EnsembleKind.BOOSTING}"
@@ -1568,6 +1572,48 @@ class StrudelByValidation(BenchmarkMethod):
         return LearnedCircuit(circuit=setting.placed(circuit=run.circuit), history=None)
 
 
+# %% LearnPSDD
+
+
+@dataclass(kw_only=True)
+class LearnProbabilisticSententialDecisionDiagramByValidation(BenchmarkMethod):
+    """
+    One probabilistic sentential decision diagram learned by LearnPSDD
+    :cite:`liang2017learning`, the circuit after the operation with the best validation
+    log-likelihood.
+    """
+
+    search: LearnProbabilisticSententialDecisionDiagram = field(
+        default_factory=LearnProbabilisticSententialDecisionDiagram
+    )
+    """
+    The search, whose time limit the training context sets.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.LEARN_PROBABILISTIC_SENTENTIAL_DECISION_DIAGRAM
+
+    def settings(self) -> list[ComputationSetting]:
+        return [ComputationSetting.host()]
+
+    def learn(
+        self,
+        *,
+        dataset: BenchmarkDataset,
+        setting: ComputationSetting,
+        context: TrainingContext,
+    ) -> LearnedCircuit:
+        run = dataclasses.replace(
+            self.search, maximum_duration=context.convergence.maximum_duration
+        ).learn(
+            variables=dataset.variables,
+            data=dataset.encoded(frame=dataset.train),
+            validation_data=dataset.encoded(frame=dataset.validation),
+        )
+        return LearnedCircuit(circuit=setting.placed(circuit=run.circuit), history=None)
+
+
 # %% cutset networks
 
 
@@ -2157,6 +2203,7 @@ class BenchmarkMethods:
             RegularizedHiddenChowLiuTree(),
             RandomTensorizedSumProductNetworkByProbabilisticDropout(),
             StrudelByValidation(),
+            LearnProbabilisticSententialDecisionDiagramByValidation(),
             CutsetNetworkByStoppedSplitting(),
             CutsetNetworkByReducedErrorPruning(),
             MixtureOfCutsetNetworksByExpectationMaximization(),

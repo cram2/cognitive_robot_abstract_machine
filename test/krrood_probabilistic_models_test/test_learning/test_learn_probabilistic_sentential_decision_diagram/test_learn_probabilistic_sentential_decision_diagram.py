@@ -1,0 +1,548 @@
+"""
+Tests of LearnPSDD: the split and clone operations of probabilistic sentential decision
+diagrams, the simulation of their effect, and the greedy search.
+"""
+
+from __future__ import annotations
+
+# %% imports
+from dataclasses import dataclass
+from datetime import timedelta
+
+import numpy as np
+import pytest
+from sortedcontainers import SortedSet
+
+from krrood.probabilistic_models.learning.structure.exceptions import (
+    NoRowsToFitError,
+)
+from krrood.probabilistic_models.learning.structure.learn_probabilistic_sentential_decision_diagram.learn_probabilistic_sentential_decision_diagram import (
+    LearnProbabilisticSententialDecisionDiagram,
+    OperationQueue,
+)
+from krrood.probabilistic_models.learning.structure.learn_probabilistic_sentential_decision_diagram.probabilistic_sentential_decision_diagram import (
+    Clone,
+    Operation,
+    ProbabilisticSententialDecisionDiagram,
+    Split,
+)
+from krrood.probabilistic_models.learning.structure.strudel.strudel import (
+    DistinctStates,
+)
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
+    ProductUnit,
+)
+from ..test_hidden_chow_liu_tree.dependent_bits import DependentBits
+from ..test_strudel.test_strudel import assert_valid_deterministic_circuit, layered
+
+
+@dataclass(kw_only=True)
+class TrainingRows:
+    """
+    Training rows and the variables of their columns.
+    """
+
+    variables: SortedSet
+    """
+    The variables, one per column.
+    """
+
+    data: np.ndarray
+    """
+    The rows.
+    """
+
+
+@pytest.fixture
+def bits() -> DependentBits:
+    """
+    Six binary variables in three pairs that copy each other.
+    """
+    return DependentBits()
+
+
+@pytest.fixture
+def training_bits(bits) -> TrainingRows:
+    """
+    The rows of the bits.
+    """
+    return TrainingRows(variables=bits.variables, data=bits.rows())
+
+
+@pytest.fixture
+def validation_bits() -> DependentBits:
+    """
+    Validation rows of the same distribution.
+    """
+    return DependentBits(seed=1, number_of_rows=200)
+
+
+def learner(*, copy_depth: int = 3) -> LearnProbabilisticSententialDecisionDiagram:
+    """
+    :param copy_depth: The levels of decision nodes an operation copies.
+    :return: LearnPSDD with that copy depth.
+    """
+    return LearnProbabilisticSententialDecisionDiagram(copy_depth=copy_depth)
+
+
+def distinct_states(
+    *, learn: LearnProbabilisticSententialDecisionDiagram, training: TrainingRows
+) -> DistinctStates:
+    """
+    :return: The distinct training rows.
+    """
+    return DistinctStates.from_states(
+        states=learn.states_of_rows(
+            variable_states=learn.variable_states_of_training_rows(
+                variables=training.variables, data=training.data
+            ),
+            data=training.data,
+        )
+    )
+
+
+def initial_diagram(
+    *, learn: LearnProbabilisticSententialDecisionDiagram, training: TrainingRows
+) -> ProbabilisticSententialDecisionDiagram:
+    """
+    :return: The fully factorized diagram over the vtree of the training rows.
+    """
+    return learn.initial_diagram(
+        vtree=learn.vtree_induction.vtree(
+            mutual_information=learn.mutual_information.estimate(
+                variables=training.variables, data=training.data
+            )
+        ),
+        variable_states=learn.variable_states_of_training_rows(
+            variables=training.variables, data=training.data
+        ),
+    )
+
+
+def candidates(
+    *,
+    learn: LearnProbabilisticSententialDecisionDiagram,
+    diagram: ProbabilisticSententialDecisionDiagram,
+    states: DistinctStates,
+    operation_type: type[Operation],
+) -> list[Operation]:
+    """
+    :return: The best operation of the type for every unit that has one.
+    """
+    queue = OperationQueue(maximum_clone_parents=learn.maximum_clone_parents)
+    flows = diagram.structure.fit(states=states, pseudocount=learn.pseudocount)
+    queue.update(diagram=diagram, flows=flows, states=states)
+    return [
+        scored.operation
+        for (kind, _), scored in sorted(
+            queue.candidates.items(), key=lambda item: item[0][1]
+        )
+        if kind is operation_type
+    ]
+
+
+def grown_diagram(
+    *,
+    learn: LearnProbabilisticSententialDecisionDiagram,
+    training: TrainingRows,
+    number_of_splits: int,
+) -> ProbabilisticSententialDecisionDiagram:
+    """
+    :return: The initial diagram after the first candidate split, taken again and again.
+    """
+    diagram = initial_diagram(learn=learn, training=training)
+    states = distinct_states(learn=learn, training=training)
+    for _ in range(number_of_splits):
+        [first, *_] = candidates(
+            learn=learn, diagram=diagram, states=states, operation_type=Split
+        )
+        first.execute(diagram=diagram)
+    return diagram
+
+
+def shared_diagram(
+    *,
+    learn: LearnProbabilisticSententialDecisionDiagram,
+    training: TrainingRows,
+    copy_depth: int,
+) -> ProbabilisticSententialDecisionDiagram:
+    """
+    :return: The initial diagram after a minimal split of the root's element, whose
+        constrained copies of the prime share the decision nodes below that do not hold
+        the variable split on, operating at the copy depth from then on.
+    """
+    result = initial_diagram(learn=learn, training=training)
+    states = distinct_states(learn=learn, training=training)
+    [root_split] = [
+        split
+        for split in candidates(
+            learn=learn, diagram=result, states=states, operation_type=Split
+        )
+        if split.decision_node == result.root.index
+    ]
+    root_split.execute(diagram=result)
+    result.copy_depth = copy_depth
+    return result
+
+
+def training_log_likelihood(
+    *,
+    diagram: ProbabilisticSententialDecisionDiagram,
+    states: DistinctStates,
+    pseudocount: float,
+) -> float:
+    """
+    :return: The summed log-likelihood of the rows, the parameters estimated from them.
+    """
+    return diagram.structure.fit(
+        states=states, pseudocount=pseudocount
+    ).log_likelihood()
+
+
+def assert_effect_is_exact(
+    *,
+    learn: LearnProbabilisticSententialDecisionDiagram,
+    diagram: ProbabilisticSententialDecisionDiagram,
+    states: DistinctStates,
+    operation: Operation,
+) -> None:
+    """
+    Assert that the simulated effect of the operation is the change its execution makes.
+    """
+    flows = diagram.structure.fit(states=states, pseudocount=learn.pseudocount)
+    effect = operation.effect(diagram=diagram, flows=flows, states=states)
+    log_likelihood_before = flows.log_likelihood()
+    size_before = diagram.size()
+
+    operation.execute(diagram=diagram)
+
+    assert diagram.size() - size_before == effect.size_increase
+    assert training_log_likelihood(
+        diagram=diagram, states=states, pseudocount=learn.pseudocount
+    ) - log_likelihood_before == pytest.approx(effect.log_likelihood_gain, abs=1e-8)
+
+
+def assert_elements_have_one_decision_node(
+    *, diagram: ProbabilisticSententialDecisionDiagram
+) -> None:
+    """
+    Assert that every element is a child of exactly one decision node.
+    """
+    graph = diagram.structure.circuit.graph
+    for index in graph.node_indices():
+        if isinstance(graph[index], ProductUnit):
+            assert graph.in_degree(index) == 1
+
+
+# %% initial diagram
+
+
+def test_initial_diagram_is_the_fully_factorized_distribution(bits, training_bits):
+    """
+    Before any operation the diagram multiplies the smoothed frequencies of the states
+    of every variable.
+    """
+    learn = learner()
+    diagram = initial_diagram(learn=learn, training=training_bits)
+    states = distinct_states(learn=learn, training=training_bits)
+    rows = bits.rows()
+
+    log_likelihood = training_log_likelihood(
+        diagram=diagram, states=states, pseudocount=learn.pseudocount
+    )
+
+    expected = 0.0
+    for column in range(rows.shape[1]):
+        counts = np.bincount(rows[:, column].astype(int), minlength=2)
+        expected += float((counts * np.log((counts + 1) / (len(rows) + 2))).sum())
+    assert log_likelihood == pytest.approx(expected)
+
+
+def test_initial_diagram_is_normalized_for_its_vtree(bits, training_bits):
+    """
+    Every element multiplies a prime over the left variables of its decision node's
+    vtree node and a sub over the right ones.
+    """
+    learn = learner()
+    diagram = initial_diagram(learn=learn, training=training_bits)
+    supports = diagram.structure.supports
+    graph = diagram.structure.circuit.graph
+
+    elements = [
+        graph[index]
+        for index in graph.node_indices()
+        if isinstance(graph[index], ProductUnit)
+    ]
+
+    assert len(elements) == bits.number_of_variables - 1
+    for element in elements:
+        vtree = diagram.vtree_of_columns[supports[element.index].scope]
+        prime, sub = diagram.prime_and_sub(element=element)
+        assert supports[prime.index].scope == vtree.left.columns
+        assert supports[sub.index].scope == vtree.right.columns
+    assert_valid_deterministic_circuit(
+        circuit=layered(circuit=diagram.structure), bits=bits
+    )
+
+
+# %% split
+
+
+@pytest.mark.parametrize("copy_depth", [0, 1, 3])
+def test_split_keeps_the_diagram_valid(bits, training_bits, copy_depth):
+    """
+    Splits keep the diagram decomposable, deterministic and normalized, and every
+    element a child of one decision node.
+    """
+    learn = learner(copy_depth=copy_depth)
+
+    diagram = grown_diagram(learn=learn, training=training_bits, number_of_splits=4)
+
+    assert_valid_deterministic_circuit(
+        circuit=layered(circuit=diagram.structure), bits=bits
+    )
+    assert_elements_have_one_decision_node(diagram=diagram)
+
+
+def test_split_adds_one_element_per_state_of_the_variable(bits, training_bits):
+    """
+    A split replaces the element by one element per state the prime allows, each prime
+    allowing only its state.
+    """
+    learn = learner(copy_depth=0)
+    diagram = initial_diagram(learn=learn, training=training_bits)
+    states = distinct_states(learn=learn, training=training_bits)
+    [split, *_] = candidates(
+        learn=learn, diagram=diagram, states=states, operation_type=Split
+    )
+    decision_node = diagram.unit(index=split.decision_node)
+
+    split.execute(diagram=diagram)
+
+    primes = [
+        diagram.prime_and_sub(element=element)[0]
+        for element in decision_node.subcircuits
+    ]
+    assert sorted(
+        diagram.structure.supports[prime.index].possible_states(
+            column=split.column, number_of_states=2
+        )
+        for prime in primes
+    ) == [[0], [1]]
+
+
+@pytest.mark.parametrize("copy_depth", [0, 1, 3])
+def test_simulated_split_is_the_change_its_execution_makes(
+    bits, training_bits, copy_depth
+):
+    """
+    The simulated gain in log-likelihood and the simulated size added are those of the
+    executed split, for every element's best split.
+    """
+    learn = learner(copy_depth=copy_depth)
+    states = distinct_states(learn=learn, training=training_bits)
+    reference = grown_diagram(learn=learn, training=training_bits, number_of_splits=2)
+    splits = candidates(
+        learn=learn, diagram=reference, states=states, operation_type=Split
+    )
+
+    assert splits
+    for split in splits:
+        diagram = grown_diagram(learn=learn, training=training_bits, number_of_splits=2)
+        assert_effect_is_exact(
+            learn=learn, diagram=diagram, states=states, operation=split
+        )
+
+
+@pytest.mark.parametrize("copy_depth", [0, 3])
+def test_simulated_split_over_many_states_is_the_change_its_execution_makes(
+    mixed_rows, mixed_variables, copy_depth
+):
+    """
+    Over a continuous variable cut into intervals the simulated effect of every
+    element's best split is that of the executed split, which makes one element per
+    interval.
+    """
+    learn = LearnProbabilisticSententialDecisionDiagram(
+        number_of_intervals=6, copy_depth=copy_depth
+    )
+    training = TrainingRows(variables=mixed_variables, data=mixed_rows[:800])
+    states = distinct_states(learn=learn, training=training)
+    splits = candidates(
+        learn=learn,
+        diagram=initial_diagram(learn=learn, training=training),
+        states=states,
+        operation_type=Split,
+    )
+
+    assert splits
+    for split in splits:
+        assert_effect_is_exact(
+            learn=learn,
+            diagram=initial_diagram(learn=learn, training=training),
+            states=states,
+            operation=split,
+        )
+
+
+# %% clone
+
+
+@pytest.mark.parametrize("copy_depth", [0, 1, 3])
+def test_simulated_clone_is_the_change_its_execution_makes(
+    bits, training_bits, copy_depth
+):
+    """
+    The simulated gain in log-likelihood and the simulated size added are those of the
+    executed clone, for every decision node's best clone.
+    """
+    learn = learner(copy_depth=0)
+    states = distinct_states(learn=learn, training=training_bits)
+    reference = shared_diagram(
+        learn=learn, training=training_bits, copy_depth=copy_depth
+    )
+    clones = candidates(
+        learn=learn, diagram=reference, states=states, operation_type=Clone
+    )
+
+    assert clones
+    for clone in clones:
+        diagram = shared_diagram(
+            learn=learn, training=training_bits, copy_depth=copy_depth
+        )
+        assert_effect_is_exact(
+            learn=learn, diagram=diagram, states=states, operation=clone
+        )
+
+
+def test_clone_redirects_only_the_chosen_parents(bits, training_bits):
+    """
+    After a clone the redirected parents have the copy as a factor and the other parents
+    keep the original, and the diagram stays valid.
+    """
+    learn = learner(copy_depth=0)
+    states = distinct_states(learn=learn, training=training_bits)
+    diagram = shared_diagram(learn=learn, training=training_bits, copy_depth=0)
+    [clone, *_] = candidates(
+        learn=learn, diagram=diagram, states=states, operation_type=Clone
+    )
+    original = diagram.unit(index=clone.decision_node)
+    kept = [parent for parent in original.parents if parent.index not in clone.parents]
+
+    clone.execute(diagram=diagram)
+
+    assert sorted(parent.index for parent in original.parents) == sorted(
+        parent.index for parent in kept
+    )
+    for parent in clone.parents:
+        assert original not in diagram.unit(index=parent).subcircuits
+    assert_valid_deterministic_circuit(
+        circuit=layered(circuit=diagram.structure), bits=bits
+    )
+    assert_elements_have_one_decision_node(diagram=diagram)
+
+
+# %% search
+
+
+def test_learned_circuit_is_valid_and_deterministic(bits, validation_bits):
+    """
+    The learned circuit is decomposable, deterministic and normalized.
+    """
+    run = LearnProbabilisticSententialDecisionDiagram(maximum_operations=15).learn(
+        variables=bits.variables,
+        data=bits.rows(),
+        validation_data=validation_bits.rows(),
+    )
+
+    assert_valid_deterministic_circuit(circuit=run.circuit, bits=bits)
+
+
+def test_learned_circuit_has_the_best_validation_log_likelihood(bits, validation_bits):
+    """
+    The learned circuit is the one with the best validation log-likelihood of the
+    search, not necessarily the last one.
+    """
+    run = LearnProbabilisticSententialDecisionDiagram(maximum_operations=30).learn(
+        variables=bits.variables,
+        data=bits.rows(),
+        validation_data=validation_bits.rows(),
+    )
+
+    log_likelihood = run.circuit.log_likelihood(events=validation_bits.rows()).mean()
+    assert log_likelihood == pytest.approx(max(run.mean_validation_log_likelihoods))
+    assert (
+        max(run.mean_validation_log_likelihoods)
+        > run.mean_validation_log_likelihoods[0]
+    )
+
+
+def test_search_makes_at_most_the_maximum_operations(bits, validation_bits):
+    """
+    The search stops after the most operations it may make.
+    """
+    run = LearnProbabilisticSententialDecisionDiagram(
+        maximum_operations=3, validation_tolerance=-1.0
+    ).learn(
+        variables=bits.variables,
+        data=bits.rows(),
+        validation_data=validation_bits.rows(),
+    )
+
+    assert len(run.mean_validation_log_likelihoods) == 3 + 1
+
+
+def test_search_makes_no_operation_once_its_time_has_passed(bits, validation_bits):
+    """
+    With no time to search, the learned circuit is the fully factorized one.
+    """
+    run = LearnProbabilisticSententialDecisionDiagram(
+        maximum_duration=timedelta()
+    ).learn(
+        variables=bits.variables,
+        data=bits.rows(),
+        validation_data=validation_bits.rows(),
+    )
+
+    assert len(run.mean_validation_log_likelihoods) == 1
+
+
+def test_learning_without_validation_rows_is_refused(bits):
+    """
+    The search needs validation rows to stop.
+    """
+    with pytest.raises(NoRowsToFitError):
+        LearnProbabilisticSententialDecisionDiagram().learn(
+            variables=bits.variables, data=bits.rows(), validation_data=bits.rows()[:0]
+        )
+
+
+def test_learned_circuit_over_mixed_variables_is_a_deterministic_density(
+    mixed_rows, mixed_variables
+):
+    """
+    Over a continuous variable and a bit, the learned circuit is decomposable,
+    deterministic and integrates to one, being constant within every interval.
+    """
+    learn = LearnProbabilisticSententialDecisionDiagram(
+        number_of_intervals=8, maximum_operations=10
+    )
+
+    run = learn.learn(
+        variables=mixed_variables,
+        data=mixed_rows[:800],
+        validation_data=mixed_rows[800:],
+    )
+
+    [intervals, _] = learn.variable_states_of_training_rows(
+        variables=mixed_variables, data=mixed_rows[:800]
+    )
+    midpoints = (intervals.bounds[1:] + intervals.bounds[:-1]) / 2
+    widths = np.diff(intervals.bounds)
+    total = 0.0
+    for value in [0, 1]:
+        rows = np.stack([midpoints, np.full(len(midpoints), value)], axis=1)
+        total += float((np.exp(run.circuit.log_likelihood(events=rows)) * widths).sum())
+    assert run.circuit.is_decomposable()
+    assert run.circuit.is_deterministic()
+    assert total == pytest.approx(1.0)
