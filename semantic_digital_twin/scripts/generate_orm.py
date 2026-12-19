@@ -36,8 +36,27 @@ from semantic_digital_twin.semantic_annotations.position_descriptions import (
 from semantic_digital_twin.spatial_computations.forward_kinematics import (
     ForwardKinematicsManager,
 )
+from semantic_digital_twin.collision_checking.collision_sphere_fitting import (
+    BodySphereFitter,
+    BodySphereHistory,
+    SphereEditor,
+    SphereFit,
+    SphereFitAccuracy,
+    SphereFitOptions,
+)
 from semantic_digital_twin.testing import StateChangeCounter
 from semantic_digital_twin.spatial_computations.raytracer import RayTracer
+from semantic_digital_twin.spatial_computations.sphere_approximation import (
+    SphereApproximationLossTerm,
+    MeshSamples,
+    NearestSphere,
+    SphereApproximation,
+    SphereApproximationLoss,
+    SphereApproximationLossWeights,
+    SphereApproximationQuality,
+    SphereSet,
+    ResidualPenalty,
+)
 from semantic_digital_twin.world import (
     ResetStateContextManager,
     WorldEntityRebinding,
@@ -56,6 +75,21 @@ ignore_classes = {
     ForwardKinematicsManager,
     RayTracer,
     MeshFileStorage,
+    SphereApproximationLossTerm,
+    MeshSamples,
+    NearestSphere,
+    SphereApproximation,
+    SphereApproximationLoss,
+    SphereApproximationLossWeights,
+    SphereApproximationQuality,
+    SphereSet,
+    ResidualPenalty,
+    BodySphereFitter,
+    BodySphereHistory,
+    SphereEditor,
+    SphereFit,
+    SphereFitAccuracy,
+    SphereFitOptions,
     semantic_digital_twin.adapters.procthor.procthor_resolver.ProcthorResolver,
     SemanticDirection,
     # What a USD parser builds while it reads a stage, not something a world stores.
