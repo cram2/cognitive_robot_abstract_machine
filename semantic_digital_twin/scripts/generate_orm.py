@@ -30,6 +30,9 @@ from krrood.ormatic.ormatic import ORMatic
 from krrood.utils import recursive_subclasses
 import semantic_digital_twin.reasoning.predicates
 import semantic_digital_twin.reasoning.world_rdr.rules
+from semantic_digital_twin.semantic_annotations.mixins import (
+    PlanarFreeSpaceSpecification,
+)
 from semantic_digital_twin.semantic_annotations.position_descriptions import (
     SemanticDirection,
 )
@@ -58,6 +61,8 @@ ignore_classes = {
     MeshFileStorage,
     semantic_digital_twin.adapters.procthor.procthor_resolver.ProcthorResolver,
     SemanticDirection,
+    # The key a world caches a free space under, not something a world stores.
+    PlanarFreeSpaceSpecification,
     # What a USD parser builds while it reads a stage, not something a world stores.
     USDComponent,
     USDJointedLinks,
