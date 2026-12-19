@@ -278,10 +278,9 @@ class DeformableCable(SemanticAnnotation):
         """
         Add a cable to a world, laid along a polyline with nodes spaced evenly along it.
 
-        Every node body shows a sphere of the cable's radius and, but for the last, a
-        cylinder as long as the segment after it; the bodies have no collision shapes,
-        and a rigid body simulation carries their weight, as they move only with the
-        cable.
+        Each node body shows a sphere of the cable's radius and, but the last, a
+        cylinder as long as the next segment. The bodies have no collision shapes and
+        move only with the cable; a rigid body simulation carries their weight.
 
         :param world: The world to add the cable to.
         :param name: The name of the cable.
