@@ -306,14 +306,24 @@ class SimulatedCopies:
     the index of the unit.
     """
 
+    log_likelihoods_of_originals: dict[int, float] = field(default_factory=dict)
+    """
+    The log-likelihood contribution of the rows at every copied unit looked up so far,
+    by the index of the unit.
+    """
+
     def counts_of_original(self, *, original: SumUnit) -> list[int]:
         """
         :param original: A copied unit.
         :return: The number of rows flowing to every child of it, in their order.
         """
         if original.index not in self.counts_of_originals:
-            self.counts_of_originals[original.index] = self.diagram.counts_of_children(
+            counts = self.diagram.counts_of_children(
                 sum_unit=original, flows=self.flows
+            )
+            self.counts_of_originals[original.index] = counts
+            self.log_likelihoods_of_originals[original.index] = (
+                self.diagram.log_likelihood_of_counts(counts=counts)
             )
         return self.counts_of_originals[original.index]
 
@@ -370,9 +380,9 @@ class SimulatedCopies:
             for child, count in zip(copy.children, counts):
                 remaining[child.position] -= count
         for index, remaining in moved.items():
-            result -= self.diagram.log_likelihood_of_counts(
-                counts=self.counts_of_originals[index]
-            ) - self.diagram.log_likelihood_of_counts(counts=remaining)
+            result -= self.log_likelihoods_of_originals[
+                index
+            ] - self.diagram.log_likelihood_of_counts(counts=remaining)
         return result
 
 
@@ -453,6 +463,7 @@ class CloneSimulation:
             new_edges=self.structure.new_edges,
             new_references=self.structure.new_references,
             counts_of_originals=self.structure.counts_of_originals,
+            log_likelihoods_of_originals=self.structure.log_likelihoods_of_originals,
         )
         for parent in parents:
             simulated.add_counts(counts=self.counts_of_parents[parent])
