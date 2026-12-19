@@ -125,6 +125,18 @@ class OperationQueue:
     index.
     """
 
+    deadline: float | None = None
+    """
+    The value of :func:`time.perf_counter` after which no further operation is
+    simulated, no limit if ``None``.
+    """
+
+    def is_out_of_time(self) -> bool:
+        """
+        :return: Whether the :attr:`deadline` has passed.
+        """
+        return self.deadline is not None and time.perf_counter() >= self.deadline
+
     def update(
         self,
         *,
@@ -134,7 +146,8 @@ class OperationQueue:
     ) -> None:
         """
         Simulate the candidates of every decision node whose children, rows or parents
-        changed since the last update, and forget those of removed units.
+        changed since the last update, until the :attr:`deadline`, and forget those of
+        removed units.
 
         :param diagram: The diagram.
         :param flows: The flows of the training rows through it.
@@ -153,9 +166,14 @@ class OperationQueue:
                 ),
                 parents=tuple(sorted(parent.index for parent in unit.parents)),
             )
+        simulated = {}
         for index, signature in signatures.items():
             if self.signatures.get(index) == signature:
+                simulated[index] = signature
                 continue
+            if self.is_out_of_time():
+                continue
+            simulated[index] = signature
             decision_node = graph[index]
             for element in decision_node.subcircuits:
                 self.store(
@@ -177,7 +195,7 @@ class OperationQueue:
                     states=states,
                 ),
             )
-        self.signatures = signatures
+        self.signatures = simulated
         self.candidates = {
             key: scored
             for key, scored in self.candidates.items()
@@ -265,8 +283,8 @@ class OperationQueue:
             states=states,
         )
 
-    @staticmethod
     def best(
+        self,
         *,
         operations: list[Operation],
         diagram: ProbabilisticSententialDecisionDiagram,
@@ -275,16 +293,21 @@ class OperationQueue:
     ) -> ScoredOperation | None:
         """
         :param operations: Operations applicable to the diagram.
-        :return: The operation of the highest score, the first among several; ``None``
-            for no operation.
+        :return: The operation of the highest score among those simulated before the
+            :attr:`deadline`, the first among several; ``None`` for no operation.
         """
-        scored = [
-            ScoredOperation(
-                operation=operation,
-                effect=operation.effect(diagram=diagram, flows=flows, states=states),
+        scored = []
+        for operation in operations:
+            if self.is_out_of_time():
+                break
+            scored.append(
+                ScoredOperation(
+                    operation=operation,
+                    effect=operation.effect(
+                        diagram=diagram, flows=flows, states=states
+                    ),
+                )
             )
-            for operation in operations
-        ]
         if not scored:
             return None
         return max(scored, key=lambda candidate: candidate.effect.score)
@@ -299,9 +322,9 @@ class OperationQueue:
         """
         :return: The candidate of the highest score after simulating it again on the
             current diagram, so that no stored score of another candidate is higher;
-            ``None`` if no candidate is left.
+            ``None`` if no candidate is left or the :attr:`deadline` has passed.
         """
-        while self.candidates:
+        while self.candidates and not self.is_out_of_time():
             key = max(
                 self.candidates, key=lambda key: self.candidates[key].effect.score
             )
@@ -318,6 +341,27 @@ class OperationQueue:
                 return current
             self.candidates[key] = current
         return None
+
+    def best_gaining_candidate(
+        self,
+        *,
+        diagram: ProbabilisticSententialDecisionDiagram,
+        flows: Flows,
+        states: DistinctStates,
+    ) -> ScoredOperation | None:
+        """
+        :return: The :meth:`best_candidate` if its score is positive; otherwise the best
+            candidate after simulating every candidate of the diagram again, if its score
+            is positive; ``None`` if no operation gains.
+        """
+        best = self.best_candidate(diagram=diagram, flows=flows, states=states)
+        if best is None or best.effect.score <= 0:
+            self.signatures = {}
+            self.update(diagram=diagram, flows=flows, states=states)
+            best = self.best_candidate(diagram=diagram, flows=flows, states=states)
+        if best is None or best.effect.score <= 0:
+            return None
+        return best
 
 
 # %% LearnPSDD
@@ -503,15 +547,24 @@ class LearnProbabilisticSententialDecisionDiagram(StateDiscretization):
         result = self.initial_diagram(vtree=vtree, variable_states=variable_states)
         flows = result.structure.fit(states=states, pseudocount=self.pseudocount)
         scores.append(result.structure.mean_log_likelihood(states=validation_states))
-        queue = OperationQueue(maximum_clone_parents=self.maximum_clone_parents)
+        queue = OperationQueue(
+            maximum_clone_parents=self.maximum_clone_parents,
+            deadline=(
+                None
+                if self.maximum_duration is None
+                else start + self.maximum_duration.total_seconds()
+            ),
+        )
         while not self.is_finished(
             diagram=result,
             operations=operations,
             elapsed=timedelta(seconds=time.perf_counter() - start),
         ):
             queue.update(diagram=result, flows=flows, states=states)
-            best = queue.best_candidate(diagram=result, flows=flows, states=states)
-            if best is None or best.effect.score <= 0:
+            best = queue.best_gaining_candidate(
+                diagram=result, flows=flows, states=states
+            )
+            if best is None:
                 break
             best.operation.execute(diagram=result)
             operations.append(best.operation)

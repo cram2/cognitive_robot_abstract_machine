@@ -6,6 +6,7 @@ diagrams, the simulation of their effect, and the greedy search.
 from __future__ import annotations
 
 # %% imports
+import time
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -440,6 +441,54 @@ def test_clone_redirects_only_the_chosen_parents(bits, training_bits):
         circuit=layered(circuit=diagram.structure), bits=bits
     )
     assert_elements_have_one_decision_node(diagram=diagram)
+
+
+# %% candidate queue
+
+
+def test_queue_simulates_nothing_once_its_deadline_has_passed(training_bits):
+    """
+    A queue whose deadline has passed simulates no operation, so an update cannot run
+    past the time limit of the search.
+    """
+    learn = learner()
+    diagram = initial_diagram(learn=learn, training=training_bits)
+    states = distinct_states(learn=learn, training=training_bits)
+    queue = OperationQueue(
+        maximum_clone_parents=learn.maximum_clone_parents,
+        deadline=time.perf_counter() - 1.0,
+    )
+
+    queue.update(
+        diagram=diagram,
+        flows=diagram.structure.fit(states=states, pseudocount=learn.pseudocount),
+        states=states,
+    )
+
+    assert queue.candidates == {}
+    assert queue.signatures == {}
+
+
+def test_stale_candidates_are_simulated_again_before_the_search_stops(training_bits):
+    """
+    When every stored score says no operation gains, every candidate is simulated again,
+    and the best of them is returned if it gains.
+    """
+    learn = learner()
+    diagram = initial_diagram(learn=learn, training=training_bits)
+    states = distinct_states(learn=learn, training=training_bits)
+    flows = diagram.structure.fit(states=states, pseudocount=learn.pseudocount)
+    fresh = OperationQueue(maximum_clone_parents=learn.maximum_clone_parents)
+    fresh.update(diagram=diagram, flows=flows, states=states)
+    expected = fresh.best_candidate(diagram=diagram, flows=flows, states=states)
+    stale = OperationQueue(maximum_clone_parents=learn.maximum_clone_parents)
+    stale.update(diagram=diagram, flows=flows, states=states)
+    stale.candidates = {}
+
+    best = stale.best_gaining_candidate(diagram=diagram, flows=flows, states=states)
+
+    assert best.operation == expected.operation
+    assert best.effect.score == expected.effect.score > 0
 
 
 # %% search
