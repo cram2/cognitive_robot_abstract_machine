@@ -6,19 +6,30 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import timedelta
 import threading
 import time
 from dataclasses import dataclass
+from datetime import timedelta
 
 import mujoco
-import pytest
 import numpy
+import pytest
 import trimesh
+from physics_simulators.base_simulator import SimulatorState
+from physics_simulators.mujoco_simulator import MujocoSimulator
 from PIL import Image
-from trimesh.visual.material import SimpleMaterial
-
 from semantic_digital_twin.adapters.mesh import STLParser
+from semantic_digital_twin.adapters.mjcf import MJCFParser
+from semantic_digital_twin.adapters.multi_sim import (
+    ContactCategories,
+    MujocoActuator,
+    MujocoBuilder,
+    MujocoContactDimensionality,
+    MujocoGeom,
+    MujocoLight,
+    MujocoSim,
+    MujocoSynchronizer,
+)
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import ParsingError, SimulationNotStartedError
@@ -37,42 +48,29 @@ from semantic_digital_twin.world_description.connections import (
     FixedConnection,
     ScrewAxisConnection,
 )
+from semantic_digital_twin.world_description.contact import ContactParameters
 from semantic_digital_twin.world_description.degree_of_freedom import (
     DegreeOfFreedom,
     DegreeOfFreedomLimits,
 )
-from semantic_digital_twin.world_description.contact import ContactParameters
 from semantic_digital_twin.world_description.geometry import (
     Box,
-    Scale,
     Cylinder,
     Mesh,
     MeshFileFormat,
+    Scale,
     Texture,
 )
 from krrood_image.color import Color
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import (
-    Body,
-    Region,
     Actuator,
+    Body,
     GravityCompensation,
+    Region,
 )
-
-from physics_simulators.mujoco_simulator import MujocoSimulator
-from physics_simulators.base_simulator import SimulatorState
-from semantic_digital_twin.adapters.mjcf import MJCFParser
-from semantic_digital_twin.adapters.multi_sim import (
-    ContactCategories,
-    MujocoSim,
-    MujocoActuator,
-    MujocoBuilder,
-    MujocoContactDimensionality,
-    MujocoGeom,
-    MujocoLight,
-    MujocoSynchronizer,
-)
+from trimesh.visual.material import SimpleMaterial
 
 mjcf_dir = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
@@ -869,6 +867,62 @@ def test_builder_writes_a_negative_multiplier_mimic_joints_own_range(tmp_path):
         joint for joint in builder.spec.joints if joint.name == "mirrored_knuckle_joint"
     ]
     assert list(mirrored_joint.range) == pytest.approx([-0.8, 0.0])
+
+
+def test_builder_starts_a_mimic_joint_where_its_connection_stands(tmp_path):
+    """
+    The home keyframe puts a mimic joint where its connection stands, its multiplier
+    applied, not at the position of the degree of freedom it shares.
+    """
+    world = World()
+    with world.modify_world():
+        root = Body(name=PrefixedName(name="root"))
+        world.add_body(body=root)
+        knuckle = Body(name=PrefixedName(name="knuckle"))
+        mirrored_knuckle = Body(name=PrefixedName(name="mirrored_knuckle"))
+        world.add_body(body=knuckle)
+        world.add_body(body=mirrored_knuckle)
+        degree_of_freedom = DegreeOfFreedom(
+            name=PrefixedName(name="knuckle_joint"),
+            limits=DegreeOfFreedomLimits.from_position_range_and_speed(
+                lower_position=0.0, upper_position=0.8
+            ),
+        )
+        world.add_degree_of_freedom(dof=degree_of_freedom)
+        world.add_connection(
+            connection=ScrewAxisConnection(
+                screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                    axis=Vector3Dimensional.Z(reference_frame=knuckle)
+                ),
+                name=PrefixedName(name="knuckle_joint"),
+                parent=root,
+                child=knuckle,
+                raw_dof=degree_of_freedom,
+            )
+        )
+        mirrored_knuckle_joint = ScrewAxisConnection(
+            screw_axis=ScrewAxisConnection.create_revolute_screw_axis(
+                axis=Vector3Dimensional.Z(reference_frame=mirrored_knuckle)
+            ),
+            name=PrefixedName(name="mirrored_knuckle_joint"),
+            parent=root,
+            child=mirrored_knuckle,
+            raw_dof=degree_of_freedom,
+            multiplier=-1.0,
+        )
+        world.add_connection(connection=mirrored_knuckle_joint)
+    world.state[degree_of_freedom.id].position = 0.5
+    world.notify_state_change()
+
+    file_path = tmp_path / "scene.xml"
+    MujocoBuilder().build_world(world=world, file_path=str(file_path))
+    model = mujoco.MjModel.from_xml_path(str(file_path))
+    data = mujoco.MjData(model)
+    mujoco.mj_resetDataKeyframe(model, data, 0)
+
+    assert data.joint("mirrored_knuckle_joint").qpos[0] == pytest.approx(
+        mirrored_knuckle_joint.position
+    )
 
 
 def _exported_hinge_position(world: World, tmp_path, name: str) -> list[float]:

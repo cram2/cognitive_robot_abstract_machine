@@ -60,7 +60,7 @@ dependencies = [
     "rerun-sdk[catalog]>=0.35",
     "imageio",
     "imageio-ffmpeg",
-    "psutil~=5.9.0",
+    "psutil>=5.9,<8",
     "giskardpy_bullet_bindings==1.0.1",
     "krrood-core>=26.11.0",
     "krrood-eql>=26.11.0",
@@ -121,6 +121,10 @@ vision = [
     "accelerate",
     "bitsandbytes",
     "pillow",
+]
+superdex = [
+    # Cosserat rod simulation of cables, co-simulated with MuJoCo; ships for CPython 3.12 only
+    "superdex-physics>=1.0.1,<1.1",
 ]
 datasets = [
     "py7zr",

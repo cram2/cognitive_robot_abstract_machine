@@ -398,3 +398,100 @@ Spawning an object at a pose that immediately results in collisions can destabil
 Always validate the target pose before spawning:
 * Check for collisions in advance, or
 * Pause the simulation before spawning and ensure the new object is placed in a collision-free state.
+
+# Deformable Cables
+
+Cables do not fit MuJoCo's rigid bodies well. A
+{py:class}`~semantic_digital_twin.semantic_annotations.deformable_cable.DeformableCable`
+describes a cable by its centreline, its radius and its
+{py:class}`~semantic_digital_twin.semantic_annotations.deformable_cable.RodMaterial`.
+Each node of the centreline is a body of the world on a free connection, carrying only
+visual shapes. A simulation moves the cable by changing the world's state, so the cable
+reaches everything that follows the world, such as forward kinematics, synchronized worlds,
+RViz and the MuJoCo viewer. It is simulated as a Cosserat rod by
+[SuperDex](https://github.com/facebookresearch/project_superdex), next to the MuJoCo
+simulation of the world's rigid bodies. SuperDex ships for CPython 3.12 only, so it is an
+optional extra. SuperDex 1.0 pins an older `rerun-sdk` than this package needs, so install it
+with uv from the root of the workspace, whose `pyproject.toml` lifts that pin:
+
+```bash
+uv sync --active --inexact --extra superdex
+```
+
+{py:class}`~semantic_digital_twin.adapters.superdex.mujoco_cable_simulation.MujocoSuperdexSim`
+steps MuJoCo and then the cables over the same period. The cables touch the collision
+shapes of the bodies you list, which follow the poses MuJoCo simulates them in. The cables
+push nothing back onto the rigid bodies. A gripper holds a cable by friction alone, and
+{py:meth}`~semantic_digital_twin.adapters.superdex.cable_simulation.SuperdexCableSimulation.pin`
+holds a node to a body where friction is not wanted yet, such as while a gripper closes on
+the cable:
+
+```python
+from datetime import timedelta
+
+from semantic_digital_twin.adapters.superdex.mujoco_cable_simulation import MujocoSuperdexSim
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.semantic_annotations.deformable_cable import DeformableCable
+from krrood_spatial_math.spatial_types import Point3Dimensional
+
+cable = DeformableCable.along_polyline(
+    world=world,
+    name=PrefixedName(name="cable"),
+    polyline=[Point3Dimensional(0.3, 0.6, 1.0, reference_frame=world.root),
+              Point3Dimensional(0.3, 0.6, 0.7, reference_frame=world.root)],
+    number_of_segments=15,
+    radius=0.0025,
+)
+
+simulation = MujocoSuperdexSim(world=world, colliding_bodies=[table, *finger_tips])
+simulation.start_stepped_simulation()
+pin = simulation.cable_simulation.pin(cable=cable, node_index=0, body=gripper_tool_frame)
+for _ in range(50):
+    simulation.step_simulation(duration=timedelta(milliseconds=20))
+simulation.cable_simulation.release(pin=pin)
+print(cable.point_at_arc_length(arc_length=0.1))
+```
+
+The polyline sets the cable's length, and `number_of_segments` sets how finely it is
+simulated. A
+{py:class}`~semantic_digital_twin.semantic_annotations.deformable_cable.RodMaterial` sets
+its density, damping and friction. By default the cable is as stiff as a solid rod of that
+material. A stranded cable bends far more easily than that, so you can pass a
+{py:class}`~semantic_digital_twin.semantic_annotations.deformable_cable.RodStiffness` to
+state how strongly it resists stretching, bending and twisting:
+
+```python
+from semantic_digital_twin.semantic_annotations.deformable_cable import (
+    RodMaterial,
+    RodStiffness,
+)
+
+flexible_cable = DeformableCable.along_polyline(
+    world=world,
+    name=PrefixedName(name="flexible_cable"),
+    polyline=[Point3Dimensional(0.5, 0.6, 1.0, reference_frame=world.root),
+              Point3Dimensional(0.5, 0.6, 0.6, reference_frame=world.root)],
+    number_of_segments=20,
+    radius=0.003,
+    material=RodMaterial(density=2500.0, friction_coefficient=0.6),
+    stiffness=RodStiffness(axial=2.0e3, bending=2.0e-5, torsional=1.0e-5),
+)
+```
+
+The DAiSy cable demonstrations take these as `cable_length`, `cable_radius`,
+`number_of_cable_segments`, `cable_material` and `cable_stiffness`.
+
+Only the stepped simulation advances the cables, which is what
+{py:class}`~coraplex.plans.executors.PhysicallySimulatedPlanExecutor` uses. In the
+`experiments.minimal_cable_demo` package DAiSy picks a cable up from its table with one
+gripper, hands it to the other and drops it back onto the table (`demo`), and picks a
+cable up from its table and lays it down elsewhere (`pick_and_place`). With
+`--running-giskard` either sends the robot's motions to a Giskard node already running,
+whose commanded joint positions the simulated robot replays, instead of controlling it
+with a Giskard in its own process. The cable is then also laid in the world that Giskard
+shares, and it follows the simulated cable there, so Giskard and RViz show it. Giskard
+moves its robot in real time, which the physics may be too slow to keep, so the robot
+Giskard shows runs ahead of the simulated one. The simulated world, robot and cable as
+MuJoCo has them, is published to tf under the prefix `simulated/` and its shapes on
+`/simulated/viz_marker`; add a MarkerArray display for that topic in RViz to see it.
+Either records a video of the run with `--headless --video <file>.mp4`.

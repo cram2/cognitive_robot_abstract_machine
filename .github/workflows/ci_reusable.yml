@@ -77,6 +77,15 @@ jobs:
           git fetch --quiet --deepen=1 origin "$GITHUB_REF"
           krrood check --since HEAD^1
 
+      - name: Install SuperDex for the cable simulation
+        if: ${{ contains(fromJSON(inputs.libraries), 'semantic_digital_twin') || contains(fromJSON(inputs.libraries), 'experiments') }}
+        env:
+          UV_CACHE_DIR: /opt/ros/.uv_cache
+        run: |
+          cd cognitive_robot_abstract_machine
+          source /opt/ros/cram-env/bin/activate
+          uv pip install -r semantic_digital_twin/pyproject.toml --extra superdex --no-sources
+
       - name: Install usd-core
         if: ${{ contains(fromJSON(inputs.libraries), 'semantic_digital_twin') }}
         env:
