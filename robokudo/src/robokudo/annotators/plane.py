@@ -1,23 +1,4 @@
-"""
-Plane detection and visualization in point clouds.
-
-This module provides an annotator for:
-
-* Detecting dominant planes using RANSAC
-* Creating plane model annotations
-* Visualizing detected planes and inliers
-* Supporting threaded execution
-
-The plane detection uses:
-
-* RANSAC for robust model fitting, seeded on request so that the same cloud gives the
-  same plane every time
-* Distance threshold for inlier selection
-* Plane equation in ax + by + cz + d = 0 form
-
-.. note::
-   Plane visualization includes both inlier points and a mesh model.
-"""
+"""Detect the dominant plane and visualize its inliers and fitted model."""
 
 # %% Imports
 from __future__ import annotations
@@ -26,12 +7,15 @@ import logging
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
+from enum import StrEnum
 from timeit import default_timer
 
 import numpy as np
 import open3d
 
+from krrood.patterns.classproperty import classproperty
 from py_trees.common import Status
+from typing_extensions import TYPE_CHECKING
 
 from robokudo.annotators.core import ThreadedAnnotator
 from robokudo.cas import CASViews
@@ -39,6 +23,10 @@ from robokudo.datastructures.annotator_descriptor import AnnotatorDescriptor
 from robokudo.datastructures.annotator_parameters import AnnotatorParameters
 from robokudo.types.annotation import Plane
 from robokudo.utils.transform import get_transform_from_plane_equation
+
+if TYPE_CHECKING:
+    from robokudo.annotators.outputs import AnnotatorOutputStruct
+    from robokudo.cas import CAS
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +53,16 @@ def _deterministic_ransac(seed: int) -> Iterator[None]:
         yield
     finally:
         open3d.utility.set_max_threads(previous_max_threads)
+
+
+# %% Geometry labels
+
+
+class PlaneGeometryLabel(StrEnum):
+    """Names of the plane geometries displayed together in the viewer."""
+
+    INLIER_CLOUD = "plane_cloud"
+    FITTED_MODEL = "plane_model"
 
 
 # %% Plane parameters
@@ -98,41 +96,30 @@ class PlaneDescriptor(AnnotatorDescriptor[PlaneParameters]):
     """Effective settings initialized from application and annotator defaults."""
 
 
-# %% Plane annotator
+# %% Plane fitting
 
 
-@dataclass(kw_only=True, eq=False)
-class PlaneAnnotator(ThreadedAnnotator[PlaneDescriptor]):
-    """
-    Annotate the dominant plane in the scene point cloud and display its model and inliers.
-    """
+@dataclass(kw_only=True)
+class DominantPlaneDetector:
+    """Fit the dominant plane and record its model and inliers in the CAS."""
 
-    def compute(self) -> Status:
+    parameters: PlaneParameters
+    """RANSAC settings and the choice to draw the fitted plane mesh."""
+
+    @classproperty
+    def minimum_point_count(cls) -> int:
+        """Number of points Open3D samples to fit a plane in one RANSAC iteration."""
+        return 3
+
+    def detect(self, *, cas: CAS, output: AnnotatorOutputStruct | None) -> None:
         """
-        Detect and annotate dominant plane in point cloud.
+        Fit the plane of the current cloud and prepare its 3D visualization.
 
-        The method:
-
-        * Loads point cloud from CAS
-        * Detects plane using RANSAC:
-          * Distance threshold: 0.02
-          * Sample size: 3 points
-          * Iterations: 50
-        * Creates plane annotation with:
-          * Model parameters (a, b, c, d)
-          * Inlier point indices
-        * Visualizes results:
-          * Inlier points in original cloud
-          * Optional plane model mesh
-
-        :return: SUCCESS after processing
+        :param cas: CAS containing the cloud and receiving the fitted plane.
+        :param output: Destination for the plane drawing, or None to skip drawing.
         """
-        logger.info("Plane compute start")
-        start_timer = default_timer()
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
-        # print(f"Loaded cloud with {len(cloud.points)} points")
-
-        random_seed = self.descriptor.parameters.random_seed
+        cloud = cas.get(view_name=CASViews.CLOUD)
+        random_seed = self.parameters.random_seed
         segmentation_context = (
             _deterministic_ransac(random_seed)
             if random_seed is not None
@@ -140,47 +127,59 @@ class PlaneAnnotator(ThreadedAnnotator[PlaneDescriptor]):
         )
         with segmentation_context:
             plane_model, inliers = cloud.segment_plane(
-                distance_threshold=self.descriptor.parameters.distance_threshold,
-                ransac_n=3,
-                num_iterations=self.descriptor.parameters.number_of_iterations,
+                distance_threshold=self.parameters.distance_threshold,
+                ransac_n=self.minimum_point_count,
+                num_iterations=self.parameters.number_of_iterations,
             )
-
-        [a, b, c, d] = plane_model
-        # print(f"Plane equation: {a:.2f}x + {b:.2f}y + {c:.2f}z + {d:.2f} = 0")
 
         plane_annotation = Plane()
         plane_annotation.model = plane_model
         plane_annotation.inliers = inliers
-        self.get_cas().annotations.append(plane_annotation)
+        cas.annotations.append(plane_annotation)
 
-        # Visualization
-
-        # a) Show the points on the found plane
-        plane_cloud = cloud.select_by_index(inliers)
-        visualized_geometries = []
-        visualized_geometries.append({"name": "plane_cloud", "geometry": plane_cloud})
-
-        if self.descriptor.parameters.visualize_plane_model:
-            # b) Show the plane model itself by a flat mesh
+        if output is not None and self.parameters.visualize_plane_model:
+            plane_cloud = cloud.select_by_index(inliers)
             plane_model_mesh = open3d.geometry.TriangleMesh.create_box(
                 width=1.0, height=1.0, depth=0.01
             )
-            plane_model_mesh.translate(
-                np.array([-0.5, -0.5, 0])
-            )  # Shift origin to center instead of corner
+            plane_model_mesh.translate(np.array([-0.5, -0.5, 0]))
             plane_model_mesh.paint_uniform_color(np.array([1, 0, 0]))
-
-            transform = get_transform_from_plane_equation(plane_model)
-            plane_model_mesh.transform(transform)
-
-            visualized_geometries.append(
-                {"name": "plane_model", "geometry": plane_model_mesh}
+            plane_model_mesh.transform(get_transform_from_plane_equation(plane_model))
+            output.set_geometries(
+                geometries=[
+                    {
+                        "name": PlaneGeometryLabel.INLIER_CLOUD.value,
+                        "geometry": plane_cloud,
+                    },
+                    {
+                        "name": PlaneGeometryLabel.FITTED_MODEL.value,
+                        "geometry": plane_model_mesh,
+                    },
+                ],
             )
-            self.get_annotator_output_struct().set_geometries(
-                geometries=visualized_geometries
-            )
 
-        end_timer = default_timer()
-        self.feedback_message = f"Processing took {(end_timer - start_timer):.4f}s"
+
+# %% Plane annotator
+
+
+@dataclass(kw_only=True, eq=False)
+class PlaneAnnotator(ThreadedAnnotator[PlaneDescriptor]):
+    """Annotate the dominant plane and visualize its model and inliers."""
+
+    def compute(self) -> Status:
+        """Fit the plane in the current CAS at :meth:`ThreadedAnnotator.compute`."""
+        logger.info("Plane compute start")
+        start_timer = default_timer()
+        DominantPlaneDetector(parameters=self.descriptor.parameters).detect(
+            cas=self.get_cas(),
+            output=(
+                self.get_annotator_output_struct()
+                if self.descriptor.parameters.visualize_plane_model
+                else None
+            ),
+        )
+        self.feedback_message = (
+            f"Processing took {(default_timer() - start_timer):.4f}s"
+        )
         logger.info("Plane compute end")
         return Status.SUCCESS

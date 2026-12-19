@@ -1,7 +1,7 @@
 """
 Annotator nodes with fixed, simple behaviour, a node replacing its pipeline's CAS, a
 pipeline on the camera of the test, a switch the test sets, and compiling and ticking
-statecharts, for the tests of RoboKudo's statechart nodes.
+statecharts and perception executors, for the tests of RoboKudo's statechart nodes.
 """
 
 from __future__ import annotations
@@ -12,21 +12,41 @@ import time
 from dataclasses import dataclass, field
 from datetime import timedelta
 
+from cramph.context import StatechartContext
 from cramph.data_types import ObservationStateValue
-from cramph.executor import StatechartExecutor
+from cramph.executor import (
+    ExecutorExtension,
+    NoPacing,
+    RealTimePacer,
+    StatechartExecutor,
+)
 from cramph.node import EndedByOwner, StatechartNode, SucceedsOnObservingTrue
 from cramph.statechart import Statechart
 from robokudo.cas import CAS
+from robokudo.statechart.executor import PerceptionExecutor
+from robokudo.statechart.executor_extensions import (
+    ManualRestartExtension,
+    VisualizationExecutorExtension,
+)
 from robokudo.statechart.nodes import (
     AnnotatorNode,
     PerceptionPipeline,
     PerceptionStatechartNode,
     ThreadedAnnotatorNode,
 )
+from robokudo.statechart.perception_context import (
+    PerceptionContext,
+    PerceptionVisualizationContext,
+)
 from robokudo.types.core import Query
-from typing_extensions import Callable
+from semantic_digital_twin.world import World
+from typing_extensions import TYPE_CHECKING, Callable
 
 from ..dataset.camera_mimics import CameraName
+
+if TYPE_CHECKING:
+    from robokudo.io.camera_interface import CameraInterface
+    from robokudo.annotators.outputs import AnnotatorOutputStruct
 
 # %% errors the annotators raise
 
@@ -62,7 +82,9 @@ class AnnotatorRecordingItsCAS(AnnotatorNode):
     The thread of every call of :meth:`annotate`, in order.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
+    ) -> bool:
         self.annotated_cas_instances.append(cas)
         self.annotating_threads.append(threading.current_thread())
         return self.annotation_succeeds
@@ -74,7 +96,9 @@ class AnnotatorAddingAQuery(AnnotatorNode):
     Gives the CAS it annotates a query, as the query annotator does.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
+    ) -> bool:
         cas.query = Query()
         return True
 
@@ -85,7 +109,9 @@ class AnnotatorRaising(AnnotatorNode):
     Raises :class:`AnnotationError` whenever it annotates.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
+    ) -> bool:
         raise AnnotationError()
 
 
@@ -148,7 +174,9 @@ class ThreadedAnnotatorReleasedByTheTest(ThreadedAnnotatorNode):
     How many calls have started.
     """
 
-    def annotate(self, *, cas: CAS) -> bool:
+    def annotate(
+        self, *, cas: CAS, visualization_output: AnnotatorOutputStruct
+    ) -> bool:
         annotation = self.annotations[self.started_annotations]
         self.started_annotations += 1
         annotation.cas = cas
@@ -262,3 +290,61 @@ def run_until_ended(
         statechart_executor=statechart_executor,
         condition=lambda: node.life_cycle_state.is_terminal,
     )
+
+
+def camera_context(*, camera: CameraInterface) -> StatechartContext:
+    """
+    Provide an unpaced chart context with one borrowed test camera.
+    """
+    context = StatechartContext(world=World())
+    context.add_extension(
+        extension=PerceptionContext(
+            camera_interfaces={CameraName.CAMERA_OF_THE_TEST: camera}
+        )
+    )
+    return context
+
+
+def compile_perception_executor(
+    *,
+    context: StatechartContext,
+    pipeline: PerceptionPipeline,
+    visualization: PerceptionVisualizationContext,
+    once: bool = False,
+    continuous: bool = True,
+    stop_requested: Callable[[], bool] = lambda: False,
+) -> PerceptionExecutor:
+    """
+    Compile the test pipeline with the requested visualization and restart policy.
+
+    :param context: Chart context with the test cameras and world.
+    :param pipeline: Entry pipeline under test.
+    :param visualization: Destination for published viewer snapshots.
+    :param once: Whether to end after the first pass.
+    :param continuous: Whether to restart automatically.
+    :param stop_requested: Whether the host has asked to end the chart.
+    """
+    context.add_extension(extension=visualization)
+    extensions: list[ExecutorExtension] = [
+        VisualizationExecutorExtension(visualization=visualization)
+    ]
+    if not once and not continuous:
+        extensions.append(
+            ManualRestartExtension(
+                pipeline=pipeline,
+                visualization=visualization,
+                stop_requested=stop_requested,
+            )
+        )
+    executor = PerceptionExecutor(
+        context=context,
+        extensions=extensions,
+        pacer=NoPacing() if context.tick_duration is None else RealTimePacer(),
+    )
+    executor.compile_pipeline(
+        pipeline=pipeline,
+        once=once,
+        continuous=continuous,
+        stop_requested=stop_requested,
+    )
+    return executor
