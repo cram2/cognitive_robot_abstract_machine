@@ -61,6 +61,12 @@ class VelocityBoundProfiles:
     Flag marking that the first step is already at rest against a position limit.
     """
 
+    first_step_out_of_reach: sm.Scalar
+    """
+    Flag marking that the degree of freedom is past a position limit and cannot meet the
+    first step's bound under the jerk limit.
+    """
+
     @classmethod
     def unconstrained(
         cls, *, velocity_limit: float, prediction_horizon: int
@@ -80,6 +86,7 @@ class VelocityBoundProfiles:
             upper_bound=upper_bound,
             goal_profile=sm.Vector.zeros(size=prediction_horizon),
             skip_first=sm.Scalar.const_false(),
+            first_step_out_of_reach=sm.Scalar.const_false(),
         )
 
     def is_violated_by(
@@ -87,7 +94,8 @@ class VelocityBoundProfiles:
     ) -> sm.Scalar:
         """
         Returns whether a velocity profile leaves these bounds or fails to come to rest
-        by the end of the horizon.
+        by the end of the horizon, or whether the first step is out of reach past a
+        position limit, however small the shortfall.
 
         :param velocity_profile: Velocity at each step of the prediction horizon.
         :param epsilon: Tolerance below which a violation is ignored.
@@ -98,7 +106,11 @@ class VelocityBoundProfiles:
             sm.logic_any(velocity_profile < self.lower_bound - epsilon),
             sm.logic_any(velocity_profile > self.upper_bound + epsilon),
         )
-        return sm.logic_or(leaves_bounds, sm.abs(velocity_profile[-1]) >= epsilon)
+        return sm.logic_or(
+            leaves_bounds,
+            sm.abs(velocity_profile[-1]) >= epsilon,
+            self.first_step_out_of_reach,
+        )
 
 
 class BoundDirection(enum.Enum):
@@ -199,6 +211,12 @@ class DegreeOfFreedomLimitProfiler:
     Controller configuration providing horizon length, time step, and solver.
     """
 
+    returning_jerk_fraction: float = 0.5
+    """
+    Share of the jerk limit that a degree of freedom past a position limit is asked to
+    use on its first step back; the remaining share leaves the QP room on that step.
+    """
+
     @property
     def time_step(self) -> timedelta:
         """
@@ -263,9 +281,14 @@ class DegreeOfFreedomLimitProfiler:
             ),
             prediction_horizon=self.prediction_horizon,
         )
+        coasting_velocity = (
+            degree_of_freedom_symbols.velocity
+            + degree_of_freedom_symbols.acceleration * time_step.total_seconds()
+        )
         velocity_lower_bound = self._directional_velocity_bound(
             braking_profile=braking_profile,
             position_error=lower_limits.position - degree_of_freedom_symbols.position,
+            coasting_velocity=coasting_velocity,
             jerk_limit=jerk_limit,
             velocity_limit=velocity_limit,
             direction=BoundDirection.LOWER,
@@ -273,6 +296,7 @@ class DegreeOfFreedomLimitProfiler:
         velocity_upper_bound = self._directional_velocity_bound(
             braking_profile=braking_profile,
             position_error=upper_limits.position - degree_of_freedom_symbols.position,
+            coasting_velocity=coasting_velocity,
             jerk_limit=jerk_limit,
             velocity_limit=velocity_limit,
             direction=BoundDirection.UPPER,
@@ -281,11 +305,23 @@ class DegreeOfFreedomLimitProfiler:
         skip_first = sm.logic_or(
             velocity_lower_bound[0] >= 0, velocity_upper_bound[0] <= 0
         )
+        one_step_change = jerk_limit * time_step.total_seconds() ** 2
+        first_step_out_of_reach = sm.logic_or(
+            sm.logic_and(
+                degree_of_freedom_symbols.position < lower_limits.position,
+                coasting_velocity + one_step_change < velocity_lower_bound[0],
+            ),
+            sm.logic_and(
+                degree_of_freedom_symbols.position > upper_limits.position,
+                coasting_velocity - one_step_change > velocity_upper_bound[0],
+            ),
+        )
         return VelocityBoundProfiles(
             lower_bound=velocity_lower_bound,
             upper_bound=velocity_upper_bound,
             goal_profile=goal_profile,
             skip_first=skip_first,
+            first_step_out_of_reach=first_step_out_of_reach,
         )
 
     def _directional_velocity_bound(
@@ -293,6 +329,7 @@ class DegreeOfFreedomLimitProfiler:
         *,
         braking_profile: BrakingProfile,
         position_error: sm.Scalar,
+        coasting_velocity: sm.Scalar,
         jerk_limit: float,
         velocity_limit: float,
         direction: BoundDirection,
@@ -300,12 +337,15 @@ class DegreeOfFreedomLimitProfiler:
         """
         Computes the velocity bound that brakes the degree of freedom against one
         position limit, shifting the nominal braking profile by the remaining distance
-        to that limit and capping the first step to a single jerk-limited change.
+        to that limit. Past the limit, the first step moves back by at most
+        :attr:`returning_jerk_fraction` of a jerk-limited change from the current state.
 
         :param braking_profile: Fastest braking from the velocity limit to rest.
         :param position_error: Remaining distance to the position limit being braked
             against.
-        :param jerk_limit: Jerk limit used to cap the first step change.
+        :param coasting_velocity: Velocity the degree of freedom reaches on the first
+            step if its acceleration stays unchanged.
+        :param jerk_limit: Jerk limit used to size the first step change.
         :param velocity_limit: Velocity limit clamping the first step change.
         :param direction: Whether the bound brakes against the lower or upper position
             limit.
@@ -316,19 +356,24 @@ class DegreeOfFreedomLimitProfiler:
         velocity_bound = (
             braking_profile.shifted_by(distance=sign * position_error) * sign
         )
-        one_step_change = jerk_limit * time_step**2
-        one_step_change_bound = sm.limit(
-            position_error / time_step,
-            min(0.0, -sign * one_step_change),
-            max(0.0, -sign * one_step_change),
+        returning_change = self.returning_jerk_fraction * jerk_limit * time_step**2
+        returning_velocity = (
+            sm.min(
+                sm.max(
+                    sign * position_error / time_step,
+                    sign * coasting_velocity - returning_change,
+                ),
+                0.0,
+            )
+            * sign
         )
-        one_step_change_bound = sm.limit(
-            one_step_change_bound, -velocity_limit, velocity_limit
+        returning_velocity = sm.limit(
+            returning_velocity, -velocity_limit, velocity_limit
         )
         velocity_bound[0] = sm.if_less(
             sign * position_error,
             0,
-            one_step_change_bound,
+            returning_velocity,
             copy(velocity_bound[0]),
         )
         return velocity_bound
