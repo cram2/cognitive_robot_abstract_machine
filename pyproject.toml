@@ -95,8 +95,11 @@ cache-keys = [
 override-dependencies = [
     { package = { name = "treon" }, dependencies = ["docopt-ng"] },
 ]
+# superdex-physics 1.0.x pins rerun-sdk==0.33.0, which semantic_digital_twin's
+# rerun-sdk>=0.35 rules out; the rod simulation runs with the newer rerun
 exclude-dependencies = [
     { package = { name = "treon" }, dependencies = ["docopt"] },
+    { package = { name = "superdex-physics" }, dependencies = ["rerun-sdk"] },
     "pathlib",
 ]
 

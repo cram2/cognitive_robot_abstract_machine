@@ -411,11 +411,10 @@ reaches everything that follows the world, such as forward kinematics, synchroni
 RViz and the MuJoCo viewer. It is simulated as a Cosserat rod by
 [SuperDex](https://github.com/facebookresearch/project_superdex), next to the MuJoCo
 simulation of the world's rigid bodies. SuperDex ships for CPython 3.12 only, so it is an
-optional extra:
+optional extra. SuperDex 1.0 pins an older `rerun-sdk` than this package needs, so install it
+with uv from the root of the workspace, whose `pyproject.toml` lifts that pin:
 
 ```bash
-pip install "semantic_digital_twin[superdex]"
-# or, from the root of the workspace
 uv sync --active --inexact --extra superdex
 ```
 
