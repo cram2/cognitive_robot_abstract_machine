@@ -114,9 +114,6 @@ from krrood.probabilistic_models.causal_structure.exceptions import (
 from krrood.probabilistic_models.causal_structure.generalized_score import (
     GeneralizedScore,
 )
-from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
-    DirectedGraphWithHiddenNodes,
-)
 from krrood.probabilistic_models.causal_structure.graph import (
     CausalGraph,
     EdgeMark,
@@ -1466,16 +1463,14 @@ class ExactScoreSearchStructureLearner(DiscretizedTableStructureLearner[CausalGr
             search_method=self.search_method,
             max_parents=self.maximum_parent_count,
         )
+        causal_learn_nodes = [CausalLearnNode(node.name) for node in nodes]
+        best = Dag(causal_learn_nodes)
+        for parent, child in np.argwhere(dag != 0):
+            best.add_directed_edge(
+                causal_learn_nodes[parent], causal_learn_nodes[child]
+            )
         return self.edges_oriented_by_knowledge(
-            equivalence_class=dag2cpdag(
-                DirectedGraphWithHiddenNodes(
-                    directed=[
-                        (nodes[parent].name, nodes[child].name)
-                        for parent, child in np.argwhere(dag != 0)
-                    ],
-                    isolated=[node.name for node in nodes],
-                ).causal_learn_graph()
-            ),
+            equivalence_class=dag2cpdag(best),
             nodes=nodes,
             domain_knowledge=domain_knowledge,
         )

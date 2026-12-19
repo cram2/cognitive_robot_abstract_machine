@@ -5,7 +5,7 @@ the datasets it runs on and those its source paper's assumptions cover.
 
 from __future__ import annotations
 
-from enum import StrEnum
+from enum import Enum, StrEnum
 
 from krrood.patterns.classproperty import classproperty
 from krrood.probabilistic_models.causal_structure.learning import (
@@ -61,6 +61,22 @@ class KnowledgeCondition(StrEnum):
 # %% the learners
 
 
+class SweptSignificanceLevel(float, Enum):
+    """
+    A significance level the Peter-Clark algorithm is also run at, beside its default.
+    """
+
+    STRICT = 0.01
+    """
+    Rejects independence only on strong evidence.
+    """
+
+    LENIENT = 0.1
+    """
+    Rejects independence on weaker evidence.
+    """
+
+
 class BenchmarkLearner(StrEnum):
     """
     A learner in one configuration, named by its algorithm and its test or score.
@@ -90,9 +106,29 @@ class BenchmarkLearner(StrEnum):
     columns, followed by the backward phase of greedy equivalence search.
     """
 
+    PETER_CLARK_G_SQUARED_STRICT = "PC (G², α = 0.01)"
+    """
+    The Peter-Clark algorithm with the G² test at a significance level of 0.01.
+    """
+
+    PETER_CLARK_G_SQUARED_LENIENT = "PC (G², α = 0.1)"
+    """
+    The Peter-Clark algorithm with the G² test at a significance level of 0.1.
+    """
+
     PETER_CLARK_FISHER_Z = "PC (Fisher-z)"
     """
     The Peter-Clark algorithm with Fisher's z test on numbers.
+    """
+
+    PETER_CLARK_FISHER_Z_STRICT = "PC (Fisher-z, α = 0.01)"
+    """
+    The Peter-Clark algorithm with Fisher's z test at a significance level of 0.01.
+    """
+
+    PETER_CLARK_FISHER_Z_LENIENT = "PC (Fisher-z, α = 0.1)"
+    """
+    The Peter-Clark algorithm with Fisher's z test at a significance level of 0.1.
     """
 
     PETER_CLARK_KERNEL = "PC (KCI)"
@@ -270,6 +306,8 @@ class BenchmarkLearner(StrEnum):
                 return {Mechanism.LINEAR_NON_GAUSSIAN}
             case (
                 BenchmarkLearner.PETER_CLARK_FISHER_Z
+                | BenchmarkLearner.PETER_CLARK_FISHER_Z_STRICT
+                | BenchmarkLearner.PETER_CLARK_FISHER_Z_LENIENT
                 | BenchmarkLearner.FAST_CAUSAL_INFERENCE_FISHER_Z
                 | BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_INFORMATION_CRITERION
                 | BenchmarkLearner.GREEDY_RELAXATIONS_INFORMATION_CRITERION
@@ -304,6 +342,24 @@ class BenchmarkLearner(StrEnum):
         match self:
             case BenchmarkLearner.PETER_CLARK_G_SQUARED:
                 return PeterClarkStructureLearner()
+            case BenchmarkLearner.PETER_CLARK_G_SQUARED_STRICT:
+                return PeterClarkStructureLearner(
+                    significance_level=SweptSignificanceLevel.STRICT
+                )
+            case BenchmarkLearner.PETER_CLARK_G_SQUARED_LENIENT:
+                return PeterClarkStructureLearner(
+                    significance_level=SweptSignificanceLevel.LENIENT
+                )
+            case BenchmarkLearner.PETER_CLARK_FISHER_Z_STRICT:
+                return PeterClarkStructureLearner(
+                    significance_level=SweptSignificanceLevel.STRICT,
+                    independence_test=ConditionalIndependenceTest.FISHER_Z,
+                )
+            case BenchmarkLearner.PETER_CLARK_FISHER_Z_LENIENT:
+                return PeterClarkStructureLearner(
+                    significance_level=SweptSignificanceLevel.LENIENT,
+                    independence_test=ConditionalIndependenceTest.FISHER_Z,
+                )
             case BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_BAYESIAN_DIRICHLET:
                 return GreedyEquivalenceSearchStructureLearner()
             case BenchmarkLearner.GREEDY_RELAXATIONS_BAYESIAN_DIRICHLET:
