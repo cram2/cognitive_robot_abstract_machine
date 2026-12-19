@@ -244,10 +244,11 @@ class CubeSupport:
 # %% flows
 
 
-@dataclass(kw_only=True, frozen=True)
+@dataclass(kw_only=True, frozen=True, eq=False)
 class SumEdge:
     """
-    An edge from a sum unit to one of its children.
+    An edge from a sum unit to one of its children, equal to another edge exactly when
+    both join the same unit objects.
     """
 
     sum_unit: SumUnit
@@ -259,6 +260,24 @@ class SumEdge:
     """
     The child.
     """
+
+    def __eq__(self, other: object) -> bool:
+        """
+        :param other: Any object.
+        :return: Whether the other object is an edge between the same unit objects.
+        """
+        return (
+            isinstance(other, SumEdge)
+            and self.sum_unit is other.sum_unit
+            and self.child is other.child
+        )
+
+    def __hash__(self) -> int:
+        """
+        :return: A hash of the identities of the units, which stays the same when they
+            are removed from their circuit.
+        """
+        return hash((id(self.sum_unit), id(self.child)))
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -291,9 +310,14 @@ class Flows:
     circuit, each row through the one child whose support holds it.
     """
 
+    states: DistinctStates
+    """
+    The distinct rows that flow.
+    """
+
     rows_of_edges: dict[SumEdge, npt.NDArray[np.int64]]
     """
-    The distinct rows that flow through every edge of a sum unit.
+    The distinct rows that flow through every edge of a sum unit, sorted.
     """
 
     counts_of_edges: dict[SumEdge, int]
@@ -301,6 +325,44 @@ class Flows:
     The number of rows that flow through every edge of a sum unit, every distinct row
     counted as often as it occurs.
     """
+
+    def rows_through(
+        self, *, edge: SumEdge, rows: npt.NDArray[np.int64]
+    ) -> npt.NDArray[np.int64]:
+        """
+        :param edge: An edge of a sum unit.
+        :param rows: Distinct rows, sorted.
+        :return: The given rows that flow through the edge, sorted.
+        """
+        edge_rows = self.rows_of_edges[edge]
+        if len(edge_rows) == 0:
+            return edge_rows
+        positions = np.minimum(np.searchsorted(edge_rows, rows), len(edge_rows) - 1)
+        return rows[edge_rows.take(positions) == rows]
+
+    def set_rows(self, *, edge: SumEdge, rows: npt.NDArray[np.int64]) -> None:
+        """
+        :param edge: An edge of a sum unit.
+        :param rows: The distinct rows that flow through it from now on, sorted.
+        """
+        self.rows_of_edges[edge] = rows
+        self.counts_of_edges[edge] = int(self.states.row_counts.take(rows).sum())
+
+    def remove_edge(self, *, edge: SumEdge) -> None:
+        """
+        :param edge: An edge that no longer exists.
+        """
+        del self.rows_of_edges[edge]
+        del self.counts_of_edges[edge]
+
+    def forget_removed_units(self) -> None:
+        """
+        Remove the edges of sum units that have been removed from their circuit.
+        """
+        for edge in [
+            edge for edge in self.rows_of_edges if edge.sum_unit.index is None
+        ]:
+            self.remove_edge(edge=edge)
 
     def log_likelihood(self) -> float:
         """
@@ -453,7 +515,7 @@ class StructuredDeterministicCircuit:
             if unit.is_leaf:
                 continue
             parts = rows_entering.pop(index)
-            rows = parts[0] if len(parts) == 1 else np.concatenate(parts)
+            rows = parts[0] if len(parts) == 1 else np.sort(np.concatenate(parts))
             children = unit.subcircuits
             rows_of_children = (
                 self.rows_of_children(
@@ -468,6 +530,7 @@ class StructuredDeterministicCircuit:
                 if not child.is_leaf:
                     rows_entering.setdefault(child.index, []).append(child_rows)
         return Flows(
+            states=states,
             rows_of_edges=rows_of_edges,
             counts_of_edges={
                 edge: int(states.row_counts.take(rows).sum())
@@ -491,6 +554,8 @@ class StructuredDeterministicCircuit:
             rows; the children partition the support of the sum unit, so the last child
             holds every row left.
         """
+        if len(sum_unit.subcircuits) == 1:
+            return [rows]
         enclosing = self.supports[sum_unit.index]
         restrictions = [
             self.supports[child.index].extra_restrictions(enclosing=enclosing)

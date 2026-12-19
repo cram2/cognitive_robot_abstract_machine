@@ -25,6 +25,7 @@ from krrood.probabilistic_models.learning.structure.exceptions import (
 )
 from krrood.probabilistic_models.learning.structure.learn_probabilistic_sentential_decision_diagram.probabilistic_sentential_decision_diagram import (
     Clone,
+    CloneSimulation,
     Operation,
     OperationEffect,
     ProbabilisticSententialDecisionDiagram,
@@ -162,7 +163,7 @@ class OperationQueue:
             signatures[index] = DecisionNodeSignature(
                 children=tuple(child.index for child in unit.subcircuits),
                 counts_of_children=tuple(
-                    diagram.counts_of_children(sum_unit=unit, flows=flows).tolist()
+                    diagram.counts_of_children(sum_unit=unit, flows=flows)
                 ),
                 parents=tuple(sorted(parent.index for parent in unit.parents)),
             )
@@ -265,23 +266,27 @@ class OperationQueue:
         parents = sorted(parent.index for parent in decision_node.parents)
         if (
             len(parents) < 2
-            or diagram.counts_of_children(sum_unit=decision_node, flows=flows).sum()
-            == 0
+            or sum(diagram.counts_of_children(sum_unit=decision_node, flows=flows)) == 0
             or diagram.is_fixed(unit=decision_node)
         ):
             return None
-        return self.best(
-            operations=[
-                Clone(decision_node=decision_node.index, parents=redirected)
-                for size in range(
-                    1, min(self.maximum_clone_parents, len(parents) - 1) + 1
-                )
-                for redirected in itertools.combinations(parents, size)
-            ],
-            diagram=diagram,
-            flows=flows,
-            states=states,
+        simulation = CloneSimulation(
+            diagram=diagram, decision_node=decision_node, flows=flows
         )
+        scored = []
+        for size in range(1, min(self.maximum_clone_parents, len(parents) - 1) + 1):
+            for redirected in itertools.combinations(parents, size):
+                if self.is_out_of_time():
+                    break
+                scored.append(
+                    ScoredOperation(
+                        operation=Clone(
+                            decision_node=decision_node.index, parents=redirected
+                        ),
+                        effect=simulation.effect(parents=redirected),
+                    )
+                )
+        return self.highest_scored(scored=scored)
 
     def best(
         self,
@@ -308,6 +313,15 @@ class OperationQueue:
                     ),
                 )
             )
+        return self.highest_scored(scored=scored)
+
+    @staticmethod
+    def highest_scored(*, scored: list[ScoredOperation]) -> ScoredOperation | None:
+        """
+        :param scored: Scored operations.
+        :return: The operation of the highest score, the first among several; ``None``
+            for no operation.
+        """
         if not scored:
             return None
         return max(scored, key=lambda candidate: candidate.effect.score)
@@ -546,7 +560,10 @@ class LearnProbabilisticSententialDecisionDiagram(StateDiscretization):
         start = time.perf_counter()
         result = self.initial_diagram(vtree=vtree, variable_states=variable_states)
         flows = result.structure.fit(states=states, pseudocount=self.pseudocount)
-        scores.append(result.structure.mean_log_likelihood(states=validation_states))
+        validation_flows = result.structure.flows(states=validation_states)
+        scores.append(
+            validation_flows.log_likelihood() / validation_states.number_of_rows
+        )
         queue = OperationQueue(
             maximum_clone_parents=self.maximum_clone_parents,
             deadline=(
@@ -566,11 +583,13 @@ class LearnProbabilisticSententialDecisionDiagram(StateDiscretization):
             )
             if best is None:
                 break
-            best.operation.execute(diagram=result)
+            best.operation.execute(diagram=result, flows=(flows, validation_flows))
             operations.append(best.operation)
-            flows = result.structure.fit(states=states, pseudocount=self.pseudocount)
+            result.structure.estimate_parameters(
+                flows=flows, pseudocount=self.pseudocount
+            )
             scores.append(
-                result.structure.mean_log_likelihood(states=validation_states)
+                validation_flows.log_likelihood() / validation_states.number_of_rows
             )
             change = (scores[-1] - scores[-2]) * validation_states.number_of_rows
             if abs(change) <= self.validation_tolerance:

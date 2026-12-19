@@ -443,6 +443,84 @@ def test_clone_redirects_only_the_chosen_parents(bits, training_bits):
     assert_elements_have_one_decision_node(diagram=diagram)
 
 
+# %% flows updated by operations
+
+
+def assert_flows_follow_execution(
+    *,
+    diagram: ProbabilisticSententialDecisionDiagram,
+    states: DistinctStates,
+    operation: Operation,
+) -> None:
+    """
+    Assert that the flows the operation updates while it executes are the flows of the
+    changed diagram.
+    """
+    flows = diagram.structure.flows(states=states)
+
+    operation.execute(diagram=diagram, flows=(flows,))
+
+    expected = diagram.structure.flows(states=states)
+    assert set(flows.rows_of_edges) == set(expected.rows_of_edges)
+    for edge, rows in expected.rows_of_edges.items():
+        assert flows.rows_of_edges[edge].tolist() == rows.tolist()
+        assert flows.counts_of_edges[edge] == expected.counts_of_edges[edge]
+
+
+@pytest.mark.parametrize("copy_depth", [0, 3])
+def test_split_updates_the_flows_to_those_of_the_split_diagram(
+    bits, training_bits, copy_depth
+):
+    """
+    Every candidate split moves the rows of the flows to the edges they flow through in
+    the split diagram.
+    """
+    learn = learner(copy_depth=copy_depth)
+    states = distinct_states(learn=learn, training=training_bits)
+    reference = grown_diagram(learn=learn, training=training_bits, number_of_splits=2)
+    splits = candidates(
+        learn=learn, diagram=reference, states=states, operation_type=Split
+    )
+
+    assert splits
+    for split in splits:
+        assert_flows_follow_execution(
+            diagram=grown_diagram(
+                learn=learn, training=training_bits, number_of_splits=2
+            ),
+            states=states,
+            operation=split,
+        )
+
+
+@pytest.mark.parametrize("copy_depth", [0, 3])
+def test_clone_updates_the_flows_to_those_of_the_cloned_diagram(
+    bits, training_bits, copy_depth
+):
+    """
+    Every candidate clone moves the rows of the flows to the edges they flow through in
+    the cloned diagram.
+    """
+    learn = learner(copy_depth=0)
+    states = distinct_states(learn=learn, training=training_bits)
+    reference = shared_diagram(
+        learn=learn, training=training_bits, copy_depth=copy_depth
+    )
+    clones = candidates(
+        learn=learn, diagram=reference, states=states, operation_type=Clone
+    )
+
+    assert clones
+    for clone in clones:
+        assert_flows_follow_execution(
+            diagram=shared_diagram(
+                learn=learn, training=training_bits, copy_depth=copy_depth
+            ),
+            states=states,
+            operation=clone,
+        )
+
+
 # %% candidate queue
 
 

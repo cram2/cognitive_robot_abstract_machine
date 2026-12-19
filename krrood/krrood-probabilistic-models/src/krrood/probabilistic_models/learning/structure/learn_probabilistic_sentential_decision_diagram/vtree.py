@@ -122,23 +122,27 @@ class BottomUpVtreeInduction:
             matching, and on an odd level the subtree a dummy vertex of weight zero is
             matched to, unpaired.
         """
+        weights = self.integer_weights(
+            subtrees=subtrees, mutual_information=mutual_information
+        )
+        sources, targets = np.triu_indices(len(subtrees), k=1)
+        edge_weights = weights[sources, targets]
+        if len(subtrees) % 2:
+            sources = np.concatenate([sources, np.arange(len(subtrees))])
+            targets = np.concatenate([targets, np.full(len(subtrees), len(subtrees))])
+            edge_weights = np.concatenate([edge_weights, np.zeros(len(subtrees), int)])
+        order = np.lexsort((targets, sources))
         graph = rx.PyGraph()
         graph.add_nodes_from(range(len(subtrees) + len(subtrees) % 2))
-        for first in range(len(subtrees)):
-            for second in range(first + 1, len(subtrees)):
-                graph.add_edge(
-                    first,
-                    second,
-                    self.integer_weight(
-                        mutual_information=self.average_mutual_information(
-                            first=subtrees[first],
-                            second=subtrees[second],
-                            mutual_information=mutual_information,
-                        )
-                    ),
+        graph.extend_from_weighted_edge_list(
+            list(
+                zip(
+                    sources[order].tolist(),
+                    targets[order].tolist(),
+                    edge_weights[order].tolist(),
                 )
-            if len(subtrees) % 2:
-                graph.add_edge(first, len(subtrees), 0)
+            )
+        )
         pairs = sorted(
             tuple(sorted(pair))
             for pair in rx.max_weight_matching(
@@ -154,26 +158,19 @@ class BottomUpVtreeInduction:
             for first, second in pairs
         ]
 
-    def integer_weight(self, *, mutual_information: float) -> int:
+    def integer_weights(
+        self, *, subtrees: list[Vtree], mutual_information: npt.NDArray[np.float64]
+    ) -> npt.NDArray[np.int64]:
         """
-        :param mutual_information: A mutual information.
-        :return: The integer weight the matching reads for it.
-        """
-        return int(round(mutual_information / self.weight_resolution))
-
-    @staticmethod
-    def average_mutual_information(
-        *, first: Vtree, second: Vtree, mutual_information: npt.NDArray[np.float64]
-    ) -> float:
-        """
-        :param first: A subtree.
-        :param second: A subtree over other variables.
+        :param subtrees: The subtrees of a level.
         :param mutual_information: The matrix of mutual information between the
             variables.
-        :return: The mean mutual information over every pair of a variable of each.
+        :return: The integer weight the matching reads for every pair of subtrees: the
+            mean mutual information over every pair of a variable of each, in units of
+            :attr:`weight_resolution`.
         """
-        return float(
-            mutual_information[
-                np.ix_(sorted(first.columns), sorted(second.columns))
-            ].mean()
-        )
+        membership = np.zeros((len(subtrees), len(mutual_information)))
+        for position, subtree in enumerate(subtrees):
+            membership[position, sorted(subtree.columns)] = 1.0 / len(subtree.columns)
+        average = membership @ mutual_information @ membership.T
+        return np.rint(average / self.weight_resolution).astype(np.int64)
