@@ -77,6 +77,10 @@ from ._failing_behaviours import (
     RaisesHoldingAValue,
     RaisesHoldingAnUnimportableClass,
     PicklesOnlyOnce,
+    RaisesFromAnotherFailure,
+    RaisesInDeepRecursion,
+    RaisesManyFailuresAtOnce,
+    RaisesWhileCleaningUp,
     RaisesHoldingTwoValues,
     RaisesOnceThenFails,
     RaisesToTheBlackboard,
@@ -241,6 +245,64 @@ def test_record_shortens_long_variables() -> None:
 
     assert repr(behaviour.held_value)[:10] in record.traceback_with_variables
     assert repr(behaviour.held_value) not in record.traceback_with_variables
+
+
+def test_record_holds_the_stack_of_the_exception_a_failure_was_raised_from() -> None:
+    behaviour = RaisesFromAnotherFailure()
+
+    record = FailureRecord.from_exception(exception=raised_failure(behaviour))
+
+    assert behaviour.fail_with_the_cause.__name__ in record.to_text()
+    assert repr(behaviour.cause_value) in record.to_text()
+
+
+def test_record_holds_the_stack_of_the_exception_a_failure_was_raised_handling() -> (
+    None
+):
+    record = FailureRecord.from_exception(
+        exception=raised_failure(RaisesWhileCleaningUp())
+    )
+
+    assert record.to_text().count("Traceback (most recent call last)") == 2
+
+
+def test_record_holds_every_frame_of_a_deep_recursion() -> None:
+    behaviour = RaisesInDeepRecursion()
+
+    record = FailureRecord.from_exception(exception=raised_failure(behaviour))
+
+    assert (
+        record.to_text().count(f"in {behaviour.descend.__name__}\n")
+        == behaviour.depth + 1
+    )
+
+
+def test_record_holds_every_failure_of_an_exception_group() -> None:
+    behaviour = RaisesManyFailuresAtOnce()
+    with pytest.raises(ExceptionGroup) as raised:
+        behaviour.update()
+
+    record = FailureRecord.from_exception(exception=raised.value)
+
+    assert (
+        record.to_text().count(PerceptionFailedOnPurpose().error_message())
+        == behaviour.failure_count
+    )
+
+
+def test_record_holds_the_stacks_of_all_threads() -> None:
+    release = Event()
+    waiting = Thread(target=release.wait, name="WaitsForTheTest", daemon=True)
+    waiting.start()
+
+    record = FailureRecord.from_exception(
+        exception=raised_failure(RaisesHoldingAValue())
+    )
+    release.set()
+    waiting.join()
+
+    assert waiting.name in record.to_text()
+    assert f"in {Event.wait.__name__}\n" in record.to_text()
 
 
 def test_record_of_an_exception_never_raised_has_no_location() -> None:

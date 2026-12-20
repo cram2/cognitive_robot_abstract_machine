@@ -12,6 +12,7 @@ from __future__ import annotations
 import errno
 import logging
 import os
+from contextlib import ExitStack
 from dataclasses import dataclass
 from inspect import currentframe
 
@@ -263,3 +264,92 @@ def fill_the_disk(*arguments: Any, **keyword_arguments: Any) -> None:
     of a method that writes.
     """
     raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+
+# %% failures with more than one stack
+
+
+class RaisesFromAnotherFailure(Behaviour):
+    """
+    Raises a failure from another failure it caught, whose frame held
+    :attr:`cause_value` in a variable.
+    """
+
+    def __init__(
+        self, *, cause_value: str = "a value only the frame of the cause holds"
+    ) -> None:
+        super().__init__(name="RaisesFromAnotherFailure")
+        self.cause_value = cause_value
+
+    def fail_with_the_cause(self) -> Status:
+        cause_value = self.cause_value
+        raise PerceptionFailedOnPurpose()
+
+    def update(self) -> Status:
+        raise PerceptionFailedOnPurpose() from raised_failure(
+            RaisesCallingAMethod(method=self.fail_with_the_cause)
+        )
+
+
+class RaisesCallingAMethod(Behaviour):
+    """
+    Raises by calling :attr:`method`.
+    """
+
+    def __init__(self, *, method: Any) -> None:
+        super().__init__(name="RaisesCallingAMethod")
+        self.method = method
+
+    def update(self) -> Status:
+        return self.method()
+
+
+class RaisesWhileCleaningUp(Behaviour):
+    """
+    Raises while a failure of its update unwinds, as cleaning up after a failure can.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(name="RaisesWhileCleaningUp")
+
+    def clean_up(self) -> None:
+        raise PerceptionFailedOnPurpose()
+
+    def update(self) -> Status:
+        with ExitStack() as cleaning_up:
+            cleaning_up.callback(self.clean_up)
+            raise PerceptionFailedOnPurpose()
+
+
+class RaisesInDeepRecursion(Behaviour):
+    """
+    Raises at the bottom of :attr:`depth` nested calls of the same method.
+    """
+
+    def __init__(self, *, depth: int = 10) -> None:
+        super().__init__(name="RaisesInDeepRecursion")
+        self.depth = depth
+
+    def descend(self, *, remaining_depth: int) -> Status:
+        if remaining_depth == 0:
+            raise PerceptionFailedOnPurpose()
+        return self.descend(remaining_depth=remaining_depth - 1)
+
+    def update(self) -> Status:
+        return self.descend(remaining_depth=self.depth)
+
+
+class RaisesManyFailuresAtOnce(Behaviour):
+    """
+    Raises :attr:`failure_count` failures together, as one exception group.
+    """
+
+    def __init__(self, *, failure_count: int = 20) -> None:
+        super().__init__(name="RaisesManyFailuresAtOnce")
+        self.failure_count = failure_count
+
+    def update(self) -> Status:
+        raise ExceptionGroup(
+            "Many failures",
+            [PerceptionFailedOnPurpose() for _ in range(self.failure_count)],
+        )

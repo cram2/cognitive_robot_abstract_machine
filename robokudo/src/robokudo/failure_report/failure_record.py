@@ -6,11 +6,37 @@ variables of every frame of their stack still exist.
 from __future__ import annotations
 
 # %% Imports
+import sys
+import threading
 from dataclasses import dataclass
 from datetime import datetime
-from traceback import TracebackException, walk_tb
+from traceback import (
+    FrameSummary,
+    StackSummary,
+    TracebackException,
+    walk_stack,
+    walk_tb,
+)
 
 from py_trees.behaviour import Behaviour
+
+# %% Stacks
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class UncutStackSummary(StackSummary):
+    """
+    A stack summary whose text lists every frame, also each call of a recursion that
+    :class:`~traceback.StackSummary` leaves out after the third.
+    """
+
+    def format(self) -> list[str]:
+        """
+        :return: The text of every frame, unlike :meth:`traceback.StackSummary.format`
+            never leaving a repeated one out.
+        """
+        return [self.format_frame_summary(frame_summary) for frame_summary in self]
+
 
 # %% Origin
 
@@ -73,7 +99,13 @@ class FailureRecord:
 
     traceback_with_variables: str
     """
-    The formatted traceback, listing the variables of every frame below it.
+    The formatted traceback, uncut, listing the variables of every frame below it.
+    """
+
+    thread_stacks: str
+    """
+    The stack of every thread of the process when the failure was recorded, each headed
+    by the name of its thread.
     """
 
     @classmethod
@@ -94,12 +126,18 @@ class FailureRecord:
         ]
         innermost_frame, innermost_line = stack[-1] if stack else (None, None)
         traceback_exception = TracebackException.from_exception(
-            exception, capture_locals=True
+            exception,
+            capture_locals=True,
+            max_group_width=sys.maxsize,
+            max_group_depth=sys.maxsize,
         )
-        cls.shorten_variables(
-            traceback_exception=traceback_exception,
-            maximum_variable_length=maximum_variable_length,
-        )
+        for related in cls.related_traceback_exceptions(
+            traceback_exception=traceback_exception
+        ):
+            related.stack = cls.uncut_stack(
+                frame_summaries=related.stack,
+                maximum_variable_length=maximum_variable_length,
+            )
         exception_type = type(exception)
         return cls(
             time_of_failure=datetime.now(),
@@ -115,29 +153,66 @@ class FailureRecord:
             exception_message=str(exception),
             failing_behaviour=behaviours[-1].name if behaviours else None,
             traceback_with_variables="".join(traceback_exception.format()),
+            thread_stacks=cls.thread_stacks_text(),
         )
 
     @staticmethod
-    def shorten_variables(
-        *, traceback_exception: TracebackException, maximum_variable_length: int
-    ) -> None:
+    def related_traceback_exceptions(
+        *, traceback_exception: TracebackException
+    ) -> list[TracebackException]:
         """
-        Cut the text of every variable of ``traceback_exception`` and of every exception
-        it was raised from or while handling to ``maximum_variable_length`` characters.
+        :return: ``traceback_exception``, the exceptions it was raised from or while
+            handling and the members of its exception groups, and theirs in turn.
         """
+        related = []
         pending = [traceback_exception]
         while pending:
             current = pending.pop()
-            for frame_summary in current.stack:
-                frame_summary.locals = {
-                    name: text[:maximum_variable_length]
-                    for name, text in frame_summary.locals.items()
-                }
+            related.append(current)
+            pending.extend(current.exceptions or [])
             pending.extend(
                 chained
                 for chained in (current.__cause__, current.__context__)
                 if chained is not None
             )
+        return related
+
+    @staticmethod
+    def uncut_stack(
+        *, frame_summaries: list[FrameSummary], maximum_variable_length: int
+    ) -> UncutStackSummary:
+        """
+        :return: ``frame_summaries`` with the text of every variable cut to
+            ``maximum_variable_length`` characters.
+        """
+        stack = UncutStackSummary()
+        for frame_summary in frame_summaries:
+            if frame_summary.locals is not None:
+                frame_summary.locals = {
+                    name: text[:maximum_variable_length]
+                    for name, text in frame_summary.locals.items()
+                }
+            stack.append(frame_summary)
+        return stack
+
+    @staticmethod
+    def thread_stacks_text() -> str:
+        """
+        :return: The stack of every thread of the process, outermost frame first, headed
+            by the name of its thread.
+        """
+        thread_names = {thread.ident: thread.name for thread in threading.enumerate()}
+        sections = []
+        for thread_identifier, frame in sys._current_frames().items():
+            stack = UncutStackSummary()
+            stack.extend(StackSummary.extract(walk_stack(frame)))
+            stack.reverse()
+            thread_name = thread_names.get(thread_identifier, "an unnamed thread")
+            sections.append(
+                f"Thread {thread_name} ({thread_identifier}), most recent call last:\n"
+                + "".join(stack.format())
+            )
+        return "\n".join(sections)
 
     def to_text(self) -> str:
         """
@@ -149,4 +224,6 @@ class FailureRecord:
             f"{self.origin.file_name}:{self.origin.line_number}\n"
             f"{self.exception_message}\n\n"
             f"{self.traceback_with_variables}\n"
+            f"--- The stacks of all threads\n"
+            f"{self.thread_stacks}\n"
         )
