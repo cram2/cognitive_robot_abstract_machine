@@ -89,8 +89,8 @@ class FailureReporter:
     Keeps what a running analysis engine recently saw, logged and failed with, and
     writes a failure report the first time each failure happens.
 
-    It keeps the log lines of every logger from its creation until :meth:`close`, and
-    writes reports one after another on a thread of their own.
+    It keeps the log lines of every logger in :attr:`recent_log_lines` until
+    :meth:`close`, and writes reports one after another on a thread of their own.
     """
 
     analysis_engine_name: str
@@ -120,6 +120,12 @@ class FailureReporter:
     """
     How many bytes the zip archives in :attr:`report_directory` may take; no further
     reports are written once they would take more.
+    """
+
+    maximum_pending_reports: int = 4
+    """
+    How many reports may wait to be written at once; no further reports are written
+    while that many wait.
     """
 
     maximum_dump_size: int = 32 * 1024 * 1024
@@ -207,8 +213,24 @@ class FailureReporter:
         self.newest_exception = exception
         if failure.origin in self.reported_origins:
             return None
+        if self.has_full_report_queue():
+            logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE).warning(
+                f"No failure report written for the {failure.origin.exception_type} in "
+                f"{failure.failing_behaviour}: {self.maximum_pending_reports} reports "
+                f"wait to be written; it is reported if it happens again"
+            )
+            return None
         self.reported_origins.add(failure.origin)
         return self.write_report()
+
+    def has_full_report_queue(self) -> bool:
+        """
+        :return: Whether :attr:`maximum_pending_reports` reports wait to be written.
+        """
+        pending_reports = [
+            writing for writing in self.report_writings if not writing.outcome.done()
+        ]
+        return len(pending_reports) >= self.maximum_pending_reports
 
     def report_directory_problem(
         self, *, archive_size_estimate: int
@@ -251,14 +273,19 @@ class FailureReporter:
 
     def write_report(self) -> Path | None:
         """
-        Write what is kept now as a new report into :attr:`report_directory`, unless
-        :meth:`report_directory_problem` finds a reason not to, which is logged.
-
-        The report is written on the thread of :attr:`report_writer`; its archive
-        appears once complete, and a write that fails is logged.
+        Write what is kept now as a new report into :attr:`report_directory` on the
+        thread of :attr:`report_writer`, unless :meth:`has_full_report_queue` or
+        :meth:`report_directory_problem` says not to. Its archive appears once complete;
+        why a report is not written or fails to be is logged.
 
         :return: The archive the report is written to; None if none is written.
         """
+        if self.has_full_report_queue():
+            logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE).warning(
+                f"No failure report written: {self.maximum_pending_reports} reports "
+                f"wait to be written"
+            )
+            return None
         report = self.capture_report()
         archive_size_estimate = report.estimate_archive_size(
             maximum_dump_size=self.maximum_dump_size

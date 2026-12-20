@@ -689,6 +689,55 @@ def test_report_failing_to_be_written_leaves_no_file_behind(
     assert list(reporter.report_directory.iterdir()) == []
 
 
+def test_failure_beyond_the_maximum_pending_reports_is_named_but_not_reported(
+    reporter: FailureReporter,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    writing_may_finish = Event()
+    monkeypatch.setattr(
+        FailureReport,
+        "write_archive",
+        lambda report, *, archive_path, maximum_dump_size: writing_may_finish.wait(),
+    )
+    reporter.maximum_pending_reports = 1
+    behaviour = RaisesHoldingAValue()
+    reporter.write_report()
+
+    with caplog.at_level(logging.WARNING):
+        archive_path = reporter.record_failure(exception=raised_failure(behaviour))
+    writing_may_finish.set()
+
+    assert archive_path is None
+    assert [
+        record for record in caplog.records if behaviour.name in record.getMessage()
+    ]
+
+
+def test_failure_not_reported_for_pending_reports_is_reported_when_it_happens_again(
+    reporter: FailureReporter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    writing_may_finish = Event()
+    write_archive = FailureReport.write_archive
+    monkeypatch.setattr(
+        FailureReport,
+        "write_archive",
+        lambda report, *, archive_path, maximum_dump_size: writing_may_finish.wait(),
+    )
+    reporter.maximum_pending_reports = 1
+    behaviour = RaisesHoldingAValue()
+    reporter.write_report()
+    reporter.record_failure(exception=raised_failure(behaviour))
+    writing_may_finish.set()
+    reporter.wait_until_reports_written()
+    monkeypatch.setattr(FailureReport, "write_archive", write_archive)
+
+    archive_path = reporter.record_failure(exception=raised_failure(behaviour))
+    reporter.wait_until_reports_written()
+
+    assert archive_path.exists()
+
+
 def test_failure_with_a_blocked_report_directory_writes_no_report(
     reporter: FailureReporter, blocked_report_directory: Path
 ) -> None:
