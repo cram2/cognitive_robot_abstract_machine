@@ -23,6 +23,7 @@ from py_trees.common import Status
 from typing_extensions import Any
 
 from krrood.exceptions import DataclassException
+from robokudo.annotators.core import ThreadedAnnotator
 from robokudo.utils.error_handling import catch_and_raise_to_blackboard
 
 # %% failures
@@ -365,3 +366,20 @@ class RaisesManyFailuresAtOnce(Behaviour):
             "Many failures",
             [PerceptionFailedOnPurpose() for _ in range(self.failure_count)],
         )
+
+
+@dataclass(kw_only=True, eq=False)
+class RaisesInItsWorkerThread(ThreadedAnnotator):
+    """
+    Raises in the thread computing its result, while that thread holds
+    :attr:`held_value` in a variable.
+    """
+
+    held_value: str = "a value only the frame of the worker holds"
+    """
+    The value the computing frame holds when it raises.
+    """
+
+    def compute(self) -> Status:
+        held_value = self.held_value
+        raise PerceptionFailedOnPurpose()

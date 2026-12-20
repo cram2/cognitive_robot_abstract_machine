@@ -84,6 +84,7 @@ from ._failing_behaviours import (
     RaisesFromAFailureNeverRaised,
     RaisesFromAnotherFailure,
     RaisesInDeepRecursion,
+    RaisesInItsWorkerThread,
     RaisesManyFailuresAtOnce,
     RaisesWhileCleaningUp,
     RaisesHoldingTwoValues,
@@ -308,6 +309,21 @@ def test_record_holds_the_stacks_of_all_threads() -> None:
 
     assert waiting.name in record.to_text()
     assert f"in {Event.wait.__name__}\n" in record.to_text()
+
+
+def test_record_of_a_threaded_annotator_holds_the_frame_its_worker_raised_in() -> None:
+    annotator = RaisesInItsWorkerThread()
+    annotator.initialise()
+    annotator.update()
+
+    with pytest.raises(PerceptionFailedOnPurpose) as raised:
+        annotator.update()
+    record = FailureRecord.from_exception(exception=raised.value)
+
+    assert record.origin.line_number == (
+        inspect.getsourcelines(RaisesInItsWorkerThread.compute)[1] + 2
+    )
+    assert repr(annotator.held_value) in record.to_text()
 
 
 def test_record_of_an_exception_never_raised_has_no_location() -> None:
@@ -1382,6 +1398,43 @@ def test_dump_holds_an_exception_a_failure_was_raised_from_without_its_stack_if_
         DumpEntry.CHAINED_EXCEPTIONS
     ]
     assert (cause.chaining, cause.traceback) == (ExceptionChaining.CAUSE, None)
+
+
+def test_dump_holds_the_frame_a_threaded_annotator_worker_raised_in(
+    reporter: FailureReporter, tmp_path: Path
+) -> None:
+    annotator = RaisesInItsWorkerThread()
+    annotator.initialise()
+    annotator.update()
+    with pytest.raises(PerceptionFailedOnPurpose) as raised:
+        annotator.update()
+
+    archive_path = reporter.record_failure(exception=raised.value)
+    reporter.wait_until_reports_written()
+
+    variables = variables_of_the_failing_frame(
+        archive_path=archive_path, directory=tmp_path / "report"
+    )
+    assert variables["held_value"] == annotator.held_value
+
+
+def test_variable_shortened_in_the_failures_is_whole_in_the_dump(
+    reporter: FailureReporter, tmp_path: Path
+) -> None:
+    behaviour = RaisesHoldingAValue(held_value="a long value " * 1000)
+
+    archive_path = reporter.record_failure(exception=raised_failure(behaviour))
+    reporter.wait_until_reports_written()
+
+    report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
+    variables = variables_of_the_failing_frame(
+        archive_path=archive_path, directory=tmp_path / "dump"
+    )
+    assert (
+        repr(behaviour.held_value)
+        not in (report / FailureReportEntry.FAILURES).read_text()
+    )
+    assert variables["held_value"] == behaviour.held_value
 
 
 def test_report_without_a_failure_holds_no_dump(
