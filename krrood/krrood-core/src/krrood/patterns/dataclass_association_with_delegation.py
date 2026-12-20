@@ -165,7 +165,7 @@ class DataclassAssociationWithDelegation(Generic[T], SubClassSafeGeneric, ABC):
 
 @dataclass(kw_only=True, eq=False)
 class DerivedAssociation(
-    DataclassAssociationWithDelegation[T], OneClassPerDomainClass, ABC
+    DataclassAssociationWithDelegation[T], OneClassPerDomainClass[T], ABC
 ):
     """
     An association whose own fields are derived from its associated object, so it can be
@@ -196,12 +196,6 @@ class DerivedAssociation(
             overrides this method to return itself.
         """
         return None
-
-    @classmethod
-    def bound_domain_class(cls) -> type | None:
-        if not cls.binds_generic_parameter(parameter=T):
-            return None
-        return cls.get_type_of_generic_parameter(parameter=T)
 
 
 # %% handlers of association families
