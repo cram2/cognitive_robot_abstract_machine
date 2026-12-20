@@ -47,6 +47,7 @@ from robokudo.cas import CAS, CASViews
 from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
 )
+from robokudo.failure_report.failure_dump import ValueTooLargeToDump
 from robokudo.failure_report.failure_record import FailureOrigin, FailureRecord
 from robokudo.failure_report.recent_history import RecentFrames, RecentLogLines
 from robokudo.failure_report.report import FailureReport, FailureReportEntry
@@ -74,8 +75,11 @@ from ._failing_behaviours import (
     PerceptionFailedOnPurpose,
     RaisesHoldingAValue,
     RaisesHoldingAnUnimportableClass,
+    PicklesOnlyOnce,
+    RaisesHoldingTwoValues,
     RaisesOnceThenFails,
     RaisesToTheBlackboard,
+    RecordsBeingPickled,
     fail_on_purpose,
     raised_failure,
 )
@@ -1033,6 +1037,49 @@ def test_dump_larger_than_the_maximum_dump_size_is_bounded_to_it(
     )
     assert dump_size <= maximum_dump_size
     assert "held_value" in variables
+
+
+def test_dump_keeps_the_other_variables_when_a_value_changes_while_being_dumped(
+    reporter: FailureReporter, tmp_path: Path
+) -> None:
+    Blackboard().set(BBIdentifier.FAILURE_REPORTER, reporter)
+    behaviour = RaisesHoldingTwoValues(other_value=PicklesOnlyOnce())
+
+    behaviour.update()
+    reporter.wait_until_reports_written()
+
+    [archive_path] = reporter.report_directory.iterdir()
+    variables = variables_of_the_failing_frame(
+        archive_path=archive_path, directory=tmp_path / "report"
+    )
+    assert variables["held_value"] == behaviour.held_value
+
+
+def test_dump_describes_an_array_beyond_the_maximum_dump_size_without_pickling_it(
+    reporter: FailureReporter, tmp_path: Path
+) -> None:
+    Blackboard().set(BBIdentifier.FAILURE_REPORTER, reporter)
+    reporter.maximum_dump_size = 1024 * 1024
+    array = np.zeros(reporter.maximum_dump_size, dtype=np.float32).view(
+        RecordsBeingPickled
+    )
+    behaviour = RaisesHoldingTwoValues(other_value=array)
+
+    behaviour.update()
+    reporter.wait_until_reports_written()
+
+    [archive_path] = reporter.report_directory.iterdir()
+    variables = variables_of_the_failing_frame(
+        archive_path=archive_path, directory=tmp_path / "report"
+    )
+    assert not array.was_pickled
+    assert variables["other_value"] == ValueTooLargeToDump(
+        type_name=f"{type(array).__module__}.{type(array).__qualname__}",
+        shape=array.shape,
+        dtype=str(array.dtype),
+        byte_count=array.nbytes,
+    )
+    assert variables["held_value"] == behaviour.held_value
 
 
 def test_archive_size_estimate_is_not_exceeded_by_the_archive(

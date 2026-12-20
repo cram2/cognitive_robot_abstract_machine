@@ -13,6 +13,7 @@ import logging
 from dataclasses import dataclass
 from inspect import currentframe
 
+import numpy as np
 import pytest
 from py_trees.behaviour import Behaviour
 from py_trees.common import Status
@@ -147,3 +148,67 @@ def fail_on_purpose(*arguments: Any, **keyword_arguments: Any) -> None:
     method that is to fail.
     """
     raise PerceptionFailedOnPurpose()
+
+
+# %% values that resist being dumped
+
+
+@dataclass(kw_only=True)
+class ChangedWhileBeingDumped(DataclassException):
+    """
+    The failure pickling a :class:`PicklesOnlyOnce` raises after its first time.
+    """
+
+    def error_message(self) -> str:
+        return "The value changed while it was being dumped."
+
+    def suggest_correction(self) -> str:
+        return "Nothing to correct; the test raised it."
+
+
+class PicklesOnlyOnce:
+    """
+    A value that can be pickled only once, as a value another thread changes while it is
+    being dumped can be pickled once but not a second time.
+    """
+
+    def __init__(self) -> None:
+        self.times_pickled = 0
+
+    def __reduce__(self) -> tuple:
+        self.times_pickled += 1
+        if self.times_pickled > 1:
+            raise ChangedWhileBeingDumped()
+        return PicklesOnlyOnce, ()
+
+
+class RecordsBeingPickled(np.ndarray):
+    """
+    An array that records in :attr:`was_pickled` whether it was pickled.
+    """
+
+    was_pickled = False
+
+    def __reduce__(self) -> tuple:
+        self.was_pickled = True
+        return super().__reduce__()
+
+
+class RaisesHoldingTwoValues(Behaviour):
+    """
+    Raises while its update holds :attr:`held_value` and :attr:`other_value` in
+    variables, putting the exception on the blackboard.
+    """
+
+    def __init__(
+        self, *, other_value: Any, held_value: str = "a value only this frame holds"
+    ) -> None:
+        super().__init__(name="RaisesHoldingTwoValues")
+        self.held_value = held_value
+        self.other_value = other_value
+
+    @catch_and_raise_to_blackboard
+    def update(self) -> Status:
+        held_value = self.held_value
+        other_value = self.other_value
+        raise PerceptionFailedOnPurpose()

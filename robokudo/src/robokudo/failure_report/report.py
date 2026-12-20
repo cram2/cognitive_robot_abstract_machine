@@ -12,14 +12,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import dill
-import pydumpling
-from pydumpling.options import DumpOptions
 from rosidl_runtime_py import message_to_yaml
 
 from krrood.adapters.json_serializer import to_json
 from krrood.patterns.path_enumeration import PathEnumeration
 from robokudo.cas import CAS
+from robokudo.failure_report.failure_dump import FailureDump
 from robokudo.failure_report.failure_record import FailureRecord
 from robokudo.failure_report.run_environment import (
     AnnotatorParameters,
@@ -81,8 +79,9 @@ class FailureReportEntry(PathEnumeration):
 
     FAILURE_DUMP = Path("failure.dump")
     """
-    The stack of the newest failure with the values of all its variables, as
-    :mod:`pydumpling` dumps it; absent if nothing failed.
+    The stack of the newest failure with the values of its variables, as
+    :class:`~robokudo.failure_report.failure_dump.FailureDump` writes it; absent if
+    nothing failed.
 
     Open it with ``python -m pydumpling --debug failure.dump`` in a checkout of the
     reported code. Like any pickle, load only dumps from people you trust.
@@ -206,10 +205,9 @@ class FailureReport:
                     message_to_yaml(queries[-1])
                 )
             if self.newest_exception is not None:
-                self.write_failure_dump(
-                    dump_path=directory / FailureReportEntry.FAILURE_DUMP,
-                    maximum_dump_size=maximum_dump_size,
-                )
+                FailureDump(
+                    exception=self.newest_exception, maximum_size=maximum_dump_size
+                ).write(dump_path=directory / FailureReportEntry.FAILURE_DUMP)
             try:
                 shutil.make_archive(
                     base_name=str(partial_archive_path.with_suffix("")),
@@ -219,32 +217,3 @@ class FailureReport:
                 partial_archive_path.replace(archive_path)
             finally:
                 partial_archive_path.unlink(missing_ok=True)
-
-    def write_failure_dump(self, *, dump_path: Path, maximum_dump_size: int) -> None:
-        """
-        Write the stack of :attr:`newest_exception` with its variables whole to
-        ``dump_path``, or bounded as :class:`~pydumpling.options.DumpOptions` bounds them
-        by default if whole they take more than ``maximum_dump_size`` bytes.
-        A variable pickle cannot find the class of by its name is dumped as a stand-in.
-        """
-        pickles_by_reference = dill.settings["byref"]
-        dill.settings["byref"] = True
-        try:
-            for options in (
-                DumpOptions.unlimited(),
-                DumpOptions(max_dump_bytes=maximum_dump_size),
-            ):
-                pydumpling.save_dumping(
-                    dump_path,
-                    exc_info=(
-                        type(self.newest_exception),
-                        self.newest_exception,
-                        self.newest_exception.__traceback__,
-                    ),
-                    options=options,
-                )
-                if dump_path.exists() and dump_path.stat().st_size <= maximum_dump_size:
-                    return
-            dump_path.unlink(missing_ok=True)
-        finally:
-            dill.settings["byref"] = pickles_by_reference
