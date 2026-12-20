@@ -139,7 +139,27 @@ class FailureReport:
     :func:`py_trees.display.unicode_tree` draws it; None if not known.
     """
 
-    def write_archive(self, *, archive_path: Path) -> None:
+    def estimate_archive_size(self, *, maximum_dump_size: int) -> int:
+        """
+        :param maximum_dump_size: The most bytes the failure dump may take.
+        :return: How many bytes the archive takes at most, counting the frames at their
+            uncompressed size and leaving out the few kilobytes of the manifest, the
+            query and the camera observations.
+        """
+        texts = [
+            *self.log_lines,
+            *(failure.to_text() for failure in self.failures),
+            self.ros_log or "",
+            self.behaviour_tree_state or "",
+        ]
+        text_size = sum(len(text.encode()) for text in texts)
+        image_size = sum(
+            frame.color_image.nbytes + frame.depth_image.nbytes for frame in self.frames
+        )
+        dump_size = 0 if self.newest_exception is None else maximum_dump_size
+        return text_size + image_size + dump_size
+
+    def write_archive(self, *, archive_path: Path, maximum_dump_size: int) -> None:
         """
         Write the report, with the :class:`RunEnvironment` recorded now, as the zip
         archive ``archive_path``, laid out as :class:`FailureReportEntry` lists.
@@ -148,6 +168,7 @@ class FailureReport:
 
         :param archive_path: The path of the archive, ending in ``.zip``, in an existing
             directory.
+        :param maximum_dump_size: The most bytes the failure dump may take.
         """
         partial_archive_path = archive_path.with_name(
             f".{archive_path.stem}.partial{archive_path.suffix}"
@@ -186,7 +207,8 @@ class FailureReport:
                 )
             if self.newest_exception is not None:
                 self.write_failure_dump(
-                    dump_path=directory / FailureReportEntry.FAILURE_DUMP
+                    dump_path=directory / FailureReportEntry.FAILURE_DUMP,
+                    maximum_dump_size=maximum_dump_size,
                 )
             try:
                 shutil.make_archive(
@@ -198,25 +220,31 @@ class FailureReport:
             finally:
                 partial_archive_path.unlink(missing_ok=True)
 
-    def write_failure_dump(self, *, dump_path: Path) -> None:
+    def write_failure_dump(self, *, dump_path: Path, maximum_dump_size: int) -> None:
         """
-        Write the stack of :attr:`newest_exception` with its variables to ``dump_path``.
-
-        A variable that refers to something pickle cannot find by its name, such as a
-        class of a compiled extension naming a module that does not exist, is dumped as
-        a stand-in, so that it does not cost the dump all other variables.
+        Write the stack of :attr:`newest_exception` with its variables whole to
+        ``dump_path``, or bounded as :class:`~pydumpling.options.DumpOptions` bounds them
+        by default if whole they take more than ``maximum_dump_size`` bytes.
+        A variable pickle cannot find the class of by its name is dumped as a stand-in.
         """
         pickles_by_reference = dill.settings["byref"]
         dill.settings["byref"] = True
         try:
-            pydumpling.save_dumping(
-                dump_path,
-                exc_info=(
-                    type(self.newest_exception),
-                    self.newest_exception,
-                    self.newest_exception.__traceback__,
-                ),
-                options=DumpOptions.unlimited(),
-            )
+            for options in (
+                DumpOptions.unlimited(),
+                DumpOptions(max_dump_bytes=maximum_dump_size),
+            ):
+                pydumpling.save_dumping(
+                    dump_path,
+                    exc_info=(
+                        type(self.newest_exception),
+                        self.newest_exception,
+                        self.newest_exception.__traceback__,
+                    ),
+                    options=options,
+                )
+                if dump_path.exists() and dump_path.stat().st_size <= maximum_dump_size:
+                    return
+            dump_path.unlink(missing_ok=True)
         finally:
             dill.settings["byref"] = pickles_by_reference

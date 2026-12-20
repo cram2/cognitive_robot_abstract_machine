@@ -15,8 +15,9 @@ import sys
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
-from types import ModuleType
-from threading import Thread, current_thread
+from secrets import token_hex
+from threading import Event, Thread, current_thread
+from types import ModuleType, SimpleNamespace
 
 import numpy as np
 import pydumpling
@@ -49,7 +50,7 @@ from robokudo.descriptors.camera_configs.config_filereader_playback import (
 from robokudo.failure_report.failure_record import FailureOrigin, FailureRecord
 from robokudo.failure_report.recent_history import RecentFrames, RecentLogLines
 from robokudo.failure_report.report import FailureReport, FailureReportEntry
-from robokudo.failure_report.reporter import FailureReporter
+from robokudo.failure_report.reporter import FailureReporter, ReportDirectoryProblem
 from robokudo.failure_report.run_environment import (
     AnnotatorParameters,
     RunEnvironment,
@@ -384,7 +385,9 @@ def test_report_manifest_holds_the_environment_with_the_annotator_parameters(
         newest_exception=None,
     )
 
-    failure_report.write_archive(archive_path=archive_path)
+    failure_report.write_archive(
+        archive_path=archive_path, maximum_dump_size=1024 * 1024
+    )
 
     report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
     environment = from_json(
@@ -409,7 +412,7 @@ def test_report_holds_the_failures_and_log_lines(tmp_path: Path) -> None:
         log_lines=log_lines,
         frames=[],
         newest_exception=None,
-    ).write_archive(archive_path=archive_path)
+    ).write_archive(archive_path=archive_path, maximum_dump_size=1024 * 1024)
 
     report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
     assert (report / FailureReportEntry.FAILURES).read_text() == failures[0].to_text()
@@ -426,7 +429,7 @@ def test_report_frames_play_back(recorded_frames: list[CAS], tmp_path: Path) -> 
         log_lines=[],
         frames=recorded_frames,
         newest_exception=None,
-    ).write_archive(archive_path=archive_path)
+    ).write_archive(archive_path=archive_path, maximum_dump_size=1024 * 1024)
 
     report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
     reader = RGBDFileReaderInterface(
@@ -459,7 +462,7 @@ def test_report_frames_play_back_with_their_camera_pose(
         log_lines=[],
         frames=[frame_with_a_camera_pose],
         newest_exception=None,
-    ).write_archive(archive_path=archive_path)
+    ).write_archive(archive_path=archive_path, maximum_dump_size=1024 * 1024)
 
     report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
     played_back_pose = played_back_frame(
@@ -481,7 +484,7 @@ def test_report_frames_play_back_with_their_color_to_depth_ratio(
         log_lines=[],
         frames=[frame_with_a_camera_pose],
         newest_exception=None,
-    ).write_archive(archive_path=archive_path)
+    ).write_archive(archive_path=archive_path, maximum_dump_size=1024 * 1024)
 
     report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
     played_back = played_back_frame(frame_directory=report / FailureReportEntry.FRAMES)
@@ -505,7 +508,7 @@ def test_report_holds_the_query_of_the_newest_frame(
         log_lines=[],
         frames=recorded_frames,
         newest_exception=None,
-    ).write_archive(archive_path=archive_path)
+    ).write_archive(archive_path=archive_path, maximum_dump_size=1024 * 1024)
 
     report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
     assert (report / FailureReportEntry.QUERY).read_text() == message_to_yaml(
@@ -525,7 +528,7 @@ def test_report_without_a_query_has_no_query_entry(
         log_lines=[],
         frames=recorded_frames,
         newest_exception=None,
-    ).write_archive(archive_path=archive_path)
+    ).write_archive(archive_path=archive_path, maximum_dump_size=1024 * 1024)
 
     report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
     assert not (report / FailureReportEntry.QUERY).exists()
@@ -602,7 +605,9 @@ def test_report_is_written_on_another_thread_than_it_is_asked_for_on(
     monkeypatch.setattr(
         FailureReport,
         "write_archive",
-        lambda report, *, archive_path: writing_threads.append(current_thread()),
+        lambda report, *, archive_path, maximum_dump_size: writing_threads.append(
+            current_thread()
+        ),
     )
 
     reporter.write_report()
@@ -665,10 +670,10 @@ def test_failure_with_a_blocked_report_directory_writes_no_report(
     assert not blocked_report_directory.exists()
 
 
-def test_report_without_the_minimum_free_disk_space_is_not_written(
+def test_report_without_free_disk_space_beyond_the_margin_is_not_written(
     reporter: FailureReporter,
 ) -> None:
-    reporter.minimum_free_disk_space = (
+    reporter.free_disk_space_margin = (
         shutil.disk_usage(reporter.report_directory.parent).total + 1
     )
 
@@ -677,6 +682,77 @@ def test_report_without_the_minimum_free_disk_space_is_not_written(
 
     assert archive_path is None
     assert not reporter.report_directory.exists()
+
+
+def test_report_needs_free_disk_space_for_its_size_beyond_the_margin(
+    reporter: FailureReporter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive_size_estimate = 1000
+    monkeypatch.setattr(
+        shutil,
+        "disk_usage",
+        lambda path: SimpleNamespace(
+            free=reporter.free_disk_space_margin + archive_size_estimate
+        ),
+    )
+
+    assert (
+        reporter.report_directory_problem(archive_size_estimate=archive_size_estimate)
+        is None
+    )
+    assert (
+        reporter.report_directory_problem(
+            archive_size_estimate=archive_size_estimate + 1
+        )
+        is ReportDirectoryProblem.TOO_LITTLE_FREE_DISK_SPACE
+    )
+
+
+def test_report_beyond_the_maximum_report_directory_size_is_not_written(
+    reporter: FailureReporter,
+) -> None:
+    reporter.free_disk_space_margin = 0
+    reporter.report_directory.mkdir()
+    earlier_report = reporter.report_directory / "earlier_report.zip"
+    earlier_report.write_bytes(bytes(1000))
+    archive_size_estimate = 500
+    reporter.maximum_report_directory_size = (
+        earlier_report.stat().st_size + archive_size_estimate
+    )
+
+    assert (
+        reporter.report_directory_problem(archive_size_estimate=archive_size_estimate)
+        is None
+    )
+    assert (
+        reporter.report_directory_problem(
+            archive_size_estimate=archive_size_estimate + 1
+        )
+        is ReportDirectoryProblem.FULL
+    )
+
+
+def test_reports_being_written_count_towards_the_maximum_report_directory_size(
+    reporter: FailureReporter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reporter.free_disk_space_margin = 0
+    archive_size_estimate = reporter.capture_report().estimate_archive_size(
+        maximum_dump_size=reporter.maximum_dump_size
+    )
+    reporter.maximum_report_directory_size = archive_size_estimate * 3 // 2
+    writing_may_finish = Event()
+    monkeypatch.setattr(
+        FailureReport,
+        "write_archive",
+        lambda report, *, archive_path, maximum_dump_size: writing_may_finish.wait(),
+    )
+
+    first_archive_path = reporter.write_report()
+    second_archive_path = reporter.write_report()
+    writing_may_finish.set()
+
+    assert first_archive_path is not None
+    assert second_archive_path is None
 
 
 def test_report_holds_the_status_of_every_behaviour_of_the_tree(
@@ -932,6 +1008,55 @@ def test_report_dumps_the_newest_failure(
         archive_path=archive_path, directory=tmp_path / "report"
     )
     assert variables["held_value"] == newest_behaviour.held_value
+
+
+def test_dump_larger_than_the_maximum_dump_size_is_bounded_to_it(
+    tmp_path: Path,
+) -> None:
+    archive_path = tmp_path / "report.zip"
+    maximum_dump_size = 1024 * 1024
+    behaviour = RaisesHoldingAValue(held_value=token_hex(2 * maximum_dump_size))
+
+    FailureReport(
+        analysis_engine_name="FailureReportTest",
+        annotator_parameters=[],
+        failures=[],
+        log_lines=[],
+        frames=[],
+        newest_exception=raised_failure(behaviour),
+    ).write_archive(archive_path=archive_path, maximum_dump_size=maximum_dump_size)
+
+    with zipfile.ZipFile(archive_path) as archive:
+        dump_size = archive.getinfo(str(FailureReportEntry.FAILURE_DUMP)).file_size
+    variables = variables_of_the_failing_frame(
+        archive_path=archive_path, directory=tmp_path / "report"
+    )
+    assert dump_size <= maximum_dump_size
+    assert "held_value" in variables
+
+
+def test_archive_size_estimate_is_not_exceeded_by_the_archive(
+    recorded_frames: list[CAS], tmp_path: Path
+) -> None:
+    archive_path = tmp_path / "report.zip"
+    maximum_dump_size = 1024 * 1024
+    exception = raised_failure(RaisesHoldingAValue())
+    report = FailureReport(
+        analysis_engine_name="FailureReportTest",
+        annotator_parameters=[],
+        failures=[FailureRecord.from_exception(exception=exception)],
+        log_lines=["a log line"],
+        frames=recorded_frames,
+        newest_exception=exception,
+        ros_log="a line of the ROS log",
+        behaviour_tree_state="the behaviour tree",
+    )
+
+    report.write_archive(archive_path=archive_path, maximum_dump_size=maximum_dump_size)
+
+    assert archive_path.stat().st_size <= report.estimate_archive_size(
+        maximum_dump_size=maximum_dump_size
+    )
 
 
 def test_report_without_a_failure_holds_no_dump(

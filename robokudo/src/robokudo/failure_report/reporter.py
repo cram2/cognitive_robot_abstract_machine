@@ -48,7 +48,35 @@ class ReportDirectoryProblem(Enum):
 
     TOO_LITTLE_FREE_DISK_SPACE = "too little disk space is free"
     """
-    The disk holding the directory has less free space than reports may use up.
+    The disk holding the directory has less free space than the report and the margin
+    the reporter leaves free take.
+    """
+
+    FULL = "it holds as many bytes of reports as it may; move older reports away"
+    """
+    The zip archives in the directory and the reports being written into it, with the
+    report, would take more than the reporter lets the directory hold.
+    """
+
+
+# %% Reports being written
+
+
+@dataclass(kw_only=True)
+class ReportWriting:
+    """
+    A report queued for or being written on the thread of a reporter.
+    """
+
+    archive_size_estimate: int
+    """
+    How many bytes the archive of the report takes at most, as
+    :meth:`~robokudo.failure_report.report.FailureReport.estimate_archive_size` tells.
+    """
+
+    outcome: Future[Path]
+    """
+    The archive the report is written to, once it is written.
     """
 
 
@@ -82,10 +110,21 @@ class FailureReporter:
     The directory reports are written into; created when the first one is.
     """
 
-    minimum_free_disk_space: int = 100 * 1024 * 1024
+    free_disk_space_margin: int = 1024 * 1024 * 1024
     """
-    How many bytes have to be free on the disk of :attr:`report_directory` for a report
-    to be written.
+    How many bytes a report leaves free on the disk of :attr:`report_directory` for
+    everything else.
+    """
+
+    maximum_report_directory_size: int = 2 * 1024 * 1024 * 1024
+    """
+    How many bytes the zip archives in :attr:`report_directory` may take; no further
+    reports are written once they would take more.
+    """
+
+    maximum_dump_size: int = 32 * 1024 * 1024
+    """
+    How many bytes the failure dump of a report may take.
     """
 
     ros_log_capacity: int = 1024 * 1024
@@ -130,10 +169,10 @@ class FailureReporter:
     Writes the reports one after another on a thread of its own.
     """
 
-    report_writes: list[Future[Path]] = field(init=False, default_factory=list)
+    report_writings: list[ReportWriting] = field(init=False, default_factory=list)
     """
-    Every report write handed to :attr:`report_writer`, each resulting in the archive
-    it wrote.
+    The reports handed to :attr:`report_writer` that were not yet written when the
+    newest one was handed to it.
     """
 
     def __post_init__(self) -> None:
@@ -171,10 +210,14 @@ class FailureReporter:
         self.reported_origins.add(failure.origin)
         return self.write_report()
 
-    def report_directory_problem(self) -> ReportDirectoryProblem | None:
+    def report_directory_problem(
+        self, *, archive_size_estimate: int
+    ) -> ReportDirectoryProblem | None:
         """
-        :return: Why no report can be written into :attr:`report_directory`; None if
-            one can.
+        :param archive_size_estimate: How many bytes the archive of the report takes at
+            most.
+        :return: Why the report cannot be written into :attr:`report_directory`; None if
+            it can.
         """
         existing_directory = next(
             directory
@@ -185,8 +228,25 @@ class FailureReporter:
             return ReportDirectoryProblem.FILE_IN_THE_WAY
         if not os.access(existing_directory, os.W_OK | os.X_OK):
             return ReportDirectoryProblem.NOT_WRITABLE
-        if shutil.disk_usage(existing_directory).free < self.minimum_free_disk_space:
+        if (
+            shutil.disk_usage(existing_directory).free
+            < self.free_disk_space_margin + archive_size_estimate
+        ):
             return ReportDirectoryProblem.TOO_LITTLE_FREE_DISK_SPACE
+        written_size = sum(
+            archive.stat().st_size
+            for archive in self.report_directory.glob("[!.]*.zip")
+        )
+        writing_size = sum(
+            writing.archive_size_estimate
+            for writing in self.report_writings
+            if not writing.outcome.done()
+        )
+        if (
+            written_size + writing_size + archive_size_estimate
+            > self.maximum_report_directory_size
+        ):
+            return ReportDirectoryProblem.FULL
         return None
 
     def write_report(self) -> Path | None:
@@ -199,7 +259,13 @@ class FailureReporter:
 
         :return: The archive the report is written to; None if none is written.
         """
-        problem = self.report_directory_problem()
+        report = self.capture_report()
+        archive_size_estimate = report.estimate_archive_size(
+            maximum_dump_size=self.maximum_dump_size
+        )
+        problem = self.report_directory_problem(
+            archive_size_estimate=archive_size_estimate
+        )
         if problem is not None:
             logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE).warning(
                 f"No failure report written to {self.report_directory}: {problem.value}"
@@ -208,13 +274,18 @@ class FailureReporter:
         archive_path = self.report_directory / (
             f"robokudo_failure_report_{datetime.now():%Y-%m-%dT%H-%M-%S-%f}.zip"
         )
-        report_write = self.report_writer.submit(
-            self.write_report_archive,
-            report=self.capture_report(),
-            archive_path=archive_path,
+        outcome = self.report_writer.submit(
+            self.write_report_archive, report=report, archive_path=archive_path
         )
-        report_write.add_done_callback(self.log_report_write_failure)
-        self.report_writes.append(report_write)
+        outcome.add_done_callback(self.log_report_write_failure)
+        self.report_writings = [
+            *(
+                writing
+                for writing in self.report_writings
+                if not writing.outcome.done()
+            ),
+            ReportWriting(archive_size_estimate=archive_size_estimate, outcome=outcome),
+        ]
         return archive_path
 
     def capture_report(self) -> FailureReport:
@@ -245,7 +316,9 @@ class FailureReporter:
         :return: ``archive_path``.
         """
         archive_path.parent.mkdir(parents=True, exist_ok=True)
-        report.write_archive(archive_path=archive_path)
+        report.write_archive(
+            archive_path=archive_path, maximum_dump_size=self.maximum_dump_size
+        )
         logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE).warning(
             f"Wrote a failure report to {archive_path}"
         )
@@ -267,7 +340,7 @@ class FailureReporter:
         """
         Wait until every report asked for so far is written or failed to be written.
         """
-        wait(list(self.report_writes))
+        wait([writing.outcome for writing in self.report_writings])
 
     def recent_ros_log(self) -> str | None:
         """
