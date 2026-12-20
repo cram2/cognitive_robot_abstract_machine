@@ -64,11 +64,13 @@ from ..dataset.plan_steps import (
     InspectionRound,
     Search,
     TurnPlanWriter,
+    TurnStep,
     DriveStep,
     GraspStep,
     GripPlanWriter,
     Gripper,
     GripperFeatures,
+    Heading,
     InspectStep,
     ParkPlanWriter,
     ParkStep,
@@ -296,6 +298,20 @@ def test_a_generated_optional_field_holding_a_class_holds_a_learned_class():
     assert len(drawn) == 10
 
 
+def test_an_unstated_field_holding_a_class_is_generated():
+    inspections = [InspectStep(looked_for=Cup), InspectStep(looked_for=Bowl)] * 5
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
+            instances=inspections
+        )
+    )
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=registry)
+    drawn = list(a(InspectStep)().limit(n=10).evaluate(backend=backend))
+    assert len(drawn) == 10
+    assert all(inspection.looked_for in (Cup, Bowl) for inspection in drawn)
+
+
 def test_a_column_of_classes_of_a_mapping_ranges_over_the_classes_its_hint_allows():
     searches = [Search(target=Cup()), Search(target=Bowl())]
     (feature,) = FeatureExtractor.from_instances(instances=searches).features
@@ -307,6 +323,22 @@ def test_a_class_stored_through_a_mapping_is_learned_by_the_fields_of_the_mappin
     names = feature_names(grips)
     assert "preset" in names
     assert not any(name.startswith("targets") for name in names)
+
+
+def test_an_unstated_field_of_a_class_stored_through_a_mapping_is_drawn_through_it():
+    turns = [plan.steps[0] for plan in TurnPlanWriter().plans(count=20, seed=0)]
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
+            instances=turns
+        )
+    )
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=registry)
+    drawn = list(a(TurnStep)().limit(n=5).evaluate(backend=backend))
+    assert len(drawn) == 5
+    assert all(isinstance(turn.heading, Heading) for turn in drawn)
+    assert all(2.0 <= turn.heading.components[0] <= 3.0 for turn in drawn)
+    assert all(-1.0 <= turn.heading.components[1] <= -0.5 for turn in drawn)
 
 
 # %% choosing an object of the current world

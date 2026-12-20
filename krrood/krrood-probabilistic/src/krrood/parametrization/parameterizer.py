@@ -54,6 +54,7 @@ from krrood.entity_query_language.operators.core_logical_operators import (
     flatten_operands,
 )
 from krrood.entity_query_language.query.match import Match, AttributeMatch
+from krrood.ormatic.data_access_objects.helper import get_alternative_mapping
 from krrood.entity_query_language.query.unstated_field_generation import (
     UnstatedFieldGeneration,
 )
@@ -429,12 +430,39 @@ class RandomVariableGeneration(UnstatedFieldGeneration):
 
     def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
         """
-        A field of a type a random variable takes can be generated.
+        A field of a type a random variable takes can be generated, a field declared to
+        hold a class, ``type[X]``, as one over the classes it allows.
         """
-        value_type = UnderspecifiedParameters._process_attribute_match_type(
-            type_=unstated_field.type_endpoint
+        declared_class_type = UnderspecifiedParameters._process_attribute_match_type(
+            type_=unstated_field.resolved_type
+        )
+        value_type = (
+            declared_class_type
+            if get_origin(declared_class_type) is type
+            else UnderspecifiedParameters._process_attribute_match_type(
+                type_=unstated_field.type_endpoint
+            )
         )
         return not unstated_field.holds_collection and is_variable_type(value_type)
+
+    def value_to_generate(self, *, unstated_field: FactoryParameter) -> Any:
+        """
+        Unlike :meth:`~UnstatedFieldGeneration.value_to_generate`, a field holding a
+        class stored through an alternative mapping is generated as a pattern of the
+        mapping, whose fields the model learned.
+        """
+        mapping = (
+            None
+            if unstated_field.dataclass_type is None
+            else get_alternative_mapping(unstated_field.dataclass_type)
+        )
+        if mapping is None:
+            return super().value_to_generate(unstated_field=unstated_field)
+        return Match(
+            _factory_=mapping,
+            _declared_type_=unstated_field.dataclass_type,
+            _value_conversion_=mapping.to_domain_object,
+        )()
 
 
 @dataclass(kw_only=True)

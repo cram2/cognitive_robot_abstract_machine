@@ -181,6 +181,13 @@ class Match(
     makes it a search over those existing instances.
     """
 
+    _value_conversion_: Callable[[Any], T] | None = field(default=None, kw_only=True)
+    """
+    What turns the object the factory builds into the value the pattern stands for, such
+    as a stored form of an object into the object; ``None`` when the built object is
+    that value.
+    """
+
     def __post_init__(self):
         """
         Take the matched type from :attr:`_factory_` when none was declared, and create
@@ -696,7 +703,7 @@ class Match(
             states no value of its own.
         """
         self.resolve()
-        return self._factory_(
+        built = self._factory_(
             **{
                 keyword: self._construct_argument_from_bindings_(
                     keyword=keyword, bindings=bindings
@@ -704,6 +711,9 @@ class Match(
                 for keyword in self._factory_keyword_arguments_
             }
         )
+        if self._value_conversion_ is None:
+            return built
+        return self._value_conversion_(built)
 
     def _construct_argument_from_bindings_(
         self, *, keyword: str, bindings: Bindings
