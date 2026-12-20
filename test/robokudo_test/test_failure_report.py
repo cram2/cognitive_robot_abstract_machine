@@ -23,7 +23,16 @@ from rclpy.node import Node
 from std_srvs.srv import Trigger
 from robokudo_msgs.action import Query
 from rosidl_runtime_py import message_to_yaml
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
+from krrood_spatial_math.spatial_types_2_dimensional import Point2Dimensional
+from semantic_digital_twin.datastructures.camera_model import PinholeCameraModel
+from semantic_digital_twin.datastructures.camera_resolution import CameraResolution
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.robots.robot_parts import Camera
 from semantic_digital_twin.world import World
+from semantic_digital_twin.world_description.world_entity import Body
 
 from krrood.adapters.json_serializer import from_json
 from robokudo.annotators.testing import SlowAnnotator
@@ -39,6 +48,7 @@ from robokudo.failure_report.run_environment import RunEnvironment
 from robokudo.identifier import BBIdentifier
 from robokudo.io.file_reader_interface import RGBDFileReaderInterface
 from robokudo.pipeline import Pipeline
+from robokudo.types.camera import CameraObservation
 from robokudo.types.cv import ColorToDepthRatio
 from robokudo.utils.error_handling import (
     clear_blackboard_exception,
@@ -79,6 +89,61 @@ def recorded_frames(cup_on_counter_directory: Path) -> list[CAS]:
         reader.set_data(cas=cas, world=World())
         frames.append(cas)
     return frames
+
+
+@pytest.fixture
+def frame_with_a_camera_pose() -> CAS:
+    """
+    A frame whose camera pose is known and whose depth image is half the size of its
+    color image.
+    """
+    camera_model = PinholeCameraModel(
+        image_resolution=CameraResolution(width=4, height=2),
+        focal_length_x=10.0,
+        focal_length_y=10.0,
+        principal_point=Point2Dimensional(x=2.0, y=1.0),
+    )
+    camera_frame = Body(name=PrefixedName(name="camera_optical_frame"))
+    frame = CAS(timestamp=123_456_789)
+    frame.color_image = np.zeros((2, 4, 3), dtype=np.uint8)
+    frame.depth_image = np.zeros((1, 2), dtype=np.uint16)
+    frame.color_to_depth_ratio = ColorToDepthRatio(horizontal=0.5, vertical=0.5)
+    frame.camera_observation = CameraObservation(
+        camera=Camera(
+            name=PrefixedName(name="camera"),
+            root=camera_frame,
+            camera_model=camera_model,
+        ),
+        effective_camera_model=camera_model,
+        world_T_camera=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=1.0,
+            y=2.0,
+            z=3.0,
+            yaw=0.5,
+            reference_frame=Body(name=PrefixedName(name="map")),
+            child_frame=camera_frame,
+        ),
+        timestamp_nanoseconds=frame.timestamp,
+    )
+    return frame
+
+
+def played_back_frame(*, frame_directory: Path) -> CAS:
+    """
+    :return: The first frame in ``frame_directory``, played back by a file reader
+        configured for depth images as large as their color images and without a
+        camera pose.
+    """
+    reader = RGBDFileReaderInterface(
+        camera_configuration=FileReaderCameraConfig(
+            target_directory=str(frame_directory),
+            loop=False,
+            color_to_depth_ratio=ColorToDepthRatio(),
+        )
+    )
+    frame = CAS()
+    reader.set_data(cas=frame, world=World())
+    return frame
 
 
 @pytest.fixture
@@ -224,6 +289,19 @@ def test_kept_frame_keeps_the_images_as_read(recorded_frames: list[CAS]) -> None
     assert np.array_equal(recent_frames.frames[0].color_image, color_image_as_read)
 
 
+def test_kept_frame_keeps_the_color_to_depth_ratio(
+    frame_with_a_camera_pose: CAS,
+) -> None:
+    recent_frames = RecentFrames()
+
+    recent_frames.remember_frame(cas=frame_with_a_camera_pose)
+
+    assert (
+        recent_frames.frames[0].color_to_depth_ratio
+        == frame_with_a_camera_pose.color_to_depth_ratio
+    )
+
+
 # %% Reports
 
 
@@ -296,6 +374,49 @@ def test_report_frames_play_back(
             reader.loaded_data[str(frame.timestamp)][CASViews.DEPTH_IMAGE],
             frame.depth_image,
         )
+
+
+def test_report_frames_play_back_with_their_camera_pose(
+    environment: RunEnvironment, frame_with_a_camera_pose: CAS, tmp_path: Path
+) -> None:
+    archive_path = tmp_path / "report.zip"
+    recorded_pose = frame_with_a_camera_pose.camera_observation.world_T_camera
+
+    FailureReport(
+        environment=environment,
+        failures=[],
+        log_lines=[],
+        frames=[frame_with_a_camera_pose],
+        newest_exception=None,
+    ).write_archive(archive_path=archive_path)
+
+    report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
+    played_back_pose = played_back_frame(
+        frame_directory=report / FailureReportEntry.FRAMES
+    ).camera_observation.world_T_camera
+    assert played_back_pose.reference_frame.name == recorded_pose.reference_frame.name
+    assert np.allclose(played_back_pose.to_np(), recorded_pose.to_np())
+
+
+def test_report_frames_play_back_with_their_color_to_depth_ratio(
+    environment: RunEnvironment, frame_with_a_camera_pose: CAS, tmp_path: Path
+) -> None:
+    archive_path = tmp_path / "report.zip"
+
+    FailureReport(
+        environment=environment,
+        failures=[],
+        log_lines=[],
+        frames=[frame_with_a_camera_pose],
+        newest_exception=None,
+    ).write_archive(archive_path=archive_path)
+
+    report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
+    played_back = played_back_frame(frame_directory=report / FailureReportEntry.FRAMES)
+    assert (
+        played_back.color_to_depth_ratio
+        == frame_with_a_camera_pose.color_to_depth_ratio
+    )
 
 
 def test_report_holds_the_query_of_the_newest_frame(

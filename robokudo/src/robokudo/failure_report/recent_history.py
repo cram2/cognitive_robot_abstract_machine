@@ -102,5 +102,6 @@ class RecentFrames:
         frame.color_image = cas.get_copy(view_name=CASViews.COLOR_IMAGE)
         frame.depth_image = cas.get_copy(view_name=CASViews.DEPTH_IMAGE)
         frame.camera_observation = cas.camera_observation
+        frame.color_to_depth_ratio = cas.views.get(CASViews.COLOR_TO_DEPTH_RATIO)
         frame.query = cas.query
         self.frames.append(frame)

@@ -49,7 +49,7 @@ class FailureReportEntry(PathEnumeration):
 
     FRAMES = Path("frames")
     """
-    The recent camera frames, as files
+    The recent camera frames, with their camera pose and color-to-depth ratio, as files
     :class:`~robokudo.io.file_reader_interface.RGBDFileReaderInterface` plays back.
     """
 
@@ -120,7 +120,10 @@ class FailureReport:
             (directory / FailureReportEntry.LOG).write_text("\n".join(self.log_lines))
             frame_directory = directory / FailureReportEntry.FRAMES
             frame_directory.mkdir()
-            frame_writer = FrameFileWriter(target_directory=frame_directory)
+            frame_writer = FrameFileWriter(
+                target_directory=frame_directory,
+                records_camera_pose_and_color_to_depth_ratio=True,
+            )
             for frame in self.frames:
                 frame_writer.write_frame(cas=frame)
             queries = [frame.query for frame in self.frames if frame.query is not None]

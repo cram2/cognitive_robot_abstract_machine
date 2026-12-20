@@ -70,7 +70,7 @@ class FileReaderCameraConfig(BaseCameraConfig, StaticCameraTransformComponent):
     )
     """
     Size of the recorded depth image relative to the recorded color image, or None
-    without depth data.
+    without depth data; a frame that records its own ratio is played back with that.
     """
     filename_prefix: str = "rk_"
     """
