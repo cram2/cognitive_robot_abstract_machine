@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import dill
 import pydumpling
 from pydumpling.options import DumpOptions
 from rosidl_runtime_py import message_to_yaml
@@ -128,17 +129,34 @@ class FailureReport:
                     message_to_yaml(queries[-1])
                 )
             if self.newest_exception is not None:
-                pydumpling.save_dumping(
-                    directory / FailureReportEntry.FAILURE_DUMP,
-                    exc_info=(
-                        type(self.newest_exception),
-                        self.newest_exception,
-                        self.newest_exception.__traceback__,
-                    ),
-                    options=DumpOptions.unlimited(),
+                self.write_failure_dump(
+                    dump_path=directory / FailureReportEntry.FAILURE_DUMP
                 )
             shutil.make_archive(
                 base_name=str(archive_path.with_suffix("")),
                 format="zip",
                 root_dir=directory,
             )
+
+    def write_failure_dump(self, *, dump_path: Path) -> None:
+        """
+        Write the stack of :attr:`newest_exception` with its variables to ``dump_path``.
+
+        A variable that refers to something pickle cannot find by its name, such as a
+        class of a compiled extension naming a module that does not exist, is dumped as
+        a stand-in, so that it does not cost the dump all other variables.
+        """
+        pickles_by_reference = dill.settings["byref"]
+        dill.settings["byref"] = True
+        try:
+            pydumpling.save_dumping(
+                dump_path,
+                exc_info=(
+                    type(self.newest_exception),
+                    self.newest_exception,
+                    self.newest_exception.__traceback__,
+                ),
+                options=DumpOptions.unlimited(),
+            )
+        finally:
+            dill.settings["byref"] = pickles_by_reference

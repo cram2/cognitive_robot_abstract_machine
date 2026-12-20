@@ -86,6 +86,32 @@ class RaisesOnceThenFails(Behaviour):
         raise PerceptionFailedOnPurpose()
 
 
+class ExceptionOfAnUnimportableModule(Exception):
+    """
+    An exception class naming a module that cannot be imported, as the classes of some
+    compiled extensions do, so pickle cannot find it by its name.
+    """
+
+    __module__ = "a_module_nobody_can_import"
+
+
+class RaisesHoldingAnUnimportableClass(Behaviour):
+    """
+    Raises while it refers to a class pickle cannot find by its name and its update
+    holds :attr:`held_value` in a variable, putting the exception on the blackboard.
+    """
+
+    def __init__(self, *, held_value: str = "a value only this frame holds") -> None:
+        super().__init__(name="RaisesHoldingAnUnimportableClass")
+        self.held_value = held_value
+        self.unimportable_class = ExceptionOfAnUnimportableModule
+
+    @catch_and_raise_to_blackboard
+    def update(self) -> Status:
+        held_value = self.held_value
+        raise PerceptionFailedOnPurpose()
+
+
 def raised_failure(behaviour: RaisesHoldingAValue) -> PerceptionFailedOnPurpose:
     """
     :return: The exception the update of ``behaviour`` raised.

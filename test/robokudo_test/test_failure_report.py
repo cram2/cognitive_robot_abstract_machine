@@ -49,6 +49,7 @@ from robokudo.vis.visualizer import Visualizer
 from ._failing_behaviours import (
     PerceptionFailedOnPurpose,
     RaisesHoldingAValue,
+    RaisesHoldingAnUnimportableClass,
     RaisesOnceThenFails,
     RaisesToTheBlackboard,
     raised_failure,
@@ -570,3 +571,18 @@ def test_report_without_a_failure_holds_no_dump(
 
     report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
     assert not (report / FailureReportEntry.FAILURE_DUMP).exists()
+
+
+def test_dump_keeps_the_variables_of_a_stack_referring_to_an_unimportable_class(
+    reporter: FailureReporter, tmp_path: Path
+) -> None:
+    Blackboard().set(BBIdentifier.FAILURE_REPORTER, reporter)
+    behaviour = RaisesHoldingAnUnimportableClass()
+
+    behaviour.update()
+
+    [archive_path] = reporter.report_directory.iterdir()
+    variables = variables_of_the_failing_frame(
+        archive_path=archive_path, directory=tmp_path / "report"
+    )
+    assert variables["held_value"] == behaviour.held_value
