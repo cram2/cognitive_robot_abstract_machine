@@ -16,6 +16,7 @@ from experiments.causal_structure_learning.datasets import (
 from experiments.causal_structure_learning.learners import (
     BenchmarkLearner,
     KnowledgeCondition,
+    SweptSignificanceLevel,
 )
 from experiments.causal_structure_learning.statistics import PairedTests
 
@@ -208,6 +209,27 @@ def test_changing_distribution_runs_and_holds_only_with_regimes():
     ) == (False, True, False)
 
 
+def test_the_sparse_mechanism_shift_takes_the_regime_and_runs_only_with_regimes():
+    pooled, regimes = (
+        DatasetSpecification(
+            mechanism=Mechanism.CATEGORICAL,
+            node_count=6,
+            hidden_count=0,
+            sample_count=1000,
+            seed_sequence=ComparableSeedSequence(entropy=(0,)),
+            regime_count=regime_count,
+        )
+        for regime_count in (1, 3)
+    )
+    learner = BenchmarkLearner.SPARSE_MECHANISM_SHIFT_G_SQUARED
+
+    assert (
+        learner.takes_context,
+        learner.supports(specification=pooled),
+        learner.assumptions_hold(specification=regimes),
+    ) == (True, False, True)
+
+
 def test_direct_lingams_assumptions_hold_only_for_linear_non_gaussian_columns():
     specifications = [
         DatasetSpecification(
@@ -277,6 +299,47 @@ def test_cam_uvs_assumptions_hold_with_hidden_causes_on_nonlinear_additive_colum
         for specification in specifications
         if learner.assumptions_hold(specification=specification)
     } == {(Mechanism.NONLINEAR_ADDITIVE, 0), (Mechanism.NONLINEAR_ADDITIVE, 2)}
+
+
+@pytest.mark.parametrize(
+    "learner, holds",
+    [
+        (BenchmarkLearner.DETERMINISM_AWARE_GREEDY_EQUIVALENCE_SEARCH, True),
+        (BenchmarkLearner.GREEDY_EQUIVALENCE_SEARCH_INFORMATION_CRITERION, False),
+        (BenchmarkLearner.PETER_CLARK_FISHER_Z, False),
+    ],
+)
+def test_only_determinism_aware_search_assumes_deterministic_nodes_may_exist(
+    learner: BenchmarkLearner, holds: bool
+):
+    specification = DatasetSpecification(
+        mechanism=Mechanism.LINEAR_GAUSSIAN,
+        node_count=6,
+        hidden_count=0,
+        sample_count=1000,
+        seed_sequence=ComparableSeedSequence(entropy=(0,)),
+        deterministic_count=1,
+    )
+
+    assert learner.assumptions_hold(specification=specification) is holds
+
+
+@pytest.mark.parametrize(
+    "learner, significance_level",
+    [
+        (BenchmarkLearner.PETER_CLARK_G_SQUARED_STRICT, SweptSignificanceLevel.STRICT),
+        (
+            BenchmarkLearner.PETER_CLARK_G_SQUARED_LENIENT,
+            SweptSignificanceLevel.LENIENT,
+        ),
+        (BenchmarkLearner.PETER_CLARK_FISHER_Z_STRICT, SweptSignificanceLevel.STRICT),
+        (BenchmarkLearner.PETER_CLARK_FISHER_Z_LENIENT, SweptSignificanceLevel.LENIENT),
+    ],
+)
+def test_the_swept_peter_clark_configurations_test_at_their_own_level(
+    learner: BenchmarkLearner, significance_level: SweptSignificanceLevel
+):
+    assert learner.learner().significance_level == significance_level
 
 
 # %% paired tests

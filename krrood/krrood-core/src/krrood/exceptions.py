@@ -145,6 +145,15 @@ DataclassException.raised_while_handling = ContextLink()
 
 
 @dataclass(kw_only=True)
+class DomainModellingSkillIssue(DataclassException, ABC):
+    """
+    The base of the errors that report a mistake in how the classes of a domain are
+    modelled, such as two roles of one entity declaring the same field, rather than in
+    how they are used.
+    """
+
+
+@dataclass(kw_only=True)
 class InputError(DataclassException, ABC):
     """
     Raised when there is an error with user input.
