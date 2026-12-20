@@ -1,5 +1,6 @@
 """
-The Role design pattern: objects that extend another object for one context.
+The Role design pattern: objects that extend another object for one context, and the
+relations roles add to a class diagram.
 """
 
 from __future__ import annotations
@@ -7,9 +8,20 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from functools import lru_cache
 
+import rustworkx as rx
 from typing_extensions import Any, ClassVar, Iterator
 
+from krrood.class_diagrams.class_diagram import (
+    Association,
+    ClassDiagram,
+    HasAssociatedObject,
+    InfersRelations,
+    WrappedClass,
+)
 from krrood.class_diagrams.utils import T
+from krrood.class_diagrams.wrapped_field import WrappedField
+from krrood.patterns.caching import memoize
+from krrood.patterns.classproperty import classproperty
 from krrood.patterns.dataclass_association_with_delegation import (
     DataclassAssociationWithDelegation,
 )
@@ -32,7 +44,7 @@ class Role(Symbol, DataclassAssociationWithDelegation[T]):
     ... class Student(Role[Person]):
     ...     major: str = ""
     >>> person = Person(name="Alice")
-    >>> student = Student(role_taker=person)
+    >>> student = Student(associated_object=person)
     >>> student.name is person.name
     True
     >>> person == student
@@ -68,25 +80,15 @@ class Role(Symbol, DataclassAssociationWithDelegation[T]):
     :class:`RoleRegistry <krrood.patterns.role_registry.RoleRegistry>` to isolate state.
     """
 
-    role_taker: T = field(kw_only=True)
-    """
-    The role taker instance wrapped by this role.
-
-    Keyword-only and required: constructing a role always passes the taker explicitly as ``role_taker=...``. Reading an undeclared attribute
-    delegates to this taker; assigning ``role_taker`` rebinds the underlying entity.
-    """
+    @classproperty
+    def has_one_per_associated_object(cls) -> bool:
+        return False
 
     @classmethod
-    def role_taker_field_name(cls) -> str:
-        """
-        :return: The name of the field that holds the role taker instance.
-        """
-        # Must match the :attr:`role_taker` field declared on :class:`Role`.
-        return "role_taker"
-
-    @classmethod
-    def associated_object_field_name(cls) -> str:
-        return cls.role_taker_field_name()
+    def extended_class(cls) -> type | None:
+        if cls is Role:
+            return None
+        return cls.get_role_taker_type()
 
     @classmethod
     def get_role_taker_type(cls) -> type[T]:
@@ -127,7 +129,7 @@ class Role(Symbol, DataclassAssociationWithDelegation[T]):
         """
         current = self
         while isinstance(current, Role):
-            current = current.role_taker
+            current = current.associated_object
         return current
 
     def __post_init__(self):
@@ -169,7 +171,9 @@ class Role(Symbol, DataclassAssociationWithDelegation[T]):
         """
         :return: All roles of this role's role taker instance.
         """
-        return self.get_taker_roles_of_type(role_taker=self.role_taker, role_type=Role)
+        return self.get_taker_roles_of_type(
+            role_taker=self.associated_object, role_type=Role
+        )
 
     @classmethod
     def get_taker_roles_of_type(
@@ -219,12 +223,12 @@ class Role(Symbol, DataclassAssociationWithDelegation[T]):
         :return: This role's taker and every transitive taker beneath it, ending at the root entity.
         """
         takers: list[Any] = []
-        current = self.role_taker
+        current = self.associated_object
         while True:
             takers.append(current)
             if not isinstance(current, Role):
                 return takers
-            current = current.role_taker
+            current = current.associated_object
 
     def __eq__(self, other: Any) -> bool:
         """
@@ -238,3 +242,212 @@ class Role(Symbol, DataclassAssociationWithDelegation[T]):
     ``__hash__`` is set explicitly because defining ``__eq__`` here, like the plain-
     dataclass base, would otherwise reset it to ``None`` (unhashable).
     """
+
+
+# %% roles in class diagrams
+
+
+@dataclass(kw_only=True, eq=False)
+class HasRoleTaker(HasAssociatedObject[Role], InfersRelations):
+    """
+    An association between a role class and the class of its role taker, through the
+    field that holds the role taker.
+    """
+
+    def __str__(self) -> str:
+        """
+        :return: The label of the relation, naming the field that holds the role taker.
+        """
+        return f"role-taker({self.wrapped_field.public_name})"
+
+    @classmethod
+    def add_inferred_relations(cls, *, class_diagram: ClassDiagram) -> None:
+        AssociationsThroughRoleTakers(
+            class_diagram=class_diagram
+        ).add_to_class_diagram()
+
+
+@dataclass(kw_only=True, eq=False)
+class AssociationThroughRoleTaker(Association):
+    """
+    This is an association between a role and a role taker where the role taker class
+    contains an association.
+
+    This applies transitively to the role taker's role takers and so on. The path is a
+    list of fields that are traversed to get to the target class.
+    """
+
+    wrapped_field: WrappedField = field(init=False)
+    """
+    The last field in the path that is the association to the target class.
+    """
+
+    association_path: list[Association]
+    """
+    The path of associations that are traversed to get to the target class.
+    """
+
+    field_path: list[WrappedField] = field(init=False)
+    """
+    The path of fields that are traversed to get to the target class.
+    """
+
+    inferred: bool = field(init=False, default=True)
+    """
+    Redefined inferred to be always true, and never initialized through the init method.
+    """
+
+    def __post_init__(self) -> None:
+        """
+        Flatten the path, replacing each association through a role taker by its own
+        path, and read the fields along it.
+        """
+        flat_association_path = []
+        for assoc in self.association_path:
+            if isinstance(assoc, AssociationThroughRoleTaker):
+                flat_association_path.extend(assoc.association_path)
+            else:
+                flat_association_path.append(assoc)
+        self.association_path = flat_association_path
+        self.field_path = [assoc.wrapped_field for assoc in self.association_path]
+        self.wrapped_field = self.field_path[-1]
+
+    @memoize
+    def get_original_source_instance_given_this_relation_source_instance(
+        self, *, source_instance: Any
+    ) -> Any:
+        """
+        Resolve the role taker along the role-taker path on which the association to the
+        target is declared.
+
+        :param source_instance: The role instance this association starts from.
+        :return: The instance along the role-taker path that owns the target
+            association.
+        """
+        source_instance = (
+            super().get_original_source_instance_given_this_relation_source_instance(
+                source_instance=source_instance
+            )
+        )
+        for wrapped_field in self.field_path[:-1]:
+            source_instance = getattr(source_instance, wrapped_field.public_name)
+        return source_instance
+
+    def __hash__(self) -> int:
+        """
+        :return: The hash of the source, the path and the target.
+        """
+        return hash(
+            (
+                self.__class__,
+                self.source.index,
+                tuple(self.association_path),
+                self.target.index,
+            )
+        )
+
+    def __eq__(self, other: Any) -> bool:
+        """
+        :return: Whether *other* has the same source, path and target.
+        """
+        return hash(self) == hash(other)
+
+
+@dataclass(kw_only=True)
+class AssociationsThroughRoleTakers:
+    """
+    The associations the roles of a class diagram have through their role takers: a role
+    is associated with everything its role takers are associated with.
+    """
+
+    class_diagram: ClassDiagram
+    """
+    The class diagram whose roles the associations start from.
+    """
+
+    role_taker_graph: rx.PyDiGraph = field(init=False)
+    """
+    The :class:`HasRoleTaker` relations of the class diagram and the classes they
+    connect.
+    """
+
+    def __post_init__(self) -> None:
+        """
+        Read the role taker relations off the class diagram.
+        """
+        self.role_taker_graph = self.class_diagram.relation_subgraph(
+            relation_type=HasRoleTaker
+        )
+
+    def add_to_class_diagram(self) -> None:
+        """
+        Add an :class:`AssociationThroughRoleTaker` from every role to each target of
+        its role taker's associations, a role taker before the roles it takes, so an
+        association reaches every role along a chain of role takers.
+        """
+        for role_taker in reversed(self.classes_in_topological_order):
+            for (
+                association
+            ) in self.class_diagram.get_outgoing_associations_with_condition(
+                clazz=role_taker,
+                condition=lambda relation: not isinstance(relation, HasRoleTaker),
+            ):
+                for role in self.roles_taken_by(role_taker=role_taker):
+                    self.class_diagram.add_relation(
+                        relation=self.association_through_role_taker(
+                            role=role, role_taker_association=association
+                        )
+                    )
+
+    @property
+    def classes_in_topological_order(self) -> list[WrappedClass]:
+        """
+        The roles and role takers, each role before its role taker.
+        """
+        return [
+            self.role_taker_graph[index]
+            for index in rx.topological_sort(self.role_taker_graph)
+        ]
+
+    def roles_taken_by(self, *, role_taker: WrappedClass) -> tuple[WrappedClass, ...]:
+        """
+        :param role_taker: A class of the class diagram.
+        :return: The role classes whose role taker is of that class.
+        """
+        return tuple(
+            self.role_taker_graph[role_index]
+            for role_index, _, _ in self.role_taker_graph.in_edges(role_taker.index)
+        )
+
+    def role_taker_chain(self, *, role: WrappedClass) -> tuple[HasRoleTaker, ...]:
+        """
+        :param role: A role class of the class diagram.
+        :return: The role taker relations from the role to its role taker, from there
+            to that role taker's own role taker, and so on.
+        """
+        chain = []
+        current_index = role.index
+        while out_edges := self.role_taker_graph.out_edges(current_index):
+            _, current_index, role_taker_relation = out_edges[0]
+            chain.append(role_taker_relation)
+        return tuple(chain)
+
+    def association_through_role_taker(
+        self, *, role: WrappedClass, role_taker_association: Association
+    ) -> AssociationThroughRoleTaker:
+        """
+        :param role: A role class of the class diagram.
+        :param role_taker_association: An association of one of the role's role takers.
+        :return: The association of the role along its role taker chain up to that
+            role taker, then through the association.
+        """
+        association_path = []
+        for role_taker_relation in self.role_taker_chain(role=role):
+            association_path.append(role_taker_relation)
+            if role_taker_relation.target is role_taker_association.source:
+                break
+        return AssociationThroughRoleTaker(
+            association_path=[*association_path, role_taker_association],
+            source=role,
+            target=role_taker_association.target,
+        )

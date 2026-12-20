@@ -9,18 +9,25 @@ import inspect
 from abc import ABC, abstractmethod
 from functools import lru_cache
 
-from typing_extensions import Any, Self
+from typing_extensions import Any, Generic, Self, TypeVar
 
 from krrood.patterns.exceptions import SeveralClassesForOneDomainClass
+from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import recursive_subclasses
 
 # %% one class per domain class
 
+TDomainClass = TypeVar("TDomainClass")
+"""
+The domain class a :class:`OneClassPerDomainClass` is bound to.
+"""
 
-class OneClassPerDomainClass(ABC):
+
+class OneClassPerDomainClass(Generic[TDomainClass], SubClassSafeGeneric, ABC):
     """
-    A family of classes, each bound to the domain class it describes, of which a domain
-    class has at most one; the family is the class the lookups are called on.
+    A family of classes, each bound to the domain class it describes by binding its type
+    parameter, of which a domain class has at most one; the family is the class the
+    lookups are called on.
     """
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
@@ -53,12 +60,14 @@ class OneClassPerDomainClass(ABC):
         """
 
     @classmethod
-    @abstractmethod
     def bound_domain_class(cls) -> type | None:
         """
         :return: The domain class this class is bound to; ``None`` for a class of the
             family that binds none, such as an abstract intermediate class.
         """
+        if not cls.binds_generic_parameter(parameter=TDomainClass):
+            return None
+        return cls.get_type_of_generic_parameter(parameter=TDomainClass)
 
     @classmethod
     def class_bound_to(cls, *, domain_class: type) -> type[Self] | None:

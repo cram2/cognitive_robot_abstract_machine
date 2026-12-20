@@ -61,6 +61,12 @@ from krrood.entity_query_language.utils import (
     cartesian_product_while_passing_the_bindings_around,
 )
 from krrood.patterns.factory_and_kwargs import HasFactoryAndKwargs
+from krrood.patterns.dataclass_association_with_delegation import (
+    AssociationFamilyHandler,
+    DerivedAssociation,
+    TAssociationFamily,
+)
+from krrood.patterns.role import Role
 from krrood.entity_query_language.class_diagram_lookup import (
     get_field_type_endpoint,
     get_method_return_type,
@@ -160,9 +166,9 @@ class HasSymbolicOperations(Operand, Generic[T], ABC):
             raise SymbolicDunderAccessError(attribute_name=name)
         if self._is_own_name_(name=name):
             raise AttributeError(name)
-        return self._symbolic_expression_._get_mapped_variable_(
-            type_=Attribute, _attribute_name_=name
-        )
+        return self._symbolic_expression_._association_declaring_(
+            field_name=name
+        )._get_mapped_variable_(type_=Attribute, _attribute_name_=name)
 
     def __dir__(self) -> list[str]:
         """
@@ -442,6 +448,29 @@ class CanBehaveLikeAVariable(
         """
         return self
 
+    def _association_declaring_(self, *, field_name: str) -> CanBehaveLikeAVariable:
+        """
+        :param field_name: The name of an attribute read off this variable.
+        :return: The variable of this variable's roles or derived association that
+            declare the field, when this variable's class has no attribute of that name
+            and one of them declares it; this variable otherwise.
+        :raises DomainModellingSkillIssue: If the fields the roles and derived
+            associations of the class declare conflict.
+        """
+        if not isclass(self._type_):
+            return self
+        association_class = SymbolGraph().class_diagram.association_class_declaring(
+            clazz=self._type_, field_name=field_name
+        )
+        if association_class is None:
+            return self
+        return self._get_mapped_variable_(
+            type_=AssociationMapping.handler_of_association_class(
+                association_class=association_class
+            ),
+            _association_class_=association_class,
+        )
+
     @property
     def _expression_read_from_(self) -> CanBehaveLikeAVariable | None:
         """
@@ -678,20 +707,26 @@ class MappedVariable(UnaryExpression, CanBehaveLikeAVariable[T], ABC):
         """
         raise ReadOnlyMapping(mapping=self)
 
-    def apply_mapping_on_external_root(self, *, instance: Any) -> T:
+    def apply_mapping_on_external_root(
+        self,
+        *,
+        instance: Any,
+        reached_values: dict[tuple[str, ...], Any] | None = None,
+    ) -> T:
         """
-        Follow this chain from a value outside query evaluation, applying each mapping
-        along the access path in turn.
+        Follow this chain from a value outside query evaluation.
 
         A pattern met along the way, such as a :class:`~krrood.entity_query_language.query.match.Match`,
-        stands for the instance it describes: an attribute of it is the value the pattern
-        states for that attribute.
+        stands for the instance it describes.
 
         .. warning::
             This is only for use cases where symbolic access is needed outside of EQL's
             query evaluation.
 
         :param instance: The value to follow the chain from.
+        :param reached_values: The values chains from the same instance reached, keyed
+            by the attributes leading to them, which this chain reuses and adds to;
+            ``None`` to share none.
         :return: The value the chain leads to.
         :raises MultipleValuesAlongAccessPath: If a step reaches more than one value,
             leaving the rest of the chain without one value to follow.
@@ -699,8 +734,25 @@ class MappedVariable(UnaryExpression, CanBehaveLikeAVariable[T], ABC):
             rest of the chain with nothing to follow.
         """
         current = instance
+        attributes_so_far = ()
         for domain_mapping in self._access_path_:
+            if attributes_so_far is not None and isinstance(domain_mapping, Attribute):
+                attributes_so_far = (
+                    *attributes_so_far,
+                    domain_mapping._attribute_name_,
+                )
+            else:
+                attributes_so_far = None
+            if (
+                reached_values is not None
+                and attributes_so_far is not None
+                and attributes_so_far in reached_values
+            ):
+                current = reached_values[attributes_so_far]
+                continue
             current = self._value_reached_by_(step=domain_mapping, instance=current)
+            if reached_values is not None and attributes_so_far is not None:
+                reached_values[attributes_so_far] = current
         return current
 
     def _value_reached_by_(self, *, step: MappedVariable, instance: Any) -> Any:
@@ -1175,6 +1227,72 @@ class CallWithExpressionArguments(Call[T], GroundTermExpression[CallTerm, T]):
                     else argument
                 )
             )
+        )
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class AssociationMapping(
+    MappedVariable[T], AssociationFamilyHandler[TAssociationFamily], ABC
+):
+    """
+    A variable whose values are the associations of one class that its child's value
+    has, so that the fields the association class declares read as fields of the child.
+    """
+
+    _association_class_: type[TAssociationFamily]
+    """
+    The class of the associations reached.
+    """
+
+    @property
+    def _name_(self) -> str:
+        """
+        The name of the child, so the fields of an association are named as if they were
+        read off the child itself.
+        """
+        return self._child_._name_
+
+    def _update_type_(self) -> None:
+        """
+        The class of the associations reached, whatever the type of the child.
+        """
+        self._type_ = self._association_class_
+
+    def _rebuild_on_(self, *, child: CanBehaveLikeAVariable) -> MappedVariable:
+        return child._get_mapped_variable_(
+            type_=type(self), _association_class_=self._association_class_
+        )
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class DerivedAssociationValue(
+    SingleValueMapping[T, CallTerm], AssociationMapping[T, DerivedAssociation]
+):
+    """
+    A variable whose value is the derived association of one class that its child's
+    value has, built from that value.
+    """
+
+    def _ground_term_(self, *, operand_values: tuple[Any, ...]) -> CallTerm:
+        (value,) = operand_values
+        return CallTerm.from_call(
+            callee=self._association_class_.from_instance,
+            arguments=CallArguments(keyword={"instance": value}),
+        )
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class TakenRole(AssociationMapping[T, Role]):
+    """
+    A variable whose values are the roles of one class that its child's value takes,
+    roles of the subclasses of that class included.
+    """
+
+    def _apply_mapping_(
+        self, *, value: Any, sources: OperationResult | None = None
+    ) -> Iterable[T]:
+        yield from Role.yield_taker_roles_of_type(
+            role_taker=value, role_types=self._association_class_
         )
 
 
