@@ -42,6 +42,14 @@ class FailureReportEntry(PathEnumeration):
     The recent failures, oldest first, each with the variables of its stack.
     """
 
+    BEHAVIOUR_TREE = Path("behaviour_tree.txt")
+    """
+    The behaviour tree of the analysis engine, with the status of every behaviour when
+    the report was written; absent if not known.
+
+    A behaviour that raised still shows the status it had before.
+    """
+
     LOG = Path("log.txt")
     """
     The recent log lines, oldest first.
@@ -102,6 +110,12 @@ class FailureReport:
     The exception of the newest failure, with its stack; None if nothing failed.
     """
 
+    behaviour_tree_state: str | None = None
+    """
+    The behaviour tree of the analysis engine, with the status of every behaviour, as
+    :func:`py_trees.display.unicode_tree` draws it; None if not known.
+    """
+
     def write_archive(self, *, archive_path: Path) -> None:
         """
         Write the report as the zip archive ``archive_path``, laid out as
@@ -118,6 +132,10 @@ class FailureReport:
                 "\n".join(failure.to_text() for failure in self.failures)
             )
             (directory / FailureReportEntry.LOG).write_text("\n".join(self.log_lines))
+            if self.behaviour_tree_state is not None:
+                (directory / FailureReportEntry.BEHAVIOUR_TREE).write_text(
+                    self.behaviour_tree_state
+                )
             frame_directory = directory / FailureReportEntry.FRAMES
             frame_directory.mkdir()
             frame_writer = FrameFileWriter(

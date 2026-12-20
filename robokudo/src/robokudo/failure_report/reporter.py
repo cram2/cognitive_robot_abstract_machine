@@ -14,6 +14,8 @@ from datetime import datetime
 from enum import Enum
 from pathlib import Path
 
+from py_trees.display import unicode_tree
+
 from robokudo.defs import LOGGING_IDENTIFIER_MAIN_EXECUTABLE
 from robokudo.failure_report.failure_record import FailureOrigin, FailureRecord
 from robokudo.failure_report.recent_history import RecentFrames, RecentLogLines
@@ -187,6 +189,7 @@ class FailureReporter:
             log_lines=list(self.recent_log_lines.lines),
             frames=list(self.recent_frames.frames),
             newest_exception=self.newest_exception,
+            behaviour_tree_state=unicode_tree(root=self.tree, show_status=True),
         ).write_archive(archive_path=archive_path)
         logger.warning(f"Wrote a failure report to {archive_path}")
         return archive_path

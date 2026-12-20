@@ -17,7 +17,9 @@ from threading import Thread
 import numpy as np
 import pydumpling
 import pytest
+from py_trees.behaviours import Success
 from py_trees.blackboard import Blackboard
+from py_trees.display import unicode_tree
 from rclpy.client import Client
 from rclpy.node import Node
 from std_srvs.srv import Trigger
@@ -544,6 +546,21 @@ def test_report_without_the_minimum_free_disk_space_is_not_written(
 
     assert archive_path is None
     assert not reporter.report_directory.exists()
+
+
+def test_report_holds_the_status_of_every_behaviour_of_the_tree(
+    reporter: FailureReporter, tmp_path: Path
+) -> None:
+    behaviour = Success(name="SucceedsAlways")
+    reporter.tree.add_child(behaviour)
+    behaviour.tick_once()
+
+    archive_path = reporter.write_report()
+
+    report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
+    assert (report / FailureReportEntry.BEHAVIOUR_TREE).read_text() == unicode_tree(
+        root=reporter.tree, show_status=True
+    )
 
 
 # %% Reporting from RoboKudo
