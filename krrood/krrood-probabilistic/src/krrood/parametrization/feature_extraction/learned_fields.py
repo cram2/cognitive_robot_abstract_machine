@@ -70,38 +70,38 @@ class LearnedFields:
             FeatureDefinition.field_names_excluded_of(described_class=domain_class)
         )
         mapping = get_alternative_mapping(domain_class)
-        mapped_names = (
-            None
-            if mapping is None
-            else frozenset(field_.name for field_ in fields(mapping))
-        )
-
-        def is_learned(field_name: str) -> bool:
-            """
-            :param field_name: The name of a stored field.
-            :return: Whether the field is learned.
-            """
-            return field_name not in left_out and (
-                mapped_names is None or field_name in mapped_names
-            )
-
+        if mapping is not None:
+            mapped_names = {field_.name for field_ in fields(mapping)}
+            left_out |= {
+                name
+                for schema in schemas
+                for name in (
+                    *schema.data_column_names,
+                    *(relationship.key for relationship in schema.single_relationships),
+                    *(
+                        relationship.key
+                        for relationship in schema.collection_relationships
+                    ),
+                )
+                if name not in mapped_names
+            }
         return cls(
             columns=[
                 column
                 for schema in schemas
                 for column in schema.data_columns
-                if is_learned(column.name)
+                if column.name not in left_out
             ],
             single_relationships=[
                 relationship
                 for schema in schemas
                 for relationship in schema.single_relationships
-                if is_learned(relationship.key)
+                if relationship.key not in left_out
             ],
             collection_relationships=[
                 relationship
                 for schema in schemas
                 for relationship in schema.collection_relationships
-                if is_learned(relationship.key)
+                if relationship.key not in left_out
             ],
         )
