@@ -1482,8 +1482,6 @@ class ClassDiagram:
         Remove every class and relation, and forget what was memoized of them.
         """
         self._dependency_graph.clear()
-        # The memo of each association is dropped with the graph; only the methods memoized
-        # on this diagram, such as ``to_subdiagram_without_inherited_associations``, need it.
         clear_memoization_cache(self)
 
     def __hash__(self):
