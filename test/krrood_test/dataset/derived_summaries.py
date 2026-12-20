@@ -57,15 +57,6 @@ class Summary(DerivedAssociation[T], ABC):
     The family of summaries, each of one class of objects.
     """
 
-    summarized: T
-    """
-    The object the summary describes.
-    """
-
-    @classmethod
-    def associated_object_field_name(cls) -> str:
-        return "summarized"
-
     @classmethod
     def family_root(cls) -> type[Summary]:
         return Summary
@@ -84,7 +75,7 @@ class AnimalSummary(Summary[Animal]):
 
     @classmethod
     def from_instance(cls, *, instance: Animal) -> Self:
-        return cls(summarized=instance, name_length=len(instance.name))
+        return cls(associated_object=instance, name_length=len(instance.name))
 
 
 @dataclass(kw_only=True, eq=False)
@@ -95,7 +86,7 @@ class DogSummary(Summary[Dog]):
 
     @classmethod
     def from_instance(cls, *, instance: Dog) -> Self:
-        return cls(summarized=instance)
+        return cls(associated_object=instance)
 
 
 @dataclass(kw_only=True, eq=False)
@@ -106,4 +97,4 @@ class PlantSummary(Summary[Plant]):
 
     @classmethod
     def from_instance(cls, *, instance: Plant) -> Self:
-        return cls(summarized=instance)
+        return cls(associated_object=instance)

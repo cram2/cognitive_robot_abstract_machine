@@ -101,7 +101,7 @@ class CEOThatOverridesFactory(Role[TPersonInRoleAndOntology], Symbol):
         """
         Overrides the taker factory so the role is preserved instead of being dropped.
         """
-        return cls(role_taker=PersonInRoleAndOntology(name=name))
+        return cls(associated_object=PersonInRoleAndOntology(name=name))
 
 
 TSubclassOfARoleTaker = TypeVar("TSubclassOfARoleTaker", bound=SubclassOfARoleTaker)
