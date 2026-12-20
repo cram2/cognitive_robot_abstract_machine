@@ -44,6 +44,7 @@ dependencies = [
     "ultralytics",
     "trimesh",
     "pydumpling>=0.2.0",
+    "dill>=0.4.1,<1",
 ]
 
 [project.urls]
