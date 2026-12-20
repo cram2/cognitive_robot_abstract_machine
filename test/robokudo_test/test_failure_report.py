@@ -47,7 +47,11 @@ from robokudo.cas import CAS, CASViews
 from robokudo.descriptors.camera_configs.config_filereader_playback import (
     FileReaderCameraConfig,
 )
-from robokudo.failure_report.failure_dump import ValueTooLargeToDump
+from robokudo.failure_report.failure_dump import (
+    DumpEntry,
+    ExceptionChaining,
+    ValueTooLargeToDump,
+)
 from robokudo.failure_report.failure_record import FailureOrigin, FailureRecord
 from robokudo.failure_report.recent_history import RecentFrames, RecentLogLines
 from robokudo.failure_report.report import FailureReport, FailureReportEntry
@@ -77,6 +81,7 @@ from ._failing_behaviours import (
     RaisesHoldingAValue,
     RaisesHoldingAnUnimportableClass,
     PicklesOnlyOnce,
+    RaisesFromAFailureNeverRaised,
     RaisesFromAnotherFailure,
     RaisesInDeepRecursion,
     RaisesManyFailuresAtOnce,
@@ -1330,6 +1335,53 @@ def test_archive_size_estimate_is_not_exceeded_by_the_archive(
     assert archive_path.stat().st_size <= report.estimate_archive_size(
         maximum_dump_size=maximum_dump_size
     )
+
+
+def test_dump_holds_the_stack_of_the_exception_a_failure_was_raised_from(
+    tmp_path: Path,
+) -> None:
+    archive_path = tmp_path / "report.zip"
+    behaviour = RaisesFromAnotherFailure()
+
+    FailureReport(
+        analysis_engine_name="FailureReportTest",
+        annotator_parameters=[],
+        failures=[],
+        log_lines=[],
+        frames=[],
+        newest_exception=raised_failure(behaviour),
+    ).write_archive(archive_path=archive_path, maximum_dump_size=1024 * 1024)
+
+    report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
+    [cause] = pydumpling.load_dumpling(report / FailureReportEntry.FAILURE_DUMP)[
+        DumpEntry.CHAINED_EXCEPTIONS
+    ]
+    traceback = cause.traceback
+    while traceback.tb_next is not None:
+        traceback = traceback.tb_next
+    assert traceback.tb_frame.f_locals["cause_value"] == behaviour.cause_value
+
+
+def test_dump_holds_an_exception_a_failure_was_raised_from_without_its_stack_if_never_raised(
+    tmp_path: Path,
+) -> None:
+    archive_path = tmp_path / "report.zip"
+    exception = raised_failure(RaisesFromAFailureNeverRaised())
+
+    FailureReport(
+        analysis_engine_name="FailureReportTest",
+        annotator_parameters=[],
+        failures=[],
+        log_lines=[],
+        frames=[],
+        newest_exception=exception,
+    ).write_archive(archive_path=archive_path, maximum_dump_size=1024 * 1024)
+
+    report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
+    [cause] = pydumpling.load_dumpling(report / FailureReportEntry.FAILURE_DUMP)[
+        DumpEntry.CHAINED_EXCEPTIONS
+    ]
+    assert (cause.chaining, cause.traceback) == (ExceptionChaining.CAUSE, None)
 
 
 def test_report_without_a_failure_holds_no_dump(

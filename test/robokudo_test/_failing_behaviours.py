@@ -291,6 +291,18 @@ class RaisesFromAnotherFailure(Behaviour):
         )
 
 
+class RaisesFromAFailureNeverRaised(Behaviour):
+    """
+    Raises a failure from another failure it made but never raised.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(name="RaisesFromAFailureNeverRaised")
+
+    def update(self) -> Status:
+        raise PerceptionFailedOnPurpose() from PerceptionFailedOnPurpose()
+
+
 class RaisesCallingAMethod(Behaviour):
     """
     Raises by calling :attr:`method`.

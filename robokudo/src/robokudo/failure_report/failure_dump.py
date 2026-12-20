@@ -267,6 +267,55 @@ class BoundedSnapshot(SnapshotContext):
         return self._remember(value, PickledValue(data=buffer.getvalue()))
 
 
+# %% Chained exceptions
+
+
+class ExceptionChaining(StrEnum):
+    """
+    How an exception of a failure dump relates to the one it is listed after.
+    """
+
+    CAUSE = "cause"
+    """
+    The exception was raised from it.
+    """
+
+    CONTEXT = "context"
+    """
+    The exception was raised while it was handled.
+    """
+
+    GROUP_MEMBER = "group member"
+    """
+    It is a member of the exception group.
+    """
+
+
+@dataclass(kw_only=True)
+class ChainedException:
+    """
+    An exception the failure of a dump was raised from, while handling, or together
+    with, with its own stack.
+    """
+
+    chaining: ExceptionChaining
+    """
+    How the exception relates to the exception it was found from.
+    """
+
+    exception: dict[str, Any]
+    """
+    The exception as :meth:`~pydumpling.snapshot.SnapshotContext.exception` captures
+    it.
+    """
+
+    traceback: Any
+    """
+    The stack the exception was raised through, with the values of its variables; None
+    for an exception never raised.
+    """
+
+
 # %% Dump
 
 
@@ -289,6 +338,7 @@ class DumpEntry(StrEnum):
     METADATA = "snapshot_meta"
     FORMAT_VERSION = "format_version"
     SERIALIZER = "dump_type"
+    CHAINED_EXCEPTIONS = "chained_exceptions"
 
 
 @dataclass(kw_only=True)
@@ -308,6 +358,49 @@ class FailureDump:
     How many bytes the dump may take.
     """
 
+    def chained_exceptions(
+        self, *, snapshot: BoundedSnapshot
+    ) -> list[ChainedException]:
+        """
+        :return: The exceptions :attr:`exception` was raised from or while handling, and
+            the members of its exception groups, and theirs in turn, as Python shows
+            them, captured into ``snapshot``.
+        """
+        chained_exceptions = []
+        seen = {id(self.exception)}
+        pending = [self.exception]
+        while pending:
+            current = pending.pop()
+            related = [
+                (ExceptionChaining.GROUP_MEMBER, member)
+                for member in reversed(
+                    current.exceptions
+                    if isinstance(current, BaseExceptionGroup)
+                    else ()
+                )
+            ]
+            if current.__cause__ is not None:
+                related.append((ExceptionChaining.CAUSE, current.__cause__))
+            elif current.__context__ is not None and not current.__suppress_context__:
+                related.append((ExceptionChaining.CONTEXT, current.__context__))
+            for chaining, exception in related:
+                if id(exception) in seen:
+                    continue
+                seen.add(id(exception))
+                pending.append(exception)
+                chained_exceptions.append(
+                    ChainedException(
+                        chaining=chaining,
+                        exception=snapshot.exception(exception),
+                        traceback=(
+                            snapshot.from_traceback(exception.__traceback__)
+                            if exception.__traceback__ is not None
+                            else None
+                        ),
+                    )
+                )
+        return chained_exceptions
+
     def write(self, *, dump_path: Path) -> None:
         """
         Write the dump to ``dump_path``, with as many values whole as fit into
@@ -321,6 +414,9 @@ class FailureDump:
             ),
             DumpEntry.VERSION.value: pydumpling.__version__,
             DumpEntry.EXCEPTION.value: snapshot.exception(self.exception),
+            DumpEntry.CHAINED_EXCEPTIONS.value: self.chained_exceptions(
+                snapshot=snapshot
+            ),
             DumpEntry.METADATA.value: snapshot.metadata(),
             DumpEntry.FORMAT_VERSION.value: SNAPSHOT_FORMAT_VERSION,
             DumpEntry.SERIALIZER.value: DumpSerializer.DILL.value,
