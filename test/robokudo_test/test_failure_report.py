@@ -79,11 +79,16 @@ from ._failing_behaviours import (
     RaisesHoldingTwoValues,
     RaisesOnceThenFails,
     RaisesToTheBlackboard,
+    RaisesWhileSettingUp,
     RecordsBeingPickled,
     fail_on_purpose,
     raised_failure,
 )
-from ._perception_process import EngineRunningABehaviour, robokudo_of_its_own
+from ._perception_process import (
+    EngineLoggingWhileBuilt,
+    EngineRunningABehaviour,
+    robokudo_of_its_own,
+)
 from ._perception_world import wait_until
 
 # %% Fixtures
@@ -919,6 +924,38 @@ def test_robokudo_keeps_ticking_when_a_failure_report_cannot_be_written(
     robokudo.close()
 
     assert [failure.failing_behaviour for failure in failures] == [behaviour.name]
+
+
+def test_robokudo_reports_an_exception_raised_while_setting_up(
+    node: Node, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    robokudo = robokudo_of_its_own(
+        node, EngineRunningABehaviour(behaviour=RaisesWhileSettingUp())
+    )
+    robokudo.reports_failures = True
+
+    with pytest.raises(PerceptionFailedOnPurpose):
+        robokudo.start(include_gui=False)
+    report_directory = robokudo.failure_reporter.report_directory
+    robokudo.close()
+
+    assert report_directory.is_relative_to(tmp_path)
+    assert len(list(report_directory.glob("*.zip"))) == 1
+
+
+def test_robokudo_reporting_failures_keeps_the_log_lines_of_building_its_engine(
+    node: Node,
+) -> None:
+    engine = EngineLoggingWhileBuilt()
+    robokudo = robokudo_of_its_own(node, engine)
+    robokudo.reports_failures = True
+
+    robokudo.start(include_gui=False)
+    log_lines = list(robokudo.failure_reporter.recent_log_lines.lines)
+    robokudo.close()
+
+    assert [line for line in log_lines if engine.build_line in line]
 
 
 def test_robokudo_reporting_failures_keeps_the_log_lines_of_setting_up(

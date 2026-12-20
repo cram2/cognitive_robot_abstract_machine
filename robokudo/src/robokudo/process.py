@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import time
 import traceback
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass, field
 from datetime import timedelta
 from threading import Thread
@@ -41,7 +41,8 @@ from robokudo.exceptions import (
     EngineRootIsNotAPipelineError,
     RoboKudoAlreadyRunningError,
 )
-from robokudo.failure_report.reporter import FailureReporter
+from robokudo.failure_report.recent_history import RecentLogLines
+from robokudo.failure_report.reporter import FailureReporter, FailureReportingBlock
 from robokudo.failure_report.service import FailureReportService
 from robokudo.garden import grow_tree
 from robokudo.identifier import BBIdentifier
@@ -196,7 +197,8 @@ class RoboKudo:
     ) -> None:
         """
         Become the RoboKudo of this process and build the behaviour tree, whose
-        pipelines perceive into :attr:`world`.
+        pipelines perceive into :attr:`world`. If it reports failures, an exception
+        setting the tree up is reported before it is raised on.
 
         :param include_gui: Whether to show the visualizers.
         :param visualizer_types: The visualizers to show; all of them when None.
@@ -207,17 +209,27 @@ class RoboKudo:
         blackboard = Blackboard()
         if blackboard.exists(BBIdentifier.ROBOKUDO):
             raise RoboKudoAlreadyRunningError()
-        engine_tree = self.analysis_engine.implementation()
-        if not isinstance(engine_tree, Pipeline):
-            raise EngineRootIsNotAPipelineError(
-                analysis_engine_name=self.analysis_engine.name(),
-                root_type=type(engine_tree),
-            )
+        recent_log_lines = RecentLogLines()
+        with ExitStack() as removing_on_failure:
+            if self.reports_failures:
+                logging.getLogger().addHandler(recent_log_lines)
+                removing_on_failure.callback(
+                    logging.getLogger().removeHandler, recent_log_lines
+                )
+            engine_tree = self.analysis_engine.implementation()
+            if not isinstance(engine_tree, Pipeline):
+                raise EngineRootIsNotAPipelineError(
+                    analysis_engine_name=self.analysis_engine.name(),
+                    root_type=type(engine_tree),
+                )
+            removing_on_failure.pop_all()
         blackboard.set(BBIdentifier.ROBOKUDO, self)
         self.pipeline = engine_tree
         if self.reports_failures:
             self.failure_reporter = FailureReporter(
-                analysis_engine_name=self.analysis_engine.name(), tree=engine_tree
+                analysis_engine_name=self.analysis_engine.name(),
+                tree=engine_tree,
+                recent_log_lines=recent_log_lines,
             )
             blackboard.set(BBIdentifier.FAILURE_REPORTER, self.failure_reporter)
             self.failure_report_service = FailureReportService(
@@ -227,13 +239,19 @@ class RoboKudo:
         for behaviour in engine_tree.iterate():
             if isinstance(behaviour, Pipeline):
                 behaviour.world = self.world
-        self.tree = grow_tree(
-            engine_tree,
-            node=self.node,
-            include_gui=include_gui,
-            visualizer_types=visualizer_types,
+        reporting_setup_failures = (
+            nullcontext()
+            if self.failure_reporter is None
+            else FailureReportingBlock(reporter=self.failure_reporter)
         )
-        setup_with_descendants_on_behavior(self.tree.root)
+        with reporting_setup_failures:
+            self.tree = grow_tree(
+                engine_tree,
+                node=self.node,
+                include_gui=include_gui,
+                visualizer_types=visualizer_types,
+            )
+            setup_with_descendants_on_behavior(self.tree.root)
 
     def run(self, *, tick_rate: float = 5.0) -> None:
         """

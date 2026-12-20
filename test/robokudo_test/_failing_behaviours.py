@@ -212,3 +212,18 @@ class RaisesHoldingTwoValues(Behaviour):
         held_value = self.held_value
         other_value = self.other_value
         raise PerceptionFailedOnPurpose()
+
+
+class RaisesWhileSettingUp(Behaviour):
+    """
+    Raises while it is set up, as an annotator does that cannot load what it needs.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(name="RaisesWhileSettingUp")
+
+    def setup(self, **kwargs: Any) -> None:
+        raise PerceptionFailedOnPurpose()
+
+    def update(self) -> Status:
+        return Status.SUCCESS

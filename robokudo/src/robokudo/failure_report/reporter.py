@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
+from types import TracebackType
 
 from py_trees.display import unicode_tree
 from rclpy.logging import get_logging_directory
@@ -391,3 +392,42 @@ class FailureReporter:
         """
         logging.getLogger().removeHandler(self.recent_log_lines)
         self.report_writer.shutdown(wait=True)
+
+
+# %% Reporting failures of a block
+
+
+@dataclass(kw_only=True)
+class FailureReportingBlock:
+    """
+    A ``with`` block whose exception :attr:`reporter` records and reports, waiting until
+    the report is written before the exception goes on.
+    """
+
+    reporter: FailureReporter
+    """
+    The reporter the exception is recorded with.
+    """
+
+    def __enter__(self) -> None:
+        """
+        Start the block.
+        """
+        return None
+
+    def __exit__(
+        self,
+        exception_type: type[BaseException] | None,
+        exception: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> bool:
+        """
+        Report ``exception``, if the block ended with one, and wait until the report is
+        written.
+
+        :return: False, so the exception goes on.
+        """
+        if isinstance(exception, Exception):
+            self.reporter.record_failure(exception=exception)
+            self.reporter.wait_until_reports_written()
+        return False
