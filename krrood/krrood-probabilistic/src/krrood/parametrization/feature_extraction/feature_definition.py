@@ -27,6 +27,7 @@ from krrood.parametrization.feature_extraction.exceptions import (
 )
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.dataclass_association_with_delegation import DerivedAssociation
+from krrood.patterns.method_marker import MethodMarker
 from krrood.random_events.variable import Variable
 
 logger = logging.getLogger(__name__)
@@ -52,11 +53,11 @@ def is_attribute_of_variable(reference: Any) -> bool:
 
 
 @dataclass(kw_only=True)
-class AggregationStatisticDescriptor:
+class AggregationStatisticMarker(MethodMarker):
     """
-    What :func:`aggregation_statistic` puts in place of the method it marks, until
-    Python names it: it then registers the method with the class that defines it and
-    leaves the bare method in its place.
+    What :func:`aggregation_statistic` puts in place of the method it marks: it
+    registers the method with the feature definition that defines it and puts the plain
+    method back.
     """
 
     field_name: str
@@ -69,13 +70,9 @@ class AggregationStatisticDescriptor:
     The wrapped statistic method.
     """
 
-    def __set_name__(self, owner: type[FeatureDefinition], name: str) -> None:
-        """
-        Register the method and restore it as a plain method.
-
-        :param owner: The feature definition that defines the method.
-        :param name: The name of the method.
-        """
+    def register_marked_method(
+        self, *, owner: type[FeatureDefinition], name: str
+    ) -> None:
         if "aggregation_registry" not in owner.__dict__:
             owner.aggregation_registry = defaultdict(list)
         owner.aggregation_registry[self.field_name].append(self.method)
@@ -83,7 +80,7 @@ class AggregationStatisticDescriptor:
 
 
 @dataclass(kw_only=True)
-class AggregationStatisticMarker:
+class AggregationStatisticDecorator:
     """
     What ``@aggregation_statistic(...)`` applies to the method it marks.
     """
@@ -93,15 +90,15 @@ class AggregationStatisticMarker:
     The exchangeable-part field the marked statistic aggregates over.
     """
 
-    def __call__(self, method: Callable) -> AggregationStatisticDescriptor:
+    def __call__(self, method: Callable) -> AggregationStatisticMarker:
         """
         :param method: The method computing the statistic.
-        :return: The descriptor that registers the method.
+        :return: The marker that registers the method.
         """
-        return AggregationStatisticDescriptor(field_name=self.field_name, method=method)
+        return AggregationStatisticMarker(field_name=self.field_name, method=method)
 
 
-def aggregation_statistic(aggregated_field: Attribute) -> AggregationStatisticMarker:
+def aggregation_statistic(aggregated_field: Attribute) -> AggregationStatisticDecorator:
     """
     Marks a method of a :class:`FeatureDefinition` as an aggregation statistic for an
     exchangeable-part field.
@@ -116,7 +113,7 @@ def aggregation_statistic(aggregated_field: Attribute) -> AggregationStatisticMa
     """
     if not is_attribute_of_variable(aggregated_field):
         raise InvalidAggregatedFieldError(aggregated_field=aggregated_field)
-    return AggregationStatisticMarker(field_name=aggregated_field._attribute_name_)
+    return AggregationStatisticDecorator(field_name=aggregated_field._attribute_name_)
 
 
 # %% the definition
