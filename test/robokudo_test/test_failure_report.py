@@ -71,6 +71,7 @@ from robokudo.vis.visualizer import Visualizer
 
 from .dataset import module_of_another_checkout as module_of_another_checkout_dataset
 from ._failing_behaviours import (
+    CountsPicklingAttempts,
     LogsWhileSettingUp,
     PerceptionFailedOnPurpose,
     RaisesHoldingAValue,
@@ -81,6 +82,7 @@ from ._failing_behaviours import (
     RaisesToTheBlackboard,
     RaisesWhileSettingUp,
     RecordsBeingPickled,
+    SharesAnUnpicklablePart,
     fail_on_purpose,
     fill_the_disk,
     raised_failure,
@@ -1198,6 +1200,23 @@ def test_dump_keeps_the_other_variables_when_a_value_changes_while_being_dumped(
         archive_path=archive_path, directory=tmp_path / "report"
     )
     assert variables["held_value"] == behaviour.held_value
+
+
+def test_dump_tries_to_pickle_a_part_many_values_share_only_once(
+    reporter: FailureReporter,
+) -> None:
+    Blackboard().set(BBIdentifier.FAILURE_REPORTER, reporter)
+    shared_part = CountsPicklingAttempts()
+    behaviour = RaisesHoldingTwoValues(
+        other_value=[
+            SharesAnUnpicklablePart(shared_part=shared_part) for _ in range(20)
+        ]
+    )
+
+    behaviour.update()
+    reporter.wait_until_reports_written()
+
+    assert shared_part.pickling_attempts == 1
 
 
 def test_dump_describes_an_array_beyond_the_maximum_dump_size_without_pickling_it(

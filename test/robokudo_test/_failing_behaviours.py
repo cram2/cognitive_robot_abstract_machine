@@ -184,6 +184,32 @@ class PicklesOnlyOnce:
         return PicklesOnlyOnce, ()
 
 
+class CountsPicklingAttempts:
+    """
+    A value that cannot be pickled, counting in :attr:`pickling_attempts` how often
+    pickling it was tried.
+    """
+
+    def __init__(self) -> None:
+        self.pickling_attempts = 0
+
+    def __reduce__(self) -> tuple:
+        self.pickling_attempts += 1
+        raise ChangedWhileBeingDumped()
+
+
+@dataclass(kw_only=True)
+class SharesAnUnpicklablePart:
+    """
+    A value holding a part that cannot be pickled, which other values hold as well.
+    """
+
+    shared_part: CountsPicklingAttempts
+    """
+    The part that cannot be pickled.
+    """
+
+
 class RecordsBeingPickled(np.ndarray):
     """
     An array that records in :attr:`was_pickled` whether it was pickled.

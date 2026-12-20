@@ -28,3 +28,21 @@ class DumpBudgetExceeded(DataclassException):
 
     def suggest_correction(self) -> str:
         return "Raise the maximum dump size of the failure reporter to dump it whole."
+
+
+@dataclass(kw_only=True)
+class FailedToPickleBefore(DataclassException):
+    """
+    A value of a failure dump holds a part that failed to pickle before.
+    """
+
+    type_name: str
+    """
+    The qualified name of the type of the part.
+    """
+
+    def error_message(self) -> str:
+        return f"A part of type {self.type_name} failed to pickle before."
+
+    def suggest_correction(self) -> str:
+        return "Make the part picklable to dump it whole."

@@ -24,7 +24,10 @@ from pydumpling.snapshot import SNAPSHOT_FORMAT_VERSION, SnapshotContext
 from typing_extensions import Any
 
 from krrood.patterns.called_positionally import called_positionally
-from robokudo.failure_report.exceptions import DumpBudgetExceeded
+from robokudo.failure_report.exceptions import (
+    DumpBudgetExceeded,
+    FailedToPickleBefore,
+)
 
 # %% Stand-ins
 
@@ -72,6 +75,9 @@ class PickledValue:
     """
 
     def __reduce__(self) -> tuple:
+        """
+        :return: How to load the value itself in place of this one.
+        """
         return dill.loads, (self.data,)
 
 
@@ -124,6 +130,17 @@ class BoundedPickler(dill.Pickler):
     The buffer pickled into.
     """
 
+    unpicklable_values: dict[int, Any]
+    """
+    The values known to fail to pickle, by their identity; pickling one fails at once.
+    """
+
+    values_being_saved: list[Any] = field(init=False, default_factory=list)
+    """
+    The value being pickled and the parts of it being pickled, outermost first; after a
+    failure, those the failure happened in.
+    """
+
     def __post_init__(self) -> None:
         """
         Set up the pickler, pickling classes by reference as :mod:`pydumpling` does.
@@ -131,6 +148,19 @@ class BoundedPickler(dill.Pickler):
         dill.Pickler.__init__(
             self, self.buffer, protocol=pickle.HIGHEST_PROTOCOL, byref=True
         )
+
+    @called_positionally
+    def save(self, obj: Any, save_persistent_id: bool = True) -> None:
+        """
+        Pickle ``obj``, unless it is one of :attr:`unpicklable_values`.
+        """
+        if id(obj) in self.unpicklable_values:
+            raise FailedToPickleBefore(
+                type_name=f"{type(obj).__module__}.{type(obj).__qualname__}"
+            )
+        self.values_being_saved.append(obj)
+        super().save(obj, save_persistent_id)
+        self.values_being_saved.pop()
 
     @called_positionally
     def reducer_override(self, obj: Any) -> Any:
@@ -163,8 +193,8 @@ class BoundedSnapshot(SnapshotContext):
     A :mod:`pydumpling` snapshot that pickles every value of the failing stack on its
     own, within what is left of :attr:`maximum_size`.
 
-    A value that fails to pickle is captured as :mod:`pydumpling` captures it in a
-    bounded snapshot, with each of its parts pickled on its own in turn.
+    A value that fails to pickle is captured as a bounded :mod:`pydumpling` snapshot
+    captures it, each of its parts pickled on its own; no part fails twice.
     """
 
     maximum_size: int
@@ -175,6 +205,12 @@ class BoundedSnapshot(SnapshotContext):
     remaining_size: int = field(init=False)
     """
     How many bytes are left for further values.
+    """
+
+    unpicklable_values: dict[int, Any] = field(init=False, default_factory=dict)
+    """
+    The values, and parts of values, that failed to pickle, by their identity; they are
+    kept so that their identities stay theirs.
     """
 
     def __post_init__(self) -> None:
@@ -215,9 +251,17 @@ class BoundedSnapshot(SnapshotContext):
         if self.remaining_size <= 0:
             return self._remember(value, self._omit("max_dump_bytes", value))
         buffer = BoundedBuffer(capacity=self.remaining_size)
+        pickler = BoundedPickler(
+            buffer=buffer, unpicklable_values=self.unpicklable_values
+        )
         try:
-            BoundedPickler(buffer=buffer).dump(value)
+            pickler.dump(value)
+        except DumpBudgetExceeded:
+            return super().value(value, depth)
         except Exception:
+            self.unpicklable_values.update(
+                (id(part), part) for part in pickler.values_being_saved
+            )
             return super().value(value, depth)
         self.remaining_size -= buffer.tell()
         return self._remember(value, PickledValue(data=buffer.getvalue()))
