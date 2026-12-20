@@ -134,7 +134,7 @@ of assignment.
 ## Role-Taker Associations and Property Descriptors
 
 For every role, the class diagram infers an `AssociationThroughRoleTaker` (in
-`krrood.class_diagrams.class_diagram`): an association that connects the role class to each target
+`krrood.patterns.role`, which adds it to every class diagram through the `InfersRelations` hook): an association that connects the role class to each target
 reachable through its role taker's associations, transitively along the taker chain. This is how a
 role participates in the class model in the associations its taker already has, without inheriting
 from the taker.

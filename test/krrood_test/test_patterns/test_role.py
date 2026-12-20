@@ -7,17 +7,13 @@ from typing_extensions import Generic
 import pytest
 
 from krrood.class_diagrams.class_diagram import ClassDiagram
-from krrood.class_diagrams.class_diagram import (
-    HasRoleTaker,
-    AssociationThroughRoleTaker,
-)
 from krrood.class_diagrams.method_classifier import (
     factory_method_names,
     is_factory_method,
 )
 from krrood.class_diagrams.utils import classes_of_module, T
 from krrood.patterns.exceptions import DelegatedFactoryMethodError
-from krrood.patterns.role import Role
+from krrood.patterns.role import AssociationThroughRoleTaker, HasRoleTaker, Role
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from ..dataset.role_and_ontology import (
     university_ontology_like_classes,

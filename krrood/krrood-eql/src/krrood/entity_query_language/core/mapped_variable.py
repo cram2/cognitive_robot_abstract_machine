@@ -61,11 +61,10 @@ from krrood.entity_query_language.utils import (
     cartesian_product_while_passing_the_bindings_around,
 )
 from krrood.patterns.factory_and_kwargs import HasFactoryAndKwargs
-from krrood.patterns.classproperty import classproperty
 from krrood.patterns.dataclass_association_with_delegation import (
     AssociationFamilyHandler,
-    DataclassAssociationWithDelegation,
     DerivedAssociation,
+    TAssociationFamily,
 )
 from krrood.patterns.role import Role
 from krrood.entity_query_language.class_diagram_lookup import (
@@ -1232,13 +1231,15 @@ class CallWithExpressionArguments(Call[T], GroundTermExpression[CallTerm, T]):
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class AssociationMapping(MappedVariable[T], AssociationFamilyHandler, ABC):
+class AssociationMapping(
+    MappedVariable[T], AssociationFamilyHandler[TAssociationFamily], ABC
+):
     """
     A variable whose values are the associations of one class that its child's value
     has, so that the fields the association class declares read as fields of the child.
     """
 
-    _association_class_: type[DataclassAssociationWithDelegation]
+    _association_class_: type[TAssociationFamily]
     """
     The class of the associations reached.
     """
@@ -1264,20 +1265,13 @@ class AssociationMapping(MappedVariable[T], AssociationFamilyHandler, ABC):
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class DerivedAssociationValue(SingleValueMapping[T, CallTerm], AssociationMapping[T]):
+class DerivedAssociationValue(
+    SingleValueMapping[T, CallTerm], AssociationMapping[T, DerivedAssociation]
+):
     """
     A variable whose value is the derived association of one class that its child's
     value has, built from that value.
     """
-
-    _association_class_: type[DerivedAssociation]
-    """
-    The class of the derived association.
-    """
-
-    @classproperty
-    def handled_association_family(cls) -> type[DerivedAssociation]:
-        return DerivedAssociation
 
     def _ground_term_(self, *, operand_values: tuple[Any, ...]) -> CallTerm:
         (value,) = operand_values
@@ -1288,19 +1282,11 @@ class DerivedAssociationValue(SingleValueMapping[T, CallTerm], AssociationMappin
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class TakenRole(AssociationMapping[T]):
+class TakenRole(AssociationMapping[T, Role]):
     """
-    A variable whose values are the roles of one class that its child's value takes.
+    A variable whose values are the roles of one class that its child's value takes,
+    roles of the subclasses of that class included.
     """
-
-    _association_class_: type[Role]
-    """
-    The class of the roles reached, roles of its subclasses included.
-    """
-
-    @classproperty
-    def handled_association_family(cls) -> type[Role]:
-        return Role
 
     def _apply_mapping_(
         self, *, value: Any, sources: OperationResult | None = None

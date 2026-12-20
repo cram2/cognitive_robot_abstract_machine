@@ -459,19 +459,6 @@ class WrappedField(FactoryParameter, Generic[FieldValue], SubClassSafeGeneric):
         return owner
 
     @cached_property
-    def is_role_taker(self) -> bool:
-        """
-        Whether this is the field of a concrete role that holds its role taker.
-        """
-        # Imported lazily: Role lives in patterns, and importing it at module level would close an
-        # import cycle through symbol_graph -> class_diagram -> wrapped_field.
-        from krrood.patterns.role import Role
-
-        return self.associated_object_type is not None and issubclass(
-            self._owner_class_, Role
-        )
-
-    @cached_property
     def associated_object_type(self) -> Any:
         """
         The class of the associated object, as

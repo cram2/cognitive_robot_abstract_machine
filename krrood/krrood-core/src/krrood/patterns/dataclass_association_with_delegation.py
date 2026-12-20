@@ -206,19 +206,30 @@ class DerivedAssociation(
 
 # %% handlers of association families
 
+TAssociationFamily = TypeVar(
+    "TAssociationFamily", bound=DataclassAssociationWithDelegation
+)
+"""
+The base class of the association classes an :class:`AssociationFamilyHandler` handles.
+"""
 
-class AssociationFamilyHandler(ABC):
+
+class AssociationFamilyHandler(Generic[TAssociationFamily], SubClassSafeGeneric, ABC):
     """
     A class that handles the association classes of one family, such as roles, among
     sibling classes that each handle another family.
+
+    A handler that binds no family handles every association class.
     """
 
     @classproperty
-    @abstractmethod
-    def handled_association_family(cls) -> type[DataclassAssociationWithDelegation]:
+    def handled_association_family(cls) -> type[TAssociationFamily]:
         """
         The base class of the association classes this class handles.
         """
+        if not cls.binds_generic_parameter(parameter=TAssociationFamily):
+            return TAssociationFamily.__bound__
+        return cls.get_type_of_generic_parameter(parameter=TAssociationFamily)
 
     @classmethod
     def handler_of_association_class(
