@@ -227,7 +227,9 @@ class GripperFeatures(FeatureDefinition[Gripper]):
 
     @classmethod
     def from_instance(cls, *, instance: Gripper) -> Self:
-        return cls(described_object=instance, is_mounted_high=instance.mount_height > 1)
+        return cls(
+            associated_object=instance, is_mounted_high=instance.mount_height > 1
+        )
 
     @classmethod
     def excluded_features(cls) -> list[Attribute]:

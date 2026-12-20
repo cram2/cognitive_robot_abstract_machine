@@ -44,7 +44,9 @@ from krrood.class_diagrams.utils import (
 )
 from krrood.class_diagrams.collection_kind import CollectionKind, DeclaredValueKind
 from krrood.patterns.classproperty import classproperty
-from krrood.patterns.dataclass_association_with_delegation import DerivedAssociation
+from krrood.patterns.dataclass_association_with_delegation import (
+    DataclassAssociationWithDelegation,
+)
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import module_and_class_name, is_builtin_type
 
@@ -457,36 +459,21 @@ class WrappedField(FactoryParameter, Generic[FieldValue], SubClassSafeGeneric):
         return owner
 
     @cached_property
-    def is_role_taker(self) -> bool:
+    def associated_object_type(self) -> Any:
         """
-        Whether this is the field of a concrete role that holds its role taker.
+        The class of the associated object, as
+        :meth:`DataclassAssociationWithDelegation.extended_class` gives it, if this is
+        the field of an association class that holds the object; ``None`` otherwise.
         """
-        # Imported lazily: Role lives in patterns, and importing it at module level would close an
-        # import cycle through symbol_graph -> class_diagram -> wrapped_field.
-        from krrood.patterns.role import Role
-
         owner = self._owner_class_
-        # The base ``Role`` declares ``role_taker`` as an abstract, unbound-generic slot; only a
-        # concrete role subclass binds it to a real taker type.
         if not (
-            isinstance(owner, type) and issubclass(owner, Role) and owner is not Role
-        ):
-            return False
-        return self.field.name == Role.role_taker_field_name()
-
-    @cached_property
-    def is_derived_from_object(self) -> bool:
-        """
-        Whether this is the field of a derived association bound to a class that holds
-        the object it is derived from.
-        """
-        owner = self._owner_class_
-        return (
             isinstance(owner, type)
-            and issubclass(owner, DerivedAssociation)
-            and owner.bound_domain_class() is not None
-            and self.field.name == owner.associated_object_field_name()
-        )
+            and issubclass(owner, DataclassAssociationWithDelegation)
+            and self.field.name
+            in DataclassAssociationWithDelegation.declared_field_names()
+        ):
+            return None
+        return owner.extended_class()
 
     @property
     def type_name(self) -> str:

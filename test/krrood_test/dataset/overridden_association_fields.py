@@ -63,19 +63,10 @@ class ShelfFeatures(DerivedAssociation[TShelf], Generic[TShelf, TShelfMaterial])
     The material of a shelf, whose type each kind of shelf binds.
     """
 
-    described_shelf: TShelf
-    """
-    The shelf the features describe.
-    """
-
     material: TShelfMaterial
     """
     What the shelf is made of.
     """
-
-    @classmethod
-    def associated_object_field_name(cls) -> str:
-        return "described_shelf"
 
 
 @dataclass(kw_only=True, eq=False)
@@ -86,7 +77,7 @@ class PlainShelfFeatures(ShelfFeatures[Shelf, Material]):
 
     @classmethod
     def from_instance(cls, *, instance: Shelf) -> Self:
-        return cls(described_shelf=instance, material=Material())
+        return cls(associated_object=instance, material=Material())
 
 
 @dataclass(kw_only=True, eq=False)
@@ -97,7 +88,7 @@ class GlassShelfFeatures(ShelfFeatures[GlassShelf, Glass]):
 
     @classmethod
     def from_instance(cls, *, instance: GlassShelf) -> Self:
-        return cls(described_shelf=instance, material=Glass())
+        return cls(associated_object=instance, material=Glass())
 
 
 # %% a subclass's association narrowing the type by declaring the field again
@@ -124,23 +115,14 @@ class CupboardFeatures(DerivedAssociation[Cupboard]):
     The material of the doors of a cupboard.
     """
 
-    described_cupboard: Cupboard
-    """
-    The cupboard the features describe.
-    """
-
     door_material: Material
     """
     What the doors are made of.
     """
 
     @classmethod
-    def associated_object_field_name(cls) -> str:
-        return "described_cupboard"
-
-    @classmethod
     def from_instance(cls, *, instance: Cupboard) -> Self:
-        return cls(described_cupboard=instance, door_material=Material())
+        return cls(associated_object=instance, door_material=Material())
 
 
 @dataclass(kw_only=True, eq=False)
@@ -149,23 +131,14 @@ class GlassCupboardFeatures(DerivedAssociation[GlassCupboard]):
     The glass of the doors of a glass cupboard.
     """
 
-    described_cupboard: GlassCupboard
-    """
-    The cupboard the features describe.
-    """
-
     door_material: Glass
     """
     The glass the doors are made of.
     """
 
     @classmethod
-    def associated_object_field_name(cls) -> str:
-        return "described_cupboard"
-
-    @classmethod
     def from_instance(cls, *, instance: GlassCupboard) -> Self:
-        return cls(described_cupboard=instance, door_material=Glass())
+        return cls(associated_object=instance, door_material=Glass())
 
 
 # %% a subclass's association changing the type
@@ -196,23 +169,14 @@ class LampFeatures(DerivedAssociation[Lamp]):
     The brightness of a lamp.
     """
 
-    described_lamp: Lamp
-    """
-    The lamp the features describe.
-    """
-
     brightness: float
     """
     How bright the lamp is, in lumen.
     """
 
     @classmethod
-    def associated_object_field_name(cls) -> str:
-        return "described_lamp"
-
-    @classmethod
     def from_instance(cls, *, instance: Lamp) -> Self:
-        return cls(described_lamp=instance, brightness=instance.power * 10)
+        return cls(associated_object=instance, brightness=instance.power * 10)
 
 
 @dataclass(kw_only=True, eq=False)
@@ -221,23 +185,14 @@ class DeskLampFeatures(DerivedAssociation[DeskLamp]):
     The brightness of a desk lamp, in words.
     """
 
-    described_lamp: DeskLamp
-    """
-    The lamp the features describe.
-    """
-
     brightness: str
     """
     How bright the lamp is.
     """
 
     @classmethod
-    def associated_object_field_name(cls) -> str:
-        return "described_lamp"
-
-    @classmethod
     def from_instance(cls, *, instance: DeskLamp) -> Self:
-        return cls(described_lamp=instance, brightness="bright")
+        return cls(associated_object=instance, brightness="bright")
 
 
 # %% a subclass's role declaring a field of its ancestor's derived association
@@ -263,23 +218,14 @@ class CartFeatures(DerivedAssociation[Cart]):
     The owner of a cart.
     """
 
-    described_cart: Cart
-    """
-    The cart the features describe.
-    """
-
     owner_name: str
     """
     The name of the one owner of the cart.
     """
 
     @classmethod
-    def associated_object_field_name(cls) -> str:
-        return "described_cart"
-
-    @classmethod
     def from_instance(cls, *, instance: Cart) -> Self:
-        return cls(described_cart=instance, owner_name="")
+        return cls(associated_object=instance, owner_name="")
 
 
 @dataclass(kw_only=True, eq=False)
@@ -340,23 +286,14 @@ class BoxFeatures(DerivedAssociation[Box]):
     The volume of a box.
     """
 
-    described_box: Box
-    """
-    The box the features describe.
-    """
-
     volume: float
     """
     The volume of the box, in liters.
     """
 
     @classmethod
-    def associated_object_field_name(cls) -> str:
-        return "described_box"
-
-    @classmethod
     def from_instance(cls, *, instance: Box) -> Self:
-        return cls(described_box=instance, volume=0.0)
+        return cls(associated_object=instance, volume=0.0)
 
 
 # %% an association declaring a field of the class itself
@@ -380,20 +317,11 @@ class BinFeatures(DerivedAssociation[Bin]):
     Features of a bin that declare its capacity again.
     """
 
-    described_bin: Bin
-    """
-    The bin the features describe.
-    """
-
     capacity: float
     """
     How much the bin holds, in liters.
     """
 
     @classmethod
-    def associated_object_field_name(cls) -> str:
-        return "described_bin"
-
-    @classmethod
     def from_instance(cls, *, instance: Bin) -> Self:
-        return cls(described_bin=instance, capacity=instance.capacity)
+        return cls(associated_object=instance, capacity=instance.capacity)

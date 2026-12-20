@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from krrood.patterns.classproperty import classproperty
 
 from experiments.causal_structure_learning.datasets import Mechanism
 from experiments.causal_structure_learning.learners import (
@@ -41,6 +42,7 @@ class MeasurementFamily(StrEnum):
 
     GRAPH = "graph"
     IDENTIFICATION = "identification"
+    ADJUSTMENT_DISTANCE = "adjustment identification distance"
     INTERVENTIONAL = "interventional error"
     RUNTIME = "runtime"
     SORTABILITY = "sortability"
@@ -54,6 +56,7 @@ class Measurement(StrEnum):
     ADJACENCY_F1 = "adjacency F1"
     ARROWHEAD_F1 = "arrowhead F1"
     STRUCTURAL_HAMMING_DISTANCE = "SHD"
+    SELF_INCOMPATIBILITY = "self-incompatibility"
     IDENTIFIED_VALID = IdentificationOutcome.IDENTIFIED_VALID
     IDENTIFIED_INVALID = IdentificationOutcome.IDENTIFIED_INVALID
     PARTIAL_COVERS_VALID = IdentificationOutcome.PARTIAL_COVERS_VALID
@@ -62,6 +65,9 @@ class Measurement(StrEnum):
         IdentificationOutcome.REFUSED_WHERE_VALID_SET_EXISTS
     )
     REFUSED_CORRECTLY = IdentificationOutcome.REFUSED_CORRECTLY
+    PARENT_ADJUSTMENT_DISTANCE = "AID, parent"
+    ANCESTOR_ADJUSTMENT_DISTANCE = "AID, ancestor"
+    OPTIMAL_ADJUSTMENT_DISTANCE = "AID, optimal"
     LEARNED_ERROR = "error, learned set"
     ORACLE_ERROR = "error, oracle set"
     UNADJUSTED_ERROR = "error, no set"
@@ -78,10 +84,13 @@ class Measurement(StrEnum):
             Measurement.ADJACENCY_F1,
             Measurement.ARROWHEAD_F1,
             Measurement.STRUCTURAL_HAMMING_DISTANCE,
+            Measurement.SELF_INCOMPATIBILITY,
         ):
             return MeasurementFamily.GRAPH
         if self.name in IdentificationOutcome.__members__:
             return MeasurementFamily.IDENTIFICATION
+        if self in self.adjustment_distances:
+            return MeasurementFamily.ADJUSTMENT_DISTANCE
         if self in (
             Measurement.LEARNED_ERROR,
             Measurement.ORACLE_ERROR,
@@ -102,6 +111,18 @@ class Measurement(StrEnum):
             Measurement.ARROWHEAD_F1,
             Measurement.STRUCTURAL_HAMMING_DISTANCE,
             Measurement.IDENTIFIED_INVALID,
+            *self.adjustment_distances,
+        )
+
+    @classproperty
+    def adjustment_distances(cls) -> tuple[Measurement, ...]:
+        """
+        :return: The adjustment identification distances, one per strategy.
+        """
+        return (
+            Measurement.PARENT_ADJUSTMENT_DISTANCE,
+            Measurement.ANCESTOR_ADJUSTMENT_DISTANCE,
+            Measurement.OPTIMAL_ADJUSTMENT_DISTANCE,
         )
 
     def values(self, *, runs: pd.DataFrame) -> pd.Series:
@@ -318,6 +339,12 @@ class GraphRow(ExperimentResult):
     The structural Hamming distance to the true graph of the learned graph's class.
     """
 
+    self_incompatibility: MeanAndStandardDeviation | None
+    """
+    The mean structural Hamming distance between the graphs learned over subsets of the
+    variables and the learned graph projected onto them.
+    """
+
     @classmethod
     def from_group(cls, *, group: RunGroup) -> GraphRow:
         """
@@ -329,6 +356,9 @@ class GraphRow(ExperimentResult):
             arrowhead_f1=group.summarize(measurement=Measurement.ARROWHEAD_F1),
             structural_hamming_distance=group.summarize(
                 measurement=Measurement.STRUCTURAL_HAMMING_DISTANCE
+            ),
+            self_incompatibility=group.summarize(
+                measurement=Measurement.SELF_INCOMPATIBILITY
             ),
         )
 
@@ -386,6 +416,47 @@ class IdentificationRow(ExperimentResult):
                     measurement=Measurement[outcome.name]
                 )
                 for outcome in IdentificationOutcome
+            },
+        )
+
+
+@dataclass(kw_only=True)
+class AdjustmentDistanceRow(ExperimentResult):
+    """
+    The share of ordered pairs of nodes whose effect the learned graphs infer wrongly,
+    by each adjustment strategy.
+    """
+
+    group: GroupColumns
+    """
+    The row's group.
+    """
+
+    parent_adjustment_distance: MeanAndStandardDeviation | None
+    """
+    The share by adjusting for the cause's parents.
+    """
+
+    ancestor_adjustment_distance: MeanAndStandardDeviation | None
+    """
+    The share by adjusting for the cause's ancestors.
+    """
+
+    optimal_adjustment_distance: MeanAndStandardDeviation | None
+    """
+    The share by adjusting for the optimal set.
+    """
+
+    @classmethod
+    def from_group(cls, *, group: RunGroup) -> AdjustmentDistanceRow:
+        """
+        :return: The group's row.
+        """
+        return cls(
+            group=GroupColumns.from_group(group=group),
+            **{
+                measurement.name.lower(): group.summarize(measurement=measurement)
+                for measurement in Measurement.adjustment_distances
             },
         )
 
@@ -530,7 +601,7 @@ class BenchmarkReport:
         """
         :return: The runs whose learners' assumptions hold or not, grouped per learner,
             knowledge, network, mechanism, regime count and deterministic count, and per
-            sample count where they hold.
+            sample count where they hold; a group pools the orders of the columns.
         """
         runs = self.runs
         runs = runs[runs["assumptions_hold"] == assumptions_hold].fillna(
@@ -600,7 +671,7 @@ class BenchmarkReport:
         runs = self.runs
         runs = runs[
             (runs["status"] == RunStatus.FINISHED.name) & runs["assumptions_hold"]
-        ].fillna({"network": ""})
+        ].fillna({"network": "", "column_order_seed_sequence": ""})
         dataset = runs[
             [
                 "network",
@@ -609,6 +680,7 @@ class BenchmarkReport:
                 "hidden_count",
                 "regime_count",
                 "deterministic_count",
+                "column_order_seed_sequence",
                 "sample_count",
             ]
         ].astype(str).agg(".".join, axis=1) + runs["seed_sequence"].astype(str)
@@ -704,12 +776,19 @@ class BenchmarkReport:
             for heading, row_class in (
                 ("Graph", GraphRow),
                 ("Identification", IdentificationRow),
+                ("Adjustment identification distance", AdjustmentDistanceRow),
                 ("Interventional error", InterventionalRow),
                 ("Runtime", RuntimeRow),
             ):
                 rows = [row_class.from_group(group=group) for group in groups]
                 if row_class is InterventionalRow:
                     rows = [row for row in rows if row.oracle_set is not None]
+                if row_class is AdjustmentDistanceRow:
+                    rows = [
+                        row
+                        for row in rows
+                        if row.optimal_adjustment_distance is not None
+                    ]
                 if rows:
                     sections.append(
                         ReportSection(

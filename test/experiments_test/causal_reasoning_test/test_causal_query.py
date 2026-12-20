@@ -134,7 +134,7 @@ def test_every_distinct_branching_atom_count_is_reported(
     expected_counts = sorted(
         {
             MutagenesisMoleculeAggregations(
-                described_object=molecule
+                associated_object=molecule
             ).branching_atom_count()
             for molecule in mutagenesis_molecules
         }

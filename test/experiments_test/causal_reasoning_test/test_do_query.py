@@ -96,7 +96,7 @@ def test_the_atom_count_is_how_many_atoms_the_molecule_holds(
     """
     for molecule in molecules:
         assert MutagenesisMoleculeAggregations(
-            described_object=molecule
+            associated_object=molecule
         ).atom_count() == len(molecule.atoms)
 
 
@@ -169,7 +169,7 @@ def test_one_region_per_value_the_molecules_take(
     """
     taken = {
         MutagenesisMoleculeAggregations(
-            described_object=molecule
+            associated_object=molecule
         ).branching_atom_count()
         for molecule in molecules
     }

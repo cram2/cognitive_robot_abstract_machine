@@ -163,7 +163,7 @@ def test_an_additional_feature_is_derived_from_the_object():
 def test_a_definition_holds_the_object_and_reads_the_rest_from_it():
     gripper = GripperRack().low_gripper
     features = GripperFeatures.from_instance(instance=gripper)
-    assert features.described_object is gripper
+    assert features.associated_object is gripper
     assert features.serial_number == gripper.serial_number
 
 

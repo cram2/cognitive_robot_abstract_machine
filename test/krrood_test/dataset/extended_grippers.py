@@ -55,24 +55,15 @@ class GripperFeatures(DerivedAssociation[Gripper]):
     What tells grippers apart besides their own fields.
     """
 
-    described_gripper: Gripper
-    """
-    The gripper the features describe.
-    """
-
     is_mounted_high: bool
     """
     Whether the gripper is mounted higher than a meter.
     """
 
     @classmethod
-    def associated_object_field_name(cls) -> str:
-        return "described_gripper"
-
-    @classmethod
     def from_instance(cls, *, instance: Gripper) -> Self:
         return cls(
-            described_gripper=instance, is_mounted_high=instance.mount_height > 1
+            associated_object=instance, is_mounted_high=instance.mount_height > 1
         )
 
 
@@ -112,23 +103,14 @@ class TrayFeatures(DerivedAssociation[Tray]):
     The load of a tray, derived from its weight.
     """
 
-    described_tray: Tray
-    """
-    The tray the features describe.
-    """
-
     load: float
     """
     The weight the tray carries.
     """
 
     @classmethod
-    def associated_object_field_name(cls) -> str:
-        return "described_tray"
-
-    @classmethod
     def from_instance(cls, *, instance: Tray) -> Self:
-        return cls(described_tray=instance, load=instance.weight)
+        return cls(associated_object=instance, load=instance.weight)
 
 
 @dataclass(kw_only=True, eq=False)

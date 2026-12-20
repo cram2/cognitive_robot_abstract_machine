@@ -106,6 +106,7 @@ core = [
     "krrood.probabilistic_models.bayesian_network",
     "krrood.probabilistic_models.causal_structure",
     "krrood.probabilistic_models.constants",
+    "krrood.probabilistic_models.contingency_counts",
         "krrood.probabilistic_models.distributions",
     "krrood.probabilistic_models.exceptions",
     "krrood.probabilistic_models.graph",

@@ -30,7 +30,10 @@ from krrood.entity_query_language.factories import a, variable_from
 from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DomainCausalKnowledge,
 )
-from krrood.probabilistic_models.causal_structure.graph import GraphNode
+from krrood.probabilistic_models.causal_structure.graph import (
+    CausalGraph,
+    GraphNode,
+)
 from krrood.probabilistic_models.causal_structure.identification import (
     AdjustmentSelector,
 )
@@ -48,6 +51,7 @@ from experiments.causal_structure_learning.learners import (
     KnowledgeCondition,
 )
 from experiments.causal_structure_learning.metrics import (
+    AdjustmentDistances,
     GraphScores,
     IdentificationOutcome,
     IdentificationShares,
@@ -61,6 +65,7 @@ from experiments.causal_structure_learning.records import (
 )
 from experiments.causal_structure_learning.report import BenchmarkReport
 from experiments.causal_structure_learning.rows import RefusalReason, StructureRun
+from experiments.causal_structure_learning.self_compatibility import SelfCompatibility
 from experiments.causal_structure_learning.truth import GraphTruth
 from experiments.experiment_definitions import ExperimentDatabase, RunStatus
 
@@ -94,6 +99,12 @@ class Grid(StrEnum):
     """
     Random continuous graphs without hidden nodes in which none, one or two nodes are
     functions of their parents without noise.
+    """
+
+    EVALUATION = "evaluation"
+    """
+    Random graphs of 10 nodes, two discrete mechanisms and a linear Gaussian one,
+    without hidden nodes, their columns handed to the learners in five orders.
     """
 
     FULL = "full"
@@ -157,6 +168,23 @@ class Grid(StrEnum):
                     hidden_count=variable_from((0,)),
                     sample_count=variable_from((1000, 4000)),
                     deterministic_count=variable_from((0, 1, 2)),
+                    seed_sequence=variable_from(self.seed_sequences(count=10)),
+                )
+            case Grid.EVALUATION:
+                specifications = a(DatasetSpecification)(
+                    mechanism=variable_from(
+                        (
+                            Mechanism.NOISY_OR,
+                            Mechanism.CATEGORICAL,
+                            Mechanism.LINEAR_GAUSSIAN,
+                        )
+                    ),
+                    node_count=variable_from((10,)),
+                    hidden_count=variable_from((0,)),
+                    sample_count=variable_from((1000,)),
+                    column_order_seed_sequence=variable_from(
+                        (None, *self.seed_sequences(count=4))
+                    ),
                     seed_sequence=variable_from(self.seed_sequences(count=10)),
                 )
             case Grid.FULL:
@@ -248,11 +276,23 @@ class StructureLearningRunExecution:
         truth = GraphTruth(graph=dataset.model.graph, context_name=context_name)
         knowledge = self.knowledge_of(dataset=dataset)
         rows = dataset.rows
+        learner = self.run.learner.learner()
         started = time.perf_counter()
-        learned = self.run.learner.learner().learn(
-            rows=rows, nodes=truth.observed_nodes, domain_knowledge=knowledge
+        learned = learner.learn(
+            rows=rows,
+            nodes=self.run.specification.learning_order(nodes=truth.observed_nodes),
+            domain_knowledge=knowledge,
         )
         learning_seconds = time.perf_counter() - started
+        self_incompatibility = None
+        if self.run.self_compatibility is not None and isinstance(learned, CausalGraph):
+            self_incompatibility = self.run.self_compatibility.incompatibility(
+                learner=learner,
+                learned=learned,
+                rows=rows,
+                domain_knowledge=knowledge,
+                generator=self.run.specification.seed_sequence.random_number_generator(),
+            )
         selector = AdjustmentSelector(
             graph=learned, maximum_adjustment_size=self.maximum_adjustment_size
         )
@@ -297,6 +337,10 @@ class StructureLearningRunExecution:
                 ]
             ),
             interventional=interventional,
+            self_incompatibility=self_incompatibility,
+            adjustment_distances=AdjustmentDistances.between(
+                learned=learned, truth=scored_truth
+            ),
         )
 
 
@@ -361,6 +405,11 @@ class StructureLearningBenchmark:
     How many runs go on at once at most; fewer where not that many fit into memory.
     """
 
+    self_compatibility: SelfCompatibility | None = None
+    """
+    How each learner's self-compatibility is measured; ``None`` leaves it unmeasured.
+    """
+
     poll_interval: timedelta = timedelta(seconds=1)
     """
     How often running runs are checked.
@@ -386,7 +435,10 @@ class StructureLearningBenchmark:
         """
         return [
             StructureLearningRun(
-                specification=specification, learner=learner, knowledge=knowledge
+                specification=specification,
+                learner=learner,
+                knowledge=knowledge,
+                self_compatibility=self.self_compatibility,
             )
             for specification in self.grid.specifications()
             for learner in self.learners
@@ -564,6 +616,7 @@ def main() -> None:
     parser.add_argument("--maximum-parallel-runs", type=int, default=8)
     parser.add_argument("--timeout-minutes", type=float, default=10.0)
     parser.add_argument("--memory-per-run-gigabytes", type=float, default=4.0)
+    parser.add_argument("--self-compatibility-subsets", type=int, default=0)
     arguments = parser.parse_args()
     database = ExperimentDatabase(
         path=arguments.output / OutputFile.DATABASE, record_types=[StructureRun]
@@ -580,6 +633,11 @@ def main() -> None:
                 timeout=timedelta(minutes=arguments.timeout_minutes),
                 maximum_parallel_runs=arguments.maximum_parallel_runs,
                 memory_per_run=int(arguments.memory_per_run_gigabytes * 1024**3),
+                self_compatibility=(
+                    SelfCompatibility(subset_count=arguments.self_compatibility_subsets)
+                    if arguments.self_compatibility_subsets > 0
+                    else None
+                ),
             ).run()
         case Command.REPORT:
             BenchmarkReport(rows=database.stored(record_type=StructureRun)).write(

@@ -20,11 +20,11 @@ from scipy.stats import multivariate_normal, norm, truncnorm
 from typing_extensions import Any, Iterable, Self, TYPE_CHECKING
 
 from krrood.patterns.dataclass_deep_copy import DataclassDeepcopyMixin
-from krrood.probabilistic_models.exceptions import (
+from krrood.probabilistic_models.distributions.exceptions import (
     EventIsNotABoxError,
     InvalidMomentOrderError,
-    NoClosedFormError,
 )
+from krrood.probabilistic_models.exceptions import NoClosedFormError
 from krrood.probabilistic_models.probabilistic_model import (
     CenterType,
     MomentType,

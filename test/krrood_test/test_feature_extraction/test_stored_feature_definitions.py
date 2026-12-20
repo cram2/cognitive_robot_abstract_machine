@@ -46,7 +46,7 @@ def test_the_features_of_a_reached_object_are_stored_when_asked_for(session, dat
         stored.is_mounted_high
         == GripperFeatures.from_instance(instance=grasp.gripper).is_mounted_high
     )
-    assert stored.described_object.serial_number == grasp.gripper.serial_number
+    assert stored.associated_object.serial_number == grasp.gripper.serial_number
 
 
 def test_no_features_are_stored_unless_asked_for(session, database):

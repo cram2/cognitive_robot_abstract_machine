@@ -335,7 +335,7 @@ class BranchingAtomCountCausalQuery:
         """
         return (
             MutagenesisMoleculeAggregations(
-                described_object=molecule
+                associated_object=molecule
             ).branching_atom_count(),
             molecule.indicator_1,
         )

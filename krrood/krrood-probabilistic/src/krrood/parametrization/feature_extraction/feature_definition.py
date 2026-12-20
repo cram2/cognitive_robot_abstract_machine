@@ -124,11 +124,6 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
     leave out in :meth:`excluded_features`.
     """
 
-    described_object: TDescribedObject
-    """
-    The object the features describe.
-    """
-
     aggregation_registry: ClassVar[dict[str, list[Callable]]] = defaultdict(list)
     """
     The methods marked with :func:`aggregation_statistic` that are defined directly on
@@ -142,10 +137,6 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
         super().__init_subclass__(**kwargs)
         if "aggregation_registry" not in cls.__dict__:
             cls.aggregation_registry = defaultdict(list)
-
-    @classmethod
-    def associated_object_field_name(cls) -> str:
-        return "described_object"
 
     @classmethod
     def family_root(cls) -> type[FeatureDefinition]:
@@ -163,7 +154,7 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
         ciation.from_instance`, implemented for a definition without additional
         features; one that has any overrides it.
         """
-        return cls(described_object=instance)
+        return cls(associated_object=instance)
 
     @classproperty
     def symbolic_object(cls) -> SymbolicVariable:
@@ -225,13 +216,13 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
     @classmethod
     def additional_feature_fields(cls) -> tuple[Field, ...]:
         """
-        :return: The fields that are features, which are all but
-            :attr:`described_object`.
+        :return: The fields that are features, which are all but the
+            :attr:`~krrood.patterns.dataclass_association_with_delegation.DataclassAssociationWithDelegation.associated_object`.
         """
         return tuple(
             field_
             for field_ in fields(cls)
-            if field_.name != cls.associated_object_field_name()
+            if field_.name not in DerivedAssociation.declared_field_names()
         )
 
     @classmethod
