@@ -55,6 +55,16 @@ class FailureReportEntry(PathEnumeration):
     The recent log lines, oldest first.
     """
 
+    ROS_LOG = Path("ros_log.txt")
+    """
+    The end of the log file ROS writes for the process, with the lines of its nodes and
+    libraries such as tf2; absent if ROS writes none.
+
+    .. note::
+        ROS writes lines below the error level to the file in batches, so the newest of
+        them may be missing.
+    """
+
     FRAMES = Path("frames")
     """
     The recent camera frames, with their camera pose and color-to-depth ratio, as files
@@ -110,6 +120,11 @@ class FailureReport:
     The exception of the newest failure, with its stack; None if nothing failed.
     """
 
+    ros_log: str | None = None
+    """
+    The end of the log file ROS writes for the process; None if it writes none.
+    """
+
     behaviour_tree_state: str | None = None
     """
     The behaviour tree of the analysis engine, with the status of every behaviour, as
@@ -132,6 +147,8 @@ class FailureReport:
                 "\n".join(failure.to_text() for failure in self.failures)
             )
             (directory / FailureReportEntry.LOG).write_text("\n".join(self.log_lines))
+            if self.ros_log is not None:
+                (directory / FailureReportEntry.ROS_LOG).write_text(self.ros_log)
             if self.behaviour_tree_state is not None:
                 (directory / FailureReportEntry.BEHAVIOUR_TREE).write_text(
                     self.behaviour_tree_state

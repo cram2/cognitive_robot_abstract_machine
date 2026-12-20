@@ -9,12 +9,14 @@ Behaviours that fail on purpose, for tests of how RoboKudo reports failures.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from inspect import currentframe
 
 import pytest
 from py_trees.behaviour import Behaviour
 from py_trees.common import Status
+from typing_extensions import Any
 
 from krrood.exceptions import DataclassException
 from robokudo.utils.error_handling import catch_and_raise_to_blackboard
@@ -84,6 +86,24 @@ class RaisesOnceThenFails(Behaviour):
             return Status.FAILURE
         self.has_raised = True
         raise PerceptionFailedOnPurpose()
+
+
+class LogsWhileSettingUp(Behaviour):
+    """
+    Logs :attr:`setup_line` while it is set up, as annotators log what they load.
+    """
+
+    def __init__(
+        self, *, setup_line: str = "set up from a file only this test has"
+    ) -> None:
+        super().__init__(name="LogsWhileSettingUp")
+        self.setup_line = setup_line
+
+    def setup(self, **kwargs: Any) -> None:
+        logging.getLogger(type(self).__name__).warning(self.setup_line)
+
+    def update(self) -> Status:
+        return Status.SUCCESS
 
 
 class ExceptionOfAnUnimportableModule(Exception):

@@ -215,6 +215,14 @@ class RoboKudo:
             )
         blackboard.set(BBIdentifier.ROBOKUDO, self)
         self.pipeline = engine_tree
+        if self.reports_failures:
+            self.failure_reporter = FailureReporter(
+                analysis_engine_name=self.analysis_engine.name(), tree=engine_tree
+            )
+            blackboard.set(BBIdentifier.FAILURE_REPORTER, self.failure_reporter)
+            self.failure_report_service = FailureReportService(
+                node=self.node, reporter=self.failure_reporter
+            )
 
         for behaviour in engine_tree.iterate():
             if isinstance(behaviour, Pipeline):
@@ -226,14 +234,6 @@ class RoboKudo:
             visualizer_types=visualizer_types,
         )
         setup_with_descendants_on_behavior(self.tree.root)
-        if self.reports_failures:
-            self.failure_reporter = FailureReporter(
-                analysis_engine_name=self.analysis_engine.name(), tree=engine_tree
-            )
-            blackboard.set(BBIdentifier.FAILURE_REPORTER, self.failure_reporter)
-            self.failure_report_service = FailureReportService(
-                node=self.node, reporter=self.failure_reporter
-            )
 
     def run(self, *, tick_rate: float = 5.0) -> None:
         """

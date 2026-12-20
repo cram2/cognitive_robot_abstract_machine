@@ -65,6 +65,7 @@ from robokudo.vis.visualizer import Visualizer
 
 from .dataset import module_of_another_checkout as module_of_another_checkout_dataset
 from ._failing_behaviours import (
+    LogsWhileSettingUp,
     PerceptionFailedOnPurpose,
     RaisesHoldingAValue,
     RaisesHoldingAnUnimportableClass,
@@ -691,6 +692,32 @@ def test_robokudo_keeps_ticking_when_a_failure_report_cannot_be_written(
     robokudo.close()
 
     assert [failure.failing_behaviour for failure in failures] == [behaviour.name]
+
+
+def test_robokudo_reporting_failures_keeps_the_log_lines_of_setting_up(
+    node: Node,
+) -> None:
+    behaviour = LogsWhileSettingUp()
+    robokudo = robokudo_of_its_own(node, EngineRunningABehaviour(behaviour=behaviour))
+    robokudo.reports_failures = True
+
+    robokudo.start(include_gui=False)
+    log_lines = list(robokudo.failure_reporter.recent_log_lines.lines)
+    robokudo.close()
+
+    assert [line for line in log_lines if behaviour.setup_line in line]
+
+
+def test_report_holds_the_ros_log_of_the_process(
+    reporter: FailureReporter, node: Node, tmp_path: Path
+) -> None:
+    ros_log_line = "a ROS log line only this test writes"
+    node.get_logger().error(ros_log_line)
+
+    archive_path = reporter.write_report()
+
+    report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
+    assert ros_log_line in (report / FailureReportEntry.ROS_LOG).read_text()
 
 
 # %% Reports on request

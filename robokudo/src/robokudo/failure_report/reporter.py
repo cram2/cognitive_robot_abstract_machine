@@ -15,6 +15,7 @@ from enum import Enum
 from pathlib import Path
 
 from py_trees.display import unicode_tree
+from rclpy.logging import get_logging_directory
 
 from robokudo.defs import LOGGING_IDENTIFIER_MAIN_EXECUTABLE
 from robokudo.failure_report.failure_record import FailureOrigin, FailureRecord
@@ -81,6 +82,12 @@ class FailureReporter:
     """
     How many bytes have to be free on the disk of :attr:`report_directory` for a report
     to be written.
+    """
+
+    ros_log_capacity: int = 1024 * 1024
+    """
+    How many bytes of the end of the log file ROS writes for the process a report
+    holds.
     """
 
     failure_capacity: int = 20
@@ -189,10 +196,26 @@ class FailureReporter:
             log_lines=list(self.recent_log_lines.lines),
             frames=list(self.recent_frames.frames),
             newest_exception=self.newest_exception,
+            ros_log=self.recent_ros_log(),
             behaviour_tree_state=unicode_tree(root=self.tree, show_status=True),
         ).write_archive(archive_path=archive_path)
         logger.warning(f"Wrote a failure report to {archive_path}")
         return archive_path
+
+    def recent_ros_log(self) -> str | None:
+        """
+        :return: The last :attr:`ros_log_capacity` bytes of the log file ROS writes for
+            this process; None if it writes none.
+        """
+        log_files = sorted(
+            Path(get_logging_directory()).glob(f"*_{os.getpid()}_*.log"),
+            key=lambda log_file: log_file.stat().st_mtime,
+        )
+        if not log_files:
+            return None
+        with log_files[-1].open("rb") as log_file:
+            log_file.seek(max(0, log_files[-1].stat().st_size - self.ros_log_capacity))
+            return log_file.read().decode(errors="replace")
 
     def close(self) -> None:
         """
