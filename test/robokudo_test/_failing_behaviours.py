@@ -9,7 +9,9 @@ Behaviours that fail on purpose, for tests of how RoboKudo reports failures.
 
 from __future__ import annotations
 
+import errno
 import logging
+import os
 from dataclasses import dataclass
 from inspect import currentframe
 
@@ -227,3 +229,11 @@ class RaisesWhileSettingUp(Behaviour):
 
     def update(self) -> Status:
         return Status.SUCCESS
+
+
+def fill_the_disk(*arguments: Any, **keyword_arguments: Any) -> None:
+    """
+    Raise the error writing to a full disk raises, whatever it is called with, in place
+    of a method that writes.
+    """
+    raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))

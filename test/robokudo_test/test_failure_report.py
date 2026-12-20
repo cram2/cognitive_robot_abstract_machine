@@ -82,6 +82,7 @@ from ._failing_behaviours import (
     RaisesWhileSettingUp,
     RecordsBeingPickled,
     fail_on_purpose,
+    fill_the_disk,
     raised_failure,
 )
 from ._perception_process import (
@@ -743,6 +744,17 @@ def test_failure_not_reported_for_pending_reports_is_reported_when_it_happens_ag
     assert archive_path.exists()
 
 
+def test_disk_filling_up_while_a_report_is_written_leaves_no_file(
+    reporter: FailureReporter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(zipfile.ZipFile, "write", fill_the_disk)
+
+    reporter.write_report()
+    reporter.wait_until_reports_written()
+
+    assert list(reporter.report_directory.iterdir()) == []
+
+
 def test_failure_with_a_blocked_report_directory_writes_no_report(
     reporter: FailureReporter, blocked_report_directory: Path
 ) -> None:
@@ -924,6 +936,24 @@ def test_robokudo_keeps_ticking_when_a_failure_report_cannot_be_written(
     robokudo.close()
 
     assert [failure.failing_behaviour for failure in failures] == [behaviour.name]
+
+
+def test_robokudo_keeps_ticking_when_the_disk_fills_up_while_a_report_is_written(
+    node: Node, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(zipfile.ZipFile, "write", fill_the_disk)
+    behaviour = RaisesOnceThenFails()
+    robokudo = robokudo_of_its_own(node, EngineRunningABehaviour(behaviour=behaviour))
+    robokudo.reports_failures = True
+    robokudo.start(include_gui=False)
+    robokudo.failure_reporter.report_directory = tmp_path
+
+    robokudo.run()
+    failures = list(robokudo.failure_reporter.recent_failures)
+    robokudo.close()
+
+    assert [failure.failing_behaviour for failure in failures] == [behaviour.name]
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_robokudo_reports_an_exception_raised_while_setting_up(
