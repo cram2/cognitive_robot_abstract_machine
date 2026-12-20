@@ -5,13 +5,17 @@ Tests of the failure reports of :mod:`robokudo.failure_report`.
 from __future__ import annotations
 
 # %% Imports
+import importlib.util
 import inspect
 import json
 import logging
 import shutil
+import subprocess
+import sys
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
+from types import ModuleType
 from threading import Thread
 
 import numpy as np
@@ -59,6 +63,7 @@ from robokudo.utils.error_handling import (
 from robokudo.vis.cv_visualizer import CVKey, CVVisualizer
 from robokudo.vis.visualizer import Visualizer
 
+from .dataset import module_of_another_checkout as module_of_another_checkout_dataset
 from ._failing_behaviours import (
     PerceptionFailedOnPurpose,
     RaisesHoldingAValue,
@@ -301,6 +306,63 @@ def test_kept_frame_keeps_the_color_to_depth_ratio(
     assert (
         recent_frames.frames[0].color_to_depth_ratio
         == frame_with_a_camera_pose.color_to_depth_ratio
+    )
+
+
+# %% Run environment
+
+
+@pytest.fixture
+def module_of_another_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> ModuleType:
+    """
+    A module loaded from a git checkout of its own, with one commit.
+    """
+    checkout = tmp_path / "another_checkout"
+    checkout.mkdir()
+    source_path = Path(module_of_another_checkout_dataset.__file__)
+    module_path = checkout / source_path.name
+    shutil.copy(source_path, module_path)
+    for git_arguments in (
+        ["init", "--quiet"],
+        ["add", module_path.name],
+        ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit"]
+        + ["--quiet", "--message", "Add the module"],
+    ):
+        subprocess.run(["git", *git_arguments], cwd=checkout, check=True)
+    specification = importlib.util.spec_from_file_location(
+        "module_of_another_checkout", module_path
+    )
+    module = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(module)
+    monkeypatch.setitem(sys.modules, specification.name, module)
+    return module
+
+
+def test_environment_records_the_checkout_of_every_loaded_module(
+    module_of_another_checkout: ModuleType,
+) -> None:
+    checkout = Path(module_of_another_checkout.__file__).parent
+
+    environment = RunEnvironment.from_analysis_engine(
+        analysis_engine_name="FailureReportTest", tree=Pipeline("Perception")
+    )
+
+    [source_version] = [
+        source_version
+        for source_version in environment.source_versions
+        if source_version.checkout_directory == checkout
+    ]
+    assert (
+        source_version.commit
+        == subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=checkout,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
     )
 
 

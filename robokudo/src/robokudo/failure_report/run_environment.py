@@ -11,11 +11,12 @@ import platform
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum, StrEnum
 from importlib.metadata import distributions
 from pathlib import Path
+from types import ModuleType
 
 from py_trees.behaviour import Behaviour
 
@@ -96,7 +97,7 @@ class SourceVersion:
 
     checkout_directory: Path
     """
-    A directory inside the checkout.
+    The top-level directory of the checkout.
     """
 
     commit: str | None
@@ -122,7 +123,7 @@ class SourceVersion:
     @classmethod
     def from_checkout(cls, *, checkout_directory: Path) -> SourceVersion:
         """
-        Record the checkout ``checkout_directory`` lies in.
+        Record the checkout whose top-level directory is ``checkout_directory``.
         """
         return cls(
             checkout_directory=checkout_directory,
@@ -139,6 +140,56 @@ class SourceVersion:
                 working_directory=checkout_directory
             ),
         )
+
+
+# %% Loaded code
+
+
+@dataclass(kw_only=True)
+class LoadedCheckouts:
+    """
+    Finds the git checkouts the modules loaded into this process come from.
+    """
+
+    checkout_by_directory: dict[Path, Path | None] = field(default_factory=dict)
+    """
+    The top-level directory of the checkout each directory looked at lies in, by
+    directory; None for a directory outside of any checkout.
+    """
+
+    def checkout_directories(self) -> list[Path]:
+        """
+        :return: The top-level directory of every git checkout a module loaded into this
+            process comes from, sorted.
+        """
+        module_directories = {
+            Path(module_file).resolve().parent
+            for module in list(sys.modules.values())
+            if isinstance(module, ModuleType)
+            and (module_file := vars(module).get("__file__")) is not None
+        }
+        checkouts = {
+            self.checkout_directory(directory=directory)
+            for directory in module_directories
+        }
+        return sorted(checkout for checkout in checkouts if checkout is not None)
+
+    def checkout_directory(self, *, directory: Path) -> Path | None:
+        """
+        :return: The top-level directory of the git checkout ``directory`` lies in;
+            None if it lies in none.
+        """
+        if directory not in self.checkout_by_directory:
+            self.checkout_by_directory[directory] = (
+                directory
+                if (directory / ".git").exists()
+                else (
+                    None
+                    if directory.parent == directory
+                    else self.checkout_directory(directory=directory.parent)
+                )
+            )
+        return self.checkout_by_directory[directory]
 
 
 # %% Annotators
@@ -205,9 +256,10 @@ class RunEnvironment:
     The parameters of every annotator in the tree of the analysis engine.
     """
 
-    source_version: SourceVersion
+    source_versions: list[SourceVersion]
     """
-    The checkout RoboKudo runs from.
+    Every git checkout a module loaded into the process of the analysis engine comes
+    from, such as those of RoboKudo, of the analysis engine and of its annotators.
     """
 
     python_version: str
@@ -253,9 +305,10 @@ class RunEnvironment:
                 for behaviour in tree.iterate()
                 if isinstance(behaviour, BaseAnnotator)
             ],
-            source_version=SourceVersion.from_checkout(
-                checkout_directory=source_directory
-            ),
+            source_versions=[
+                SourceVersion.from_checkout(checkout_directory=checkout_directory)
+                for checkout_directory in LoadedCheckouts().checkout_directories()
+            ],
             python_version=sys.version,
             operating_system=platform.platform(),
             ros_distribution=os.environ.get(EnvironmentVariable.ROS_DISTRO),
