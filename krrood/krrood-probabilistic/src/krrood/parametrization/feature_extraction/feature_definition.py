@@ -82,9 +82,26 @@ class AggregationStatisticDescriptor:
         setattr(owner, name, self.method)
 
 
-def aggregation_statistic(
-    aggregated_field: Attribute,
-) -> Callable[[Callable], AggregationStatisticDescriptor]:
+@dataclass(kw_only=True)
+class AggregationStatisticMarker:
+    """
+    What ``@aggregation_statistic(...)`` applies to the method it marks.
+    """
+
+    field_name: str
+    """
+    The exchangeable-part field the marked statistic aggregates over.
+    """
+
+    def __call__(self, method: Callable) -> AggregationStatisticDescriptor:
+        """
+        :param method: The method computing the statistic.
+        :return: The descriptor that registers the method.
+        """
+        return AggregationStatisticDescriptor(field_name=self.field_name, method=method)
+
+
+def aggregation_statistic(aggregated_field: Attribute) -> AggregationStatisticMarker:
     """
     Marks a method of a :class:`FeatureDefinition` as an aggregation statistic for an
     exchangeable-part field.
@@ -99,17 +116,7 @@ def aggregation_statistic(
     """
     if not is_attribute_of_variable(aggregated_field):
         raise InvalidAggregatedFieldError(aggregated_field=aggregated_field)
-
-    def decorator(method: Callable) -> AggregationStatisticDescriptor:
-        """
-        :param method: The method computing the statistic.
-        :return: The descriptor that registers the method.
-        """
-        return AggregationStatisticDescriptor(
-            field_name=aggregated_field._attribute_name_, method=method
-        )
-
-    return decorator
+    return AggregationStatisticMarker(field_name=aggregated_field._attribute_name_)
 
 
 # %% the definition
