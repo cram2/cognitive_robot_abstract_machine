@@ -453,6 +453,35 @@ def test_report_frames_play_back(recorded_frames: list[CAS], tmp_path: Path) -> 
         )
 
 
+def test_report_frames_play_back_their_color_images_exactly(
+    recorded_frames: list[CAS], tmp_path: Path
+) -> None:
+    archive_path = tmp_path / "report.zip"
+
+    FailureReport(
+        analysis_engine_name="FailureReportTest",
+        annotator_parameters=[],
+        failures=[],
+        log_lines=[],
+        frames=recorded_frames,
+        newest_exception=None,
+    ).write_archive(archive_path=archive_path, maximum_dump_size=1024 * 1024)
+
+    report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
+    reader = RGBDFileReaderInterface(
+        camera_configuration=FileReaderCameraConfig(
+            target_directory=str(report / FailureReportEntry.FRAMES),
+            loop=False,
+            color_to_depth_ratio=ColorToDepthRatio(),
+        )
+    )
+    for frame in recorded_frames:
+        assert np.array_equal(
+            reader.loaded_data[str(frame.timestamp)][CASViews.COLOR_IMAGE],
+            frame.color_image,
+        )
+
+
 def test_report_frames_play_back_with_their_camera_pose(
     frame_with_a_camera_pose: CAS, tmp_path: Path
 ) -> None:

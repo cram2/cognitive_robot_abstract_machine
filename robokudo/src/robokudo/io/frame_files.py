@@ -27,12 +27,12 @@ class FrameFileExtension(StrEnum):
 
     JPEG = "jpg"
     """
-    The color image.
+    A color image, stored lossy.
     """
 
     PNG = "png"
     """
-    The depth image, stored lossless.
+    A depth image, or a color image stored lossless.
     """
 
     JSON = "json"
@@ -99,6 +99,11 @@ class FrameFileWriter:
     The prefix of every file name; the reader has to be configured with the same one.
     """
 
+    color_image_extension: FrameFileExtension = FrameFileExtension.JPEG
+    """
+    The format the color image is stored in.
+    """
+
     records_camera_pose_and_color_to_depth_ratio: bool = False
     """
     Whether the camera observation file also holds the camera pose and the
@@ -116,7 +121,7 @@ class FrameFileWriter:
                 self.frame_file_path(
                     cas=cas,
                     view=CASViews.COLOR_IMAGE,
-                    extension=FrameFileExtension.JPEG,
+                    extension=self.color_image_extension,
                 )
             ),
             cas.color_image,

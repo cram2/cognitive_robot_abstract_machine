@@ -23,7 +23,7 @@ from robokudo.failure_report.run_environment import (
     AnnotatorParameters,
     RunEnvironment,
 )
-from robokudo.io.frame_files import FrameFileWriter
+from robokudo.io.frame_files import FrameFileExtension, FrameFileWriter
 
 # %% Archive layout
 
@@ -68,7 +68,8 @@ class FailureReportEntry(PathEnumeration):
 
     FRAMES = Path("frames")
     """
-    The recent camera frames, with their camera pose and color-to-depth ratio, as files
+    The recent camera frames, with their camera pose and color-to-depth ratio and their
+    color images stored lossless, as files
     :class:`~robokudo.io.file_reader_interface.RGBDFileReaderInterface` plays back.
     """
 
@@ -195,6 +196,7 @@ class FailureReport:
             frame_directory.mkdir()
             frame_writer = FrameFileWriter(
                 target_directory=frame_directory,
+                color_image_extension=FrameFileExtension.PNG,
                 records_camera_pose_and_color_to_depth_ratio=True,
             )
             for frame in self.frames:
