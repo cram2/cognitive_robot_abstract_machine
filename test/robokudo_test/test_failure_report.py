@@ -8,6 +8,7 @@ from __future__ import annotations
 import inspect
 import json
 import logging
+import shutil
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -92,6 +93,16 @@ def reporter(tmp_path: Path) -> Iterator[FailureReporter]:
     )
     yield reporter
     reporter.close()
+
+
+@pytest.fixture
+def blocked_report_directory(tmp_path: Path) -> Path:
+    """
+    A report directory that cannot be made, since a file is where its parent would be.
+    """
+    file_in_the_way = tmp_path / "file_in_the_way"
+    file_in_the_way.write_text("")
+    return file_in_the_way / "reports"
 
 
 @pytest.fixture
@@ -388,6 +399,32 @@ def test_exception_raised_to_the_blackboard_is_recorded(
     )
 
 
+def test_failure_with_a_blocked_report_directory_writes_no_report(
+    reporter: FailureReporter, blocked_report_directory: Path
+) -> None:
+    reporter.report_directory = blocked_report_directory
+
+    archive_path = reporter.record_failure(
+        exception=raised_failure(RaisesHoldingAValue())
+    )
+
+    assert archive_path is None
+    assert not blocked_report_directory.exists()
+
+
+def test_report_without_the_minimum_free_disk_space_is_not_written(
+    reporter: FailureReporter,
+) -> None:
+    reporter.minimum_free_disk_space = (
+        shutil.disk_usage(reporter.report_directory.parent).total + 1
+    )
+
+    archive_path = reporter.write_report()
+
+    assert archive_path is None
+    assert not reporter.report_directory.exists()
+
+
 # %% Reporting from RoboKudo
 
 
@@ -440,6 +477,22 @@ def test_closing_a_robokudo_that_never_started_keeps_the_running_reporter(
     assert reporter_after_closing is running_reporter
 
 
+def test_robokudo_keeps_ticking_when_a_failure_report_cannot_be_written(
+    node: Node, blocked_report_directory: Path
+) -> None:
+    behaviour = RaisesOnceThenFails()
+    robokudo = robokudo_of_its_own(node, EngineRunningABehaviour(behaviour=behaviour))
+    robokudo.reports_failures = True
+    robokudo.start(include_gui=False)
+    robokudo.failure_reporter.report_directory = blocked_report_directory
+
+    robokudo.run()
+    failures = list(robokudo.failure_reporter.recent_failures)
+    robokudo.close()
+
+    assert [failure.failing_behaviour for failure in failures] == [behaviour.name]
+
+
 # %% Reports on request
 
 
@@ -469,6 +522,23 @@ def test_robokudo_reporting_failures_writes_a_report_on_request(
 
     assert response.result().success
     assert list(tmp_path.iterdir()) == [Path(response.result().message)]
+
+
+def test_request_for_a_report_that_cannot_be_written_is_answered_unsuccessfully(
+    node: Node, other_process_node: Node, blocked_report_directory: Path
+) -> None:
+    robokudo = robokudo_of_its_own(node, EngineRunningABehaviour())
+    robokudo.reports_failures = True
+    robokudo.start(include_gui=False)
+    robokudo.failure_reporter.report_directory = blocked_report_directory
+    client = failure_report_client(robokudo_node=node, client_node=other_process_node)
+    assert client.wait_for_service(timeout_sec=5.0)
+
+    response = client.call_async(Trigger.Request())
+    wait_until(response.done)
+    robokudo.close()
+
+    assert not response.result().success
 
 
 def test_closed_robokudo_no_longer_writes_reports_on_request(

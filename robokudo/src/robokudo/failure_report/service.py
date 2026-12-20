@@ -60,10 +60,19 @@ class FailureReportService:
         """
         Write a report, whether or not anything failed.
 
-        :return: The response, successful, with the path of the archive as its message.
+        :return: The response, with the path of the archive as its message if the report
+            was written, unsuccessful otherwise.
         """
+        archive_path = self.reporter.write_report()
+        if archive_path is None:
+            response.success = False
+            response.message = (
+                f"No failure report written to {self.reporter.report_directory}; "
+                "the log of RoboKudo says why."
+            )
+            return response
         response.success = True
-        response.message = str(self.reporter.write_report())
+        response.message = str(archive_path)
         return response
 
     def close(self) -> None:

@@ -6,9 +6,12 @@ from __future__ import annotations
 
 # %% Imports
 import logging
+import os
+import shutil
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import Enum
 from pathlib import Path
 
 from robokudo.defs import LOGGING_IDENTIFIER_MAIN_EXECUTABLE
@@ -17,6 +20,31 @@ from robokudo.failure_report.recent_history import RecentFrames, RecentLogLines
 from robokudo.failure_report.report import FailureReport
 from robokudo.failure_report.run_environment import RunEnvironment
 from robokudo.pipeline import Pipeline
+
+# %% Report directory
+
+
+class ReportDirectoryProblem(Enum):
+    """
+    The situations in which no report can be written into a report directory, each with
+    the reason a log line gives for it.
+    """
+
+    FILE_IN_THE_WAY = "a file is where the directory or one of its parents would be"
+    """
+    The directory or one of its parents that does not exist yet cannot be made.
+    """
+
+    NOT_WRITABLE = "the process may not write into it"
+    """
+    The directory, or the parent it would be made in, is not writable.
+    """
+
+    TOO_LITTLE_FREE_DISK_SPACE = "too little disk space is free"
+    """
+    The disk holding the directory has less free space than reports may use up.
+    """
+
 
 # %% Reporter
 
@@ -45,6 +73,12 @@ class FailureReporter:
     )
     """
     The directory reports are written into; created when the first one is.
+    """
+
+    minimum_free_disk_space: int = 100 * 1024 * 1024
+    """
+    How many bytes have to be free on the disk of :attr:`report_directory` for a report
+    to be written.
     """
 
     failure_capacity: int = 20
@@ -109,12 +143,38 @@ class FailureReporter:
         self.reported_origins.add(failure.origin)
         return self.write_report()
 
-    def write_report(self) -> Path:
+    def report_directory_problem(self) -> ReportDirectoryProblem | None:
         """
-        Write what is kept as a new report into :attr:`report_directory`.
+        :return: Why no report can be written into :attr:`report_directory`; None if
+            one can.
+        """
+        existing_directory = next(
+            directory
+            for directory in (self.report_directory, *self.report_directory.parents)
+            if directory.exists()
+        )
+        if not existing_directory.is_dir():
+            return ReportDirectoryProblem.FILE_IN_THE_WAY
+        if not os.access(existing_directory, os.W_OK | os.X_OK):
+            return ReportDirectoryProblem.NOT_WRITABLE
+        if shutil.disk_usage(existing_directory).free < self.minimum_free_disk_space:
+            return ReportDirectoryProblem.TOO_LITTLE_FREE_DISK_SPACE
+        return None
 
-        :return: The archive of the report.
+    def write_report(self) -> Path | None:
         """
+        Write what is kept as a new report into :attr:`report_directory`, unless
+        :meth:`report_directory_problem` finds a reason not to, which is logged.
+
+        :return: The archive of the report; None if none was written.
+        """
+        logger = logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE)
+        problem = self.report_directory_problem()
+        if problem is not None:
+            logger.warning(
+                f"No failure report written to {self.report_directory}: {problem.value}"
+            )
+            return None
         self.report_directory.mkdir(parents=True, exist_ok=True)
         archive_path = self.report_directory / (
             f"robokudo_failure_report_{datetime.now():%Y-%m-%dT%H-%M-%S-%f}.zip"
@@ -128,9 +188,7 @@ class FailureReporter:
             frames=list(self.recent_frames.frames),
             newest_exception=self.newest_exception,
         ).write_archive(archive_path=archive_path)
-        logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE).warning(
-            f"Wrote a failure report to {archive_path}"
-        )
+        logger.warning(f"Wrote a failure report to {archive_path}")
         return archive_path
 
     def close(self) -> None:
