@@ -16,7 +16,7 @@ import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
-from threading import Thread
+from threading import Thread, current_thread
 
 import numpy as np
 import pydumpling
@@ -50,9 +50,13 @@ from robokudo.failure_report.failure_record import FailureOrigin, FailureRecord
 from robokudo.failure_report.recent_history import RecentFrames, RecentLogLines
 from robokudo.failure_report.report import FailureReport, FailureReportEntry
 from robokudo.failure_report.reporter import FailureReporter
-from robokudo.failure_report.run_environment import RunEnvironment
+from robokudo.failure_report.run_environment import (
+    AnnotatorParameters,
+    RunEnvironment,
+)
 from robokudo.identifier import BBIdentifier
 from robokudo.io.file_reader_interface import RGBDFileReaderInterface
+from robokudo.io.frame_files import FrameFileWriter
 from robokudo.pipeline import Pipeline
 from robokudo.types.camera import CameraObservation
 from robokudo.types.cv import ColorToDepthRatio
@@ -71,6 +75,7 @@ from ._failing_behaviours import (
     RaisesHoldingAnUnimportableClass,
     RaisesOnceThenFails,
     RaisesToTheBlackboard,
+    fail_on_purpose,
     raised_failure,
 )
 from ._perception_process import EngineRunningABehaviour, robokudo_of_its_own
@@ -176,16 +181,6 @@ def blocked_report_directory(tmp_path: Path) -> Path:
     file_in_the_way = tmp_path / "file_in_the_way"
     file_in_the_way.write_text("")
     return file_in_the_way / "reports"
-
-
-@pytest.fixture
-def environment() -> RunEnvironment:
-    """
-    The environment of an analysis engine with an empty pipeline.
-    """
-    return RunEnvironment.from_analysis_engine(
-        analysis_engine_name="FailureReportTest", tree=Pipeline("Perception")
-    )
 
 
 def extracted_report(*, archive_path: Path, directory: Path) -> Path:
@@ -347,7 +342,7 @@ def test_environment_records_the_checkout_of_every_loaded_module(
     checkout = Path(module_of_another_checkout.__file__).parent
 
     environment = RunEnvironment.from_analysis_engine(
-        analysis_engine_name="FailureReportTest", tree=Pipeline("Perception")
+        analysis_engine_name="FailureReportTest", annotator_parameters=[]
     )
 
     [source_version] = [
@@ -370,27 +365,37 @@ def test_environment_records_the_checkout_of_every_loaded_module(
 # %% Reports
 
 
-def test_report_manifest_holds_the_environment(
-    environment: RunEnvironment, tmp_path: Path
+def test_report_manifest_holds_the_environment_with_the_annotator_parameters(
+    tmp_path: Path,
 ) -> None:
     archive_path = tmp_path / "report.zip"
-
-    FailureReport(
-        environment=environment,
+    failure_report = FailureReport(
+        analysis_engine_name="FailureReportTest",
+        annotator_parameters=[
+            AnnotatorParameters(
+                annotator_name="Annotator",
+                annotator_type="annotators.Annotator",
+                parameters={"threshold": "0.5"},
+            )
+        ],
         failures=[],
         log_lines=[],
         frames=[],
         newest_exception=None,
-    ).write_archive(archive_path=archive_path)
+    )
+
+    failure_report.write_archive(archive_path=archive_path)
 
     report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
-    manifest = json.loads((report / FailureReportEntry.MANIFEST).read_text())
-    assert from_json(manifest) == environment
+    environment = from_json(
+        json.loads((report / FailureReportEntry.MANIFEST).read_text())
+    )
+    assert isinstance(environment, RunEnvironment)
+    assert environment.analysis_engine_name == failure_report.analysis_engine_name
+    assert environment.annotator_parameters == failure_report.annotator_parameters
 
 
-def test_report_holds_the_failures_and_log_lines(
-    environment: RunEnvironment, tmp_path: Path
-) -> None:
+def test_report_holds_the_failures_and_log_lines(tmp_path: Path) -> None:
     failures = [
         FailureRecord.from_exception(exception=raised_failure(RaisesHoldingAValue()))
     ]
@@ -398,7 +403,8 @@ def test_report_holds_the_failures_and_log_lines(
     archive_path = tmp_path / "report.zip"
 
     FailureReport(
-        environment=environment,
+        analysis_engine_name="FailureReportTest",
+        annotator_parameters=[],
         failures=failures,
         log_lines=log_lines,
         frames=[],
@@ -410,13 +416,12 @@ def test_report_holds_the_failures_and_log_lines(
     assert (report / FailureReportEntry.LOG).read_text() == "\n".join(log_lines)
 
 
-def test_report_frames_play_back(
-    environment: RunEnvironment, recorded_frames: list[CAS], tmp_path: Path
-) -> None:
+def test_report_frames_play_back(recorded_frames: list[CAS], tmp_path: Path) -> None:
     archive_path = tmp_path / "report.zip"
 
     FailureReport(
-        environment=environment,
+        analysis_engine_name="FailureReportTest",
+        annotator_parameters=[],
         failures=[],
         log_lines=[],
         frames=recorded_frames,
@@ -442,13 +447,14 @@ def test_report_frames_play_back(
 
 
 def test_report_frames_play_back_with_their_camera_pose(
-    environment: RunEnvironment, frame_with_a_camera_pose: CAS, tmp_path: Path
+    frame_with_a_camera_pose: CAS, tmp_path: Path
 ) -> None:
     archive_path = tmp_path / "report.zip"
     recorded_pose = frame_with_a_camera_pose.camera_observation.world_T_camera
 
     FailureReport(
-        environment=environment,
+        analysis_engine_name="FailureReportTest",
+        annotator_parameters=[],
         failures=[],
         log_lines=[],
         frames=[frame_with_a_camera_pose],
@@ -464,12 +470,13 @@ def test_report_frames_play_back_with_their_camera_pose(
 
 
 def test_report_frames_play_back_with_their_color_to_depth_ratio(
-    environment: RunEnvironment, frame_with_a_camera_pose: CAS, tmp_path: Path
+    frame_with_a_camera_pose: CAS, tmp_path: Path
 ) -> None:
     archive_path = tmp_path / "report.zip"
 
     FailureReport(
-        environment=environment,
+        analysis_engine_name="FailureReportTest",
+        annotator_parameters=[],
         failures=[],
         log_lines=[],
         frames=[frame_with_a_camera_pose],
@@ -485,14 +492,15 @@ def test_report_frames_play_back_with_their_color_to_depth_ratio(
 
 
 def test_report_holds_the_query_of_the_newest_frame(
-    environment: RunEnvironment, recorded_frames: list[CAS], tmp_path: Path
+    recorded_frames: list[CAS], tmp_path: Path
 ) -> None:
     for number, frame in enumerate(recorded_frames):
         frame.query = Query.Goal(query=f"query {number}")
     archive_path = tmp_path / "report.zip"
 
     FailureReport(
-        environment=environment,
+        analysis_engine_name="FailureReportTest",
+        annotator_parameters=[],
         failures=[],
         log_lines=[],
         frames=recorded_frames,
@@ -506,12 +514,13 @@ def test_report_holds_the_query_of_the_newest_frame(
 
 
 def test_report_without_a_query_has_no_query_entry(
-    environment: RunEnvironment, recorded_frames: list[CAS], tmp_path: Path
+    recorded_frames: list[CAS], tmp_path: Path
 ) -> None:
     archive_path = tmp_path / "report.zip"
 
     FailureReport(
-        environment=environment,
+        analysis_engine_name="FailureReportTest",
+        annotator_parameters=[],
         failures=[],
         log_lines=[],
         frames=recorded_frames,
@@ -531,6 +540,7 @@ def test_first_failure_of_an_origin_writes_a_report(
     archive_path = reporter.record_failure(
         exception=raised_failure(RaisesHoldingAValue())
     )
+    reporter.wait_until_reports_written()
 
     assert list(reporter.report_directory.iterdir()) == [archive_path]
 
@@ -585,6 +595,62 @@ def test_exception_raised_to_the_blackboard_is_recorded(
     )
 
 
+def test_report_is_written_on_another_thread_than_it_is_asked_for_on(
+    reporter: FailureReporter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    writing_threads = []
+    monkeypatch.setattr(
+        FailureReport,
+        "write_archive",
+        lambda report, *, archive_path: writing_threads.append(current_thread()),
+    )
+
+    reporter.write_report()
+    reporter.wait_until_reports_written()
+
+    assert writing_threads
+    assert current_thread() not in writing_threads
+
+
+def test_report_holds_what_was_kept_when_it_was_asked_for(
+    reporter: FailureReporter, tmp_path: Path
+) -> None:
+    logger = logging.getLogger("test_report_holds_what_was_kept_when_it_was_asked_for")
+
+    archive_path = reporter.write_report()
+    logger.warning("logged after the report was asked for")
+    reporter.wait_until_reports_written()
+
+    report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
+    assert "logged after the report was asked for" not in (
+        (report / FailureReportEntry.LOG).read_text()
+    )
+
+
+def test_closing_the_reporter_finishes_the_reports_asked_for(
+    reporter: FailureReporter,
+) -> None:
+    archive_path = reporter.write_report()
+
+    reporter.close()
+
+    assert list(reporter.report_directory.iterdir()) == [archive_path]
+
+
+def test_report_failing_to_be_written_leaves_no_file_behind(
+    reporter: FailureReporter,
+    recorded_frames: list[CAS],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reporter.recent_frames.remember_frame(cas=recorded_frames[0])
+    monkeypatch.setattr(FrameFileWriter, "write_frame", fail_on_purpose)
+
+    reporter.write_report()
+    reporter.wait_until_reports_written()
+
+    assert list(reporter.report_directory.iterdir()) == []
+
+
 def test_failure_with_a_blocked_report_directory_writes_no_report(
     reporter: FailureReporter, blocked_report_directory: Path
 ) -> None:
@@ -593,6 +659,7 @@ def test_failure_with_a_blocked_report_directory_writes_no_report(
     archive_path = reporter.record_failure(
         exception=raised_failure(RaisesHoldingAValue())
     )
+    reporter.wait_until_reports_written()
 
     assert archive_path is None
     assert not blocked_report_directory.exists()
@@ -606,6 +673,7 @@ def test_report_without_the_minimum_free_disk_space_is_not_written(
     )
 
     archive_path = reporter.write_report()
+    reporter.wait_until_reports_written()
 
     assert archive_path is None
     assert not reporter.report_directory.exists()
@@ -619,6 +687,7 @@ def test_report_holds_the_status_of_every_behaviour_of_the_tree(
     behaviour.tick_once()
 
     archive_path = reporter.write_report()
+    reporter.wait_until_reports_written()
 
     report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
     assert (report / FailureReportEntry.BEHAVIOUR_TREE).read_text() == unicode_tree(
@@ -715,6 +784,7 @@ def test_report_holds_the_ros_log_of_the_process(
     node.get_logger().error(ros_log_line)
 
     archive_path = reporter.write_report()
+    reporter.wait_until_reports_written()
 
     report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
     assert ros_log_line in (report / FailureReportEntry.ROS_LOG).read_text()
@@ -805,6 +875,7 @@ def test_report_key_in_a_pipeline_window_writes_a_report(
     )
 
     keeps_running = visualizer.handle_keycallback(key=CVKey.R)
+    reporter.wait_until_reports_written()
 
     assert keeps_running
     assert len(list(reporter.report_directory.iterdir())) == 1
@@ -834,6 +905,7 @@ def test_report_holds_a_dump_of_the_failure_with_its_variables(
     behaviour = RaisesToTheBlackboard()
 
     behaviour.update()
+    reporter.wait_until_reports_written()
 
     [archive_path] = reporter.report_directory.iterdir()
     variables = variables_of_the_failing_frame(
@@ -854,6 +926,7 @@ def test_report_dumps_the_newest_failure(
     newest_behaviour.update()
 
     archive_path = reporter.write_report()
+    reporter.wait_until_reports_written()
 
     variables = variables_of_the_failing_frame(
         archive_path=archive_path, directory=tmp_path / "report"
@@ -865,6 +938,7 @@ def test_report_without_a_failure_holds_no_dump(
     reporter: FailureReporter, tmp_path: Path
 ) -> None:
     archive_path = reporter.write_report()
+    reporter.wait_until_reports_written()
 
     report = extracted_report(archive_path=archive_path, directory=tmp_path / "report")
     assert not (report / FailureReportEntry.FAILURE_DUMP).exists()
@@ -877,6 +951,7 @@ def test_dump_keeps_the_variables_of_a_stack_referring_to_an_unimportable_class(
     behaviour = RaisesHoldingAnUnimportableClass()
 
     behaviour.update()
+    reporter.wait_until_reports_written()
 
     [archive_path] = reporter.report_directory.iterdir()
     variables = variables_of_the_failing_frame(

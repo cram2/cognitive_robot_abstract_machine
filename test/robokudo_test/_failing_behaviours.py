@@ -139,3 +139,11 @@ def raised_failure(behaviour: RaisesHoldingAValue) -> PerceptionFailedOnPurpose:
     with pytest.raises(PerceptionFailedOnPurpose) as raised:
         behaviour.update()
     return raised.value
+
+
+def fail_on_purpose(*arguments: Any, **keyword_arguments: Any) -> None:
+    """
+    Raise :class:`PerceptionFailedOnPurpose`, whatever it is called with, in place of a
+    method that is to fail.
+    """
+    raise PerceptionFailedOnPurpose()

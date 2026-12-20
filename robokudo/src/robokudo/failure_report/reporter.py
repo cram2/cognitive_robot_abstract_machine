@@ -9,6 +9,7 @@ import logging
 import os
 import shutil
 from collections import deque
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -17,11 +18,13 @@ from pathlib import Path
 from py_trees.display import unicode_tree
 from rclpy.logging import get_logging_directory
 
+from krrood.patterns.called_positionally import called_positionally
+from robokudo.annotators.core import BaseAnnotator
 from robokudo.defs import LOGGING_IDENTIFIER_MAIN_EXECUTABLE
 from robokudo.failure_report.failure_record import FailureOrigin, FailureRecord
 from robokudo.failure_report.recent_history import RecentFrames, RecentLogLines
 from robokudo.failure_report.report import FailureReport
-from robokudo.failure_report.run_environment import RunEnvironment
+from robokudo.failure_report.run_environment import AnnotatorParameters
 from robokudo.pipeline import Pipeline
 
 # %% Report directory
@@ -58,7 +61,8 @@ class FailureReporter:
     Keeps what a running analysis engine recently saw, logged and failed with, and
     writes a failure report the first time each failure happens.
 
-    It keeps the log lines of every logger from its creation until :meth:`close`.
+    It keeps the log lines of every logger from its creation until :meth:`close`, and
+    writes reports one after another on a thread of their own.
     """
 
     analysis_engine_name: str
@@ -121,11 +125,25 @@ class FailureReporter:
     The origins of the failures a report was written for.
     """
 
+    report_writer: ThreadPoolExecutor = field(init=False, repr=False)
+    """
+    Writes the reports one after another on a thread of its own.
+    """
+
+    report_writes: list[Future[Path]] = field(init=False, default_factory=list)
+    """
+    Every report write handed to :attr:`report_writer`, each resulting in the archive
+    it wrote.
+    """
+
     def __post_init__(self) -> None:
         """
         Start without failures and keep the log lines of every logger from now on.
         """
         self.recent_failures = deque(maxlen=self.failure_capacity)
+        self.report_writer = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="failure_report_writer"
+        )
         logging.getLogger().addHandler(self.recent_log_lines)
 
     def remember_frames(self) -> None:
@@ -141,7 +159,8 @@ class FailureReporter:
         Keep ``exception``, with the current camera frames, and write a report if no
         failure from the same origin was reported before.
 
-        :return: The archive of the written report; None if none was written.
+        :return: The archive the report is written to, as :meth:`write_report` returns
+            it; None if none is written.
         """
         self.remember_frames()
         failure = FailureRecord.from_exception(exception=exception)
@@ -172,35 +191,83 @@ class FailureReporter:
 
     def write_report(self) -> Path | None:
         """
-        Write what is kept as a new report into :attr:`report_directory`, unless
+        Write what is kept now as a new report into :attr:`report_directory`, unless
         :meth:`report_directory_problem` finds a reason not to, which is logged.
 
-        :return: The archive of the report; None if none was written.
+        The report is written on the thread of :attr:`report_writer`; its archive
+        appears once complete, and a write that fails is logged.
+
+        :return: The archive the report is written to; None if none is written.
         """
-        logger = logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE)
         problem = self.report_directory_problem()
         if problem is not None:
-            logger.warning(
+            logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE).warning(
                 f"No failure report written to {self.report_directory}: {problem.value}"
             )
             return None
-        self.report_directory.mkdir(parents=True, exist_ok=True)
         archive_path = self.report_directory / (
             f"robokudo_failure_report_{datetime.now():%Y-%m-%dT%H-%M-%S-%f}.zip"
         )
-        FailureReport(
-            environment=RunEnvironment.from_analysis_engine(
-                analysis_engine_name=self.analysis_engine_name, tree=self.tree
-            ),
+        report_write = self.report_writer.submit(
+            self.write_report_archive,
+            report=self.capture_report(),
+            archive_path=archive_path,
+        )
+        report_write.add_done_callback(self.log_report_write_failure)
+        self.report_writes.append(report_write)
+        return archive_path
+
+    def capture_report(self) -> FailureReport:
+        """
+        :return: A report of what is kept now, unaffected by what is kept later.
+        """
+        return FailureReport(
+            analysis_engine_name=self.analysis_engine_name,
+            annotator_parameters=[
+                AnnotatorParameters.from_annotator(annotator=behaviour)
+                for behaviour in self.tree.iterate()
+                if isinstance(behaviour, BaseAnnotator)
+            ],
             failures=list(self.recent_failures),
             log_lines=list(self.recent_log_lines.lines),
             frames=list(self.recent_frames.frames),
             newest_exception=self.newest_exception,
             ros_log=self.recent_ros_log(),
             behaviour_tree_state=unicode_tree(root=self.tree, show_status=True),
-        ).write_archive(archive_path=archive_path)
-        logger.warning(f"Wrote a failure report to {archive_path}")
+        )
+
+    def write_report_archive(
+        self, *, report: FailureReport, archive_path: Path
+    ) -> Path:
+        """
+        Write ``report`` as the archive ``archive_path``, making its directory if needed.
+
+        :return: ``archive_path``.
+        """
+        archive_path.parent.mkdir(parents=True, exist_ok=True)
+        report.write_archive(archive_path=archive_path)
+        logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE).warning(
+            f"Wrote a failure report to {archive_path}"
+        )
         return archive_path
+
+    @called_positionally
+    def log_report_write_failure(self, report_write: Future[Path]) -> None:
+        """
+        Log the exception ``report_write`` failed with, if it failed.
+        """
+        exception = report_write.exception()
+        if exception is None:
+            return
+        logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE).error(
+            f"Failed to write a failure report: {exception!r}", exc_info=exception
+        )
+
+    def wait_until_reports_written(self) -> None:
+        """
+        Wait until every report asked for so far is written or failed to be written.
+        """
+        wait(list(self.report_writes))
 
     def recent_ros_log(self) -> str | None:
         """
@@ -219,6 +286,8 @@ class FailureReporter:
 
     def close(self) -> None:
         """
-        Stop keeping log lines.
+        Stop keeping log lines, and stop writing reports once those asked for so far
+        are written.
         """
         logging.getLogger().removeHandler(self.recent_log_lines)
+        self.report_writer.shutdown(wait=True)

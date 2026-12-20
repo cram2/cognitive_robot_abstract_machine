@@ -60,8 +60,11 @@ class FailureReportService:
         """
         Write a report, whether or not anything failed.
 
-        :return: The response, with the path of the archive as its message if the report
-            was written, unsuccessful otherwise.
+        The answer comes as soon as the archive is decided on, without waiting for the
+        report to be written; the archive appears at its path once complete.
+
+        :return: The response, with the path of the archive as its message if a report
+            is written, unsuccessful otherwise.
         """
         archive_path = self.reporter.write_report()
         if archive_path is None:

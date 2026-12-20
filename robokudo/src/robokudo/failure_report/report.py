@@ -21,7 +21,10 @@ from krrood.adapters.json_serializer import to_json
 from krrood.patterns.path_enumeration import PathEnumeration
 from robokudo.cas import CAS
 from robokudo.failure_report.failure_record import FailureRecord
-from robokudo.failure_report.run_environment import RunEnvironment
+from robokudo.failure_report.run_environment import (
+    AnnotatorParameters,
+    RunEnvironment,
+)
 from robokudo.io.frame_files import FrameFileWriter
 
 # %% Archive layout
@@ -95,9 +98,14 @@ class FailureReport:
     What a running analysis engine knew about its recent failures.
     """
 
-    environment: RunEnvironment
+    analysis_engine_name: str
     """
-    The code, configuration and machine the analysis engine ran with.
+    The name of the analysis engine.
+    """
+
+    annotator_parameters: list[AnnotatorParameters]
+    """
+    The parameters of every annotator in the tree of the analysis engine.
     """
 
     failures: list[FailureRecord]
@@ -133,15 +141,25 @@ class FailureReport:
 
     def write_archive(self, *, archive_path: Path) -> None:
         """
-        Write the report as the zip archive ``archive_path``, laid out as
-        :class:`FailureReportEntry` lists.
+        Write the report, with the :class:`RunEnvironment` recorded now, as the zip
+        archive ``archive_path``, laid out as :class:`FailureReportEntry` lists.
 
-        :param archive_path: The path of the archive, ending in ``.zip``.
+        The archive appears at ``archive_path`` only once it is complete.
+
+        :param archive_path: The path of the archive, ending in ``.zip``, in an existing
+            directory.
         """
+        partial_archive_path = archive_path.with_name(
+            f".{archive_path.stem}.partial{archive_path.suffix}"
+        )
         with TemporaryDirectory() as directory_name:
             directory = Path(directory_name)
+            environment = RunEnvironment.from_analysis_engine(
+                analysis_engine_name=self.analysis_engine_name,
+                annotator_parameters=self.annotator_parameters,
+            )
             (directory / FailureReportEntry.MANIFEST).write_text(
-                json.dumps(to_json(self.environment), indent=2)
+                json.dumps(to_json(environment), indent=2)
             )
             (directory / FailureReportEntry.FAILURES).write_text(
                 "\n".join(failure.to_text() for failure in self.failures)
@@ -170,11 +188,15 @@ class FailureReport:
                 self.write_failure_dump(
                     dump_path=directory / FailureReportEntry.FAILURE_DUMP
                 )
-            shutil.make_archive(
-                base_name=str(archive_path.with_suffix("")),
-                format="zip",
-                root_dir=directory,
-            )
+            try:
+                shutil.make_archive(
+                    base_name=str(partial_archive_path.with_suffix("")),
+                    format="zip",
+                    root_dir=directory,
+                )
+                partial_archive_path.replace(archive_path)
+            finally:
+                partial_archive_path.unlink(missing_ok=True)
 
     def write_failure_dump(self, *, dump_path: Path) -> None:
         """

@@ -18,7 +18,6 @@ from importlib.metadata import distributions
 from pathlib import Path
 from types import ModuleType
 
-from py_trees.behaviour import Behaviour
 
 from robokudo.annotators.core import BaseAnnotator
 
@@ -290,21 +289,20 @@ class RunEnvironment:
 
     @classmethod
     def from_analysis_engine(
-        cls, *, analysis_engine_name: str, tree: Behaviour
+        cls,
+        *,
+        analysis_engine_name: str,
+        annotator_parameters: list[AnnotatorParameters],
     ) -> RunEnvironment:
         """
-        Record the environment the analysis engine with the behaviour tree ``tree`` runs
-        in, from inside its process.
+        Record the environment the analysis engine whose annotators have
+        ``annotator_parameters`` runs in, from inside its process.
         """
         source_directory = Path(__file__).parent
         return cls(
             recorded_at=datetime.now(),
             analysis_engine_name=analysis_engine_name,
-            annotator_parameters=[
-                AnnotatorParameters.from_annotator(annotator=behaviour)
-                for behaviour in tree.iterate()
-                if isinstance(behaviour, BaseAnnotator)
-            ],
+            annotator_parameters=annotator_parameters,
             source_versions=[
                 SourceVersion.from_checkout(checkout_directory=checkout_directory)
                 for checkout_directory in LoadedCheckouts().checkout_directories()
