@@ -725,6 +725,18 @@ def test_exception_raised_to_the_blackboard_is_recorded(
     )
 
 
+def test_clearing_the_blackboard_exception_records_no_failure(
+    reporter: FailureReporter,
+) -> None:
+    Blackboard().set(BBIdentifier.FAILURE_REPORTER, reporter)
+    raise_to_blackboard(raised_failure(RaisesHoldingAValue()))
+
+    clear_blackboard_exception()
+
+    assert len(reporter.recent_failures) == 1
+    assert Blackboard().get(BBIdentifier.BLACKBOARD_EXCEPTION_NAME) is None
+
+
 def test_report_is_written_on_another_thread_than_it_is_asked_for_on(
     reporter: FailureReporter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
