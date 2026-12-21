@@ -187,6 +187,13 @@ class TestStatechartSurvivesRoundTrip:
 
         assert history(statechart_read_back) == history(statechart_run_to_its_end)
 
+    def test_the_times_of_the_state_history_are_read_back(
+        self, *, statechart_run_to_its_end: Statechart, statechart_read_back: Statechart
+    ) -> None:
+        assert [item.time for item in statechart_read_back.state_history.items] == [
+            item.time for item in statechart_run_to_its_end.state_history.items
+        ]
+
     def test_current_state_is_the_last_one_recorded(
         self, *, statechart_run_to_its_end: Statechart, statechart_read_back: Statechart
     ) -> None:

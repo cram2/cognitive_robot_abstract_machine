@@ -15,7 +15,7 @@ from uuid import uuid4
 import pytest
 import std_msgs.msg
 from rclpy.node import Node
-from typing_extensions import Any, Callable, Iterator
+from typing_extensions import Any, Iterator
 
 from krrood.adapters.json_serializer import to_json
 from krrood.patterns.called_positionally import called_positionally
@@ -29,6 +29,7 @@ from krrood_synchronization.ros.exceptions import SynchronizerNotConnectedError
 
 from .dataset.counter_on_topic import CounterOnTopic
 from .dataset.counter_peers import CounterReading
+from .dataset.waiting import wait_until
 
 # %% helpers
 
@@ -40,26 +41,6 @@ def unique_topic(*, scenario: str) -> str:
         synchronizers of other processes on the same ROS domain would be heard.
     """
     return f"/{scenario}_{uuid4().hex}"
-
-
-def wait_until(
-    *,
-    condition: Callable[[], bool],
-    timeout: timedelta = timedelta(seconds=5),
-    poll_interval: timedelta = timedelta(seconds=0.05),
-) -> bool:
-    """
-    :param condition: Holds once the awaited state is reached.
-    :param timeout: How long to wait at most.
-    :param poll_interval: The time between two looks at `condition`.
-    :return: Whether `condition` held before `timeout` passed.
-    """
-    deadline = time.monotonic() + timeout.total_seconds()
-    while time.monotonic() < deadline:
-        if condition():
-            return True
-        time.sleep(poll_interval.total_seconds())
-    return condition()
 
 
 def serialized(*, reading: CounterReading) -> std_msgs.msg.String:
