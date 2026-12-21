@@ -168,3 +168,17 @@ class TorchNormalDistributionFunctions(NormalDistributionFunctions[ArrayType]):
 
     def standard_cumulative_distribution(self, *, values: ArrayType) -> ArrayType:
         return self.namespace.special.ndtr(values)
+
+    def log_density(
+        self, *, values: ArrayType, location: ArrayType, scale: ArrayType
+    ) -> ArrayType:
+        """
+        :meth:`NormalDistributionFunctions.log_density` in three passes over the values.
+        """
+        standardized = (values - location) / scale
+        return self.namespace.addcmul(
+            -self.log_normalization_constant - self.namespace.log(scale),
+            standardized,
+            standardized,
+            value=-0.5,
+        )

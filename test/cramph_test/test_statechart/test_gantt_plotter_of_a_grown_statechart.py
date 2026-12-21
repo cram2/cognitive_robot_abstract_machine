@@ -61,13 +61,13 @@ def test_the_bars_of_a_late_node_span_the_ticks_it_was_recorded_at(
     assert spans == [
         StateSpan(
             state=LifeCycleValue.RUNNING,
-            start_tick=run.start_tick,
-            end_tick=run.end_tick,
+            start=run.start_tick,
+            end=run.end_tick,
         ),
         StateSpan(
             state=LifeCycleValue.SUCCEEDED,
-            start_tick=run.end_tick,
-            end_tick=statechart.state_history.latest_item.tick_count,
+            start=run.end_tick,
+            end=statechart.state_history.latest_item.tick_count,
         ),
     ]
 
@@ -81,8 +81,8 @@ def test_the_observation_bars_of_a_late_node_start_when_it_joined(
 
     spans = HistoryGanttChartPlotter(statechart=statechart).observation_spans(node=late)
 
-    assert spans[0].start_tick == joining_snapshot.tick_count
-    assert spans[-1].end_tick == statechart.state_history.latest_item.tick_count
+    assert spans[0].start == joining_snapshot.tick_count
+    assert spans[-1].end == statechart.state_history.latest_item.tick_count
 
 
 def test_a_node_no_snapshot_records_has_no_bars(
