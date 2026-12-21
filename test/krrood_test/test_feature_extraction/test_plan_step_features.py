@@ -270,7 +270,7 @@ def test_a_missing_value_of_an_enumeration_feature_stays_missing():
     rows = [extractor.apply_mapping(instance=turn) for turn in turns[:2]]
     rows[1][speed_column] = None
     dataframe = pd.DataFrame(columns=names, data=rows)
-    extractor.hold_enumeration_members(df=dataframe, column_names=names)
+    extractor.hold_enumeration_members(dataframe=dataframe, column_names=names)
     assert dataframe["speed"][0] is turns[0].speed
     assert pd.isna(dataframe["speed"][1])
 

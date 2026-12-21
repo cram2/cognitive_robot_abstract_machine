@@ -384,7 +384,7 @@ class RelationalProbabilisticCircuit:
         if dataframe_from_parent is not None:
             return dataframe_from_parent
         dataframe = feature_extractor.create_dataframe(instances=instances)
-        dataframe = feature_extractor.preprocess_dataframe(df=dataframe)
+        dataframe = feature_extractor.preprocess_dataframe(dataframe=dataframe)
         for relation in relations:
             counts = pd.DataFrame(
                 [relation.counts_in(instance=instance) for instance in instances],
@@ -455,7 +455,7 @@ class RelationalProbabilisticCircuit:
             columns=aggregation_names + child_column_names, data=rows
         )
         child_feature_extractor.hold_enumeration_members(
-            df=dataframe, column_names=child_column_names
+            dataframe=dataframe, column_names=child_column_names
         )
         return dataframe
 

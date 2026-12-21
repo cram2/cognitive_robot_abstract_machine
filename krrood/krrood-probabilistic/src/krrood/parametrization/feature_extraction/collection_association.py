@@ -139,22 +139,6 @@ class CollectionAssociation(Association):
             if type(part) is part_class
         ]
 
-    def part_classes_in(self, *, instance: Any) -> list[type]:
-        """
-        :param instance: An object of the owner class.
-        :return: The concrete class of every part the relation of the object holds, in
-            their order in it.
-        """
-        return [type(part) for part in self.parts_in(instance=instance)]
-
-    @staticmethod
-    def class_of(*, part: Any) -> type:
-        """
-        :param part: A part, a pattern of one, or a variable ranging over parts.
-        :return: The class of the part.
-        """
-        return part._type_ if isinstance(part, (Match, Variable)) else type(part)
-
     def stated_parts_in(self, *, query: Match) -> Any:
         """
         :param query: A query of the owner class that states the relation.
@@ -171,7 +155,10 @@ class CollectionAssociation(Association):
         :param query: A query of the owner class that states every part of the relation.
         :return: The class of every part the query states for the relation, in order.
         """
-        return [self.class_of(part=part) for part in self.stated_parts_in(query=query)]
+        return [
+            part._type_ if isinstance(part, (Match, Variable)) else type(part)
+            for part in self.stated_parts_in(query=query)
+        ]
 
     def counts_in(self, *, instance: Any) -> dict[str, int]:
         """
@@ -180,7 +167,7 @@ class CollectionAssociation(Association):
             relation of the object, keyed by the name of the count.
         """
         return self.counts_of_part_classes(
-            part_classes=self.part_classes_in(instance=instance)
+            part_classes=[type(part) for part in self.parts_in(instance=instance)]
         )
 
     def counts_of_part_classes(self, *, part_classes: Sequence[type]) -> dict[str, int]:
