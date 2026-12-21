@@ -334,6 +334,34 @@ def test_surface_focus_keeps_spheres_inside_a_thin_mesh(
     assert quality.outside_volume_ratio < 0.02
 
 
+# %% Mesh size
+def test_a_larger_mesh_is_covered_as_well(flat_box: Box) -> None:
+    """
+    The same weights cover a mesh ten times as large as much, and let the spheres reach
+    out of it as far, relative to its volume.
+    """
+    larger_box = Box(
+        scale=Scale(
+            x=flat_box.scale.x * 10, y=flat_box.scale.y * 10, z=flat_box.scale.z * 10
+        )
+    )
+    original, larger = (
+        SphereApproximationQuality.from_sphere_set(
+            mesh=box.mesh,
+            sphere_set=SphereApproximation(
+                shape=box, sphere_count=8
+            ).compute_sphere_set(),
+        )
+        for box in (flat_box, larger_box)
+    )
+    assert larger.inside_volume_ratio == pytest.approx(
+        original.inside_volume_ratio, abs=0.01
+    )
+    assert larger.outside_volume_ratio == pytest.approx(
+        original.outside_volume_ratio, abs=0.01
+    )
+
+
 # %% Placement in the shape's frame
 def test_spheres_move_and_turn_with_the_shape_origin() -> None:
     """
