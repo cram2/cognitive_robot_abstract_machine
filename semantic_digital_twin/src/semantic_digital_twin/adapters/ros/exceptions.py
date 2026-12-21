@@ -131,6 +131,42 @@ class WorldUpdateReferencesUnknownEntityError(UsageError):
 
 
 @dataclass(kw_only=True)
+class WorldFetchCancelled(DataclassException):
+    """
+    World service discovery or snapshot retrieval was stopped by the caller.
+    """
+
+    def error_message(self) -> str:
+        return "Fetching the shared world was cancelled."
+
+    def suggest_correction(self) -> str:
+        return ""
+
+
+@dataclass(kw_only=True)
+class WorldFetchTimedOut(DataclassException, TimeoutError):
+    """
+    The world fetcher did not become ready or return its snapshot in time.
+    """
+
+    service_name: str
+    """
+    The ROS service that was expected to return the snapshot.
+    """
+
+    timeout_seconds: float
+    """
+    The time budget for discovering the service and receiving its response.
+    """
+
+    def error_message(self) -> str:
+        return f"Fetching the world from '{self.service_name}' timed out after {self.timeout_seconds:g} seconds."
+
+    def suggest_correction(self) -> str:
+        return "Check that the world server is running and responding."
+
+
+@dataclass(kw_only=True)
 class ServiceUnavailableError(DataclassException):
     """
     Raised when a service does not become available in time.
