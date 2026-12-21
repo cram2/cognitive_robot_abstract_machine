@@ -1,6 +1,7 @@
 from copy import deepcopy
 from dataclasses import dataclass
 from itertools import combinations
+from uuid import UUID
 
 import pytest
 
@@ -1678,6 +1679,24 @@ class TestDefaultStateOfRobot:
             for degree_of_freedom in degrees_of_freedom
         }
         assert positions == pytest.approx(expected_positions)
+
+
+# %% a matrix built from checks whose bodies are not sorted yet
+
+
+def test_a_matrix_finds_a_check_it_was_built_from_with_unsorted_bodies():
+    """
+    A check whose bodies the matrix swaps into sorted order stays findable in it.
+    """
+    body_with_higher_id = Body(name=PrefixedName(name="a"), id=UUID(int=2))
+    body_with_lower_id = Body(name=PrefixedName(name="b"), id=UUID(int=1))
+    check = CollisionCheck(
+        body_a=body_with_higher_id, body_b=body_with_lower_id, distance=0.1
+    )
+
+    collision_matrix = CollisionMatrix(collision_checks={check})
+
+    assert check in collision_matrix.collision_checks
 
 
 # %% a rule that allows nothing leaves the matrix alone
