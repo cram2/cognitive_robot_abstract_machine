@@ -154,8 +154,6 @@ class StatechartRoboKudo:
         Compile the engine, open its views, and return the chart for inspection.
 
         Startup rolls back any acquired resources if a later step fails.
-
-        :raises WorldFetchCancelled: A stop request interrupted startup's world wait.
         """
         if self._statechart_executor is not None:
             raise StatechartProcessAlreadyStarted()
@@ -200,7 +198,6 @@ class StatechartRoboKudo:
         service = find_world_fetcher_service(
             self.node,
             timeout_seconds=self.world_discovery_timeout,
-            stop_requested=self._should_stop,
         )
         if service is None:
             viewer.world_visualization = RvizVisualization(
@@ -211,7 +208,6 @@ class StatechartRoboKudo:
         world = join_shared_world(
             self.node,
             timeout_seconds=self.world_fetch_timeout,
-            stop_requested=self._should_stop,
         )
         synchronizer = WorldSynchronizer.from_world(world=world)
         cleanup.callback(synchronizer.close)

@@ -10,7 +10,7 @@ import argparse
 import logging
 import signal
 import sys
-from contextlib import ExitStack, suppress
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -18,7 +18,6 @@ import rclpy
 from cramph.data_types import LifeCycleValue
 from rclpy.signals import SignalHandlerOptions
 from rclpy.utilities import remove_ros_args
-from semantic_digital_twin.adapters.ros.exceptions import WorldFetchCancelled
 from typing_extensions import TYPE_CHECKING
 
 from robokudo.defs import LOGGING_IDENTIFIER_MAIN_EXECUTABLE, PACKAGE_NAME
@@ -148,7 +147,7 @@ def main() -> int:
     logger = logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE)
     shutdown_handler = ShutdownSignalHandler()
 
-    with suppress(WorldFetchCancelled), ExitStack() as cleanup:
+    with ExitStack() as cleanup:
         for signal_number in (signal.SIGINT, signal.SIGTERM):
             previous_handler = signal.signal(signal_number, shutdown_handler)
             cleanup.callback(signal.signal, signal_number, previous_handler)
@@ -184,7 +183,6 @@ def main() -> int:
         logger.info("Running native RoboKudo engine %s", options.ae)
         outcome = robokudo.run()
         return int(outcome is not None and outcome != LifeCycleValue.SUCCEEDED)
-    return 0
 
 
 if __name__ == "__main__":
