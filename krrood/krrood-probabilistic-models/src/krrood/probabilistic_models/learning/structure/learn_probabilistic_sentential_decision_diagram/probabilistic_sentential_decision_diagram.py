@@ -16,8 +16,11 @@ from functools import cached_property
 import numpy as np
 import numpy.typing as npt
 
-from krrood.probabilistic_models.learning.structure.learn_probabilistic_sentential_decision_diagram.vtree import (
-    Vtree,
+from krrood.probabilistic_models.learning.structure.region_graph.region_graph import (
+    VariableRegion,
+)
+from krrood.probabilistic_models.learning.structure.region_graph.variable_tree import (
+    VariableTree,
 )
 from krrood.probabilistic_models.learning.structure.strudel.strudel import (
     DistinctStates,
@@ -55,6 +58,75 @@ class StateAssignment:
     """
 
 
+# %% counts of rows
+
+
+@dataclass(kw_only=True)
+class ChildCounts:
+    """
+    The number of training rows a sum unit sends to each of its children, every distinct
+    row counted as often as it occurs.
+    """
+
+    number_of_rows: list[int]
+    """
+    The number of rows of every child, in the order of the children.
+    """
+
+    @property
+    def total(self) -> int:
+        """
+        :return: The number of rows entering the sum unit.
+        """
+        return sum(self.number_of_rows)
+
+    def __add__(self, other: ChildCounts) -> ChildCounts:
+        """
+        :param other: The counts of further rows over the same children.
+        :return: The counts of the rows of both.
+        """
+        return ChildCounts(
+            number_of_rows=[
+                first + second
+                for first, second in zip(self.number_of_rows, other.number_of_rows)
+            ]
+        )
+
+    def log_likelihood(self, *, pseudocount: float) -> float:
+        """
+        :param pseudocount: The count added to every edge when the weights are
+            estimated.
+        :return: The summed log-likelihood contribution of the rows at the sum unit, by
+            the weights the counts give with the pseudocount added.
+        """
+        total = self.total
+        if total == 0:
+            return 0.0
+        log_total = math.log(total + pseudocount * len(self.number_of_rows))
+        return sum(
+            count * (math.log(count + pseudocount) - log_total)
+            for count in self.number_of_rows
+            if count
+        )
+
+
+@dataclass(kw_only=True)
+class CopiedUnitCounts:
+    """
+    The rows a unit that an operation copies receives, looked up once per simulation.
+    """
+
+    child_counts: ChildCounts
+    """
+    The number of rows flowing to every child of the unit.
+    """
+
+    log_likelihood: float
+    """
+    The log-likelihood contribution of those rows at the unit.
+    """
+
+
 # %% planned copies
 
 
@@ -76,8 +148,8 @@ class PlannedChild:
 
     factors: list[Unit | PlannedCopy] = field(default_factory=list)
     """
-    The prime and sub of a new element, each an existing unit or a planned copy; empty
-    for a leaf.
+    The left and right factor of a new element, each an existing unit or a planned
+    copy; empty for a leaf.
     """
 
 
@@ -85,7 +157,7 @@ class PlannedChild:
 class PlannedCopy:
     """
     A copy of a decision node or terminal that an operation will add, planned without
-    changing the circuit.
+    changing the circuit; compared by identity.
     """
 
     original: SumUnit
@@ -104,14 +176,14 @@ class PlannedCopy:
         :return: This copy and every planned copy below it, each once, parents before
             children.
         """
-        incoming: Counter[int] = Counter()
-        found = {id(self): self}
+        incoming: Counter[PlannedCopy] = Counter()
+        found = {self}
         stack = [self]
         while stack:
             for factor in stack.pop().planned_factors():
-                incoming[id(factor)] += 1
-                if id(factor) not in found:
-                    found[id(factor)] = factor
+                incoming[factor] += 1
+                if factor not in found:
+                    found.add(factor)
                     stack.append(factor)
         result = []
         ready = [self]
@@ -119,8 +191,8 @@ class PlannedCopy:
             planned = ready.pop()
             result.append(planned)
             for factor in planned.planned_factors():
-                incoming[id(factor)] -= 1
-                if incoming[id(factor)] == 0:
+                incoming[factor] -= 1
+                if incoming[factor] == 0:
                     ready.append(factor)
         return result
 
@@ -135,19 +207,17 @@ class PlannedCopy:
             if isinstance(factor, PlannedCopy)
         ]
 
-    def routed_rows(
-        self, *, rows: npt.NDArray[np.int64], flows: Flows
-    ) -> dict[int, list[npt.NDArray[np.int64]]]:
+    def routed_rows(self, *, rows: npt.NDArray[np.int64], flows: Flows) -> RoutedRows:
         """
         :param rows: The distinct rows that enter this copy, sorted.
         :param flows: The flows of the rows through the diagram.
-        :return: The sorted rows that this copy and every copy below it route to each
-            of its children, in the order of the children, by the id of the copy.
+        :return: The rows that this copy and every copy below it route to their
+            children.
         """
-        rows_entering: dict[int, list[npt.NDArray[np.int64]]] = {id(self): [rows]}
-        result = {}
+        rows_entering: dict[PlannedCopy, list[npt.NDArray[np.int64]]] = {self: [rows]}
+        result = RoutedRows()
         for copy in self.planned_copies():
-            parts = rows_entering.pop(id(copy))
+            parts = rows_entering.pop(copy)
             entering = parts[0] if len(parts) == 1 else np.sort(np.concatenate(parts))
             rows_of_children = []
             for child in copy.children:
@@ -158,24 +228,105 @@ class PlannedCopy:
                 rows_of_children.append(child_rows)
                 for factor in child.factors:
                     if isinstance(factor, PlannedCopy):
-                        rows_entering.setdefault(id(factor), []).append(child_rows)
-            result[id(copy)] = rows_of_children
+                        rows_entering.setdefault(factor, []).append(child_rows)
+            result.rows_of_children[copy] = rows_of_children
         return result
 
     def routed_counts(
         self, *, rows: npt.NDArray[np.int64], flows: Flows
-    ) -> dict[int, list[int]]:
+    ) -> RoutedCounts:
         """
         :param rows: The distinct rows that enter this copy, sorted.
         :param flows: The flows of the rows through the diagram.
         :return: The number of rows that this copy and every copy below it route to
-            each of its children, every distinct row counted as often as it occurs.
+            each of their children.
         """
         row_counts = flows.states.row_counts
-        return {
-            key: [int(row_counts.take(child_rows).sum()) for child_rows in routed]
-            for key, routed in self.routed_rows(rows=rows, flows=flows).items()
-        }
+        return RoutedCounts(
+            counts_of_copies={
+                copy: ChildCounts(
+                    number_of_rows=[
+                        int(row_counts.take(child_rows).sum())
+                        for child_rows in rows_of_children
+                    ]
+                )
+                for copy, rows_of_children in self.routed_rows(
+                    rows=rows, flows=flows
+                ).rows_of_children.items()
+            }
+        )
+
+
+@dataclass(kw_only=True)
+class RoutedRows:
+    """
+    The rows planned copies route to their children.
+    """
+
+    rows_of_children: dict[PlannedCopy, list[npt.NDArray[np.int64]]] = field(
+        default_factory=dict
+    )
+    """
+    The sorted distinct rows every planned copy routes to each of its children, in the
+    order of its children.
+    """
+
+    @classmethod
+    def from_parts(cls, *, parts: list[RoutedRows]) -> RoutedRows:
+        """
+        :param parts: The rows routed through disjoint planned copies.
+        :return: The rows routed through every planned copy of the parts.
+        """
+        return cls(
+            rows_of_children={
+                copy: rows
+                for part in parts
+                for copy, rows in part.rows_of_children.items()
+            }
+        )
+
+
+@dataclass(kw_only=True)
+class RoutedCounts:
+    """
+    The number of rows planned copies receive for each of their children.
+    """
+
+    counts_of_copies: dict[PlannedCopy, ChildCounts] = field(default_factory=dict)
+    """
+    The counts of every planned copy that receives rows; a copy without an entry
+    receives none.
+    """
+
+    def add(self, *, other: RoutedCounts) -> None:
+        """
+        :param other: The counts of further rows routed through the same planned copies.
+        """
+        for copy, added in other.counts_of_copies.items():
+            existing = self.counts_of_copies.get(copy)
+            self.counts_of_copies[copy] = (
+                added if existing is None else existing + added
+            )
+
+
+# %% materialized copies
+
+
+@dataclass(kw_only=True)
+class MaterializedCopy:
+    """
+    The unit a planned copy was added to the circuit as.
+    """
+
+    sum_unit: SumUnit
+    """
+    The copy.
+    """
+
+    children: list[Unit]
+    """
+    The children of the copy, in the order of the planned children.
+    """
 
 
 @dataclass(kw_only=True)
@@ -184,23 +335,13 @@ class MaterializedCopies:
     The units that planned copies were added to the circuit as.
     """
 
-    sums: dict[int, SumUnit] = field(default_factory=dict)
+    copies: dict[PlannedCopy, MaterializedCopy] = field(default_factory=dict)
     """
-    The copy of every planned copy, by the id of the planned copy.
-    """
-
-    children: dict[int, list[Unit]] = field(default_factory=dict)
-    """
-    The children of the copy of every planned copy, in the order of its planned
-    children, by the id of the planned copy.
+    The unit every planned copy was added as.
     """
 
     def update_flows(
-        self,
-        *,
-        flows: Flows,
-        copies: list[PlannedCopy],
-        routed: dict[int, list[npt.NDArray[np.int64]]],
+        self, *, flows: Flows, copies: list[PlannedCopy], routed: RoutedRows
     ) -> None:
         """
         Move the routed rows from the edges of the originals to those of their copies.
@@ -211,11 +352,12 @@ class MaterializedCopies:
         """
         moved: dict[SumEdge, list[npt.NDArray[np.int64]]] = {}
         for copy in copies:
+            materialized = self.copies[copy]
             for child, built_child, child_rows in zip(
-                copy.children, self.children[id(copy)], routed[id(copy)]
+                copy.children, materialized.children, routed.rows_of_children[copy]
             ):
                 flows.set_rows(
-                    edge=SumEdge(sum_unit=self.sums[id(copy)], child=built_child),
+                    edge=SumEdge(sum_unit=materialized.sum_unit, child=built_child),
                     rows=child_rows,
                 )
                 moved.setdefault(
@@ -284,10 +426,9 @@ class SimulatedCopies:
     Every planned copy.
     """
 
-    counts: dict[int, list[int]] = field(default_factory=dict)
+    counts: RoutedCounts = field(default_factory=RoutedCounts)
     """
-    The number of rows every planned copy receives for each of its children, by the id
-    of the copy; a copy without an entry receives none.
+    The rows every planned copy receives for each of its children.
     """
 
     new_edges: int = 0
@@ -300,32 +441,27 @@ class SimulatedCopies:
     The number of new elements that have an existing unit as a factor, by that unit.
     """
 
-    counts_of_originals: dict[int, list[int]] = field(default_factory=dict)
+    counts_of_originals: dict[SumUnit, CopiedUnitCounts] = field(default_factory=dict)
     """
-    The number of rows flowing to every child of the copied units looked up so far, by
-    the index of the unit.
-    """
-
-    log_likelihoods_of_originals: dict[int, float] = field(default_factory=dict)
-    """
-    The log-likelihood contribution of the rows at every copied unit looked up so far,
-    by the index of the unit.
+    The rows of every copied unit looked up so far.
     """
 
-    def counts_of_original(self, *, original: SumUnit) -> list[int]:
+    def counts_of_original(self, *, original: SumUnit) -> CopiedUnitCounts:
         """
         :param original: A copied unit.
-        :return: The number of rows flowing to every child of it, in their order.
+        :return: The rows flowing to every child of it and their log-likelihood.
         """
-        if original.index not in self.counts_of_originals:
-            counts = self.diagram.counts_of_children(
+        if original not in self.counts_of_originals:
+            child_counts = self.diagram.counts_of_children(
                 sum_unit=original, flows=self.flows
             )
-            self.counts_of_originals[original.index] = counts
-            self.log_likelihoods_of_originals[original.index] = (
-                self.diagram.log_likelihood_of_counts(counts=counts)
+            self.counts_of_originals[original] = CopiedUnitCounts(
+                child_counts=child_counts,
+                log_likelihood=child_counts.log_likelihood(
+                    pseudocount=self.diagram.pseudocount
+                ),
             )
-        return self.counts_of_originals[original.index]
+        return self.counts_of_originals[original]
 
     def add_structure(self, *, planned: PlannedCopy) -> None:
         """
@@ -339,26 +475,13 @@ class SimulatedCopies:
                     if not isinstance(factor, PlannedCopy):
                         self.new_references[factor] += 1
 
-    def add_counts(self, *, counts: dict[int, list[int]]) -> None:
-        """
-        :param counts: Further rows the planned copies receive for each of their
-            children, by the id of the copy.
-        """
-        for key, added in counts.items():
-            existing = self.counts.get(key)
-            self.counts[key] = (
-                added
-                if existing is None
-                else [first + second for first, second in zip(existing, added)]
-            )
-
     def add(self, *, planned: PlannedCopy, rows: npt.NDArray[np.int64]) -> None:
         """
         :param planned: A planned copy.
         :param rows: The distinct rows that enter it, sorted.
         """
         self.add_structure(planned=planned)
-        self.add_counts(counts=planned.routed_counts(rows=rows, flows=self.flows))
+        self.counts.add(other=planned.routed_counts(rows=rows, flows=self.flows))
 
     def log_likelihood_gain(self) -> float:
         """
@@ -366,23 +489,27 @@ class SimulatedCopies:
             parameters estimated from them, minus what the copied units lose once they
             keep only the rows not moved to their copies.
         """
+        pseudocount = self.diagram.pseudocount
         result = 0.0
-        moved: dict[int, list[int]] = {}
+        remaining: dict[SumUnit, list[int]] = {}
         for copy in self.copies:
-            counts = self.counts.get(id(copy))
+            counts = self.counts.counts_of_copies.get(copy)
             if counts is None:
                 continue
-            result += self.diagram.log_likelihood_of_counts(counts=counts)
+            result += counts.log_likelihood(pseudocount=pseudocount)
             original = copy.original
-            if original.index not in moved:
-                moved[original.index] = list(self.counts_of_original(original=original))
-            remaining = moved[original.index]
-            for child, count in zip(copy.children, counts):
-                remaining[child.position] -= count
-        for index, remaining in moved.items():
-            result -= self.log_likelihoods_of_originals[
-                index
-            ] - self.diagram.log_likelihood_of_counts(counts=remaining)
+            if original not in remaining:
+                remaining[original] = list(
+                    self.counts_of_original(
+                        original=original
+                    ).child_counts.number_of_rows
+                )
+            for child, count in zip(copy.children, counts.number_of_rows):
+                remaining[original][child.position] -= count
+        for original, number_of_rows in remaining.items():
+            result -= self.counts_of_originals[original].log_likelihood - ChildCounts(
+                number_of_rows=number_of_rows
+            ).log_likelihood(pseudocount=pseudocount)
         return result
 
 
@@ -436,10 +563,10 @@ class CloneSimulation:
         return result
 
     @cached_property
-    def counts_of_parents(self) -> dict[int, dict[int, list[int]]]:
+    def counts_of_parents(self) -> dict[int, RoutedCounts]:
         """
-        :return: The rows every copy receives from each parent element, as
-            :meth:`PlannedCopy.routed_counts` gives them, by the index of the parent.
+        :return: The rows every copy receives from each parent element, by the index of
+            the parent.
         """
         return {
             parent.index: self.planned.routed_counts(
@@ -463,10 +590,9 @@ class CloneSimulation:
             new_edges=self.structure.new_edges,
             new_references=self.structure.new_references,
             counts_of_originals=self.structure.counts_of_originals,
-            log_likelihoods_of_originals=self.structure.log_likelihoods_of_originals,
         )
         for parent in parents:
-            simulated.add_counts(counts=self.counts_of_parents[parent])
+            simulated.counts.add(other=self.counts_of_parents[parent])
         return OperationEffect(
             log_likelihood_gain=simulated.log_likelihood_gain(),
             size_increase=simulated.new_edges
@@ -488,6 +614,27 @@ class CloneSimulation:
         return self.removed_edges_by_number_of_parents[number_of_parents]
 
 
+# %% elements
+
+
+@dataclass(kw_only=True)
+class ElementFactors:
+    """
+    The two factors an element of a decision node multiplies.
+    """
+
+    left_factor: SumUnit
+    """
+    The factor over the variables of the left region of the decision node's region (the
+    paper's prime).
+    """
+
+    right_factor: SumUnit
+    """
+    The factor over the variables of the right region (the paper's sub).
+    """
+
+
 # %% diagram
 
 
@@ -495,13 +642,14 @@ class CloneSimulation:
 class ProbabilisticSententialDecisionDiagram:
     """
     A probabilistic sentential decision diagram over the columns of rows: a smooth,
-    deterministic circuit normalized for a vtree, whose decision nodes are sums over
-    elements that each belong to one decision node and multiply a prime and a sub.
+    deterministic circuit normalized for a variable tree, whose decision nodes are sums
+    over elements that each belong to one decision node and multiply a left and a right
+    factor.
     """
 
-    vtree: Vtree
+    variable_tree: VariableTree
     """
-    The vtree the diagram is normalized for.
+    The variable tree the diagram is normalized for.
     """
 
     structure: StructuredDeterministicCircuit
@@ -521,62 +669,68 @@ class ProbabilisticSententialDecisionDiagram:
     """
 
     @cached_property
-    def vtree_of_columns(self) -> dict[frozenset[int], Vtree]:
+    def left_columns_of_inner_regions(self) -> dict[frozenset[int], frozenset[int]]:
         """
-        :return: The inner node of the vtree over every set of columns that an inner
-            node of the vtree has.
+        :return: The columns of the left region of every inner region of the variable
+            tree, by the columns of the inner region.
         """
-        return {node.columns: node for node in self.vtree.inner_nodes()}
+        tree = self.variable_tree
+        return {
+            tree.columns(region=region): tree.columns(
+                region=tree.partition(region=region).left
+            )
+            for region in tree.inner_regions()
+        }
 
     @classmethod
-    def from_vtree(
+    def from_variable_tree(
         cls,
         *,
-        vtree: Vtree,
+        variable_tree: VariableTree,
         variable_states: list[VariableStates],
         copy_depth: int,
         pseudocount: float,
     ) -> ProbabilisticSententialDecisionDiagram:
         """
-        :param vtree: A vtree over the variables.
+        :param variable_tree: A variable tree over the variables.
         :param variable_states: The states of every variable, one per column.
         :param copy_depth: The levels of decision nodes an operation copies.
         :param pseudocount: The count added to every edge.
-        :return: The fully factorized distribution compiled for the vtree: a decision
-            node of one element per inner vtree node and a terminal per variable.
+        :return: The fully factorized distribution compiled for the variable tree: a
+            decision node of one element per inner region and a terminal per variable.
         """
         result = cls(
-            vtree=vtree,
+            variable_tree=variable_tree,
             structure=StructuredDeterministicCircuit(variable_states=variable_states),
             copy_depth=copy_depth,
             pseudocount=pseudocount,
         )
-        result.compiled(vtree=vtree)
+        result.compiled(region=variable_tree.root)
         return result
 
-    def compiled(self, *, vtree: Vtree) -> SumUnit:
+    def compiled(self, *, region: VariableRegion) -> SumUnit:
         """
-        :param vtree: A node of the vtree.
-        :return: A new terminal for a leaf, or a new decision node of one element
-            multiplying the units compiled for the children.
+        :param region: A region of the variable tree.
+        :return: A new terminal for a leaf region, or a new decision node of one element
+            multiplying the units compiled for the left and right region.
         """
-        if vtree.is_leaf:
-            number_of_states = self.structure.variable_states[
-                vtree.column
-            ].number_of_states
+        partition = self.variable_tree.partition(region=region)
+        if partition is None:
+            [column] = self.variable_tree.columns(region=region)
+            number_of_states = self.structure.variable_states[column].number_of_states
             return self.structure.new_sum(
                 log_weighted_children=[
                     (
                         -np.log(number_of_states),
-                        self.structure.leaf(column=vtree.column, state=state),
+                        self.structure.leaf(column=column, state=state),
                     )
                     for state in range(number_of_states)
                 ]
             )
         element = self.structure.new_product(
             children=[
-                self.compiled(vtree=vtree.left),
-                self.compiled(vtree=vtree.right),
+                self.compiled(region=partition.left),
+                self.compiled(region=partition.right),
             ]
         )
         return self.structure.new_sum(log_weighted_children=[(0.0, element)])
@@ -598,18 +752,17 @@ class ProbabilisticSententialDecisionDiagram:
         graph = self.structure.circuit.graph
         return graph[index] if graph.has_node(index) else None
 
-    def prime_and_sub(self, *, element: ProductUnit) -> tuple[SumUnit, SumUnit]:
+    def element_factors(self, *, element: ProductUnit) -> ElementFactors:
         """
         :param element: An element of a decision node.
-        :return: Its prime, over the left variables of the decision node's vtree node,
-            and its sub.
+        :return: Its left and right factor.
         """
         scope = self.structure.supports[element.index].scope
-        left_columns = self.vtree_of_columns[scope].left.columns
+        left_columns = self.left_columns_of_inner_regions[scope]
         [first, second] = element.subcircuits
         if self.structure.supports[first.index].scope == left_columns:
-            return first, second
-        return second, first
+            return ElementFactors(left_factor=first, right_factor=second)
+        return ElementFactors(left_factor=second, right_factor=first)
 
     @staticmethod
     def is_decision_node(*, unit: Unit) -> bool:
@@ -652,34 +805,19 @@ class ProbabilisticSententialDecisionDiagram:
 
     # %% parameters
 
-    def log_likelihood_of_counts(self, *, counts: list[int]) -> float:
-        """
-        :param counts: The number of rows flowing through every edge of a sum unit.
-        :return: The summed log-likelihood contribution of those rows at the sum unit,
-            by the weights the counts give with the pseudocount added.
-        """
-        total = sum(counts)
-        if total == 0:
-            return 0.0
-        log_total = math.log(total + self.pseudocount * len(counts))
-        return sum(
-            count * (math.log(count + self.pseudocount) - log_total)
-            for count in counts
-            if count
-        )
-
     @staticmethod
-    def counts_of_children(*, sum_unit: SumUnit, flows: Flows) -> list[int]:
+    def counts_of_children(*, sum_unit: SumUnit, flows: Flows) -> ChildCounts:
         """
         :param sum_unit: A sum unit.
         :param flows: The flows of the training rows.
-        :return: The number of rows flowing to every child, in the order of the
-            children.
+        :return: The number of rows flowing to every child.
         """
-        return [
-            flows.counts_of_edges[SumEdge(sum_unit=sum_unit, child=child)]
-            for child in sum_unit.subcircuits
-        ]
+        return ChildCounts(
+            number_of_rows=[
+                flows.counts_of_edges[SumEdge(sum_unit=sum_unit, child=child)]
+                for child in sum_unit.subcircuits
+            ]
+        )
 
     # %% copies
 
@@ -689,7 +827,7 @@ class ProbabilisticSententialDecisionDiagram:
         unit: SumUnit,
         assignment: StateAssignment | None,
         depth: int,
-        planned: dict[int, PlannedCopy],
+        planned: dict[SumUnit, PlannedCopy],
     ) -> PlannedCopy:
         """
         Plan the partial copy of a unit :cite:`liang2017learning`, algorithm 3.
@@ -698,11 +836,11 @@ class ProbabilisticSententialDecisionDiagram:
         :param assignment: The assignment the copy is constrained to, ``None`` for none.
         :param depth: The levels of decision nodes below the unit to copy even where
             the assignment does not require it.
-        :param planned: The copies planned so far by the same copy, by original index.
+        :param planned: The copies planned so far by the same copy, by original.
         :return: The copy, with the children of the unit that agree with the assignment.
         """
-        if unit.index in planned:
-            return planned[unit.index]
+        if unit in planned:
+            return planned[unit]
         children = []
         for position, child in enumerate(unit.subcircuits):
             if not self.agrees(unit=child, assignment=assignment):
@@ -725,8 +863,8 @@ class ProbabilisticSententialDecisionDiagram:
                     ],
                 )
             )
-        planned[unit.index] = PlannedCopy(original=unit, children=children)
-        return planned[unit.index]
+        planned[unit] = PlannedCopy(original=unit, children=children)
+        return planned[unit]
 
     def copied_factor(
         self,
@@ -734,7 +872,7 @@ class ProbabilisticSententialDecisionDiagram:
         factor: SumUnit,
         assignment: StateAssignment | None,
         depth: int,
-        planned: dict[int, PlannedCopy],
+        planned: dict[SumUnit, PlannedCopy],
     ) -> Unit | PlannedCopy:
         """
         :param factor: A factor of an element of a unit being copied.
@@ -794,8 +932,8 @@ class ProbabilisticSententialDecisionDiagram:
             call adds.
         :return: The copy added to the circuit, with the weights of the original.
         """
-        if id(planned) in built.sums:
-            return built.sums[id(planned)]
+        if planned in built.copies:
+            return built.copies[planned].sum_unit
         graph = self.structure.circuit.graph
         log_weighted_children = []
         for child in planned.children:
@@ -816,11 +954,13 @@ class ProbabilisticSententialDecisionDiagram:
             log_weighted_children.append(
                 (log_weight, self.structure.new_product(children=factors))
             )
-        built.children[id(planned)] = [child for _, child in log_weighted_children]
-        built.sums[id(planned)] = self.structure.new_sum(
-            log_weighted_children=log_weighted_children
+        built.copies[planned] = MaterializedCopy(
+            sum_unit=self.structure.new_sum(
+                log_weighted_children=log_weighted_children
+            ),
+            children=[child for _, child in log_weighted_children],
         )
-        return built.sums[id(planned)]
+        return built.copies[planned].sum_unit
 
     def removed_edges(
         self, *, lost_references: Counter[Unit], new_references: Counter[Unit]
@@ -922,9 +1062,10 @@ class Operation(ABC):
 @dataclass(kw_only=True, frozen=True)
 class Split(Operation):
     """
-    The split of an element on one variable of its prime :cite:`liang2017learning`,
-    algorithm 1: one element per state the prime allows, each over a copy of the prime
-    constrained to the state and an unconstrained copy of the sub.
+    The split of an element on one variable of its left factor
+    :cite:`liang2017learning`, algorithm 1: one element per state the left factor allows,
+    each over a copy of the left factor constrained to the state and an unconstrained
+    copy of the right factor.
     """
 
     decision_node: int
@@ -939,7 +1080,7 @@ class Split(Operation):
 
     column: int
     """
-    The column of the variable of the prime split on.
+    The column of the variable of the left factor split on.
     """
 
     def is_applicable(self, *, diagram: ProbabilisticSententialDecisionDiagram) -> bool:
@@ -958,10 +1099,12 @@ class Split(Operation):
     ) -> list[int]:
         """
         :param diagram: A diagram.
-        :return: The states the prime of the element allows for the variable.
+        :return: The states the left factor of the element allows for the variable.
         """
-        prime, _ = diagram.prime_and_sub(element=diagram.unit(index=self.element))
-        support = diagram.structure.supports[prime.index]
+        left_factor = diagram.element_factors(
+            element=diagram.unit(index=self.element)
+        ).left_factor
+        support = diagram.structure.supports[left_factor.index]
         if self.column not in support.scope:
             return []
         return support.possible_states(
@@ -978,21 +1121,21 @@ class Split(Operation):
         :param diagram: A diagram the split is applicable to.
         :return: The planned new element of every state split on.
         """
-        prime, sub = diagram.prime_and_sub(element=diagram.unit(index=self.element))
+        factors = diagram.element_factors(element=diagram.unit(index=self.element))
         result = []
         for state in self.split_states(diagram=diagram):
-            planned: dict[int, PlannedCopy] = {}
+            planned: dict[SumUnit, PlannedCopy] = {}
             result.append(
                 PlannedElement(
                     state=state,
-                    prime=diagram.planned_copy(
-                        unit=prime,
+                    left_factor=diagram.planned_copy(
+                        unit=factors.left_factor,
                         assignment=StateAssignment(column=self.column, state=state),
                         depth=diagram.copy_depth,
                         planned=planned,
                     ),
-                    sub=diagram.planned_copy(
-                        unit=sub,
+                    right_factor=diagram.planned_copy(
+                        unit=factors.right_factor,
                         assignment=None,
                         depth=diagram.copy_depth,
                         planned=planned,
@@ -1039,17 +1182,19 @@ class Split(Operation):
                 diagram=diagram, flows=flows, state=planned.state
             )
             counts_of_new_elements.append(int(states.row_counts.take(state_rows).sum()))
-            simulated.add(planned=planned.prime, rows=state_rows)
-            simulated.add(planned=planned.sub, rows=state_rows)
+            for factor in planned.factors():
+                simulated.add(planned=factor, rows=state_rows)
         old_counts = diagram.counts_of_children(sum_unit=decision_node, flows=flows)
         position = decision_node.subcircuits.index(element)
-        new_counts = (
-            old_counts[:position] + old_counts[position + 1 :] + counts_of_new_elements
+        new_counts = ChildCounts(
+            number_of_rows=old_counts.number_of_rows[:position]
+            + old_counts.number_of_rows[position + 1 :]
+            + counts_of_new_elements
         )
         return OperationEffect(
             log_likelihood_gain=simulated.log_likelihood_gain()
-            + diagram.log_likelihood_of_counts(counts=new_counts)
-            - diagram.log_likelihood_of_counts(counts=old_counts),
+            + new_counts.log_likelihood(pseudocount=diagram.pseudocount)
+            - old_counts.log_likelihood(pseudocount=diagram.pseudocount),
             size_increase=simulated.new_edges
             + len(counts_of_new_elements)
             - 1
@@ -1072,8 +1217,8 @@ class Split(Operation):
         copies = [
             copy
             for planned in planned_elements
-            for root_copy in (planned.prime, planned.sub)
-            for copy in root_copy.planned_copies()
+            for factor in planned.factors()
+            for copy in factor.planned_copies()
         ]
         rows_of_states = [
             [
@@ -1085,22 +1230,21 @@ class Split(Operation):
             for flows_of_rows in flows
         ]
         routed = [
-            {
-                key: rows
-                for planned, state_rows in zip(planned_elements, rows_of_flows)
-                for root_copy in (planned.prime, planned.sub)
-                for key, rows in root_copy.routed_rows(
-                    rows=state_rows, flows=flows_of_rows
-                ).items()
-            }
+            RoutedRows.from_parts(
+                parts=[
+                    factor.routed_rows(rows=state_rows, flows=flows_of_rows)
+                    for planned, state_rows in zip(planned_elements, rows_of_flows)
+                    for factor in planned.factors()
+                ]
+            )
             for flows_of_rows, rows_of_flows in zip(flows, rows_of_states)
         ]
         built = MaterializedCopies()
         new_elements = [
             diagram.structure.new_product(
                 children=[
-                    diagram.materialized(planned=planned.prime, built=built),
-                    diagram.materialized(planned=planned.sub, built=built),
+                    diagram.materialized(planned=factor, built=built)
+                    for factor in planned.factors()
                 ]
             )
             for planned in planned_elements
@@ -1136,15 +1280,21 @@ class PlannedElement:
     The state.
     """
 
-    prime: PlannedCopy
+    left_factor: PlannedCopy
     """
-    The planned copy of the prime, constrained to the state.
+    The planned copy of the left factor of the element split, constrained to the state.
     """
 
-    sub: PlannedCopy
+    right_factor: PlannedCopy
     """
-    The planned unconstrained copy of the sub.
+    The planned unconstrained copy of the right factor of the element split.
     """
+
+    def factors(self) -> list[PlannedCopy]:
+        """
+        :return: The left and the right factor, in this order.
+        """
+        return [self.left_factor, self.right_factor]
 
 
 @dataclass(kw_only=True, frozen=True)

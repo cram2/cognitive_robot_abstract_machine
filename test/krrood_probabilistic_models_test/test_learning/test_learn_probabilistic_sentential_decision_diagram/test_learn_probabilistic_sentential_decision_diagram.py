@@ -106,13 +106,14 @@ def initial_diagram(
     *, learn: LearnProbabilisticSententialDecisionDiagram, training: TrainingRows
 ) -> ProbabilisticSententialDecisionDiagram:
     """
-    :return: The fully factorized diagram over the vtree of the training rows.
+    :return: The fully factorized diagram over the variable tree of the training rows.
     """
     return learn.initial_diagram(
-        vtree=learn.vtree_induction.vtree(
+        variable_tree=learn.variable_tree_induction.variable_tree(
+            variables=training.variables,
             mutual_information=learn.mutual_information.estimate(
                 variables=training.variables, data=training.data
-            )
+            ),
         ),
         variable_states=learn.variable_states_of_training_rows(
             variables=training.variables, data=training.data
@@ -135,10 +136,10 @@ def candidates(
     queue.update(diagram=diagram, flows=flows, states=states)
     return [
         scored.operation
-        for (kind, _), scored in sorted(
-            queue.candidates.items(), key=lambda item: item[0][1]
+        for key, scored in sorted(
+            queue.candidates.items(), key=lambda item: item[0].unit_index
         )
-        if kind is operation_type
+        if key.operation_type is operation_type
     ]
 
 
@@ -169,7 +170,7 @@ def shared_diagram(
 ) -> ProbabilisticSententialDecisionDiagram:
     """
     :return: The initial diagram after a minimal split of the root's element, whose
-        constrained copies of the prime share the decision nodes below that do not hold
+        constrained copies of the left factor share the decision nodes below that do not hold
         the variable split on, operating at the copy depth from then on.
     """
     result = initial_diagram(learn=learn, training=training)
@@ -259,10 +260,10 @@ def test_initial_diagram_is_the_fully_factorized_distribution(bits, training_bit
     assert log_likelihood == pytest.approx(expected)
 
 
-def test_initial_diagram_is_normalized_for_its_vtree(bits, training_bits):
+def test_initial_diagram_is_normalized_for_its_variable_tree(bits, training_bits):
     """
-    Every element multiplies a prime over the left variables of its decision node's
-    vtree node and a sub over the right ones.
+    Every element multiplies a left factor over the variables of the left region of its
+    decision node's region and a right factor over those of the right region.
     """
     learn = learner()
     diagram = initial_diagram(learn=learn, training=training_bits)
@@ -277,10 +278,11 @@ def test_initial_diagram_is_normalized_for_its_vtree(bits, training_bits):
 
     assert len(elements) == bits.number_of_variables - 1
     for element in elements:
-        vtree = diagram.vtree_of_columns[supports[element.index].scope]
-        prime, sub = diagram.prime_and_sub(element=element)
-        assert supports[prime.index].scope == vtree.left.columns
-        assert supports[sub.index].scope == vtree.right.columns
+        scope = supports[element.index].scope
+        left_columns = diagram.left_columns_of_inner_regions[scope]
+        factors = diagram.element_factors(element=element)
+        assert supports[factors.left_factor.index].scope == left_columns
+        assert supports[factors.right_factor.index].scope == scope - left_columns
     assert_valid_deterministic_circuit(
         circuit=layered(circuit=diagram.structure), bits=bits
     )
@@ -307,8 +309,8 @@ def test_split_keeps_the_diagram_valid(bits, training_bits, copy_depth):
 
 def test_split_adds_one_element_per_state_of_the_variable(bits, training_bits):
     """
-    A split replaces the element by one element per state the prime allows, each prime
-    allowing only its state.
+    A split replaces the element by one element per state the left factor allows, each
+    left factor allowing only its state.
     """
     learn = learner(copy_depth=0)
     diagram = initial_diagram(learn=learn, training=training_bits)
@@ -320,15 +322,15 @@ def test_split_adds_one_element_per_state_of_the_variable(bits, training_bits):
 
     split.execute(diagram=diagram)
 
-    primes = [
-        diagram.prime_and_sub(element=element)[0]
+    left_factors = [
+        diagram.element_factors(element=element).left_factor
         for element in decision_node.subcircuits
     ]
     assert sorted(
-        diagram.structure.supports[prime.index].possible_states(
+        diagram.structure.supports[left_factor.index].possible_states(
             column=split.column, number_of_states=2
         )
-        for prime in primes
+        for left_factor in left_factors
     ) == [[0], [1]]
 
 

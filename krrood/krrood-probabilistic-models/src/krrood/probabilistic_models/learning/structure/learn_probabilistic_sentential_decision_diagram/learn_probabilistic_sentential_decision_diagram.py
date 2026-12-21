@@ -1,8 +1,8 @@
 """
 LearnPSDD :cite:`liang2017learning`: greedy structure learning of probabilistic
 sentential decision diagrams, starting from the fully factorized distribution over a
-vtree learned bottom up and applying the split or clone with the most log-likelihood
-gained per parameter added.
+variable tree learned bottom up and applying the split or clone with the most log-
+likelihood gained per parameter added.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from krrood.probabilistic_models.learning.structure.exceptions import (
     NoRowsToFitError,
 )
 from krrood.probabilistic_models.learning.structure.learn_probabilistic_sentential_decision_diagram.probabilistic_sentential_decision_diagram import (
+    ChildCounts,
     Clone,
     CloneSimulation,
     Operation,
@@ -31,13 +32,15 @@ from krrood.probabilistic_models.learning.structure.learn_probabilistic_sententi
     ProbabilisticSententialDecisionDiagram,
     Split,
 )
-from krrood.probabilistic_models.learning.structure.learn_probabilistic_sentential_decision_diagram.vtree import (
-    BottomUpVtreeInduction,
-    Vtree,
+from krrood.probabilistic_models.learning.structure.learn_probabilistic_sentential_decision_diagram.variable_tree_induction import (
+    BottomUpVariableTreeInduction,
 )
 from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
     MutualInformationEstimator,
+)
+from krrood.probabilistic_models.learning.structure.region_graph.variable_tree import (
+    VariableTree,
 )
 from krrood.probabilistic_models.learning.structure.strudel.strudel import (
     DistinctStates,
@@ -78,6 +81,24 @@ class ScoredOperation:
 
 
 @dataclass(kw_only=True, frozen=True)
+class CandidateKey:
+    """
+    The unit whose best operation of one type a candidate is.
+    """
+
+    operation_type: type[Operation]
+    """
+    The type of the operation.
+    """
+
+    unit_index: int
+    """
+    The index of the unit the operation acts on: the element of a split, the decision
+    node of a clone.
+    """
+
+
+@dataclass(kw_only=True, frozen=True)
 class DecisionNodeSignature:
     """
     What the candidate operations of a decision node depend on directly; while it stays
@@ -89,7 +110,7 @@ class DecisionNodeSignature:
     The indices of the elements.
     """
 
-    counts_of_children: tuple[int, ...]
+    counts_of_children: ChildCounts
     """
     The number of training rows flowing through every element.
     """
@@ -112,12 +133,9 @@ class OperationQueue:
     The most parents a clone redirects to the copy.
     """
 
-    candidates: dict[tuple[type[Operation], int], ScoredOperation] = field(
-        default_factory=dict
-    )
+    candidates: dict[CandidateKey, ScoredOperation] = field(default_factory=dict)
     """
-    The best operation of every element (splits) and decision node (clones), by the type
-    of operation and the index of that unit.
+    The best operation of every element (splits) and decision node (clones).
     """
 
     signatures: dict[int, DecisionNodeSignature] = field(default_factory=dict)
@@ -162,8 +180,8 @@ class OperationQueue:
                 continue
             signatures[index] = DecisionNodeSignature(
                 children=tuple(child.index for child in unit.subcircuits),
-                counts_of_children=tuple(
-                    diagram.counts_of_children(sum_unit=unit, flows=flows)
+                counts_of_children=diagram.counts_of_children(
+                    sum_unit=unit, flows=flows
                 ),
                 parents=tuple(sorted(parent.index for parent in unit.parents)),
             )
@@ -178,7 +196,7 @@ class OperationQueue:
             decision_node = graph[index]
             for element in decision_node.subcircuits:
                 self.store(
-                    key=(Split, element.index),
+                    key=CandidateKey(operation_type=Split, unit_index=element.index),
                     scored=self.best_split(
                         diagram=diagram,
                         decision_node=decision_node,
@@ -188,7 +206,7 @@ class OperationQueue:
                     ),
                 )
             self.store(
-                key=(Clone, index),
+                key=CandidateKey(operation_type=Clone, unit_index=index),
                 scored=self.best_clone(
                     diagram=diagram,
                     decision_node=decision_node,
@@ -203,11 +221,9 @@ class OperationQueue:
             if scored.operation.is_applicable(diagram=diagram)
         }
 
-    def store(
-        self, *, key: tuple[type[Operation], int], scored: ScoredOperation | None
-    ) -> None:
+    def store(self, *, key: CandidateKey, scored: ScoredOperation | None) -> None:
         """
-        :param key: The type of operation and the index of its unit.
+        :param key: The unit and the type of operation.
         :param scored: The best operation of the unit, ``None`` if it has none.
         """
         if scored is None:
@@ -225,20 +241,21 @@ class OperationQueue:
         states: DistinctStates,
     ) -> ScoredOperation | None:
         """
-        :return: The split of the element on one variable of its prime with the highest
-            score, the first column among several; ``None`` if no row flows through
-            the element or no variable of the prime can take more than one state.
+        :return: The split of the element on one variable of its left factor with the
+            highest score, the first column among several; ``None`` if no row flows
+            through the element or no variable of the left factor can take more than one
+            state.
         """
         if flows.counts_of_edges[SumEdge(sum_unit=decision_node, child=element)] == 0:
             return None
-        prime, _ = diagram.prime_and_sub(element=element)
+        left_factor = diagram.element_factors(element=element).left_factor
         splits = [
             Split(
                 decision_node=decision_node.index,
                 element=element.index,
                 column=column,
             )
-            for column in sorted(diagram.structure.supports[prime.index].scope)
+            for column in sorted(diagram.structure.supports[left_factor.index].scope)
         ]
         return self.best(
             operations=[
@@ -266,7 +283,8 @@ class OperationQueue:
         parents = sorted(parent.index for parent in decision_node.parents)
         if (
             len(parents) < 2
-            or sum(diagram.counts_of_children(sum_unit=decision_node, flows=flows)) == 0
+            or diagram.counts_of_children(sum_unit=decision_node, flows=flows).total
+            == 0
             or diagram.is_fixed(unit=decision_node)
         ):
             return None
@@ -382,6 +400,31 @@ class OperationQueue:
 
 
 @dataclass(kw_only=True)
+class SearchHistory:
+    """
+    The operations of a search and the validation log-likelihoods they led to.
+    """
+
+    operations: list[Operation] = field(default_factory=list)
+    """
+    The operations made, in order.
+    """
+
+    mean_validation_log_likelihoods: list[float] = field(default_factory=list)
+    """
+    The mean log-likelihood of the validation rows before the first operation and after
+    every operation.
+    """
+
+    def best_operations(self) -> list[Operation]:
+        """
+        :return: The operations up to the one after which the validation log-likelihood
+            was highest, none if it was highest before the first.
+        """
+        return self.operations[: int(np.argmax(self.mean_validation_log_likelihoods))]
+
+
+@dataclass(kw_only=True)
 class ProbabilisticSententialDecisionDiagramRun:
     """
     The circuit LearnPSDD learned and the validation log-likelihoods of its search.
@@ -404,22 +447,23 @@ class ProbabilisticSententialDecisionDiagramRun:
 class LearnProbabilisticSententialDecisionDiagram(StateDiscretization):
     """
     Learns a probabilistic sentential decision diagram :cite:`liang2017learning`: the
-    fully factorized distribution over a vtree induced bottom up, grown greedily by the
-    split or clone with the most training log-likelihood gained per parameter added.
+    fully factorized distribution over a variable tree induced bottom up, grown greedily
+    by the split or clone with the most training log-likelihood gained per parameter
+    added.
     """
 
     mutual_information: MutualInformationEstimator = field(
         default_factory=BinnedMutualInformation
     )
     """
-    The estimator of the mutual information the vtree is induced from.
+    The estimator of the mutual information the variable tree is induced from.
     """
 
-    vtree_induction: BottomUpVtreeInduction = field(
-        default_factory=BottomUpVtreeInduction
+    variable_tree_induction: BottomUpVariableTreeInduction = field(
+        default_factory=BottomUpVariableTreeInduction
     )
     """
-    The induction of the vtree.
+    The induction of the variable tree.
     """
 
     pseudocount: float = 1.0
@@ -488,47 +532,46 @@ class LearnProbabilisticSententialDecisionDiagram(StateDiscretization):
                 variable_states=variable_states, data=validation_data
             )
         )
-        vtree = self.vtree_induction.vtree(
+        variable_tree = self.variable_tree_induction.variable_tree(
+            variables=variables,
             mutual_information=self.mutual_information.estimate(
                 variables=variables, data=data
-            )
+            ),
         )
-        scores: list[float] = []
-        operations: list[Operation] = []
+        history = SearchHistory()
         searched = self.searched_diagram(
-            vtree=vtree,
+            variable_tree=variable_tree,
             variable_states=variable_states,
             states=states,
             validation_states=validation_states,
-            scores=scores,
-            operations=operations,
+            history=history,
         )
-        best_operations = int(np.argmax(scores))
-        if best_operations != len(scores) - 1:
+        best_operations = history.best_operations()
+        if len(best_operations) != len(history.operations):
             searched = self.replayed_search(
-                vtree=vtree,
+                variable_tree=variable_tree,
                 variable_states=variable_states,
                 states=states,
-                operations=operations[:best_operations],
+                operations=best_operations,
             )
         return ProbabilisticSententialDecisionDiagramRun(
             circuit=CircuitRepresentations().convert(
                 circuit=searched.structure.circuit,
                 representation=LayeredProbabilisticCircuit,
             ),
-            mean_validation_log_likelihoods=scores,
+            mean_validation_log_likelihoods=history.mean_validation_log_likelihoods,
         )
 
     def initial_diagram(
-        self, *, vtree: Vtree, variable_states: list[VariableStates]
+        self, *, variable_tree: VariableTree, variable_states: list[VariableStates]
     ) -> ProbabilisticSententialDecisionDiagram:
         """
-        :param vtree: The vtree.
+        :param variable_tree: The variable tree.
         :param variable_states: The states of every variable, one per column.
-        :return: The fully factorized diagram over the vtree.
+        :return: The fully factorized diagram over the variable tree.
         """
-        return ProbabilisticSententialDecisionDiagram.from_vtree(
-            vtree=vtree,
+        return ProbabilisticSententialDecisionDiagram.from_variable_tree(
+            variable_tree=variable_tree,
             variable_states=variable_states,
             copy_depth=self.copy_depth,
             pseudocount=self.pseudocount,
@@ -537,28 +580,29 @@ class LearnProbabilisticSententialDecisionDiagram(StateDiscretization):
     def searched_diagram(
         self,
         *,
-        vtree: Vtree,
+        variable_tree: VariableTree,
         variable_states: list[VariableStates],
         states: DistinctStates,
         validation_states: DistinctStates,
-        scores: list[float],
-        operations: list[Operation],
+        history: SearchHistory,
     ) -> ProbabilisticSententialDecisionDiagram:
         """
-        :param vtree: The vtree the search starts from.
+        :param variable_tree: The variable tree the search starts from.
         :param variable_states: The states of every variable, one per column.
         :param states: The distinct training rows.
         :param validation_states: The distinct validation rows.
-        :param scores: Extended by the mean validation log-likelihood before the first
-            operation and after every operation.
-        :param operations: Extended by every operation.
+        :param history: Extended by every operation and the validation log-likelihood
+            before the first operation and after every operation.
         :return: The diagram after the last operation, when the validation
             log-likelihood stagnated, no operation gains, the circuit reached
             :attr:`maximum_units`, :attr:`maximum_duration` passed or the operations
             reached :attr:`maximum_operations`.
         """
         start = time.perf_counter()
-        result = self.initial_diagram(vtree=vtree, variable_states=variable_states)
+        result = self.initial_diagram(
+            variable_tree=variable_tree, variable_states=variable_states
+        )
+        scores = history.mean_validation_log_likelihoods
         flows = result.structure.fit(states=states, pseudocount=self.pseudocount)
         validation_flows = result.structure.flows(states=validation_states)
         scores.append(
@@ -574,7 +618,7 @@ class LearnProbabilisticSententialDecisionDiagram(StateDiscretization):
         )
         while not self.is_finished(
             diagram=result,
-            operations=operations,
+            operations=history.operations,
             elapsed=timedelta(seconds=time.perf_counter() - start),
         ):
             queue.update(diagram=result, flows=flows, states=states)
@@ -584,7 +628,7 @@ class LearnProbabilisticSententialDecisionDiagram(StateDiscretization):
             if best is None:
                 break
             best.operation.execute(diagram=result, flows=(flows, validation_flows))
-            operations.append(best.operation)
+            history.operations.append(best.operation)
             result.structure.estimate_parameters(
                 flows=flows, pseudocount=self.pseudocount
             )
@@ -621,20 +665,22 @@ class LearnProbabilisticSententialDecisionDiagram(StateDiscretization):
     def replayed_search(
         self,
         *,
-        vtree: Vtree,
+        variable_tree: VariableTree,
         variable_states: list[VariableStates],
         states: DistinctStates,
         operations: list[Operation],
     ) -> ProbabilisticSententialDecisionDiagram:
         """
-        :param vtree: The vtree the search started from.
+        :param variable_tree: The variable tree the search started from.
         :param variable_states: The states of every variable, one per column.
         :param states: The distinct training rows.
         :param operations: The first operations of the search, in order.
         :return: The diagram of the search after those operations, its parameters
             estimated from the training rows.
         """
-        result = self.initial_diagram(vtree=vtree, variable_states=variable_states)
+        result = self.initial_diagram(
+            variable_tree=variable_tree, variable_states=variable_states
+        )
         for operation in operations:
             operation.execute(diagram=result)
         result.structure.fit(states=states, pseudocount=self.pseudocount)
