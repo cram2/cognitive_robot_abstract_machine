@@ -36,7 +36,8 @@ class Ask(SequentialAction, Generic[ContentT], SubClassSafeGeneric):
 
     interpreter: Interpreter[ContentT]
     """
-    What understands the answer.
+    Turns the answer into the value it means, the
+    :attr:`~coraplex.human_robot_interaction.hearing.Hear.content` of :attr:`hearing`.
     """
 
     listening_time: float

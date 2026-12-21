@@ -78,7 +78,8 @@ class Hear(
 
     interpreter: Interpreter[ContentT]
     """
-    What understands an utterance heard.
+    Turns each utterance heard into the value it means; an utterance it recognizes no
+    meaning in is not understood.
     """
 
     listening_time: float
@@ -95,7 +96,9 @@ class Hear(
 
     understood_utterance: Utterance | None = field(init=False, default=None)
     """
-    The utterance understood, ``None`` until one was.
+    The first utterance heard that :attr:`interpreter` gave a meaning to and that the
+    speech recognition was at least :attr:`minimum_confidence` sure of, or gave no
+    confidence for; ``None`` until one was.
     """
 
     content: ContentT | None = field(init=False, default=None)
@@ -105,8 +108,8 @@ class Hear(
 
     utterances_not_understood: list[Utterance] = field(init=False, default_factory=list)
     """
-    The utterances heard since the node started that were not understood, in the order
-    they were spoken.
+    The utterances heard since the node started that were not understood in the sense
+    of :attr:`understood_utterance`, in the order they were spoken.
     """
 
     failure: HearingFailure | None = field(init=False, default=None)

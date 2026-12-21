@@ -1,6 +1,6 @@
 """
-How the robot understands a sentence it heard: interpreters turn the words into the
-content the robot acts on.
+How the robot understands a sentence it heard: interpreters turn the words a person said
+into the value they mean.
 """
 
 from __future__ import annotations
@@ -23,17 +23,20 @@ ContentT = TypeVar("ContentT")
 @dataclass(kw_only=True)
 class Interpreter(Generic[ContentT], SubClassSafeGeneric, ABC):
     """
-    Understands a sentence as content of one kind.
+    Turns the words of a sentence a person said into the value they mean, such as
+    ``True`` for "yes, go ahead", or recognizes no meaning in them.
 
-    Subclasses name the kind of content by binding the generic parameter, as in
+    Subclasses name the type of the value by binding the generic parameter, as in
     ``Interpreter[bool]``.
     """
 
     @abstractmethod
     def interpret(self, *, sentence: str) -> ContentT | None:
         """
-        :param sentence: The words heard.
-        :return: What the sentence means, ``None`` if it is not understood.
+        :param sentence: The words a person said, as the speech recognition recognized
+            them.
+        :return: The value the sentence means, ``None`` if this interpreter recognizes
+            no meaning in it.
         """
 
 
