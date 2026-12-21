@@ -93,6 +93,24 @@ class SphereApproximationLossWeights:
             }
         )
 
+    def scale_squared_length_terms(
+        self, *, factor: float
+    ) -> SphereApproximationLossWeights:
+        """
+        :param factor: The factor to scale by.
+        :return: These weights with those of :attr:`sphere_containment` and
+            :attr:`spherical_quadric_error`, whose terms are squared lengths, multiplied
+            by *factor*.
+        """
+        return SphereApproximationLossWeights(
+            interior_coverage=self.interior_coverage,
+            sphere_overlap=self.sphere_overlap,
+            protrusion=self.protrusion,
+            surface_distance=self.surface_distance,
+            sphere_containment=self.sphere_containment * factor,
+            spherical_quadric_error=self.spherical_quadric_error * factor,
+        )
+
 
 class SphereApproximationFocus(SphereApproximationLossWeights, DataclassInstanceEnum):
     """
@@ -700,7 +718,15 @@ class SphereApproximation:
 
     loss_weights: SphereApproximationLossWeights = SphereApproximationFocus.BALANCED
     """
-    The weight of every term of the loss.
+    The weight of every term of the loss, for a mesh of :attr:`reference_diagonal`.
+    """
+
+    reference_diagonal: float = 0.3
+    """
+    The diagonal of the oriented bounding box of a mesh, in meters, at which
+    :attr:`loss_weights` apply as given. For other meshes the weights of the terms in
+    squared meters are scaled by the ratio of this diagonal to theirs, so the same
+    weights cover meshes of every size alike.
     """
 
     minimum_radius: float = 0.0
@@ -861,9 +887,14 @@ class SphereApproximation:
         """
         The loss the spheres minimise.
         """
+        mesh_diagonal = np.linalg.norm(
+            self.mesh.bounding_box_oriented.primitive.extents
+        )
         return SphereApproximationLoss(
             samples=self.samples,
-            weights=self.loss_weights,
+            weights=self.loss_weights.scale_squared_length_terms(
+                factor=self.reference_diagonal / mesh_diagonal
+            ),
             sphere_count=self.sphere_count,
             smoothing=self.smoothing_ratio * self.mean_radius,
         )
