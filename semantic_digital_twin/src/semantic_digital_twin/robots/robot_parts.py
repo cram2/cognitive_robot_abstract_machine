@@ -1427,6 +1427,14 @@ class AbstractRobot(Agent, HasRobotParts, ABC):
         return None
 
     @classproperty
+    def text_to_speech_action_server(cls) -> str | None:
+        """
+        :return: The action server through which the real robot speaks a sentence
+            aloud, or None if the robot cannot speak.
+        """
+        return None
+
+    @classproperty
     def collision_srdf_file(cls) -> Path | None:
         """
         :return: The SRDF file holding the collision configuration of this robot, such

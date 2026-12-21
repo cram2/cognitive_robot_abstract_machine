@@ -105,6 +105,20 @@ class TiagoSpeechRecognitionTopic(StrEnum):
     """
 
 
+# %% text to speech action server
+
+
+class TiagoTextToSpeechActionServer(StrEnum):
+    """
+    Names of the action servers through which the Tiago speaks.
+    """
+
+    SAY_SKILL = "/skill/say"
+    """
+    The ROS4HRI say skill of the Tiago's communication hub.
+    """
+
+
 # %% Robot parts
 
 
@@ -698,6 +712,13 @@ class Tiago(AbstractRobot, HasMobileBase[TiagoMobileBase]):
             recognized, spoken by any voice.
         """
         return TiagoSpeechRecognitionTopic.ANONYMOUS_SPEAKER
+
+    @classproperty
+    def text_to_speech_action_server(cls) -> str:
+        """
+        :return: The ROS4HRI say skill, through which the Tiago speaks.
+        """
+        return TiagoTextToSpeechActionServer.SAY_SKILL
 
     def _setup_collision_rules(self) -> None:
         srdf_path = os.path.join(
