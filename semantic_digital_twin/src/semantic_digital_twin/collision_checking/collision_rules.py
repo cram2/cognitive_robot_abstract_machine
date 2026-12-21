@@ -127,6 +127,8 @@ class AllowCollisionRule(CollisionRule, ABC):
         collision_matrix.remove_collision_checks(
             collision_checks=self.allowed_collision_pairs
         )
+        if not self.allowed_collision_bodies:
+            return
         collision_matrix.collision_checks = {
             collision_check
             for collision_check in collision_matrix.collision_checks
