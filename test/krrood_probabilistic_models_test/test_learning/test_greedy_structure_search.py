@@ -8,6 +8,7 @@ from __future__ import annotations
 from krrood.probabilistic_models.learning.structure.greedy_structure_search import (
     SearchHistory,
 )
+from krrood.probabilistic_models.learning.structure.strudel.strudel import Strudel
 
 
 # %% best operations
@@ -36,3 +37,21 @@ def test_no_operation_is_best_when_the_first_did_not_improve():
     )
 
     assert history.best_operations() == []
+
+
+# %% patience
+
+
+def test_patience_runs_out_once_the_best_lies_the_patience_back():
+    """
+    The search runs out of patience exactly when as many operations as its patience
+    passed since the best validation log-likelihood.
+    """
+    search = Strudel(patience=2)
+
+    assert not search.has_run_out_of_patience(
+        history=SearchHistory(mean_validation_log_likelihoods=[-3.0, -1.0, -2.0])
+    )
+    assert search.has_run_out_of_patience(
+        history=SearchHistory(mean_validation_log_likelihoods=[-3.0, -1.0, -2.0, -1.5])
+    )

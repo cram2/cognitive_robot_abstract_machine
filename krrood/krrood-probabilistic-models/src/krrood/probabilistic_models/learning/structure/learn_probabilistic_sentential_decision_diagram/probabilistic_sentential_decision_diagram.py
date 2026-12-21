@@ -1064,12 +1064,12 @@ class Split(Operation):
 
     def is_applicable(self, *, diagram: ProbabilisticSententialDecisionDiagram) -> bool:
         decision_node = diagram.unit(index=self.decision_node)
-        element = diagram.unit(index=self.element)
         return (
             decision_node is not None
-            and element is not None
             and diagram.is_decision_node(unit=decision_node)
-            and element in decision_node.subcircuits
+            and diagram.structure.circuit.graph.has_edge(
+                self.decision_node, self.element
+            )
             and len(self.split_states(diagram=diagram)) > 1
         )
 
@@ -1302,10 +1302,10 @@ class Clone(Operation):
         decision_node = diagram.unit(index=self.decision_node)
         if decision_node is None or not diagram.is_decision_node(unit=decision_node):
             return False
-        parents = set(decision_node.parents)
-        return len(self.parents) < len(parents) and all(
-            diagram.unit(index=parent) in parents for parent in self.parents
+        parents = set(
+            diagram.structure.circuit.graph.predecessor_indices(self.decision_node)
         )
+        return len(self.parents) < len(parents) and parents.issuperset(self.parents)
 
     def effect(
         self,

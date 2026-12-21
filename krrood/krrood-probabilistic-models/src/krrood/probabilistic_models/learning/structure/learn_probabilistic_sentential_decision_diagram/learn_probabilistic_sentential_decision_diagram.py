@@ -417,12 +417,6 @@ class LearnProbabilisticSententialDecisionDiagram(
     The most parents a clone redirects to the copy.
     """
 
-    validation_tolerance: float = 1e-5
-    """
-    The change of the summed validation log-likelihood by one operation at or below
-    which the search has stagnated and stops.
-    """
-
     maximum_operations: int | None = None
     """
     The most operations the search makes, no limit if ``None``.
@@ -457,9 +451,10 @@ class LearnProbabilisticSententialDecisionDiagram(
         history: SearchHistory[Operation],
     ) -> None:
         """
-        Apply the best gaining operation until the validation log-likelihood stagnates,
-        no operation gains, the search reached its limits or the operations reached
-        :attr:`maximum_operations`; see :meth:`GreedyStructureSearch.search`.
+        Apply the best gaining operation until :attr:`patience` operations passed
+        without improvement, no operation gains, the search reached its limits or the
+        operations reached :attr:`maximum_operations`; see
+        :meth:`GreedyStructureSearch.search`.
         """
         start = time.perf_counter()
         scores = history.mean_validation_log_likelihoods
@@ -481,6 +476,7 @@ class LearnProbabilisticSententialDecisionDiagram(
                 self.maximum_operations is not None
                 and len(history.operations) >= self.maximum_operations
             )
+            or self.has_run_out_of_patience(history=history)
             or self.has_reached_limits(
                 structure=structure,
                 elapsed=timedelta(seconds=time.perf_counter() - start),
@@ -502,9 +498,6 @@ class LearnProbabilisticSententialDecisionDiagram(
             scores.append(
                 validation_flows.log_likelihood() / validation_states.number_of_rows
             )
-            change = (scores[-1] - scores[-2]) * validation_states.number_of_rows
-            if abs(change) <= self.validation_tolerance:
-                break
 
     def replay(
         self,

@@ -696,7 +696,7 @@ def test_search_makes_at_most_the_maximum_operations(bits, validation_bits):
     The search stops after the most operations it may make.
     """
     run = LearnProbabilisticSententialDecisionDiagram(
-        maximum_operations=3, validation_tolerance=-1.0
+        maximum_operations=3, patience=4
     ).learn(
         variables=bits.variables,
         data=bits.rows(),
@@ -704,6 +704,26 @@ def test_search_makes_at_most_the_maximum_operations(bits, validation_bits):
     )
 
     assert len(run.mean_validation_log_likelihoods) == 3 + 1
+
+
+def test_search_stops_after_patience_operations_without_improvement(
+    bits, validation_bits
+):
+    """
+    The search stops once the best validation log-likelihood lies the patience back.
+    """
+    patience = 2
+    scores = (
+        LearnProbabilisticSententialDecisionDiagram(patience=patience)
+        .learn(
+            variables=bits.variables,
+            data=bits.rows(),
+            validation_data=validation_bits.rows(),
+        )
+        .mean_validation_log_likelihoods
+    )
+
+    assert len(scores) - 1 - int(np.argmax(scores)) == patience
 
 
 def test_search_makes_no_operation_once_its_time_has_passed(bits, validation_bits):

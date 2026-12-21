@@ -86,12 +86,6 @@ class Strudel(
     The most splits the search makes.
     """
 
-    patience: int = 100
-    """
-    The number of splits after the best validation log-likelihood so far that the search
-    makes before it stops.
-    """
-
     def starting_point(
         self, *, variables: SortedSet, data: npt.NDArray[np.float64]
     ) -> ChowLiuTree:
@@ -130,9 +124,7 @@ class Strudel(
             scores=scores,
         )
         for _ in range(self.maximum_splits):
-            if len(scores) - 1 - int(
-                np.argmax(scores)
-            ) >= self.patience or self.has_reached_limits(
+            if self.has_run_out_of_patience(history=history) or self.has_reached_limits(
                 structure=structure,
                 elapsed=timedelta(seconds=time.perf_counter() - start),
             ):

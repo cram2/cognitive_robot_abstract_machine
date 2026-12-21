@@ -129,6 +129,12 @@ class GreedyStructureSearch(
     The time after which the search makes no further operation, no limit if ``None``.
     """
 
+    patience: int = 100
+    """
+    The number of operations after the best validation log-likelihood so far that the
+    search makes before it stops.
+    """
+
     def learn(
         self,
         *,
@@ -202,6 +208,15 @@ class GreedyStructureSearch(
         ) >= self.maximum_units or (
             self.maximum_duration is not None and elapsed >= self.maximum_duration
         )
+
+    def has_run_out_of_patience(self, *, history: SearchHistory) -> bool:
+        """
+        :param history: The history of the search so far.
+        :return: Whether :attr:`patience` operations have passed since the best
+            validation log-likelihood so far.
+        """
+        scores = history.mean_validation_log_likelihoods
+        return len(scores) - 1 - int(np.argmax(scores)) >= self.patience
 
     @abstractmethod
     def starting_point(
