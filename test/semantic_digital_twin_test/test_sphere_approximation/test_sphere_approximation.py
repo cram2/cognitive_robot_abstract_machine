@@ -71,7 +71,7 @@ def qualities(
         focus: SphereApproximationQuality.from_sphere_set(
             mesh=flat_box.mesh,
             sphere_set=SphereApproximation(
-                shape=flat_box, sphere_count=8, loss_weights=focus.value
+                shape=flat_box, sphere_count=8, loss_weights=focus
             ).compute_sphere_set(),
         )
         for focus in SphereApproximationFocus
@@ -155,7 +155,7 @@ def test_smoothed_loss_approaches_the_exact_loss(
     """
     As the smoothing shrinks, the smoothed loss tends to the loss with its kinks kept.
     """
-    weights = SphereApproximationFocus.BALANCED.value
+    weights = SphereApproximationFocus.BALANCED
     exact, _ = SphereApproximationLoss(
         samples=single_point_samples, weights=weights, sphere_count=2
     ).evaluate(values=two_spheres.to_flat_array())
@@ -303,6 +303,17 @@ def test_loss_weights_are_blended_by_their_ratio(
     )
 
 
+def test_presets_blend_into_plain_loss_weights() -> None:
+    """
+    A preset is a set of loss weights itself, and blending it gives plain weights.
+    """
+    blended = SphereApproximationFocus.VOLUME.blend(
+        other=SphereApproximationFocus.SURFACE, other_share=0.0
+    )
+    assert type(blended) is SphereApproximationLossWeights
+    assert blended == SphereApproximationFocus.VOLUME
+
+
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_surface_focus_keeps_spheres_inside_a_thin_mesh(
     dumbbell: Mesh, seed: int
@@ -314,7 +325,7 @@ def test_surface_focus_keeps_spheres_inside_a_thin_mesh(
     approximation = SphereApproximation(
         shape=dumbbell,
         sphere_count=8,
-        loss_weights=SphereApproximationFocus.SURFACE.value,
+        loss_weights=SphereApproximationFocus.SURFACE,
         seed=seed,
     )
     quality = SphereApproximationQuality.from_sphere_set(

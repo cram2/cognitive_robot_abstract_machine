@@ -9,7 +9,7 @@ from __future__ import annotations
 # %% Imports
 import math
 from dataclasses import asdict, dataclass
-from enum import Enum, IntEnum
+from enum import IntEnum
 from functools import cached_property
 
 import numpy as np
@@ -18,6 +18,8 @@ import scipy.optimize
 import scipy.special
 import trimesh
 from typing_extensions import Self
+
+from krrood.patterns.dataclass_instance_enumeration import DataclassInstanceEnum
 
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
@@ -74,7 +76,9 @@ class SphereApproximationLossWeights:
     the surface of its nearest sphere, measured along the surface normal.
     """
 
-    def blend(self, *, other: Self, other_share: float) -> Self:
+    def blend(
+        self, *, other: SphereApproximationLossWeights, other_share: float
+    ) -> SphereApproximationLossWeights:
         """
         :param other: The weights to blend these with, all above zero, as these are.
         :param other_share: The share of the other weights, from 0 for only these to 1
@@ -82,7 +86,7 @@ class SphereApproximationLossWeights:
         :return: The geometric mean of each pair of weights, weighted by their shares.
         """
         other_weights = asdict(other)
-        return type(self)(
+        return SphereApproximationLossWeights(
             **{
                 name: weight ** (1 - other_share) * other_weights[name] ** other_share
                 for name, weight in asdict(self).items()
@@ -90,7 +94,7 @@ class SphereApproximationLossWeights:
         )
 
 
-class SphereApproximationFocus(Enum):
+class SphereApproximationFocus(SphereApproximationLossWeights, DataclassInstanceEnum):
     """
     Loss weights that make the spheres favour covering the volume, following the
     surface, or a balance of both.
@@ -694,9 +698,7 @@ class SphereApproximation:
     The number of spheres to approximate :attr:`shape` with.
     """
 
-    loss_weights: SphereApproximationLossWeights = (
-        SphereApproximationFocus.BALANCED.value
-    )
+    loss_weights: SphereApproximationLossWeights = SphereApproximationFocus.BALANCED
     """
     The weight of every term of the loss.
     """
