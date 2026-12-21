@@ -195,8 +195,8 @@ class TopicConnection(ABC):
         handle: Callable[..., None],
     ) -> None:
         """
-        Handle a received message, see :meth:`~krrood_synchronization.stream_participant
-        s.StreamReceiver.apply_or_record_divergence`, and log it if it cannot be
+        Handle a received message, see
+        :meth:`StreamReceiver.apply_or_record_divergence`, and log it if it cannot be
         applied.
 
         :param received: The message to handle.
@@ -269,8 +269,9 @@ class SharedTopicConnection(TopicConnection):
     A process's connection to a topic that carries the messages of several models.
 
     It hands each message to the participant of the process that keeps a copy of the
-    model the message names, unless that participant published it, and ignores the
-    messages of the other models.
+    model the message names, unless that participant published it, keeps those of a
+    model it was asked to keep until a participant follows it, see
+    :meth:`start_keeping_messages`, and ignores the messages of the other models.
     """
 
     _participants: dict[UUID, ReceivingParticipant] = field(
@@ -280,25 +281,72 @@ class SharedTopicConnection(TopicConnection):
     The participants of the process, by the id of the model each keeps a copy of.
     """
 
+    _kept_messages: dict[UUID, list[ReceivedMessage]] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    """
+    The messages received of each model no participant follows yet, by model id, in the
+    order they arrived, see :meth:`start_keeping_messages`.
+    """
+
     _registration_lock: threading.Lock = field(
         default_factory=threading.Lock, init=False, repr=False
     )
     """
-    Guards :attr:`_participants`, which the thread receiving the messages reads.
+    Guards :attr:`_participants` and :attr:`_kept_messages`, which the thread receiving
+    the messages reads.
     """
+
+    def start_keeping_messages(self, *, model_id: UUID) -> None:
+        """
+        Keep the messages of the model `model_id` from now on until a participant
+        follows it, so that a participant whose copy is read from a document made
+        meanwhile receives those the document does not contain.
+        """
+        with self._registration_lock:
+            self._kept_messages.setdefault(model_id, [])
+
+    def stop_keeping_messages(self, *, model_id: UUID) -> None:
+        """
+        Let go of the messages kept of the model `model_id`, and keep no further ones,
+        unless a participant follows the model.
+        """
+        with self._registration_lock:
+            self._kept_messages.pop(model_id, None)
+
+    def close(self) -> None:
+        """
+        Differs from :meth:`TopicConnection.close` in also letting go of the
+        participants and of the messages kept for models nobody follows.
+        """
+        with self._registration_lock:
+            self._participants.clear()
+            self._kept_messages.clear()
+        super().close()
 
     def follow(self, *, participant: ReceivingParticipant) -> None:
         """
         Hand the messages of the model `participant` keeps a copy of to it from now on,
-        instead of those of the model it kept a copy of before.
+        instead of those of the model it kept a copy of before, after the messages kept
+        of that model, in the order they arrived.
         """
-        with self._registration_lock:
-            self._participants = {
-                model_id: registered
-                for model_id, registered in self._participants.items()
-                if registered is not participant
-            }
-            self._participants[participant.origin.model_id] = participant
+        model_id = participant.origin.model_id
+        while True:
+            with self._registration_lock:
+                kept_messages = self._kept_messages.pop(model_id, [])
+                if not kept_messages:
+                    self._participants = {
+                        followed_model_id: registered
+                        for followed_model_id, registered in self._participants.items()
+                        if registered is not participant
+                    }
+                    self._participants[model_id] = participant
+                    return
+                self._kept_messages[model_id] = []
+            for received in kept_messages:
+                self._hand_over(
+                    received=received, receiver=participant, handle=participant.receive
+                )
 
     def _is_own_message(self, *, content: JSONData) -> bool:
         with self._registration_lock:
@@ -309,8 +357,11 @@ class SharedTopicConnection(TopicConnection):
         )
 
     def _receive(self, *, received: ReceivedMessage) -> None:
+        model_id = received.position.origin.model_id
         with self._registration_lock:
-            participant = self._participants.get(received.position.origin.model_id)
+            participant = self._participants.get(model_id)
+            if participant is None and model_id in self._kept_messages:
+                self._kept_messages[model_id].append(received)
         if participant is None:
             return
         self._hand_over(

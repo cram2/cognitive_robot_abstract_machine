@@ -27,6 +27,7 @@ from ..dataset.semantic_world_like_classes import (
 from krrood.entity_query_language.factories import (
     a,
     entity,
+    implies,
     variable,
     and_,
     or_,
@@ -45,7 +46,7 @@ from krrood.entity_query_language.factories import (
     case_when,
     exists,
 )
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.eql_interface import (
     eql_to_sql,
     UnsupportedNestedQueryError,
@@ -117,6 +118,25 @@ def test_translate_or_condition(session, database):
     assert len(result) == 2
     assert zs == [4, 10]
     assert xs == [1, 2]
+
+
+def test_implication_translates_to_sql(session, database):
+    """
+    An implication selects the rows that violate the antecedent or satisfy the
+    consequent.
+    """
+    from ..dataset.ormatic_interface import KRROODPositionDAO
+
+    session.add(KRROODPositionDAO(x=1, y=2, z=3))
+    session.add(KRROODPositionDAO(x=1, y=2, z=4))
+    session.add(KRROODPositionDAO(x=2, y=9, z=10))
+    session.commit()
+
+    position = variable(type_=KRROODPosition, domain=[])
+    query = an(entity(position).where(implies(position.x == 1, position.z == 4)))
+
+    result = eql_to_sql(query, session).evaluate()
+    assert {(row.x, row.z) for row in result} == {(1, 4), (2, 10)}
 
 
 def test_translate_join_one_to_one(session, database):
@@ -253,7 +273,7 @@ def test_equal(session, database):
     c2_h2 = FixedConnection(parent=world.bodies[1], child=world.bodies[3])
     world.connections = [c1_c2, c2_h2]
 
-    dao = to_dao(world)
+    dao = to_data_access_object(source_object=world)
     session.add(dao)
     session.commit()
 
@@ -316,7 +336,7 @@ def test_complicated_equal(session, database):
     c1_h2_fixed = FixedConnection(parent=world.bodies[0], child=world.bodies[3])
     world.connections = [c1_c2, c2_h2, c1_h2_fixed]
 
-    dao = to_dao(world)
+    dao = to_data_access_object(source_object=world)
     session.add(dao)
     session.commit()
 
@@ -985,7 +1005,7 @@ def test_set_of_multi_variable(session, database):
     pc = PrismaticConnection(parent=world.bodies[0], child=world.bodies[1])
     world.connections = [fc, pc]
 
-    dao = to_dao(world)
+    dao = to_data_access_object(source_object=world)
     session.add(dao)
     session.commit()
 
@@ -1219,7 +1239,7 @@ def test_set_of_multi_variable_evaluate(session, database):
     fc = FixedConnection(parent=world.bodies[0], child=world.bodies[1])
     world.connections = [fc]
 
-    dao = to_dao(world)
+    dao = to_data_access_object(source_object=world)
     session.add(dao)
     session.commit()
 
@@ -1439,7 +1459,7 @@ def test_case_when_direct_in_set_of(session, database):
     """
     action_obj = MoveAction(robot_x=15.5, robot_y=0.0, hip_rotation=0.0)
 
-    dao = to_dao(action_obj)
+    dao = to_data_access_object(source_object=action_obj)
     session.add(dao)
     session.commit()
 

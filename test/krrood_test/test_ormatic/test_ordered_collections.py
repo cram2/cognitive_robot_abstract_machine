@@ -10,7 +10,7 @@ from sqlalchemy import event, select
 from krrood.entity_query_language.factories import an, entity, variable
 from krrood.ormatic.collection_shape import LevelColumnNames
 from krrood.ormatic.data_access_objects.relationships import AssociationDataAccessObject
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.eql_interface import eql_to_sql
 from krrood.ormatic.result_loading import RelationshipLoading, ResultLoading
 from ..dataset.example_classes import Entity
@@ -54,11 +54,11 @@ def store_and_read_back(session, *, domain_object):
     :param domain_object: The object to store.
     :return: The object, read back from the database.
     """
-    dao = to_dao(domain_object)
+    dao = to_data_access_object(source_object=domain_object)
     session.add(dao)
     session.commit()
     session.expunge_all()
-    return session.scalars(select(type(dao))).one().from_dao()
+    return session.scalars(select(type(dao))).one().from_data_access_object()
 
 
 # %% ordering
@@ -97,14 +97,14 @@ def test_list_reads_back_in_its_order_whatever_order_its_rows_were_inserted_in(
     inserted in.
     """
     recipe = make_recipe()
-    dao = to_dao(recipe)
+    dao = to_data_access_object(source_object=recipe)
     dao.steps = list(reversed(dao.steps))
     dao.step_lists = list(reversed(dao.step_lists))
     session.add(dao)
     session.commit()
     session.expunge_all()
 
-    read_back = session.scalars(select(type(dao))).one().from_dao()
+    read_back = session.scalars(select(type(dao))).one().from_data_access_object()
 
     assert read_back.steps == recipe.steps
     assert read_back.step_lists == recipe.step_lists
@@ -174,7 +174,7 @@ def count_statements_converting_recipes(session) -> int:
                 relationship_loading=RelationshipLoading.FOR_CONVERSION
             ),
         ).evaluate():
-            dao.from_dao()
+            dao.from_data_access_object()
     finally:
         event.remove(session.bind, "after_cursor_execute", count_statement)
     session.expunge_all()
@@ -188,12 +188,14 @@ def test_converting_nested_and_keyed_collections_loaded_for_conversion_takes_sta
     Selecting and converting objects with nested and keyed collections, loaded for
     conversion, takes as many statements for many objects as for one.
     """
-    session.add(to_dao(make_recipe()))
+    session.add(to_data_access_object(source_object=make_recipe()))
     session.commit()
     session.expunge_all()
     statements_for_one = count_statements_converting_recipes(session)
     for first_number in range(10, 50, 10):
-        session.add(to_dao(make_recipe(first_number=first_number)))
+        session.add(
+            to_data_access_object(source_object=make_recipe(first_number=first_number))
+        )
     session.commit()
     session.expunge_all()
 

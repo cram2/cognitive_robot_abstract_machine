@@ -22,7 +22,7 @@ from krrood.symbolic_math.symbolic_math import (
 )
 from giskardpy.motion_statechart.context import MotionControlContext
 from krrood.patterns.classproperty import classproperty
-from giskardpy.ticked_node import GiskardTickedNode
+from giskardpy.ticked_node import GiskardTickedNode, GiskardTickedCancel
 from cramph.node import EndedByOwner
 from cramph.context import ContextExtension
 from cramph.data_types import LifeCycleValue, ObservationStateValue
@@ -708,7 +708,7 @@ class Stalled(StillProgressing):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class _CancelBecauseNoProgress(CancelStatechart):
+class _CancelBecauseNoProgress(GiskardTickedCancel):
     """
     Cancels the motion by raising an error naming the tasks that stopped approaching
     their goals.

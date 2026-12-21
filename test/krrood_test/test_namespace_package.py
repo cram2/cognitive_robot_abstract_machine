@@ -34,12 +34,15 @@ def test_krrood_ships_no_package_initializer() -> None:
 
 
 # %% version
-def test_distribution_version_matches_root_version() -> None:
+def test_distribution_version_matches_krrood_version() -> None:
     """
-    The installed ``krrood`` distribution has the version of the repository.
+    The installed ``krrood`` distribution has the version its release directory declares
+    in ``krrood/VERSION``.
     """
-    root_version = (Path(__file__).parents[2] / "VERSION").read_text().strip()
-    assert importlib.metadata.version("krrood") == root_version
+    krrood_version = (
+        (Path(__file__).parents[2] / "krrood" / "VERSION").read_text().strip()
+    )
+    assert importlib.metadata.version("krrood") == krrood_version
 
 
 # %% logger
