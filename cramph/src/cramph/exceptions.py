@@ -6,12 +6,15 @@ from __future__ import annotations
 
 from abc import ABC
 from dataclasses import dataclass
+from datetime import timedelta
+from uuid import UUID
 
 from typing_extensions import TYPE_CHECKING
 
 from krrood.adapters.exceptions import JSONSerializationError
 from krrood.exceptions import DataclassException
 from krrood.symbolic_math.symbolic_math import FloatVariable, Scalar
+from krrood_synchronization.messages import Sender, StreamPosition
 
 if TYPE_CHECKING:
     from cramph.composites import ChildChooser, CompositeNodeChoosingItsChild
@@ -917,8 +920,8 @@ class NotHeldByControlStructureNodeError(NodeInitializationError):
 @dataclass(kw_only=True)
 class ChildrenOwnedByAnotherFrameworkError(StatechartError):
     """
-    Raised when a framework changes the children of a composite node whose children
-    another framework owns.
+    Raised when a framework changes the children of a composite node another framework
+    ticks, which alone may change them.
     """
 
     node_name: str
@@ -926,9 +929,9 @@ class ChildrenOwnedByAnotherFrameworkError(StatechartError):
     The name of the composite node.
     """
 
-    structure_owner: Framework
+    ticking_framework: Framework
     """
-    The framework that owns the children of the node.
+    The framework that ticks the node.
     """
 
     framework: Framework
@@ -939,13 +942,13 @@ class ChildrenOwnedByAnotherFrameworkError(StatechartError):
     def error_message(self) -> str:
         return (
             f"The framework '{self.framework}' changed the children of the node "
-            f"'{self.node_name}', which '{self.structure_owner}' owns."
+            f"'{self.node_name}', which '{self.ticking_framework}' ticks."
         )
 
     def suggest_correction(self) -> str:
         return (
-            f"Change the children in '{self.structure_owner}', or name the framework "
-            f"that changes them as the structuring framework of the node."
+            f"Change the children in '{self.ticking_framework}', or let the framework "
+            f"that changes them tick the node."
         )
 
 
@@ -976,6 +979,38 @@ class TerminalNodeTickedByAFrameworkError(StatechartError):
         return (
             "Leave the ticking framework of terminal nodes at None, so that every "
             "framework builds and ticks them."
+        )
+
+
+@dataclass(kw_only=True)
+class NodeWithoutTickingFrameworkError(StatechartError):
+    """
+    Raised when a copy ticked by a framework asks whether it ticks a node that names no
+    framework, which every node of such a copy names once its executor compiled it.
+    """
+
+    node_name: str
+    """
+    The name of the node naming no framework.
+    """
+
+    framework: Framework
+    """
+    The framework of the copy that asked.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The node '{self.node_name}' names no framework ticking it, so "
+            f"'{self.framework}' cannot tell whether it ticks the node."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Compile the statechart with an executor, which names the framework of every "
+            "node its class or parent does not name, or give the node's class one. A "
+            "node whose class does not inherit the framework of its parent names its "
+            "framework where it is added."
         )
 
 
@@ -1182,6 +1217,278 @@ class NoStatechartSynchronizedError(DataclassException):
             "Add the synchronizer to the extensions of the executor that compiles the "
             "statechart, or hand it a copy that is not executed with "
             "start_synchronizing."
+        )
+
+
+# %% running one statechart in the processes of several frameworks
+
+
+@dataclass(kw_only=True)
+class StatechartRunError(DataclassException, ABC):
+    """
+    Base class for errors of running one statechart together with the peers of other
+    frameworks.
+    """
+
+    statechart_id: UUID
+    """
+    The statechart run together.
+    """
+
+
+@dataclass(kw_only=True)
+class MissingPeersError(StatechartRunError):
+    """
+    Raised when no peer of some framework a statechart needs took part in running it.
+    """
+
+    frameworks: list[Framework]
+    """
+    The frameworks no peer answered for.
+    """
+
+    timeout: timedelta
+    """
+    How long the answers were waited for.
+    """
+
+    def error_message(self) -> str:
+        names = ", ".join(framework.value for framework in self.frameworks)
+        return (
+            f"No peer of {names} took part in statechart {self.statechart_id} within "
+            f"{self.timeout.total_seconds()} s."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Start a process of each of these frameworks in the ROS namespace of this "
+            "process, and check that it is not busy with another statechart."
+        )
+
+
+@dataclass(kw_only=True)
+class SeveralPeersOfOneFrameworkError(StatechartRunError):
+    """
+    Raised when more than one peer of a framework took part in running a statechart,
+    which would tick the nodes of that framework twice.
+    """
+
+    framework: Framework
+    """
+    The framework several peers answered for.
+    """
+
+    peers: list[Sender]
+    """
+    The peers that answered for :attr:`framework`.
+    """
+
+    def error_message(self) -> str:
+        names = ", ".join(
+            f"'{peer.node_name}' (process {peer.process_id})" for peer in self.peers
+        )
+        return (
+            f"The peers {names} all took part in statechart {self.statechart_id} for "
+            f"{self.framework.value}."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Run one process of each framework per ROS namespace, or move the processes "
+            "of different robots into namespaces of their own."
+        )
+
+
+@dataclass(kw_only=True)
+class PeerFailedError(StatechartRunError):
+    """
+    Stands in for the error a peer's run failed with when that error could not be
+    rebuilt here, so that the initiator still learns what went wrong.
+    """
+
+    peer: Sender
+    """
+    The peer whose run failed.
+    """
+
+    error_class_name: str
+    """
+    The fully qualified name of the class of the error the run failed with.
+    """
+
+    message: str
+    """
+    The message of the error the run failed with.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The run of statechart {self.statechart_id} by '{self.peer.node_name}' "
+            f"failed with '{self.error_class_name}': {self.message}"
+        )
+
+    def suggest_correction(self) -> str:
+        return ""
+
+
+@dataclass(kw_only=True)
+class PeerLeftStatechartError(StatechartRunError):
+    """
+    Raised when peers that announced that they run a statechart stopped announcing it
+    before they ended their run, so the nodes they tick never change again.
+    """
+
+    peers: list[Sender]
+    """
+    The peers that left.
+    """
+
+    def error_message(self) -> str:
+        names = ", ".join(
+            f"'{peer.node_name}' (process {peer.process_id})" for peer in self.peers
+        )
+        return f"The peers {names} stopped running statechart {self.statechart_id}."
+
+    def suggest_correction(self) -> str:
+        return (
+            "Check whether the processes of these peers died or are too busy to announce "
+            "themselves, then run the statechart again."
+        )
+
+
+@dataclass(kw_only=True)
+class StatechartRunCancelledError(StatechartRunError):
+    """
+    Raised in a peer whose run of a statechart its initiator cancelled.
+    """
+
+    initiator: Sender
+    """
+    The peer that cancelled the run.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"'{self.initiator.node_name}' cancelled the run of statechart "
+            f"{self.statechart_id}."
+        )
+
+    def suggest_correction(self) -> str:
+        return ""
+
+
+@dataclass(kw_only=True)
+class MissingRunInitiatorError(DataclassException):
+    """
+    Raised when an executor that runs its statecharts with peers is asked to run one but
+    holds no initiator to offer it.
+    """
+
+    def error_message(self) -> str:
+        return "The executor has no initiator to run its statechart with its peers."
+
+    def suggest_correction(self) -> str:
+        return "Give the executor an initiator connected to the peers."
+
+
+@dataclass(kw_only=True)
+class StatechartRunNotStartedError(StatechartRunError):
+    """
+    Raised when a peer that took part in running a statechart was neither told to start
+    it nor that it was cancelled.
+    """
+
+    timeout: timedelta
+    """
+    How long the peer waited.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"Statechart {self.statechart_id} was neither started nor cancelled within "
+            f"{self.timeout.total_seconds()} s."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Check whether the process that offered the statechart still runs."
+
+
+@dataclass(kw_only=True)
+class ParticipantBusyError(StatechartRunError):
+    """
+    Raised when a peer is offered a statechart while it runs another one.
+    """
+
+    framework: Framework
+    """
+    The framework of the busy peer.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The peer of {self.framework.value} runs another statechart, so it cannot "
+            f"take part in statechart {self.statechart_id}."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Wait until the other statechart ended, then offer this one again."
+
+
+@dataclass(kw_only=True)
+class StatechartRunEndsMissingError(StatechartRunError):
+    """
+    Raised when peers that took part in running a statechart did not report how their
+    run ended.
+    """
+
+    peers: list[Sender]
+    """
+    The peers that reported nothing.
+    """
+
+    timeout: timedelta
+    """
+    How long the reports were waited for.
+    """
+
+    def error_message(self) -> str:
+        names = ", ".join(f"'{peer.node_name}'" for peer in self.peers)
+        return (
+            f"The peers {names} did not report the end of statechart "
+            f"{self.statechart_id} within {self.timeout.total_seconds()} s."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Check whether the processes of these peers still run."
+
+
+@dataclass(kw_only=True)
+class RequiredChangesNotReceivedError(StatechartRunError):
+    """
+    Raised when a peer does not receive, in time, the changes of the other peers it has
+    to hold before it goes on, such as those of the world.
+    """
+
+    positions: list[StreamPosition]
+    """
+    The positions of the changes waited for.
+    """
+
+    timeout: timedelta
+    """
+    How long they were waited for.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The changes at {self.positions} that statechart {self.statechart_id} "
+            f"requires did not arrive within {self.timeout.total_seconds()} s."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Check that the processes publishing these changes still run and share "
+            "this process's ROS domain."
         )
 
 

@@ -110,17 +110,17 @@ def selectin_loading(session: sqlalchemy.orm.Session) -> Iterator[None]:
 
     Top-level ORM queries executed within its scope use selectin loading for
     their relationships. Additionally, identity-map misses during
-    :meth:`DataAccessObject.from_dao` bulk-load the entire table of the missed
+    :meth:`DataAccessObject.from_data_access_object` bulk-load the entire table of the missed
     class instead of fetching one row at a time, so reconstructing a graph that
     spans (most of) the database takes O(tables) instead of O(rows) queries.
 
-    Use this context manager when you want call `from_dao()` on the result, as it is ~3 times faster.
+    Use this context manager when you want call `from_data_access_object()` on the result, as it is ~3 times faster.
 
     Usage::
 
         with selectin_loading(session):
             dao = session.scalars(select(SomeDAO)).one()
-            domain_obj = dao.from_dao()
+            domain_obj = dao.from_data_access_object()
 
     :param session: The SQLAlchemy session whose queries should use selectin loading.
     """

@@ -642,7 +642,7 @@ def test_saving_the_self_collision_matrix_keeps_the_spheres(pr2_srdf_copy: Path)
     Replacing the matrix in the file leaves the spheres it holds as they were.
     """
     CollisionSRDF(srdf_file=pr2_srdf_copy).save_self_collision_matrix(
-        rule=SelfCollisionMatrixRule(), robot_name="pr2"
+        rule=SelfCollisionMatrixRule(), reasons={}, robot_name="pr2"
     )
 
     assert spheres_in_srdf_file(pr2_srdf_copy) == spheres_in_srdf_file(
@@ -661,7 +661,9 @@ def test_saving_the_self_collision_matrix_replaces_that_of_the_srdf_file(
         allowed_collision_bodies={pr2_world_copy.get_body_by_name(name="base_link")}
     )
 
-    collision_srdf.save_self_collision_matrix(rule=matrix, robot_name="pr2")
+    collision_srdf.save_self_collision_matrix(
+        rule=matrix, reasons={}, robot_name="pr2"
+    )
 
     assert collision_srdf.load_self_collision_matrix(world=pr2_world_copy) == matrix
 
@@ -672,12 +674,15 @@ def test_a_self_collision_matrix_saved_to_a_new_file_is_loaded_again(
     """
     Saving creates the file, which then holds the whole matrix.
     """
-    matrix = CollisionSRDF(
-        srdf_file=PR2.collision_srdf_file
-    ).load_self_collision_matrix(world=pr2_world_copy)
+    pr2_srdf = CollisionSRDF(srdf_file=PR2.collision_srdf_file)
+    matrix = pr2_srdf.load_self_collision_matrix(world=pr2_world_copy)
     collision_srdf = CollisionSRDF(srdf_file=tmp_path / "new.srdf")
 
-    collision_srdf.save_self_collision_matrix(rule=matrix, robot_name="pr2")
+    collision_srdf.save_self_collision_matrix(
+        rule=matrix,
+        reasons=pr2_srdf.load_disabled_pair_reasons(world=pr2_world_copy),
+        robot_name="pr2",
+    )
 
     assert collision_srdf.load_self_collision_matrix(world=pr2_world_copy) == matrix
 
@@ -695,7 +700,9 @@ def test_a_self_collision_matrix_is_saved_to_an_empty_file(
     empty_file.touch()
     collision_srdf = CollisionSRDF(srdf_file=empty_file)
 
-    collision_srdf.save_self_collision_matrix(rule=matrix, robot_name="pr2")
+    collision_srdf.save_self_collision_matrix(
+        rule=matrix, reasons={}, robot_name="pr2"
+    )
 
     assert collision_srdf.load_self_collision_matrix(world=pr2_world_copy) == matrix
 

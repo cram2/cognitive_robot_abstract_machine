@@ -5,7 +5,7 @@ Statecharts and their nodes survive being stored through cramph's ORM interface.
 import pytest
 from krrood.ormatic.data_access_objects.helper import (
     get_data_access_object_class,
-    to_dao,
+    to_data_access_object,
 )
 from krrood.ormatic.utils import create_engine
 from sqlalchemy import select
@@ -73,11 +73,11 @@ def store_and_read_back(session: Session, statechart: Statechart) -> Statechart:
     :param statechart: The statechart to store.
     :return: `statechart` as read back from the database.
     """
-    stored = to_dao(statechart)
+    stored = to_data_access_object(source_object=statechart)
     session.add(stored)
     session.commit()
     session.expunge_all()
-    return session.scalars(select(type(stored))).one().from_dao()
+    return session.scalars(select(type(stored))).one().from_data_access_object()
 
 
 @pytest.fixture
@@ -128,7 +128,7 @@ class TestStatechartNodeSurvivesRoundTrip:
     ) -> None:
         from cramph.orm.ormatic_interface import CountTicksDAO
 
-        session.add(to_dao(tick_counting_node))
+        session.add(to_data_access_object(source_object=tick_counting_node))
         session.commit()
         session.expunge_all()
 
@@ -186,6 +186,13 @@ class TestStatechartSurvivesRoundTrip:
             ]
 
         assert history(statechart_read_back) == history(statechart_run_to_its_end)
+
+    def test_the_times_of_the_state_history_are_read_back(
+        self, *, statechart_run_to_its_end: Statechart, statechart_read_back: Statechart
+    ) -> None:
+        assert [item.time for item in statechart_read_back.state_history.items] == [
+            item.time for item in statechart_run_to_its_end.state_history.items
+        ]
 
     def test_current_state_is_the_last_one_recorded(
         self, *, statechart_run_to_its_end: Statechart, statechart_read_back: Statechart

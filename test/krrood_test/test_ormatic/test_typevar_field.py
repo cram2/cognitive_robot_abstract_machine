@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select, inspect
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from ..dataset.example_classes import TypeVarFieldHolder, KRROODPosition
 
 
@@ -26,16 +26,16 @@ def test_typevar_field_dao_generation():
     )
 
 
-def test_typevar_field_to_dao(session, database):
+def test_typevar_field_to_data_access_object(session, database):
     """
-    to_dao should persist TypeVar-typed fields correctly.
+    to_data_access_object should persist TypeVar-typed fields correctly.
     """
     from ..dataset.ormatic_interface import TypeVarFieldHolderDAO
 
     pos = KRROODPosition(x=1.0, y=2.0, z=3.0)
     holder = TypeVarFieldHolder(typed_field=pos, name="test")
 
-    holder_dao: TypeVarFieldHolderDAO = to_dao(holder)
+    holder_dao: TypeVarFieldHolderDAO = to_data_access_object(source_object=holder)
     assert holder_dao.typed_field.x == 1.0
     assert holder_dao.typed_field.y == 2.0
     assert holder_dao.typed_field.z == 3.0
@@ -49,20 +49,20 @@ def test_typevar_field_to_dao(session, database):
     assert queried.name == "test"
 
 
-def test_typevar_field_from_dao(session, database):
+def test_typevar_field_from_data_access_object(session, database):
     """
-    from_dao should reconstruct TypeVar-typed fields correctly.
+    from_data_access_object should reconstruct TypeVar-typed fields correctly.
     """
     from ..dataset.ormatic_interface import TypeVarFieldHolderDAO
 
     pos = KRROODPosition(x=4.0, y=5.0, z=6.0)
     holder = TypeVarFieldHolder(typed_field=pos, name="roundtrip")
 
-    holder_dao = to_dao(holder)
+    holder_dao = to_data_access_object(source_object=holder)
     session.add(holder_dao)
     session.commit()
 
     queried = session.scalars(select(TypeVarFieldHolderDAO)).one()
-    reconstructed = queried.from_dao()
+    reconstructed = queried.from_data_access_object()
     assert reconstructed.typed_field == pos
     assert reconstructed.name == "roundtrip"

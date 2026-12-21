@@ -30,7 +30,14 @@ class StateHistoryItem:
 
     tick_count: int
     """
-    The number of ticks run when the snapshot was taken.
+    The number of ticks run when the snapshot was taken, counted by the peer that took
+    it.
+    """
+
+    time: float
+    """
+    The time the snapshot's states were taken at, on the clock of the peer that took
+    them, see :attr:`~cramph.context.StatechartContext.clock`.
     """
 
     life_cycle_state: LifeCycleState
@@ -95,7 +102,7 @@ class StateHistoryItem:
         :param other: The item to compare against.
         :return: True if `other` has the same life cycle and observation state and was
             ended by the same cancellation, if any.
-        .. note:: :attr:`tick_count` is not compared.
+        .. note:: :attr:`tick_count` and :attr:`time` are not compared.
         """
         return (
             other.life_cycle_state == self.life_cycle_state

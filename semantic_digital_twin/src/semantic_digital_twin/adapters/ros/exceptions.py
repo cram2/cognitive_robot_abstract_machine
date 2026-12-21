@@ -5,6 +5,7 @@ Exceptions of the ROS 2 adapters of semantic digital twin.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import timedelta
 from uuid import UUID
 
 from krrood.exceptions import DataclassException
@@ -145,6 +146,37 @@ class ServiceUnavailableError(DataclassException):
 
     def suggest_correction(self) -> str:
         return "Make sure the node offering the service is running."
+
+
+@dataclass(kw_only=True)
+class ServiceNotAnsweredError(DataclassException):
+    """
+    Raised when a service answers none of the requests sent to it in time.
+    """
+
+    service_name: str
+    """
+    The service that was called.
+    """
+
+    attempts: int
+    """
+    How often the request was sent.
+    """
+
+    response_timeout: timedelta
+    """
+    How long each request waited for its response.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f'The service "{self.service_name}" answered none of {self.attempts} '
+            f"requests within {self.response_timeout.total_seconds()}s each."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Make sure the node offering the service spins and answers its requests."
 
 
 # %% topics and messages

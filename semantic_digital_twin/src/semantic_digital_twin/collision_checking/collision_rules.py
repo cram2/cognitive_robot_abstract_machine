@@ -26,6 +26,9 @@ from semantic_digital_twin.collision_checking.collision_matrix import (
     CollisionMatrix,
     CollisionCheck,
 )
+from semantic_digital_twin.collision_checking.srdf_disabled_pairs import (
+    DisableCollisionReason,
+)
 
 if TYPE_CHECKING:
     from semantic_digital_twin.world import World
@@ -124,6 +127,8 @@ class AllowCollisionRule(CollisionRule, ABC):
         collision_matrix.remove_collision_checks(
             collision_checks=self.allowed_collision_pairs
         )
+        if not self.allowed_collision_bodies:
+            return
         collision_matrix.collision_checks = {
             collision_check
             for collision_check in collision_matrix.collision_checks
@@ -932,7 +937,7 @@ class SelfCollisionMatrixRule(AllowCollisionRule, SubclassJSONSerializer):
         almost_percentage: float = 0.95,
         number_of_tries_never: int = 10000,
         progress_callback: Callable[[int, str], None] | None = None,
-    ):
+    ) -> dict[CollisionCheck, DisableCollisionReason]:
         """
         Computes a self-collision matrix for the given robot by applying various rules.
 
@@ -951,8 +956,10 @@ class SelfCollisionMatrixRule(AllowCollisionRule, SubclassJSONSerializer):
         :param almost_percentage: Percentage for always-in-collision rule.
         :param number_of_tries_never: Number of random states to check for never-in-collision.
         :param progress_callback: Callback for progress updates.
+        :return: The reason for each allowed pair. Where several apply, it is the one
+            that was checked first.
         """
-        self.allowed_collision_pairs = set()
+        reasons: dict[CollisionCheck, DisableCollisionReason] = {}
         np.random.seed(1337)
         # %% 0. GENERATE ALL POSSIBLE LINK PAIRS
         collision_matrix = CollisionMatrix()
@@ -967,15 +974,23 @@ class SelfCollisionMatrixRule(AllowCollisionRule, SubclassJSONSerializer):
 
         # %%
         rule = AllowCollisionForAdjacentPairs()
-        rule.update(world=robot._world)
-        rule.apply_to_collision_matrix(collision_matrix=collision_matrix)
-        self.allowed_collision_pairs.update(rule.allowed_collision_pairs)
+        self._apply_rule_and_add_reasons(
+            rule=rule,
+            reason=DisableCollisionReason.Adjacent,
+            world=robot._world,
+            collision_matrix=collision_matrix,
+            reasons=reasons,
+        )
 
         # %%
         rule = AllowCollisionBetweenFingers(robot=robot)
-        rule.update(world=robot._world)
-        rule.apply_to_collision_matrix(collision_matrix=collision_matrix)
-        self.allowed_collision_pairs.update(rule.allowed_collision_pairs)
+        self._apply_rule_and_add_reasons(
+            rule=rule,
+            reason=DisableCollisionReason.Unknown,
+            world=robot._world,
+            collision_matrix=collision_matrix,
+            reasons=reasons,
+        )
 
         # %%
         rule = AllowDefaultInCollision(
@@ -983,9 +998,13 @@ class SelfCollisionMatrixRule(AllowCollisionRule, SubclassJSONSerializer):
             bodies=robot.bodies_with_collision,
             collision_threshold=distance_threshold_zero,
         )
-        rule.update(world=robot._world)
-        rule.apply_to_collision_matrix(collision_matrix=collision_matrix)
-        self.allowed_collision_pairs.update(rule.allowed_collision_pairs)
+        self._apply_rule_and_add_reasons(
+            rule=rule,
+            reason=DisableCollisionReason.Default,
+            world=robot._world,
+            collision_matrix=collision_matrix,
+            reasons=reasons,
+        )
 
         # %%
         rule = AllowAlwaysInCollision(
@@ -995,9 +1014,13 @@ class SelfCollisionMatrixRule(AllowCollisionRule, SubclassJSONSerializer):
             almost_percentage=almost_percentage,
             collision_checks=collision_matrix.collision_checks,
         )
-        rule.update(world=robot._world)
-        rule.apply_to_collision_matrix(collision_matrix=collision_matrix)
-        self.allowed_collision_pairs.update(rule.allowed_collision_pairs)
+        self._apply_rule_and_add_reasons(
+            rule=rule,
+            reason=DisableCollisionReason.AlmostAlways,
+            world=robot._world,
+            collision_matrix=collision_matrix,
+            reasons=reasons,
+        )
 
         # %%
         rule = AllowNeverInCollision(
@@ -1010,13 +1033,40 @@ class SelfCollisionMatrixRule(AllowCollisionRule, SubclassJSONSerializer):
             collision_checks=collision_matrix.collision_checks,
             progress_callback=progress_callback,
         )
-        rule.update(world=robot._world)
-        rule.apply_to_collision_matrix(collision_matrix=collision_matrix)
-        self.allowed_collision_pairs.update(rule.allowed_collision_pairs)
+        self._apply_rule_and_add_reasons(
+            rule=rule,
+            reason=DisableCollisionReason.Never,
+            world=robot._world,
+            collision_matrix=collision_matrix,
+            reasons=reasons,
+        )
 
-        self.allowed_collision_pairs = {
-            collision_check
-            for collision_check in self.allowed_collision_pairs
+        reasons = {
+            collision_check: reason
+            for collision_check, reason in reasons.items()
             if collision_check.body_a not in self.allowed_collision_bodies
             and collision_check.body_b not in self.allowed_collision_bodies
         }
+        self.allowed_collision_pairs = set(reasons)
+        return reasons
+
+    @staticmethod
+    def _apply_rule_and_add_reasons(
+        *,
+        rule: AllowCollisionRule,
+        reason: DisableCollisionReason,
+        world: World,
+        collision_matrix: CollisionMatrix,
+        reasons: dict[CollisionCheck, DisableCollisionReason],
+    ) -> None:
+        """
+        :param rule: The rule to update and apply.
+        :param reason: Why the rule allows its pairs.
+        :param world: The world to update the rule with.
+        :param collision_matrix: The matrix to apply the rule to.
+        :param reasons: Where to add the pairs of the rule that have no reason yet.
+        """
+        rule.update(world=world)
+        rule.apply_to_collision_matrix(collision_matrix=collision_matrix)
+        for collision_check in rule.allowed_collision_pairs:
+            reasons.setdefault(collision_check, reason)
