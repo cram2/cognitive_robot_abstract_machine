@@ -19,6 +19,7 @@ from krrood.bounds import Bounds
 from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DomainCausalKnowledge,
 )
+from krrood.probabilistic_models.causal_structure.graph import GraphNode
 from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
     DirectedGraphWithHiddenNodes,
 )
@@ -157,6 +158,13 @@ class DatasetSpecification:
         the other nodes' noise.
     """
 
+    column_order_seed_sequence: ComparableSeedSequence | None = None
+    """
+    The seed sequence that, with the dataset's own, shuffles the order the columns are
+    handed to a learner in; ``None`` hands them in the order of their names. The graph,
+    its mechanisms and its rows stay the same.
+    """
+
     @classproperty
     def context_name(cls) -> str:
         """
@@ -174,6 +182,11 @@ class DatasetSpecification:
             seed = f"{seed}.regimes{self.regime_count}"
         if self.deterministic_count > 0:
             seed = f"{seed}.deterministic{self.deterministic_count}"
+        if self.column_order_seed_sequence is not None:
+            order = "-".join(
+                str(word) for word in self.column_order_seed_sequence.entropy
+            )
+            seed = f"{seed}.order{order}"
         if self.network is not None:
             return (
                 f"{self.network.value}.hidden{self.hidden_count}"
@@ -202,6 +215,27 @@ class DatasetSpecification:
         if self.regime_count > 1:
             entropy.append(self.regime_count)
         return ComparableSeedSequence(entropy=tuple(entropy))
+
+    def learning_order(self, *, nodes: list[GraphNode]) -> list[GraphNode]:
+        """
+        :param nodes: The nodes of the columns, in the order of their names.
+        :return: The nodes in the order a learner is handed their columns: unchanged
+            without a column order seed sequence, else shuffled by it and the dataset's
+            own.
+        """
+        if self.column_order_seed_sequence is None:
+            return nodes
+        order = (
+            ComparableSeedSequence(
+                entropy=(
+                    *self.seed_sequence.entropy,
+                    *self.column_order_seed_sequence.entropy,
+                )
+            )
+            .random_number_generator()
+            .permutation(len(nodes))
+        )
+        return [nodes[index] for index in order]
 
     def rows_seed_sequence(self) -> ComparableSeedSequence:
         """

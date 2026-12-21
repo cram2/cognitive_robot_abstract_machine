@@ -34,7 +34,7 @@ class Person:
 class Teacher(Role[Person]):                    # the taker type is the generic argument
     courses: list[str] = field(default_factory=list)
 
-teacher = Teacher(role_taker=Person("Ahmed", 20))
+teacher = Teacher(associated_object=Person("Ahmed", 20))
 teacher.name       # completes, inferred as str
 teacher.greet()    # completes; Ctrl/Cmd-Click jumps to Person.greet
 teacher.courses    # the role's own field</code></pre>

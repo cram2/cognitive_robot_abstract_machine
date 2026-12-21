@@ -7,17 +7,13 @@ from typing_extensions import Generic
 import pytest
 
 from krrood.class_diagrams.class_diagram import ClassDiagram
-from krrood.class_diagrams.class_diagram import (
-    HasRoleTaker,
-    AssociationThroughRoleTaker,
-)
 from krrood.class_diagrams.method_classifier import (
     factory_method_names,
     is_factory_method,
 )
 from krrood.class_diagrams.utils import classes_of_module, T
 from krrood.patterns.exceptions import DelegatedFactoryMethodError
-from krrood.patterns.role import Role
+from krrood.patterns.role import AssociationThroughRoleTaker, HasRoleTaker, Role
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from ..dataset.role_and_ontology import (
     university_ontology_like_classes,
@@ -58,10 +54,10 @@ def test_role_class_docstring_examples_execute_with_documented_results():
 
 def test_getting_and_setting_attribute_for_role_and_role_taker():
     person = PersonInRoleAndOntology(name="Bass")
-    ceo = CEOAsFirstRole(role_taker=person)
+    ceo = CEOAsFirstRole(associated_object=person)
     ceo.head_of = Company(name="BassCo")
 
-    assert ceo.role_taker.name == person.name
+    assert ceo.associated_object.name == person.name
 
     # shared-base attr (from HasName) delegates from role to taker via DelegatorFor mixin property
     assert ceo.name == person.name
@@ -72,8 +68,8 @@ def test_getting_and_setting_attribute_for_role_and_role_taker():
 
 def test_role_is_not_an_instance_of_its_taker():
     person = PersonInRoleAndOntology(name="Bass")
-    ceo = CEOAsFirstRole(role_taker=person)
-    representative = RepresentativeAsSecondRole(role_taker=ceo)
+    ceo = CEOAsFirstRole(associated_object=person)
+    representative = RepresentativeAsSecondRole(associated_object=ceo)
 
     # Pure composition: a role is not an instance of its role-taker type.
     assert not isinstance(ceo, PersonInRoleAndOntology)
@@ -94,7 +90,7 @@ def test_role_is_not_an_instance_of_its_taker():
 
 def test_role_native_attr_accessible_from_roles_dict():
     person = PersonInRoleAndOntology(name="Bass")
-    ceo = CEOAsFirstRole(role_taker=person, head_of=Company(name="BassCo"))
+    ceo = CEOAsFirstRole(associated_object=person, head_of=Company(name="BassCo"))
     assert Role.roles_for(role_taker=person, role_type=CEOAsFirstRole)[0] is ceo
     assert Role.roles_for(role_taker=person, role_type=CEOAsFirstRole)[
         0
@@ -103,13 +99,13 @@ def test_role_native_attr_accessible_from_roles_dict():
 
 def test_getting_and_setting_attribute_between_sibling_roles():
     person = PersonInRoleAndOntology(name="Bass")
-    ceo = CEOAsFirstRole(role_taker=person)
+    ceo = CEOAsFirstRole(associated_object=person)
     ceo.head_of = Company(name="BassCo")
-    professor = ProfessorAsFirstRole(role_taker=person)
+    professor = ProfessorAsFirstRole(associated_object=person)
     professor.teacher_of.append(Course(name="BassCourse"))
 
     # both roles share the same taker instance
-    assert professor.role_taker is ceo.role_taker
+    assert professor.associated_object is ceo.associated_object
 
     # role-native attrs on each role are directly accessible from that role
     assert professor.teacher_of[0].name == "BassCourse"
@@ -144,9 +140,9 @@ def test_accessing_attribute_of_role_from_role_taker_when_role_does_not_exist_an
 
 def test_roles_are_distinct_objects_but_share_same_entity():
     person = PersonInRoleAndOntology(name="Bass")
-    ceo = CEOAsFirstRole(role_taker=person)
-    representative = RepresentativeAsSecondRole(role_taker=ceo)
-    professor = ProfessorAsFirstRole(role_taker=person)
+    ceo = CEOAsFirstRole(associated_object=person)
+    representative = RepresentativeAsSecondRole(associated_object=ceo)
+    professor = ProfessorAsFirstRole(associated_object=person)
 
     # A role is an ordinary object: equal only to itself, distinct from its taker and
     # from sibling roles, so all four stay distinct in a set.
@@ -166,8 +162,8 @@ def test_roles_are_distinct_objects_but_share_same_entity():
 
 def test_multiple_roles_of_same_type_on_same_taker():
     person = PersonInRoleAndOntology(name="Bass")
-    first = CEOAsFirstRole(role_taker=person, head_of=Company(name="Acme"))
-    second = CEOAsFirstRole(role_taker=person, head_of=Company(name="Globex"))
+    first = CEOAsFirstRole(associated_object=person, head_of=Company(name="Acme"))
+    second = CEOAsFirstRole(associated_object=person, head_of=Company(name="Globex"))
 
     # Both same-type roles are retrievable and keep their own role-native state.
     retrieved = Role.roles_for(role_taker=person, role_type=CEOAsFirstRole)
@@ -183,10 +179,10 @@ def test_multiple_roles_of_same_type_on_same_taker():
 
 def test_is_same_semantic_entity():
     person = PersonInRoleAndOntology(name="Bass")
-    ceo = CEOAsFirstRole(role_taker=person)
-    professor = ProfessorAsFirstRole(role_taker=person)
-    representative = RepresentativeAsSecondRole(role_taker=ceo)
-    delegate = DelegateAsThirdRole(role_taker=representative)
+    ceo = CEOAsFirstRole(associated_object=person)
+    professor = ProfessorAsFirstRole(associated_object=person)
+    representative = RepresentativeAsSecondRole(associated_object=ceo)
+    delegate = DelegateAsThirdRole(associated_object=representative)
     other_person = PersonInRoleAndOntology(name="Other")
 
     # Two roles on one taker, and a role versus its taker, are the same entity.
@@ -207,10 +203,10 @@ def test_is_same_semantic_entity():
 
 def test_mappings_between_roles_and_role_takers():
     person = PersonInRoleAndOntology(name="Bass")
-    ceo = CEOAsFirstRole(role_taker=person)
-    representative = RepresentativeAsSecondRole(role_taker=ceo)
-    professor = ProfessorAsFirstRole(role_taker=person)
-    delegate = DelegateAsThirdRole(role_taker=representative)
+    ceo = CEOAsFirstRole(associated_object=person)
+    representative = RepresentativeAsSecondRole(associated_object=ceo)
+    professor = ProfessorAsFirstRole(associated_object=person)
+    delegate = DelegateAsThirdRole(associated_object=representative)
     roles = [ceo, representative, professor, delegate]
 
     # Every role in the chain registers an edge to the root taker, so the root taker can
@@ -243,9 +239,9 @@ def test_mappings_between_roles_and_role_takers():
 
 def test_has_role():
     person = PersonInRoleAndOntology(name="Bass")
-    ceo = CEOAsFirstRole(role_taker=person)
-    representative = RepresentativeAsSecondRole(role_taker=ceo)
-    professor = ProfessorAsFirstRole(role_taker=person)
+    ceo = CEOAsFirstRole(associated_object=person)
+    representative = RepresentativeAsSecondRole(associated_object=ceo)
+    professor = ProfessorAsFirstRole(associated_object=person)
 
     assert Role.has_role(role_taker=person, role_types=CEOAsFirstRole)
     assert Role.has_role(role_taker=person, role_types=RepresentativeAsSecondRole)
@@ -255,9 +251,9 @@ def test_has_role():
 
 def test_get_roles_of_type():
     person = PersonInRoleAndOntology(name="Bass")
-    ceo = CEOAsFirstRole(role_taker=person)
-    representative = RepresentativeAsSecondRole(role_taker=ceo)
-    professor = ProfessorAsFirstRole(role_taker=person)
+    ceo = CEOAsFirstRole(associated_object=person)
+    representative = RepresentativeAsSecondRole(associated_object=ceo)
+    professor = ProfessorAsFirstRole(associated_object=person)
 
     assert isinstance(
         Role.get_taker_roles_of_type(role_taker=person, role_type=CEOAsFirstRole)[0],
@@ -316,7 +312,7 @@ def test_role_taker_associations():
 
 def test_delegated_factory_method_raises_on_call_through_role():
     person = PersonInRoleAndOntology(name="Bass")
-    ceo = CEOAsFirstRole(role_taker=person)
+    ceo = CEOAsFirstRole(associated_object=person)
 
     # Accessing the delegated factory is fine; the guard fires only on call.
     delegated_factory = ceo.from_name
@@ -332,9 +328,9 @@ def test_delegated_factory_method_raises_on_call_through_role():
 
 def test_factory_method_still_callable_on_taker_and_root_persistent_entity():
     person = PersonInRoleAndOntology(name="Bass")
-    ceo = CEOAsFirstRole(role_taker=person)
+    ceo = CEOAsFirstRole(associated_object=person)
 
-    built_from_taker = ceo.role_taker.from_name(name="Made")
+    built_from_taker = ceo.associated_object.from_name(name="Made")
     built_from_root = ceo.root_persistent_entity.from_name(name="Made")
 
     assert isinstance(built_from_taker, PersonInRoleAndOntology)
@@ -349,7 +345,9 @@ def test_role_overriding_factory_method_shadows_the_guard():
     assert isinstance(from_class, CEOThatOverridesFactory)
     assert from_class.name == "Bass"
 
-    existing = CEOThatOverridesFactory(role_taker=PersonInRoleAndOntology(name="Seed"))
+    existing = CEOThatOverridesFactory(
+        associated_object=PersonInRoleAndOntology(name="Seed")
+    )
     from_instance = existing.from_name(name="Bass")
     assert isinstance(from_instance, CEOThatOverridesFactory)
     assert from_instance.name == "Bass"
@@ -358,7 +356,7 @@ def test_role_overriding_factory_method_shadows_the_guard():
 def test_factory_method_guard_applies_through_nested_roles():
     person = PersonInRoleAndOntology(name="Bass")
     representative = RepresentativeAsSecondRole(
-        role_taker=CEOAsFirstRole(role_taker=person)
+        associated_object=CEOAsFirstRole(associated_object=person)
     )
     with pytest.raises(DelegatedFactoryMethodError):
         representative.from_name("Other")
@@ -366,7 +364,7 @@ def test_factory_method_guard_applies_through_nested_roles():
 
 def test_ordinary_taker_method_still_delegates_through_role():
     person = PersonInRoleAndOntology(name="Bass", works_for=Company(name="BassCo"))
-    ceo = CEOAsFirstRole(role_taker=person)
+    ceo = CEOAsFirstRole(associated_object=person)
 
     # An ordinary (non-factory) classmethod delegates to the taker and runs normally.
     assert ceo.describe() == "PersonInRoleAndOntology"
@@ -429,18 +427,18 @@ def test_role_taker_is_a_required_keyword_only_field():
     with pytest.raises(TypeError):
         CEOThatOverridesFactory()
 
-    role = CEOThatOverridesFactory(role_taker=person)
-    assert role.role_taker is person
+    role = CEOThatOverridesFactory(associated_object=person)
+    assert role.associated_object is person
 
 
 def test_assigning_role_taker_rebinds_the_underlying_entity():
     first = PersonInRoleAndOntology(name="First")
     second = PersonInRoleAndOntology(name="Second")
-    ceo = CEOAsFirstRole(role_taker=first)
+    ceo = CEOAsFirstRole(associated_object=first)
 
-    ceo.role_taker = second
+    ceo.associated_object = second
 
-    assert ceo.role_taker is second
+    assert ceo.associated_object is second
     # Delegated reads now resolve against the new taker.
     assert ceo.name == "Second"
 

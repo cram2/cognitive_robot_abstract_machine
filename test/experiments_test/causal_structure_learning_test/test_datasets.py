@@ -436,3 +436,54 @@ def test_no_graph_with_enough_nodes_with_parents_raises():
                 deterministic_count=2,
             )
         )
+
+
+# %% the order of the columns
+
+
+def test_the_column_order_shuffles_only_the_order_the_learner_gets():
+    named = DatasetSpecification(
+        mechanism=Mechanism.LINEAR_GAUSSIAN,
+        node_count=8,
+        hidden_count=0,
+        sample_count=200,
+        seed_sequence=ComparableSeedSequence(entropy=(3,)),
+    )
+    shuffled = replace(
+        named, column_order_seed_sequence=ComparableSeedSequence(entropy=(2,))
+    )
+    generator = DatasetGenerator()
+    nodes = [
+        DirectedGraphWithHiddenNodes.node_named(name=name)
+        for name in generator.model(specification=named).graph.observed_names
+    ]
+
+    assert (
+        named.learning_order(nodes=nodes) == nodes,
+        sorted(shuffled.learning_order(nodes=nodes)) == sorted(nodes),
+        shuffled.learning_order(nodes=nodes) != nodes,
+        shuffled.key != named.key,
+    ) == (True, True, True, True)
+    pd.testing.assert_frame_equal(
+        generator.dataset(specification=shuffled).all_rows,
+        generator.dataset(specification=named).all_rows,
+    )
+
+
+def test_one_column_order_seed_shuffles_each_dataset_differently():
+    nodes = [
+        DirectedGraphWithHiddenNodes.node_named(name=f"X{index}") for index in range(8)
+    ]
+    first, second = (
+        DatasetSpecification(
+            mechanism=Mechanism.LINEAR_GAUSSIAN,
+            node_count=8,
+            hidden_count=0,
+            sample_count=200,
+            seed_sequence=ComparableSeedSequence(entropy=(seed,)),
+            column_order_seed_sequence=ComparableSeedSequence(entropy=(1,)),
+        )
+        for seed in (3, 4)
+    )
+
+    assert first.learning_order(nodes=nodes) != second.learning_order(nodes=nodes)

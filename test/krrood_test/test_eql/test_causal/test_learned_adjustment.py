@@ -418,7 +418,7 @@ def room_query():
 )
 def test_derived_count_survives_the_relational_trim(fitted_circuit, scenario, request):
     circuit = request.getfixturevalue(fitted_circuit)
-    count = circuit.exchangeable_distribution_templates["objects"].latent_variables[0]
+    count = circuit.collection_distribution_templates["objects"].latent_variables[0]
     query = room_query()
     parameters = UnderspecifiedParameters(statement=query)
     [x] = parameters.search_cause_variables

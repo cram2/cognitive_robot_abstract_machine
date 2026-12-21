@@ -138,7 +138,7 @@ def markov_chain_template(
 def _scene_object_parts(count: int) -> list:
     """
     Resolve ``count`` independent ``SceneObject`` query parts, one per sequence
-    position, the same way :class:`ExchangeableDistributionTemplate` receives one query
+    position, the same way :class:`CollectionDistributionTemplate` receives one query
     part per exchangeable child.
     """
     room_query = a(SceneRoom)(
