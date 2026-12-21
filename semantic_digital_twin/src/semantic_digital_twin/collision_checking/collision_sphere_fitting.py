@@ -396,9 +396,9 @@ class BodySphereFitter:
         :return: The loss weights to fit spheres with.
         """
         if surface_share is None:
-            return options.focus.value
-        return SphereApproximationFocus.VOLUME.value.blend(
-            other=SphereApproximationFocus.SURFACE.value, other_share=surface_share
+            return options.focus
+        return SphereApproximationFocus.VOLUME.blend(
+            other=SphereApproximationFocus.SURFACE, other_share=surface_share
         )
 
     def create_fit(self, *, spheres: list[Sphere]) -> SphereFit:
