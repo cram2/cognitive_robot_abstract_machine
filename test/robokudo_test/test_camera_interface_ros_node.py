@@ -8,6 +8,15 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 import pytest
+from rclpy.exceptions import InvalidTopicNameException
+from rclpy.node import Node
+from robokudo.descriptors.camera_configs.config_hsr_handcam import HsrHandCameraConfig
+from robokudo.descriptors.camera_configs.config_kinect_robot import KinectCameraConfig
+from robokudo.descriptors.camera_configs.config_stereo import StereoCameraConfig
+from robokudo.io.rectified_depth_camera_interface import RectifiedDepthCameraInterface
+from robokudo.io.ros_camera_without_depth_interface import (
+    ROSCameraWithoutDepthInterface,
+)
 from robokudo.descriptors.camera_configs.components import TfComponent
 from robokudo.io import camera_interface
 from semantic_digital_twin.adapters.ros.node_registry import ROSNodeRegistry
@@ -72,3 +81,61 @@ def test_ros_camera_interface_raises_when_no_node_is_registered(
 ) -> None:
     with pytest.raises(ROSNodeNotRegisteredError):
         camera_interface.ROSCameraInterface(CameraConfigWithoutTF())
+
+
+# %% Camera subscription ownership
+
+
+@pytest.mark.parametrize(
+    ("interface_type", "configuration"),
+    [
+        (
+            camera_interface.KinectCameraInterface,
+            KinectCameraConfig(lookup_viewpoint=True),
+        ),
+        (ROSCameraWithoutDepthInterface, HsrHandCameraConfig()),
+        (RectifiedDepthCameraInterface, StereoCameraConfig()),
+        (RectifiedDepthCameraInterface, StereoCameraConfig(calibration_tolerance=0)),
+    ],
+)
+def test_close_releases_camera_and_tf_subscriptions(
+    *,
+    node: Node,
+    interface_type: type[camera_interface.ROSCameraInterface],
+    configuration: TfComponent,
+) -> None:
+    """
+    Closing a synchronized camera leaves the borrowed node's original subscriptions intact.
+    """
+    original_subscriptions = tuple(node.subscriptions)
+    camera = interface_type(camera_configuration=configuration)
+    camera.close()
+    assert tuple(node.subscriptions) == original_subscriptions
+
+
+@pytest.mark.parametrize(
+    ("interface_type", "configuration_type"),
+    [
+        (camera_interface.KinectCameraInterface, KinectCameraConfig),
+        (ROSCameraWithoutDepthInterface, HsrHandCameraConfig),
+        (RectifiedDepthCameraInterface, StereoCameraConfig),
+    ],
+)
+def test_failed_camera_startup_releases_tf_subscriptions(
+    *,
+    node: Node,
+    interface_type: type[camera_interface.ROSCameraInterface],
+    configuration_type: type[
+        KinectCameraConfig | HsrHandCameraConfig | StereoCameraConfig
+    ],
+) -> None:
+    """
+    A rejected calibration topic releases TF and all image subscriptions opened so far.
+    """
+    original_subscriptions = tuple(node.subscriptions)
+    configuration = configuration_type(
+        lookup_viewpoint=True, topic_camera_info="invalid topic"
+    )
+    with pytest.raises(InvalidTopicNameException):
+        interface_type(camera_configuration=configuration)
+    assert tuple(node.subscriptions) == original_subscriptions

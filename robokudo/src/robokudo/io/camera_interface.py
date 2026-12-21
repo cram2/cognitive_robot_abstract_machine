@@ -26,7 +26,7 @@ from __future__ import annotations
 import logging
 import math
 import struct
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from threading import Lock
 
@@ -86,7 +86,10 @@ from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
 from robokudo.utils.ros_frames import find_bodies_for_ros_frame, normalize_ros_frame_id
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     import numpy.typing as npt
+    from rclpy.qos import QoSProfile
 
     from robokudo.types.cv import ColorToDepthRatio
 
@@ -125,11 +128,27 @@ class CameraInterface(object):
         """
         Camera configuration object.
         """
+        self._cleanup = ExitStack()
+        """
+        Resources owned by this camera, released in reverse order of acquisition.
+        """
+
+    @contextmanager
+    def _camera_startup(self) -> Iterator[None]:
+        """
+        Release all registered resources if camera construction fails.
+
+        On success the camera retains ownership until :meth:`close`.
+        """
+        with self._cleanup as startup:
+            yield
+            self._cleanup = startup.pop_all()
 
     def close(self) -> None:
         """
-        Release resources this camera owns on shared or borrowed services.
+        Release the camera's resources once, leaving the borrowed ROS node intact.
         """
+        self._cleanup.close()
 
     def has_new_data(self) -> bool:
         """
@@ -486,10 +505,6 @@ class ROSCameraInterface(CameraInterface):
         """
         super().__init__(camera_configuration)
 
-        self._subscriptions = ExitStack()
-        """
-        ROS subscriptions owned by this camera on the borrowed node.
-        """
         self.node = node if node is not None else ROSNodeRegistry().get()
         """
         ROS node for communication with ROS.
@@ -532,25 +547,22 @@ class ROSCameraInterface(CameraInterface):
             """
             Looks the camera pose up in TF.
             """
+            self._cleanup.callback(self.tf_wrapper.stop)
 
-    def _subscribe(self, *, message_type: type, topic: str) -> Subscriber:
+    def _subscribe(
+        self, *, message_type: type, topic: str, qos_profile: QoSProfile | int = 10
+    ) -> Subscriber:
         """
         Subscribe on the borrowed ROS node for the lifetime of this camera.
 
         :param message_type: ROS message class published on the topic.
         :param topic: Camera stream to receive.
+        :param qos_profile: Stream QoS or history depth for the default policies.
         :return: Filter input for the camera synchronizer.
         """
-        subscriber = Subscriber(self.node, message_type, topic)
-        self._subscriptions.callback(self.node.destroy_subscription, subscriber.sub)
+        subscriber = Subscriber(self.node, message_type, topic, qos_profile=qos_profile)
+        self._cleanup.callback(self.node.destroy_subscription, subscriber.sub)
         return subscriber
-
-    def close(self) -> None:
-        """
-        Extend :meth:`CameraInterface.close` by releasing owned subscriptions.
-        """
-        self._subscriptions.close()
-        super().close()
 
     def has_new_data(self) -> bool:
         """
@@ -880,7 +892,7 @@ class KinectCameraInterface(ROSCameraInterface):
         """
         super().__init__(camera_configuration)
 
-        with self._subscriptions as startup:
+        with self._camera_startup():
             self.color_subscriber = self._subscribe(
                 message_type=CompressedImage
                 if self.compressed_color_configured()
@@ -915,17 +927,16 @@ class KinectCameraInterface(ROSCameraInterface):
                 slop=0.4,
             )
             synchronizer.registerCallback(self.callback)
-            self._subscriptions = startup.pop_all()
 
-        logger.info("Subscribed to: ")
-        logger.info(f"  {camera_configuration.topic_color}")
-        logger.info(f"  {camera_configuration.topic_depth}")
-        logger.info(f"  {camera_configuration.topic_camera_info}")
+            logger.info("Subscribed to: ")
+            logger.info(f"  {camera_configuration.topic_color}")
+            logger.info(f"  {camera_configuration.topic_depth}")
+            logger.info(f"  {camera_configuration.topic_camera_info}")
 
-        self.color_to_depth_ratio: ColorToDepthRatio | None = None
-        """
-        Ratio between color and depth image sizes.
-        """
+            self.color_to_depth_ratio: ColorToDepthRatio | None = None
+            """
+            Ratio between color and depth image sizes.
+            """
 
     def compressed_depth_configured(self) -> bool:
         """
