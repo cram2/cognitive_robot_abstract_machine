@@ -5,10 +5,12 @@ Tests of the failure reports of :mod:`robokudo.failure_report`.
 from __future__ import annotations
 
 # %% Imports
+import gc
 import importlib.util
 import inspect
 import json
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -50,6 +52,7 @@ from robokudo.descriptors.camera_configs.config_filereader_playback import (
 from robokudo.failure_report.failure_dump import (
     DumpEntry,
     ExceptionChaining,
+    FileNotDumped,
     ValueTooLargeToDump,
 )
 from robokudo.failure_report.failure_record import FailureOrigin, FailureRecord
@@ -1327,6 +1330,71 @@ def test_dump_describes_an_array_beyond_the_maximum_dump_size_without_pickling_i
         byte_count=array.nbytes,
     )
     assert variables["held_value"] == behaviour.held_value
+
+
+def test_dump_describes_a_file_open_for_writing_without_reopening_it(
+    reporter: FailureReporter, tmp_path: Path
+) -> None:
+    Blackboard().set(BBIdentifier.FAILURE_REPORTER, reporter)
+    file_path = tmp_path / "written_by_the_failing_frame.txt"
+    file_path.write_text("written before the failure")
+    with file_path.open("a") as open_file:
+        behaviour = RaisesHoldingTwoValues(other_value=open_file)
+
+        behaviour.update()
+        reporter.wait_until_reports_written()
+
+        [archive_path] = reporter.report_directory.iterdir()
+        variables = variables_of_the_failing_frame(
+            archive_path=archive_path, directory=tmp_path / "report"
+        )
+        assert variables["other_value"] == FileNotDumped(
+            type_name=f"{type(open_file).__module__}.{type(open_file).__qualname__}",
+            representation=repr(open_file),
+        )
+    assert file_path.read_text() == "written before the failure"
+
+
+def test_dump_describes_a_method_of_an_open_file_without_reopening_the_file(
+    reporter: FailureReporter, tmp_path: Path
+) -> None:
+    Blackboard().set(BBIdentifier.FAILURE_REPORTER, reporter)
+    with (tmp_path / "written_through_a_method.txt").open("w") as open_file:
+        behaviour = RaisesHoldingTwoValues(other_value=open_file.write)
+
+        behaviour.update()
+        reporter.wait_until_reports_written()
+
+        [archive_path] = reporter.report_directory.iterdir()
+        variables = variables_of_the_failing_frame(
+            archive_path=archive_path, directory=tmp_path / "report"
+        )
+        assert variables["other_value"] == FileNotDumped(
+            type_name=f"{type(open_file.write).__module__}."
+            f"{type(open_file.write).__qualname__}",
+            representation=repr(behaviour.other_value),
+        )
+
+
+def test_loading_a_dump_holding_a_file_on_a_descriptor_leaves_the_descriptor_open(
+    reporter: FailureReporter, tmp_path: Path
+) -> None:
+    Blackboard().set(BBIdentifier.FAILURE_REPORTER, reporter)
+    file_path = tmp_path / "opened_by_descriptor.txt"
+    descriptor = os.open(file_path, os.O_CREAT | os.O_WRONLY)
+    with open(descriptor, "w", closefd=False) as open_file:
+        behaviour = RaisesHoldingTwoValues(other_value=open_file)
+        behaviour.update()
+        reporter.wait_until_reports_written()
+    [archive_path] = reporter.report_directory.iterdir()
+
+    variables_of_the_failing_frame(
+        archive_path=archive_path, directory=tmp_path / "report"
+    )
+    gc.collect()
+
+    assert os.fstat(descriptor).st_ino == file_path.stat().st_ino
+    os.close(descriptor)
 
 
 def test_archive_size_estimate_is_not_exceeded_by_the_archive(

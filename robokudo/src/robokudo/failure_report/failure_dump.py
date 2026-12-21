@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import partial
 from pathlib import Path
-from types import NoneType
+from types import BuiltinMethodType, NoneType
 
 import dill
 import numpy as np
@@ -24,6 +24,7 @@ from pydumpling.snapshot import SNAPSHOT_FORMAT_VERSION, SnapshotContext
 from typing_extensions import Any
 
 from krrood.patterns.called_positionally import called_positionally
+from krrood.patterns.classproperty import classproperty
 from robokudo.failure_report.exceptions import (
     DumpBudgetExceeded,
     FailedToPickleBefore,
@@ -57,6 +58,24 @@ class ValueTooLargeToDump:
     byte_count: int
     """
     How many bytes the elements of the array take.
+    """
+
+
+@dataclass(kw_only=True)
+class FileNotDumped:
+    """
+    Stands in, in a failure dump, for a file object or a method of one, so that loading
+    the dump opens, truncates or closes no file of the process loading it.
+    """
+
+    type_name: str
+    """
+    The qualified name of the type of the file object or method.
+    """
+
+    representation: str
+    """
+    The :func:`repr` of the file object or method, naming the file object.
     """
 
 
@@ -121,8 +140,9 @@ class BoundedBuffer(io.BytesIO):
 @dataclass(eq=False, kw_only=True)
 class BoundedPickler(dill.Pickler):
     """
-    Pickles into a :class:`BoundedBuffer`, describing every array that does not fit into
-    what is left of it as a :class:`ValueTooLargeToDump` without pickling it.
+    Pickles into a :class:`BoundedBuffer`, describing every file object and method of
+    one as a :class:`FileNotDumped` and every array that does not fit into what is left of the
+    buffer as a :class:`ValueTooLargeToDump`, without pickling either.
     """
 
     buffer: BoundedBuffer
@@ -162,12 +182,38 @@ class BoundedPickler(dill.Pickler):
         super().save(obj, save_persistent_id)
         self.values_being_saved.pop()
 
+    @classproperty
+    def file_types(cls) -> tuple[type, ...]:
+        """
+        The types of the file objects on a file of the operating system, which a dump
+        describes as a :class:`FileNotDumped` instead of pickling them.
+        """
+        return (
+            io.FileIO,
+            io.BufferedReader,
+            io.BufferedWriter,
+            io.BufferedRandom,
+            io.BufferedRWPair,
+            io.TextIOWrapper,
+        )
+
     @called_positionally
     def reducer_override(self, obj: Any) -> Any:
         """
-        :return: How to pickle ``obj`` in place of itself, if it is an array too large
-            for :attr:`buffer`; :data:`NotImplemented` otherwise.
+        :return: How to pickle ``obj`` in place of itself, if it is a file object, a
+            method of one, or an array too large for :attr:`buffer`;
+            :data:`NotImplemented` otherwise.
         """
+        is_method_of_a_file = isinstance(obj, BuiltinMethodType) and isinstance(
+            obj.__self__, self.file_types
+        )
+        if isinstance(obj, self.file_types) or is_method_of_a_file:
+            description = partial(
+                FileNotDumped,
+                type_name=f"{type(obj).__module__}.{type(obj).__qualname__}",
+                representation=repr(obj),
+            )
+            return description, ()
         torch = sys.modules.get("torch")
         is_array = isinstance(obj, np.ndarray) or (
             torch is not None and isinstance(obj, torch.Tensor)
