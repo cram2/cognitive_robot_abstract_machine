@@ -385,10 +385,10 @@ class ResidualPenalty:
 
 
 @dataclass(kw_only=True)
-class NearestSphere:
+class NearestSphereDistances:
     """
-    The sphere nearest to each of a set of points, blended with the spheres nearly as
-    near when the loss is smoothed.
+    How far each of a set of points is from the spheres and from its nearest sphere,
+    which is blended with the spheres nearly as near when the loss is smoothed.
     """
 
     offsets_from_centers: npt.NDArray[np.float64]
@@ -429,7 +429,7 @@ class NearestSphere:
             zero, the distance is a soft minimum and the shares its softmax weights.
         :param squared_distance_offset: See
             :attr:`SphereApproximationLoss.squared_distance_offset`.
-        :return: The nearest sphere of every point.
+        :return: The distances of every point to the spheres.
         """
         offsets = points[:, None, :] - sphere_set.centers[None, :, :]
         distances_to_centers = np.sqrt(
@@ -526,7 +526,7 @@ class SphereApproximationLoss:
         :return: The weighted mean distance by which the interior samples lie outside
             every sphere.
         """
-        interior = NearestSphere.from_points(
+        interior = NearestSphereDistances.from_points(
             points=self.samples.interior_points,
             sphere_set=sphere_set,
             smoothing=self.smoothing,
@@ -547,7 +547,7 @@ class SphereApproximationLoss:
             spheres, of their distance to their nearest sphere, and of the squared
             distance from their tangent plane to the surface of that sphere.
         """
-        surface = NearestSphere.from_points(
+        surface = NearestSphereDistances.from_points(
             points=self.samples.surface_points,
             sphere_set=sphere_set,
             smoothing=self.smoothing,

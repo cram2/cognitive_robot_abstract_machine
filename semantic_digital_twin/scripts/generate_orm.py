@@ -41,7 +41,7 @@ from semantic_digital_twin.spatial_computations.raytracer import RayTracer
 from semantic_digital_twin.spatial_computations.sphere_approximation import (
     SphereApproximationLossTerm,
     MeshSamples,
-    NearestSphere,
+    NearestSphereDistances,
     SphereApproximation,
     SphereApproximationFocus,
     SphereApproximationLoss,
@@ -70,7 +70,7 @@ ignore_classes = {
     MeshFileStorage,
     SphereApproximationLossTerm,
     MeshSamples,
-    NearestSphere,
+    NearestSphereDistances,
     SphereApproximation,
     SphereApproximationFocus,
     SphereApproximationLoss,
