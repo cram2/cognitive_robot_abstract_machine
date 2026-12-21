@@ -27,7 +27,7 @@ from krrood.probabilistic_models.learning.structure.learn_probabilistic_sententi
     ProbabilisticSententialDecisionDiagram,
     Split,
 )
-from krrood.probabilistic_models.learning.structure.strudel.strudel import (
+from krrood.probabilistic_models.learning.structure.structured_deterministic_circuit import (
     DistinctStates,
 )
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
@@ -108,12 +108,9 @@ def initial_diagram(
     """
     :return: The fully factorized diagram over the variable tree of the training rows.
     """
-    return learn.initial_diagram(
-        variable_tree=learn.variable_tree_induction.variable_tree(
-            variables=training.variables,
-            mutual_information=learn.mutual_information.estimate(
-                variables=training.variables, data=training.data
-            ),
+    return learn.initial_structure(
+        starting_point=learn.starting_point(
+            variables=training.variables, data=training.data
         ),
         variable_states=learn.variable_states_of_training_rows(
             variables=training.variables, data=training.data

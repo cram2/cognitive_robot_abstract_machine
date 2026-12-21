@@ -7,7 +7,6 @@ log-likelihood and size an operation makes before it is executed.
 from __future__ import annotations
 
 # %% imports
-import math
 from abc import ABC, abstractmethod
 from collections import Counter
 from dataclasses import dataclass, field
@@ -22,11 +21,13 @@ from krrood.probabilistic_models.learning.structure.region_graph.region_graph im
 from krrood.probabilistic_models.learning.structure.region_graph.variable_tree import (
     VariableTree,
 )
-from krrood.probabilistic_models.learning.structure.strudel.strudel import (
+from krrood.probabilistic_models.learning.structure.structured_deterministic_circuit import (
+    ChildCounts,
     DistinctStates,
     Flows,
     StructuredDeterministicCircuit,
     SumEdge,
+    TopDownRowRouting,
 )
 from krrood.probabilistic_models.learning.structure.variable_states import (
     VariableStates,
@@ -58,56 +59,7 @@ class StateAssignment:
     """
 
 
-# %% counts of rows
-
-
-@dataclass(kw_only=True)
-class ChildCounts:
-    """
-    The number of training rows a sum unit sends to each of its children, every distinct
-    row counted as often as it occurs.
-    """
-
-    number_of_rows: list[int]
-    """
-    The number of rows of every child, in the order of the children.
-    """
-
-    @property
-    def total(self) -> int:
-        """
-        :return: The number of rows entering the sum unit.
-        """
-        return sum(self.number_of_rows)
-
-    def __add__(self, other: ChildCounts) -> ChildCounts:
-        """
-        :param other: The counts of further rows over the same children.
-        :return: The counts of the rows of both.
-        """
-        return ChildCounts(
-            number_of_rows=[
-                first + second
-                for first, second in zip(self.number_of_rows, other.number_of_rows)
-            ]
-        )
-
-    def log_likelihood(self, *, pseudocount: float) -> float:
-        """
-        :param pseudocount: The count added to every edge when the weights are
-            estimated.
-        :return: The summed log-likelihood contribution of the rows at the sum unit, by
-            the weights the counts give with the pseudocount added.
-        """
-        total = self.total
-        if total == 0:
-            return 0.0
-        log_total = math.log(total + pseudocount * len(self.number_of_rows))
-        return sum(
-            count * (math.log(count + pseudocount) - log_total)
-            for count in self.number_of_rows
-            if count
-        )
+# %% counts of copied units
 
 
 @dataclass(kw_only=True)
@@ -214,23 +166,11 @@ class PlannedCopy:
         :return: The rows that this copy and every copy below it route to their
             children.
         """
-        rows_entering: dict[PlannedCopy, list[npt.NDArray[np.int64]]] = {self: [rows]}
-        result = RoutedRows()
-        for copy in self.planned_copies():
-            parts = rows_entering.pop(copy)
-            entering = parts[0] if len(parts) == 1 else np.sort(np.concatenate(parts))
-            rows_of_children = []
-            for child in copy.children:
-                child_rows = flows.rows_through(
-                    edge=SumEdge(sum_unit=copy.original, child=child.original),
-                    rows=entering,
-                )
-                rows_of_children.append(child_rows)
-                for factor in child.factors:
-                    if isinstance(factor, PlannedCopy):
-                        rows_entering.setdefault(factor, []).append(child_rows)
-            result.rows_of_children[copy] = rows_of_children
-        return result
+        return RoutedRows(
+            rows_of_children=PlannedCopyRowRouting(flows=flows).routed_rows(
+                root=self, rows=rows
+            )
+        )
 
     def routed_counts(
         self, *, rows: npt.NDArray[np.int64], flows: Flows
@@ -255,6 +195,37 @@ class PlannedCopy:
                 ).rows_of_children.items()
             }
         )
+
+
+@dataclass(kw_only=True)
+class PlannedCopyRowRouting(TopDownRowRouting[PlannedCopy]):
+    """
+    Routes rows through planned copies as the units they copy route them.
+    """
+
+    flows: Flows
+    """
+    The flows of the rows through the diagram.
+    """
+
+    def nodes_top_down(self, *, root: PlannedCopy) -> list[PlannedCopy]:
+        return root.planned_copies()
+
+    def rows_of_children(
+        self, *, node: PlannedCopy, rows: npt.NDArray[np.int64]
+    ) -> list[npt.NDArray[np.int64]]:
+        return [
+            self.flows.rows_through(
+                edge=SumEdge(sum_unit=node.original, child=child.original), rows=rows
+            )
+            for child in node.children
+        ]
+
+    def receivers(self, *, node: PlannedCopy) -> list[list[PlannedCopy]]:
+        return [
+            [factor for factor in child.factors if isinstance(factor, PlannedCopy)]
+            for child in node.children
+        ]
 
 
 @dataclass(kw_only=True)
@@ -452,9 +423,7 @@ class SimulatedCopies:
         :return: The rows flowing to every child of it and their log-likelihood.
         """
         if original not in self.counts_of_originals:
-            child_counts = self.diagram.counts_of_children(
-                sum_unit=original, flows=self.flows
-            )
+            child_counts = self.flows.child_counts(sum_unit=original)
             self.counts_of_originals[original] = CopiedUnitCounts(
                 child_counts=child_counts,
                 log_likelihood=child_counts.log_likelihood(
@@ -801,22 +770,6 @@ class ProbabilisticSententialDecisionDiagram:
             )
             == 1
             for column in support.scope
-        )
-
-    # %% parameters
-
-    @staticmethod
-    def counts_of_children(*, sum_unit: SumUnit, flows: Flows) -> ChildCounts:
-        """
-        :param sum_unit: A sum unit.
-        :param flows: The flows of the training rows.
-        :return: The number of rows flowing to every child.
-        """
-        return ChildCounts(
-            number_of_rows=[
-                flows.counts_of_edges[SumEdge(sum_unit=sum_unit, child=child)]
-                for child in sum_unit.subcircuits
-            ]
         )
 
     # %% copies
@@ -1184,7 +1137,7 @@ class Split(Operation):
             counts_of_new_elements.append(int(states.row_counts.take(state_rows).sum()))
             for factor in planned.factors():
                 simulated.add(planned=factor, rows=state_rows)
-        old_counts = diagram.counts_of_children(sum_unit=decision_node, flows=flows)
+        old_counts = flows.child_counts(sum_unit=decision_node)
         position = decision_node.subcircuits.index(element)
         new_counts = ChildCounts(
             number_of_rows=old_counts.number_of_rows[:position]

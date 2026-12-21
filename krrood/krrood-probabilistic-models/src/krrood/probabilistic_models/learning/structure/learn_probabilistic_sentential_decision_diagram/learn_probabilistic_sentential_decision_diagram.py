@@ -17,14 +17,11 @@ import numpy as np
 import numpy.typing as npt
 from sortedcontainers import SortedSet
 
-from krrood.probabilistic_models.adapters.circuit_representations import (
-    CircuitRepresentations,
-)
-from krrood.probabilistic_models.learning.structure.exceptions import (
-    NoRowsToFitError,
+from krrood.probabilistic_models.learning.structure.greedy_structure_search import (
+    GreedyStructureSearch,
+    SearchHistory,
 )
 from krrood.probabilistic_models.learning.structure.learn_probabilistic_sentential_decision_diagram.probabilistic_sentential_decision_diagram import (
-    ChildCounts,
     Clone,
     CloneSimulation,
     Operation,
@@ -35,28 +32,22 @@ from krrood.probabilistic_models.learning.structure.learn_probabilistic_sententi
 from krrood.probabilistic_models.learning.structure.learn_probabilistic_sentential_decision_diagram.variable_tree_induction import (
     BottomUpVariableTreeInduction,
 )
-from krrood.probabilistic_models.learning.structure.mutual_information import (
-    BinnedMutualInformation,
-    MutualInformationEstimator,
-)
 from krrood.probabilistic_models.learning.structure.region_graph.variable_tree import (
     VariableTree,
 )
-from krrood.probabilistic_models.learning.structure.strudel.strudel import (
+from krrood.probabilistic_models.learning.structure.structured_deterministic_circuit import (
+    ChildCounts,
     DistinctStates,
     Flows,
+    StructuredDeterministicCircuit,
     SumEdge,
 )
 from krrood.probabilistic_models.learning.structure.variable_states import (
-    StateDiscretization,
     VariableStates,
 )
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProductUnit,
     SumUnit,
-)
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
-    LayeredProbabilisticCircuit,
 )
 
 
@@ -180,9 +171,7 @@ class OperationQueue:
                 continue
             signatures[index] = DecisionNodeSignature(
                 children=tuple(child.index for child in unit.subcircuits),
-                counts_of_children=diagram.counts_of_children(
-                    sum_unit=unit, flows=flows
-                ),
+                counts_of_children=flows.child_counts(sum_unit=unit),
                 parents=tuple(sorted(parent.index for parent in unit.parents)),
             )
         simulated = {}
@@ -283,8 +272,7 @@ class OperationQueue:
         parents = sorted(parent.index for parent in decision_node.parents)
         if (
             len(parents) < 2
-            or diagram.counts_of_children(sum_unit=decision_node, flows=flows).total
-            == 0
+            or flows.child_counts(sum_unit=decision_node).total == 0
             or diagram.is_fixed(unit=decision_node)
         ):
             return None
@@ -400,51 +388,11 @@ class OperationQueue:
 
 
 @dataclass(kw_only=True)
-class SearchHistory:
-    """
-    The operations of a search and the validation log-likelihoods they led to.
-    """
-
-    operations: list[Operation] = field(default_factory=list)
-    """
-    The operations made, in order.
-    """
-
-    mean_validation_log_likelihoods: list[float] = field(default_factory=list)
-    """
-    The mean log-likelihood of the validation rows before the first operation and after
-    every operation.
-    """
-
-    def best_operations(self) -> list[Operation]:
-        """
-        :return: The operations up to the one after which the validation log-likelihood
-            was highest, none if it was highest before the first.
-        """
-        return self.operations[: int(np.argmax(self.mean_validation_log_likelihoods))]
-
-
-@dataclass(kw_only=True)
-class ProbabilisticSententialDecisionDiagramRun:
-    """
-    The circuit LearnPSDD learned and the validation log-likelihoods of its search.
-    """
-
-    circuit: LayeredProbabilisticCircuit
-    """
-    The circuit after the operation with the highest validation log-likelihood, numpy
-    parameters.
-    """
-
-    mean_validation_log_likelihoods: list[float]
-    """
-    The mean log-likelihood of the validation rows before the first operation and after
-    every operation of the search.
-    """
-
-
-@dataclass(kw_only=True)
-class LearnProbabilisticSententialDecisionDiagram(StateDiscretization):
+class LearnProbabilisticSententialDecisionDiagram(
+    GreedyStructureSearch[
+        VariableTree, ProbabilisticSententialDecisionDiagram, Operation
+    ]
+):
     """
     Learns a probabilistic sentential decision diagram :cite:`liang2017learning`: the
     fully factorized distribution over a variable tree induced bottom up, grown greedily
@@ -452,23 +400,11 @@ class LearnProbabilisticSententialDecisionDiagram(StateDiscretization):
     added.
     """
 
-    mutual_information: MutualInformationEstimator = field(
-        default_factory=BinnedMutualInformation
-    )
-    """
-    The estimator of the mutual information the variable tree is induced from.
-    """
-
     variable_tree_induction: BottomUpVariableTreeInduction = field(
         default_factory=BottomUpVariableTreeInduction
     )
     """
     The induction of the variable tree.
-    """
-
-    pseudocount: float = 1.0
-    """
-    The count added to every edge of a sum unit when its weights are estimated.
     """
 
     copy_depth: int = 3
@@ -492,119 +428,43 @@ class LearnProbabilisticSententialDecisionDiagram(StateDiscretization):
     The most operations the search makes, no limit if ``None``.
     """
 
-    maximum_units: int = 150_000
-    """
-    The size of the circuit at which the search stops.
-    """
-
-    maximum_duration: timedelta | None = None
-    """
-    The time after which the search makes no further operation, no limit if ``None``.
-    """
-
-    def learn(
-        self,
-        *,
-        variables: SortedSet,
-        data: npt.NDArray[np.float64],
-        validation_data: npt.NDArray[np.float64],
-    ) -> ProbabilisticSententialDecisionDiagramRun:
-        """
-        :param variables: The symbolic and continuous variables, one per column of the
-            rows.
-        :param data: The training rows, encoded as the circuits read them.
-        :param validation_data: The validation rows, encoded the same way.
-        :return: The circuit with the best validation log-likelihood of the search.
-        :raises UnsupportedStructureVariableError: If a variable is neither symbolic nor
-            continuous.
-        :raises NoRowsToFitError: If the training or validation rows are empty.
-        """
-        if len(data) == 0 or len(validation_data) == 0:
-            raise NoRowsToFitError()
-        variable_states = self.variable_states_of_training_rows(
-            variables=variables, data=data
-        )
-        states = DistinctStates.from_states(
-            states=self.states_of_rows(variable_states=variable_states, data=data)
-        )
-        validation_states = DistinctStates.from_states(
-            states=self.states_of_rows(
-                variable_states=variable_states, data=validation_data
-            )
-        )
-        variable_tree = self.variable_tree_induction.variable_tree(
+    def starting_point(
+        self, *, variables: SortedSet, data: npt.NDArray[np.float64]
+    ) -> VariableTree:
+        return self.variable_tree_induction.variable_tree(
             variables=variables,
             mutual_information=self.mutual_information.estimate(
                 variables=variables, data=data
             ),
         )
-        history = SearchHistory()
-        searched = self.searched_diagram(
-            variable_tree=variable_tree,
-            variable_states=variable_states,
-            states=states,
-            validation_states=validation_states,
-            history=history,
-        )
-        best_operations = history.best_operations()
-        if len(best_operations) != len(history.operations):
-            searched = self.replayed_search(
-                variable_tree=variable_tree,
-                variable_states=variable_states,
-                states=states,
-                operations=best_operations,
-            )
-        return ProbabilisticSententialDecisionDiagramRun(
-            circuit=CircuitRepresentations().convert(
-                circuit=searched.structure.circuit,
-                representation=LayeredProbabilisticCircuit,
-            ),
-            mean_validation_log_likelihoods=history.mean_validation_log_likelihoods,
-        )
 
-    def initial_diagram(
-        self, *, variable_tree: VariableTree, variable_states: list[VariableStates]
+    def initial_structure(
+        self, *, starting_point: VariableTree, variable_states: list[VariableStates]
     ) -> ProbabilisticSententialDecisionDiagram:
-        """
-        :param variable_tree: The variable tree.
-        :param variable_states: The states of every variable, one per column.
-        :return: The fully factorized diagram over the variable tree.
-        """
         return ProbabilisticSententialDecisionDiagram.from_variable_tree(
-            variable_tree=variable_tree,
+            variable_tree=starting_point,
             variable_states=variable_states,
             copy_depth=self.copy_depth,
             pseudocount=self.pseudocount,
         )
 
-    def searched_diagram(
+    def search(
         self,
         *,
-        variable_tree: VariableTree,
-        variable_states: list[VariableStates],
+        structure: ProbabilisticSententialDecisionDiagram,
         states: DistinctStates,
         validation_states: DistinctStates,
-        history: SearchHistory,
-    ) -> ProbabilisticSententialDecisionDiagram:
+        history: SearchHistory[Operation],
+    ) -> None:
         """
-        :param variable_tree: The variable tree the search starts from.
-        :param variable_states: The states of every variable, one per column.
-        :param states: The distinct training rows.
-        :param validation_states: The distinct validation rows.
-        :param history: Extended by every operation and the validation log-likelihood
-            before the first operation and after every operation.
-        :return: The diagram after the last operation, when the validation
-            log-likelihood stagnated, no operation gains, the circuit reached
-            :attr:`maximum_units`, :attr:`maximum_duration` passed or the operations
-            reached :attr:`maximum_operations`.
+        Apply the best gaining operation until the validation log-likelihood stagnates,
+        no operation gains, the search reached its limits or the operations reached
+        :attr:`maximum_operations`; see :meth:`GreedyStructureSearch.search`.
         """
         start = time.perf_counter()
-        result = self.initial_diagram(
-            variable_tree=variable_tree, variable_states=variable_states
-        )
         scores = history.mean_validation_log_likelihoods
-        flows = result.structure.fit(states=states, pseudocount=self.pseudocount)
-        validation_flows = result.structure.flows(states=validation_states)
+        flows = structure.structure.fit(states=states, pseudocount=self.pseudocount)
+        validation_flows = structure.structure.flows(states=validation_states)
         scores.append(
             validation_flows.log_likelihood() / validation_states.number_of_rows
         )
@@ -616,20 +476,25 @@ class LearnProbabilisticSententialDecisionDiagram(StateDiscretization):
                 else start + self.maximum_duration.total_seconds()
             ),
         )
-        while not self.is_finished(
-            diagram=result,
-            operations=history.operations,
-            elapsed=timedelta(seconds=time.perf_counter() - start),
+        while not (
+            (
+                self.maximum_operations is not None
+                and len(history.operations) >= self.maximum_operations
+            )
+            or self.has_reached_limits(
+                structure=structure,
+                elapsed=timedelta(seconds=time.perf_counter() - start),
+            )
         ):
-            queue.update(diagram=result, flows=flows, states=states)
+            queue.update(diagram=structure, flows=flows, states=states)
             best = queue.best_gaining_candidate(
-                diagram=result, flows=flows, states=states
+                diagram=structure, flows=flows, states=states
             )
             if best is None:
                 break
-            best.operation.execute(diagram=result, flows=(flows, validation_flows))
+            best.operation.execute(diagram=structure, flows=(flows, validation_flows))
             history.operations.append(best.operation)
-            result.structure.estimate_parameters(
+            structure.structure.estimate_parameters(
                 flows=flows, pseudocount=self.pseudocount
             )
             scores.append(
@@ -638,50 +503,16 @@ class LearnProbabilisticSententialDecisionDiagram(StateDiscretization):
             change = (scores[-1] - scores[-2]) * validation_states.number_of_rows
             if abs(change) <= self.validation_tolerance:
                 break
-        return result
 
-    def is_finished(
+    def replay(
         self,
         *,
-        diagram: ProbabilisticSententialDecisionDiagram,
-        operations: list[Operation],
-        elapsed: timedelta,
-    ) -> bool:
-        """
-        :param diagram: The diagram searched.
-        :param operations: The operations made so far.
-        :param elapsed: The time the search has taken so far.
-        :return: Whether the search has reached one of its limits.
-        """
-        return (
-            (
-                self.maximum_operations is not None
-                and len(operations) >= self.maximum_operations
-            )
-            or len(diagram.structure.circuit.graph) >= self.maximum_units
-            or (self.maximum_duration is not None and elapsed >= self.maximum_duration)
-        )
+        operation: Operation,
+        structure: ProbabilisticSententialDecisionDiagram,
+    ) -> None:
+        operation.execute(diagram=structure)
 
-    def replayed_search(
-        self,
-        *,
-        variable_tree: VariableTree,
-        variable_states: list[VariableStates],
-        states: DistinctStates,
-        operations: list[Operation],
-    ) -> ProbabilisticSententialDecisionDiagram:
-        """
-        :param variable_tree: The variable tree the search started from.
-        :param variable_states: The states of every variable, one per column.
-        :param states: The distinct training rows.
-        :param operations: The first operations of the search, in order.
-        :return: The diagram of the search after those operations, its parameters
-            estimated from the training rows.
-        """
-        result = self.initial_diagram(
-            variable_tree=variable_tree, variable_states=variable_states
-        )
-        for operation in operations:
-            operation.execute(diagram=result)
-        result.structure.fit(states=states, pseudocount=self.pseudocount)
-        return result
+    def deterministic_circuit(
+        self, *, structure: ProbabilisticSententialDecisionDiagram
+    ) -> StructuredDeterministicCircuit:
+        return structure.structure
