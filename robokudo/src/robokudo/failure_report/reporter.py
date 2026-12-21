@@ -25,6 +25,10 @@ from robokudo.defs import LOGGING_IDENTIFIER_MAIN_EXECUTABLE
 from robokudo.failure_report.failure_record import FailureOrigin, FailureRecord
 from robokudo.failure_report.recent_history import RecentFrames, RecentLogLines
 from robokudo.failure_report.report import FailureReport
+from robokudo.failure_report.report_database import (
+    FailureReportDatabase,
+    WrittenFailureReport,
+)
 from robokudo.failure_report.run_environment import AnnotatorParameters
 from robokudo.pipeline import Pipeline
 
@@ -143,6 +147,11 @@ class FailureReporter:
     failure_capacity: int = 20
     """
     How many recent failures are kept and written into a report.
+    """
+
+    report_database: FailureReportDatabase | None = None
+    """
+    The database every written report is added to; None to add them to none.
     """
 
     recent_frames: RecentFrames = field(default_factory=RecentFrames)
@@ -339,14 +348,23 @@ class FailureReporter:
         self, *, report: FailureReport, archive_path: Path
     ) -> Path:
         """
-        Write ``report`` as the archive ``archive_path``, making its directory if needed.
+        Write ``report`` as the archive ``archive_path``, making its directory if needed,
+        and add it to :attr:`report_database`, if there is one.
 
         :return: ``archive_path``.
         """
         archive_path.parent.mkdir(parents=True, exist_ok=True)
-        report.write_archive(
+        environment = report.write_archive(
             archive_path=archive_path, maximum_dump_size=self.maximum_dump_size
         )
+        if self.report_database is not None:
+            self.report_database.add_report(
+                report=WrittenFailureReport(
+                    archive_path=archive_path,
+                    environment=environment,
+                    failures=report.failures,
+                )
+            )
         logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE).warning(
             f"Wrote a failure report to {archive_path}"
         )

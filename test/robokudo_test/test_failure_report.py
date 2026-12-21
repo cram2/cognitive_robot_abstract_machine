@@ -24,6 +24,8 @@ from types import ModuleType, SimpleNamespace
 import numpy as np
 import pydumpling
 import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 from py_trees.behaviours import Success
 from py_trees.blackboard import Blackboard
 from py_trees.display import unicode_tree
@@ -59,6 +61,10 @@ from robokudo.failure_report.failure_record import FailureOrigin, FailureRecord
 from robokudo.failure_report.recent_history import RecentFrames, RecentLogLines
 from robokudo.failure_report.report import FailureReport, FailureReportEntry
 from robokudo.failure_report.reporter import FailureReporter, ReportDirectoryProblem
+from robokudo.failure_report.report_database import (
+    FailureReportDatabase,
+    WrittenFailureReport,
+)
 from robokudo.failure_report.run_environment import (
     AnnotatorParameters,
     RunEnvironment,
@@ -207,6 +213,31 @@ def blocked_report_directory(tmp_path: Path) -> Path:
     file_in_the_way = tmp_path / "file_in_the_way"
     file_in_the_way.write_text("")
     return file_in_the_way / "reports"
+
+
+@pytest.fixture
+def report_database(tmp_path: Path) -> FailureReportDatabase:
+    """
+    A failure report database in a temporary SQLite file.
+    """
+    return FailureReportDatabase(
+        address=f"sqlite:///{tmp_path / 'failure_reports.sqlite'}"
+    )
+
+
+def stored_written_reports(
+    *, database: FailureReportDatabase
+) -> list[WrittenFailureReport]:
+    """
+    :return: The written reports ``database`` holds, loaded back.
+    """
+    from robokudo.orm.ormatic_interface import WrittenFailureReportDAO
+
+    with Session(database.engine) as session:
+        return [
+            row.from_data_access_object()
+            for row in session.scalars(select(WrittenFailureReportDAO))
+        ]
 
 
 def extracted_report(*, archive_path: Path, directory: Path) -> Path:
@@ -968,6 +999,91 @@ def test_report_holds_the_status_of_every_behaviour_of_the_tree(
     assert (report / FailureReportEntry.BEHAVIOUR_TREE).read_text() == unicode_tree(
         root=reporter.tree, show_status=True
     )
+
+
+# %% Report database
+
+
+def test_written_report_is_added_to_the_report_database(
+    reporter: FailureReporter, report_database: FailureReportDatabase
+) -> None:
+    reporter.report_database = report_database
+
+    archive_path = reporter.record_failure(
+        exception=raised_failure(RaisesHoldingAValue())
+    )
+    reporter.wait_until_reports_written()
+
+    [stored_report] = stored_written_reports(database=report_database)
+    assert stored_report.archive_path == archive_path
+    assert stored_report.failures == list(reporter.recent_failures)
+    assert stored_report.environment.analysis_engine_name == (
+        reporter.analysis_engine_name
+    )
+
+
+def test_report_database_finds_failures_by_their_exception_type(
+    report_database: FailureReportDatabase, tmp_path: Path
+) -> None:
+    from robokudo.orm.ormatic_interface import FailureOriginDAO, FailureRecordDAO
+
+    with pytest.raises(ValueError) as raised:
+        int("not a number")
+    perception_failure = FailureRecord.from_exception(
+        exception=raised_failure(RaisesHoldingAValue())
+    )
+    value_failure = FailureRecord.from_exception(exception=raised.value)
+    environment = RunEnvironment.from_analysis_engine(
+        analysis_engine_name="FailureReportTest", annotator_parameters=[]
+    )
+    for archive_name, failure in (
+        ("perception.zip", perception_failure),
+        ("value.zip", value_failure),
+    ):
+        report_database.add_report(
+            report=WrittenFailureReport(
+                archive_path=tmp_path / archive_name,
+                environment=environment,
+                failures=[failure],
+            )
+        )
+
+    with Session(report_database.engine) as session:
+        found = [
+            row.from_data_access_object()
+            for row in session.scalars(
+                select(FailureRecordDAO)
+                .join(FailureRecordDAO.origin)
+                .where(
+                    FailureOriginDAO.exception_type
+                    == value_failure.origin.exception_type
+                )
+            )
+        ]
+
+    assert found == [value_failure]
+
+
+def test_robokudo_adds_its_failure_reports_to_the_report_database(
+    node: Node, tmp_path: Path
+) -> None:
+    behaviour = RaisesOnceThenFails()
+    robokudo = robokudo_of_its_own(node, EngineRunningABehaviour(behaviour=behaviour))
+    robokudo.reports_failures = True
+    robokudo.failure_report_database_address = (
+        f"sqlite:///{tmp_path / 'failure_reports.sqlite'}"
+    )
+    robokudo.start(include_gui=False)
+    robokudo.failure_reporter.report_directory = tmp_path / "reports"
+
+    robokudo.run()
+    report_database = robokudo.failure_reporter.report_database
+    robokudo.close()
+
+    [stored_report] = stored_written_reports(database=report_database)
+    assert [failure.failing_behaviour for failure in stored_report.failures] == [
+        behaviour.name
+    ]
 
 
 # %% Reporting from RoboKudo

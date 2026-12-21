@@ -35,6 +35,7 @@ dependencies = [
     "setuptools",
     "cramph>=26.11.0",
     "krrood-core>=26.11.0",
+    "krrood-ormatic>=26.11.0",
     "krrood-serialization>=26.11.0",
     "semantic_digital_twin>=26.11.0",
     "krrood_spatial_math[casadi]>=26.11.0",
@@ -45,6 +46,7 @@ dependencies = [
     "trimesh",
     "pydumpling>=0.2.0",
     "dill>=0.4.1,<1",
+    "sqlalchemy",
 ]
 
 [project.urls]

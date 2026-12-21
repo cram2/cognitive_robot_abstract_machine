@@ -42,6 +42,7 @@ from robokudo.exceptions import (
     RoboKudoAlreadyRunningError,
 )
 from robokudo.failure_report.recent_history import RecentLogLines
+from robokudo.failure_report.report_database import FailureReportDatabase
 from robokudo.failure_report.reporter import FailureReporter, FailureReportingBlock
 from robokudo.failure_report.service import FailureReportService
 from robokudo.garden import grow_tree
@@ -100,6 +101,12 @@ class RoboKudo:
     """
     Whether to keep what led up to failures and write a failure report the first time
     each failure happens and whenever one is requested.
+    """
+
+    failure_report_database_address: str | None = None
+    """
+    The SQLAlchemy URL of the database every failure report is added to, if
+    :attr:`reports_failures`; None to add them to none.
     """
 
     world: World = field(init=False)
@@ -230,6 +237,13 @@ class RoboKudo:
                 analysis_engine_name=self.analysis_engine.name(),
                 tree=engine_tree,
                 recent_log_lines=recent_log_lines,
+                report_database=(
+                    None
+                    if self.failure_report_database_address is None
+                    else FailureReportDatabase(
+                        address=self.failure_report_database_address
+                    )
+                ),
             )
             blackboard.set(BBIdentifier.FAILURE_REPORTER, self.failure_reporter)
             self.failure_report_service = FailureReportService(

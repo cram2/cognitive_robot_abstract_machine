@@ -121,6 +121,16 @@ def main() -> None:
     )
     parser.set_defaults(failure_reports=False)
     parser.add_argument(
+        "_failure_report_database",
+        dest="failure_report_database",
+        default=None,
+        help=(
+            "The SQLAlchemy URL of a database to add every failure report to, such as "
+            "sqlite:///failure_reports.sqlite, so that failures can be searched by "
+            "exception, file or commit; only with _failure_reports."
+        ),
+    )
+    parser.add_argument(
         "_debugmode",
         action="store_true",
         help="If set, the rcply root logger will be set to DEBUG log level which will yield many ROS-related debug messages.",
@@ -199,6 +209,7 @@ def main() -> None:
         world_fetch_timeout=timedelta(seconds=args.world_fetch_timeout),
         publishes_own_world=True,
         reports_failures=args.failure_reports,
+        failure_report_database_address=args.failure_report_database,
     )
 
     # 9. Build the Behavior Tree of the loaded AE

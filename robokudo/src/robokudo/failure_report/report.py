@@ -159,7 +159,9 @@ class FailureReport:
         dump_size = 0 if self.newest_exception is None else maximum_dump_size
         return text_size + image_size + dump_size
 
-    def write_archive(self, *, archive_path: Path, maximum_dump_size: int) -> None:
+    def write_archive(
+        self, *, archive_path: Path, maximum_dump_size: int
+    ) -> RunEnvironment:
         """
         Write the report, with the :class:`RunEnvironment` recorded now, as the zip
         archive ``archive_path``, laid out as :class:`FailureReportEntry` lists.
@@ -169,6 +171,7 @@ class FailureReport:
         :param archive_path: The path of the archive, ending in ``.zip``, in an existing
             directory.
         :param maximum_dump_size: The most bytes the failure dump may take.
+        :return: The run environment the manifest of the archive holds.
         """
         partial_archive_path = archive_path.with_name(
             f".{archive_path.stem}.partial{archive_path.suffix}"
@@ -219,3 +222,4 @@ class FailureReport:
                 partial_archive_path.replace(archive_path)
             finally:
                 partial_archive_path.unlink(missing_ok=True)
+        return environment
