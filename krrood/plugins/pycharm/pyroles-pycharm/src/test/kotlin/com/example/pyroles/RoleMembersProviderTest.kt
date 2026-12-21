@@ -31,7 +31,7 @@ class RoleMembersProviderTest : BasePlatformTestCase() {
                 def greet(self) -> str: ...
 
             class Teacher(Role[Person]):
-                role_taker: Person
+                associated_object: Person
                 courses: list
 
             teacher = Teacher()
@@ -60,11 +60,11 @@ class RoleMembersProviderTest : BasePlatformTestCase() {
                 name: str
 
             class Teacher(Role[Person]):
-                role_taker: Person
+                associated_object: Person
                 courses: list
 
             class Department(Role[Teacher]):
-                role_taker: Teacher
+                associated_object: Teacher
                 budget: float
 
             dept = Department()

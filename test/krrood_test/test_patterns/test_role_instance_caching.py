@@ -28,7 +28,7 @@ class RoleOptingIntoInstanceCaching(Role[PersistentEntityForCaching]):
 
 def test_a_role_is_not_cached_as_a_symbol_graph_instance_by_default():
     entity = PersistentEntityForCaching(name="entity")
-    role = RoleWithDefaultCaching(role_taker=entity)
+    role = RoleWithDefaultCaching(associated_object=entity)
 
     assert SymbolGraph().get_wrapped_instance(instance=role) is None
     assert role not in set(
@@ -38,7 +38,7 @@ def test_a_role_is_not_cached_as_a_symbol_graph_instance_by_default():
 
 def test_a_subclass_can_opt_into_instance_caching():
     entity = PersistentEntityForCaching(name="entity")
-    role = RoleOptingIntoInstanceCaching(role_taker=entity)
+    role = RoleOptingIntoInstanceCaching(associated_object=entity)
 
     assert SymbolGraph().get_wrapped_instance(instance=role) is not None
     assert role in set(
@@ -48,8 +48,8 @@ def test_a_subclass_can_opt_into_instance_caching():
 
 def test_membership_queries_work_regardless_of_instance_caching():
     entity = PersistentEntityForCaching(name="entity")
-    uncached_role = RoleWithDefaultCaching(role_taker=entity)
-    cached_role = RoleOptingIntoInstanceCaching(role_taker=entity)
+    uncached_role = RoleWithDefaultCaching(associated_object=entity)
+    cached_role = RoleOptingIntoInstanceCaching(associated_object=entity)
 
     assert Role.has_role(role_taker=entity, role_types=RoleWithDefaultCaching)
     assert Role.has_role(role_taker=entity, role_types=RoleOptingIntoInstanceCaching)

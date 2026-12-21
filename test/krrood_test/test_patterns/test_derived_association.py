@@ -56,15 +56,6 @@ def new_family() -> type[DerivedAssociation]:
         A family of descriptions, each of one class of objects.
         """
 
-        described: T
-        """
-        The object the description is about.
-        """
-
-        @classmethod
-        def associated_object_field_name(cls) -> str:
-            return "described"
-
         @classmethod
         def family_root(cls) -> type[Description]:
             return Description
