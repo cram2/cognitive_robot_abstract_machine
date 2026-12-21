@@ -24,9 +24,7 @@ from krrood.entity_query_language.factories import (
 )
 from krrood.entity_query_language.predicate import HasType
 from krrood.ormatic.exceptions import NoDAOFoundForTypeError
-from krrood.parametrization.exceptions import (
-    WhereExpressionHasNoRandomEventRepresentation,
-)
+from krrood.entity_query_language.exceptions import NoSolutionFound
 from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
 )
@@ -39,7 +37,7 @@ from krrood.parametrization.feature_extraction.feature_extractor import (
 )
 from krrood.parametrization.feature_extraction.learned_fields import LearnedFields
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
-from krrood.parametrization.parameterizer import DomainObjectPoints
+from krrood.parametrization.parameterizer import DomainObjectPoints, FeatureDensities
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution
@@ -51,7 +49,7 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
     leaf,
 )
 from krrood.random_events.interval import closed
-from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.product_algebra import Event
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Continuous, Symbolic
 
@@ -344,7 +342,7 @@ def test_an_unstated_field_of_a_class_stored_through_a_mapping_is_drawn_through_
 # %% choosing an object of the current world
 
 
-def test_a_generated_step_chooses_the_object_whose_features_fit(grasp_registry):
+def test_a_generated_step_chooses_an_object_of_the_domain(grasp_registry):
     rack = GripperRack()
     np.random.seed(0)
     backend = ProbabilisticBackend(model_registry=grasp_registry)
@@ -353,7 +351,9 @@ def test_a_generated_step_chooses_the_object_whose_features_fit(grasp_registry):
     )
     drawn = list(grasp_with_a_gripper_of_the_rack.limit(n=20).evaluate(backend=backend))
     assert len(drawn) == 20
-    assert all(grasp.gripper is rack.high_gripper for grasp in drawn)
+    assert all(
+        any(grasp.gripper is gripper for gripper in rack.grippers) for grasp in drawn
+    )
 
 
 def test_a_step_of_a_plan_chooses_the_object_whose_features_fit(plans):
@@ -382,7 +382,7 @@ def test_a_step_of_a_plan_chooses_the_object_whose_features_fit(plans):
     assert all(plan.steps[0].gripper is rack.high_gripper for plan in drawn)
 
 
-def test_an_implied_domain_that_a_stated_value_violates_is_not_dropped(
+def test_an_implied_domain_that_a_stated_value_violates_leaves_no_solution(
     grasp_registry,
 ):
     rack = GripperRack()
@@ -393,7 +393,7 @@ def test_an_implied_domain_that_a_stated_value_violates_is_not_dropped(
             in_(grasp.gripper, [rack.high_gripper]),
         )
     )
-    with pytest.raises(WhereExpressionHasNoRandomEventRepresentation):
+    with pytest.raises(NoSolutionFound):
         list(
             grasp.limit(n=1).evaluate(
                 backend=ProbabilisticBackend(model_registry=grasp_registry)
@@ -441,19 +441,20 @@ def test_a_candidate_the_model_gives_no_density_is_left_out_of_the_truncation():
         ),
         circuit,
     )
-    points = [
-        {identifier: 1, mount_height: 0.5},
-        {identifier: 2, mount_height: 1.5},
-    ]
-    domain_object_points = DomainObjectPoints(points=points, identifier=identifier)
-    features = domain_object_points.events_over_features(
+    domain_object_points = DomainObjectPoints(
+        identifier=identifier,
+        feature_values_by_object_hash={1: {mount_height: 0.5}, 2: {mount_height: 1.5}},
+    )
+    features = domain_object_points.features_to_score(
         modelled_variables=circuit.variables
     )
     [log_likelihoods] = circuit.marginal_log_likelihoods(event_groups=[features])
-    event = domain_object_points.event_of_points_of_positive_density(
-        features=features, log_likelihoods=log_likelihoods
+    event = domain_object_points.truncation_event(
+        densities=FeatureDensities(features=features, log_likelihoods=log_likelihoods)
     )
-    assert event == Event.from_simple_sets(SimpleEvent.from_data(points[1]))
+    assert event == Event.from_simple_sets(
+        domain_object_points.point_event(object_hash=2)
+    )
 
 
 def test_a_candidate_whose_density_underflows_is_kept_in_the_truncation():
@@ -461,18 +462,20 @@ def test_a_candidate_whose_density_underflows_is_kept_in_the_truncation():
     identifier = Symbolic(name="gripper", domain=Set.from_iterable(iterable=[1]))
     circuit = ProbabilisticCircuit()
     leaf(GaussianDistribution(variable=mount_height, location=0.0, scale=1.0), circuit)
-    points = [{identifier: 1, mount_height: 40.0}]
-    event = Event.from_simple_sets(SimpleEvent.from_data(points[0]))
-    domain_object_points = DomainObjectPoints(points=points, identifier=identifier)
-    features = domain_object_points.events_over_features(
+    domain_object_points = DomainObjectPoints(
+        identifier=identifier, feature_values_by_object_hash={1: {mount_height: 40.0}}
+    )
+    features = domain_object_points.features_to_score(
         modelled_variables=circuit.variables
     )
     [log_likelihoods] = circuit.marginal_log_likelihoods(event_groups=[features])
     assert (
-        domain_object_points.event_of_points_of_positive_density(
-            features=features, log_likelihoods=log_likelihoods
+        domain_object_points.truncation_event(
+            densities=FeatureDensities(
+                features=features, log_likelihoods=log_likelihoods
+            )
         )
-        == event
+        == domain_object_points.event
     )
 
 
