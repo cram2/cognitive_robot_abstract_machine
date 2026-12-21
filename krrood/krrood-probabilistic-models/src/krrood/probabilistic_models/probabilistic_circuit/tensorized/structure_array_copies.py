@@ -13,7 +13,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from array_api_compat import array_namespace, is_torch_array
-from typing_extensions import Any, Self, TypeVar
+from typing_extensions import Any, Generic, Self, TypeVar
+
+from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     ArraySelection,
@@ -51,8 +53,8 @@ The type of structure derived from an array.
 """
 
 
-@dataclass(kw_only=True, frozen=True)
-class Derivation:
+@dataclass(kw_only=True, unsafe_hash=True)
+class Derivation(Generic[DerivedStructureType], SubClassSafeGeneric):
     """
     A numpy array of a structure and the type of structure derived from it.
     """
@@ -62,7 +64,7 @@ class Derivation:
     The identity of the numpy array.
     """
 
-    structure_type: type[DerivedStructure]
+    structure_type: type[DerivedStructureType]
     """
     The type of structure derived from it.
     """
