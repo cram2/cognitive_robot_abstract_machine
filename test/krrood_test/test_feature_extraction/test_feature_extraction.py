@@ -153,7 +153,7 @@ def test_aggregation_features_flatten_the_features_of_every_exchangeable_part(
 def test_dataframe_preprocessing(scenario):
     room, room2, feature_extractor = scenario
     dataframe = feature_extractor.create_dataframe(instances=[room, room2])
-    preprocessed_df = feature_extractor.preprocess_dataframe(df=dataframe)
+    preprocessed_df = feature_extractor.preprocess_dataframe(dataframe=dataframe)
     assert preprocessed_df.shape == (2, len(feature_extractor.features))
     assert preprocessed_df.columns.tolist() == feature_extractor.features
     assert preprocessed_df.iloc[0, 0] == room.type_in_need_of_preprocessing

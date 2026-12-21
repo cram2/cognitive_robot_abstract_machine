@@ -23,7 +23,7 @@ import com.jetbrains.python.psi.types.TypeEvalContext
  * @dataclass
  * class Role(Generic[RoleTakerT]):
  *     def __getattr__(self, name: str) -> Any:
- *         return getattr(self.role_taker, name)
+ *         return getattr(self.associated_object, name)
  *
  * @dataclass
  * class Person:
@@ -34,7 +34,7 @@ import com.jetbrains.python.psi.types.TypeEvalContext
  * class Teacher(Role[Person]):
  *     courses: list[str] = field(default_factory=list)
  *
- * teacher = Teacher(role_taker=Person("Ahmed", 20))
+ * teacher = Teacher(associated_object=Person("Ahmed", 20))
  * teacher.name   # <-- completion, type (str) and Go-to-Declaration now work
  * ```
  *
@@ -132,7 +132,7 @@ class RoleMembersProvider : PyClassMembersProviderBase() {
      * searched across the class itself and its whole ancestry (so a subclass of a role still
      * resolves the taker declared on its parent). The taker comes solely from the generic
      * argument, matching how `Role.get_role_taker_type` resolves it at runtime now that the
-     * taker is the inherited `role_taker` field rather than a domain-named one.
+     * taker is the inherited `associated_object` field rather than a domain-named one.
      */
     private fun findTakers(roleClass: PyClass, context: TypeEvalContext): List<PyClass> {
         val takers = LinkedHashSet<PyClass>()

@@ -25,6 +25,7 @@ from cramph.statechart import Statechart
 from krrood.symbolic_math.symbolic_math import FloatVariable
 
 if TYPE_CHECKING:
+    from cramph.data_types import Framework
     from semantic_digital_twin.adapters.multi_sim import MujocoSim
 
 logger = logging.getLogger(__name__)
@@ -380,19 +381,40 @@ class Executor(ABC):
                 return extension
         raise MissingExecutorExtensionError(expected_extension=extension_type)
 
+    @property
+    def ticking_framework(self) -> Framework | None:
+        """
+        :return: The framework that ticks the statecharts this executor runs, None if
+            every node runs in this process: the one :attr:`context` names.
+        """
+        return self.context.framework
+
     def compile(self, *, statechart: Statechart) -> None:
         """
-        Takes `statechart` as the one :meth:`execute` runs, and tells every extension.
+        Takes `statechart`, see :meth:`take_statechart`, and tells every extension.
 
         :param statechart: The statechart to execute.
         :raises StatechartOfDifferentContextError: If `statechart` was not built in
             :attr:`context`.
         """
-        if statechart.context is not self.context:
-            raise StatechartOfDifferentContextError()
-        self.statechart = statechart
+        self.take_statechart(statechart=statechart)
         for extension in self.extensions:
             extension.before_compile(executor=self)
+
+    def take_statechart(self, *, statechart: Statechart) -> None:
+        """
+        Take `statechart` as the one :meth:`execute` runs and name its
+        :attr:`ticking_framework` on it, see
+        :meth:`~cramph.statechart.Statechart.name_ticking_framework`, without telling
+        the extensions, so that it can still be changed before it compiles.
+
+        :raises StatechartOfDifferentContextError: If `statechart` was not built in
+            :attr:`context`.
+        """
+        if statechart.context is not self.context:
+            raise StatechartOfDifferentContextError()
+        statechart.name_ticking_framework(framework=self.ticking_framework)
+        self.statechart = statechart
 
     def _notify_compiled(self) -> None:
         """
@@ -413,6 +435,12 @@ class Executor(ABC):
         """
         for extension in self.extensions:
             extension.after_run(executor=self)
+
+    def close(self) -> None:
+        """
+        Release what this executor acquired to run its statecharts, once no further
+        statechart is run with it.
+        """
 
 
 @dataclass(kw_only=True)
@@ -482,15 +510,17 @@ class StatechartExecutor(Executor, RecompileCallback):
             expression=self.context.tick_variable, value=value
         )
 
-    def compile(self, *, statechart: Statechart) -> None:
+    def compile(self, *, statechart: Statechart, starts_nodes: bool = True) -> None:
         """
-        Compiles `statechart` and ticks it once, so that nodes whose start condition is
-        constant true start immediately.
+        Compiles `statechart` and, if `starts_nodes`, ticks it once, so that nodes whose
+        start condition is constant true start immediately.
 
         A run that raises while it starts is finished, see :meth:`finish_run`, before
         the exception propagates.
 
         :param statechart: The statechart to execute.
+        :param starts_nodes: Whether nodes start now; otherwise they start with the
+            first tick, so that a statechart waiting for its run to start runs nothing.
         :raises StatechartOfDifferentContextError: If `statechart` was not built in
             :attr:`context`.
         """
@@ -500,7 +530,8 @@ class StatechartExecutor(Executor, RecompileCallback):
         self.statechart.compiler.add_recompile_callback(callback=self)
         try:
             self._notify_compiled()
-            self.statechart.tick()
+            if starts_nodes:
+                self.statechart.tick()
         except BaseException:
             self.finish_run()
             raise

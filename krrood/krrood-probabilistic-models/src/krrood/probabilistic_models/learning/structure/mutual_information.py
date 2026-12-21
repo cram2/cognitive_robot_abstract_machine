@@ -18,6 +18,7 @@ from sklearn.preprocessing import OrdinalEncoder
 from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.causal_structure.discretization import Discretizer
+from krrood.probabilistic_models.contingency_counts import ContingencyCounts
 from krrood.probabilistic_models.seed_sequence import DependsOnSeedSequence
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     HostSampleValues,
@@ -202,6 +203,16 @@ class JointLevelCounts:
     """
     The number of rows.
     """
+
+    def contingency_counts(self) -> ContingencyCounts:
+        """
+        :return: The counts of every pair of levels against the product of the counts of
+            the two levels over the number of rows.
+        """
+        marginal = np.diag(self.counts)
+        return ContingencyCounts(
+            observed=self.counts, expected=np.outer(marginal, marginal) / self.total
+        )
 
     def summed_per_pair_of_variables(
         self, *, terms: LevelPairValues
