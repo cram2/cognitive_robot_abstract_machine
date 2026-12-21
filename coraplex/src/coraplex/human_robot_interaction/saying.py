@@ -11,11 +11,17 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+from communication_skills.action import Say as SaySkill
+from std_skills.msg import Result as SkillResult
 from typing_extensions import Self
 
+from coraplex.human_robot_interaction.exceptions import (
+    RobotWithoutTextToSpeechActionServer,
+)
 from coraplex.ticked_node import CoraplexTickedNode
 from cramph.data_types import ObservationStateValue
 from cramph.node import FailsOnObservingFalse, SucceedsOnObservingTrue
+from giskardpy.motion_statechart.ros2_nodes.action_servers import ActionServerTask
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
 
 logger = logging.getLogger(__name__)
@@ -109,3 +115,45 @@ class SayInLog(Say):
 
     def on_tick(self) -> ObservationStateValue:
         return ObservationStateValue.TRUE
+
+
+# %% saying through an action server
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class SayThroughActionServer(Say, ActionServerTask[SaySkill]):
+    """
+    Speaks :attr:`sentence` through the ROS4HRI say skill served at
+    :attr:`action_topic`, and fails if the skill rejects the sentence or reports an
+    error.
+    """
+
+    @classmethod
+    def from_robot(cls, *, robot: AbstractRobot, sentence: str) -> Self:
+        """
+        :raises RobotWithoutTextToSpeechActionServer: If `robot` names no
+            :attr:`~semantic_digital_twin.robots.robot_parts.AbstractRobot.text_to_speech_action_server`.
+        """
+        action_server_name = robot.text_to_speech_action_server
+        if action_server_name is None:
+            raise RobotWithoutTextToSpeechActionServer(robot=robot)
+        return cls(sentence=sentence, action_topic=action_server_name)
+
+    def build_action_goal(self) -> None:
+        self._action_goal = SaySkill.Goal(input=self.sentence)
+
+    def is_goal_reached(self, *, result: SaySkill.Result) -> bool:
+        return result.result.error_code == SkillResult.ROS_ENOERR
+
+    def start_speaking(self) -> None:
+        self.align_goal_with_life_cycle()
+
+    def stop_speaking(self) -> None:
+        """
+        Differs from :meth:`Say.stop_speaking` in cancelling the sentence sent to the
+        skill.
+        """
+        self.cancel_goal()
+
+    def on_tick(self) -> ObservationStateValue:
+        return ActionServerTask.on_tick(self)

@@ -7,14 +7,12 @@ say: :class:`~coraplex.human_robot_interaction.hearing.Hear`, tested through
 
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass
-from datetime import timedelta
 
 import pytest
 from rclpy.node import Node
 from std_msgs.msg import String
-from typing_extensions import Any, Callable
+from typing_extensions import Any
 
 from coraplex.human_robot_interaction.exceptions import (
     NothingHeard,
@@ -34,13 +32,12 @@ from coraplex.human_robot_interaction.interpreters import (
     RefusingWord,
 )
 from cramph.data_types import LifeCycleValue
-from cramph.executor import StatechartExecutor
 from giskardpy.motion_statechart.ros_context import RosContextExtension
 from krrood.adapters.json_serializer import from_json, to_json
 from semantic_digital_twin.robots.tiago import Tiago
 from semantic_digital_twin.world import World
 
-from .statechart_of_one_node import compile_alone, run_until_end
+from .statechart_of_one_node import compile_alone, run_until_end, tick_until
 
 # %% a speech recognition publishing plain text
 
@@ -153,25 +150,6 @@ def test_only_utterances_not_understood_make_the_node_fail_as_nothing_understood
 
 
 # %% hearing on a topic
-
-
-def tick_until(
-    *,
-    executor: StatechartExecutor,
-    condition: Callable[[], bool],
-    timeout: timedelta = timedelta(seconds=10),
-) -> None:
-    """
-    Tick until `condition` holds, giving the ROS executor time to deliver messages.
-
-    :raises TimeoutError: If it does not hold within `timeout`.
-    """
-    deadline = time.monotonic() + timeout.total_seconds()
-    while not condition():
-        if time.monotonic() > deadline:
-            raise TimeoutError()
-        executor.tick()
-        time.sleep(0.01)
 
 
 def test_a_sentence_published_on_the_topic_is_heard(rclpy_node: Node) -> None:

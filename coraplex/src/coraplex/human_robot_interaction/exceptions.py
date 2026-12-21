@@ -108,3 +108,34 @@ class RobotWithoutSpeechRecognitionTopic(DataclassException):
             "set speech_recognition_topic of the robot's class, or hear through a "
             "node that does not listen on a topic."
         )
+
+
+# %% robots that cannot speak
+
+
+@dataclass(kw_only=True)
+class RobotWithoutTextToSpeechActionServer(DataclassException):
+    """
+    Raised when a node is to speak through the action server of a robot's text to
+    speech, but the robot names none.
+    """
+
+    robot: AbstractRobot
+    """
+    The robot that names no text to speech action server.
+    """
+
+    def error_message(self) -> str:
+        """
+        :return: Which robot names no text to speech action server.
+        """
+        return f"{type(self.robot).__name__} names no text to speech action server."
+
+    def suggest_correction(self) -> str:
+        """
+        :return: How to let the robot speak through an action server.
+        """
+        return (
+            "set text_to_speech_action_server of the robot's class, or speak through "
+            "a node that does not call an action server."
+        )

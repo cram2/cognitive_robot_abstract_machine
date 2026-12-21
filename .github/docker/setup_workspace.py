@@ -385,6 +385,21 @@ def main():
             ],
         ),
         Repository(
+            url="https://github.com/ros4hri/communication_skills.git",
+            branch="main",
+            name="communication_skills",
+        ),
+        Repository(
+            url="https://github.com/ros4hri/std_skills.git",
+            branch="main",
+            name="std_skills",
+        ),
+        Repository(
+            url="https://github.com/ros4hri/chatbot_msgs.git",
+            branch="humble-devel",
+            name="chatbot_msgs",
+        ),
+        Repository(
             url="https://github.com/cram2/cram_ros2_packages.git",
             branch="main",
             name="cram_ros2_packages",

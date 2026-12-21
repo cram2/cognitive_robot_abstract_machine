@@ -5,6 +5,11 @@ that node on its own.
 
 from __future__ import annotations
 
+import time
+from datetime import timedelta
+
+from typing_extensions import Callable
+
 from cramph.context import ContextExtension, StatechartContext
 from cramph.executor import StatechartExecutor
 from cramph.node import EndStatechart, StatechartNode
@@ -46,3 +51,25 @@ def run_until_end(*, node: StatechartNode, tick_duration: float = 0.1) -> None:
     :param tick_duration: How many seconds one tick stands for.
     """
     compile_alone(node=node, tick_duration=tick_duration).tick_until_end()
+
+
+# %% ticking until a condition holds
+
+
+def tick_until(
+    *,
+    executor: StatechartExecutor,
+    condition: Callable[[], bool],
+    timeout: timedelta = timedelta(seconds=10),
+) -> None:
+    """
+    Tick until `condition` holds, giving the ROS executor time to deliver messages.
+
+    :raises TimeoutError: If it does not hold within `timeout`.
+    """
+    deadline = time.monotonic() + timeout.total_seconds()
+    while not condition():
+        if time.monotonic() > deadline:
+            raise TimeoutError()
+        executor.tick()
+        time.sleep(0.01)
