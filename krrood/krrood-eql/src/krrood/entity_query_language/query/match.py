@@ -326,6 +326,8 @@ class Match(
                 generation=generation, built_types=built_types, domains=domains
             )
         for nested_pattern in self._nested_patterns_:
+            if generation.chooses_instance(pattern=nested_pattern):
+                continue
             nested_pattern._state_fields_to_generate_(
                 generation=generation,
                 enclosing_treatment=self._unstated_field_treatment_,
@@ -637,6 +639,13 @@ class Match(
             self._create_or_update_variable_()
 
         self._parent_ = parent
+
+    @property
+    def _domain_instances_(self) -> list[T]:
+        """
+        The instances of the matched type in the domain :meth:`from_` gave the match.
+        """
+        return list(_resolve_domain(self._type_, self._domain_))
 
     def _create_or_update_variable_(self):
         """
@@ -1118,13 +1127,18 @@ class AttributeMatch(AbstractMatchExpression[T]):
             of the variable assigned to each attribute.
         :return: The value this attribute takes under the bindings: the
             :attr:`~FactoryParameter.unset_value` of a generated field that they do not bind, in no
-            field of its pattern either; else an instance constructed from them for a
-            nested match, otherwise the value of the assigned variable evaluated under
-            them.
+            field of its pattern either; else, for a nested match, the instance of its
+            domain they bind its variable to, or one constructed from them; otherwise
+            the value of the assigned variable evaluated under them.
         :raises UnboundPatternVariable: If the bindings do not bind the assigned
             variable and it states no value of its own.
         """
         if isinstance(self.assigned_value, Match):
+            if (
+                self.assigned_value._domain_ is not None
+                and self.assigned_variable._id_ in bindings
+            ):
+                return bindings[self.assigned_variable._id_]
             if self._is_generated_field_the_bindings_leave_unbound(
                 bound=any(
                     match.assigned_variable._id_ in bindings

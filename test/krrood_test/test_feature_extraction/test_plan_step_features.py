@@ -347,7 +347,7 @@ def test_a_generated_step_chooses_an_object_of_the_domain(grasp_registry):
     np.random.seed(0)
     backend = ProbabilisticBackend(model_registry=grasp_registry)
     grasp_with_a_gripper_of_the_rack = a(GraspStep)(
-        gripper=variable(Gripper, rack.grippers)
+        gripper=a(Gripper).from_(domain=rack.grippers)
     )
     drawn = list(grasp_with_a_gripper_of_the_rack.limit(n=20).evaluate(backend=backend))
     assert len(drawn) == 20
@@ -408,7 +408,7 @@ def test_objects_their_features_cannot_tell_apart_resolve_to_the_first(
     np.random.seed(0)
     backend = ProbabilisticBackend(model_registry=grasp_registry)
     grasp_with_a_gripper_of_the_rack = a(GraspStep)(
-        gripper=variable(Gripper, rack.grippers)
+        gripper=a(Gripper).from_(domain=rack.grippers)
     )
     drawn = list(grasp_with_a_gripper_of_the_rack.limit(n=5).evaluate(backend=backend))
     assert all(grasp.gripper is rack.first_gripper for grasp in drawn)

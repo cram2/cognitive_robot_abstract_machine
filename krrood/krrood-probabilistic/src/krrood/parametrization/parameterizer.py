@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import itertools
+import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import EnumType
@@ -305,16 +306,17 @@ class DomainObjectPoints(PatternVariableDomain):
         return [*self.feature_variables, self.identifier]
 
     def domain_object_features(
-        self, *, attribute_match: AttributeMatch
+        self, *, assigned_variable: SymbolicExpression, domain_objects: list[Any]
     ) -> list[DomainObjectFeature]:
         """
-        :param attribute_match: The attribute match whose assigned variable ranges over
-            the objects.
+        :param assigned_variable: The pattern variable that ranges over the objects.
+        :param domain_objects: The objects, in the order the variable offers them.
         :return: Every feature of the objects, with its value for every object.
         """
         return [
             DomainObjectFeature(
-                attribute_match=attribute_match,
+                assigned_variable=assigned_variable,
+                domain_objects=domain_objects,
                 variable=variable_,
                 values_by_object_hash={
                     object_hash: values[variable_]
@@ -456,9 +458,14 @@ class DomainObjectFeature:
     represents as a variable of its own.
     """
 
-    attribute_match: AttributeMatch
+    assigned_variable: SymbolicExpression
     """
-    The attribute match whose assigned variable ranges over the objects.
+    The pattern variable that ranges over the objects.
+    """
+
+    domain_objects: list[Any]
+    """
+    The objects the variable ranges over.
     """
 
     variable: krrood.random_events.variable.Variable
@@ -535,6 +542,22 @@ class DomainObjectChoice(SampleBinding):
     The features of the objects that columns of the samples hold, keyed by the index of
     their column.
     """
+
+    @classmethod
+    def from_features(
+        cls, *, features_by_column: dict[int, DomainObjectFeature]
+    ) -> Self:
+        """
+        :param features_by_column: Features of the objects one pattern variable ranges
+            over, keyed by the index of the column of the samples that holds them.
+        :return: How the samples bind that variable.
+        """
+        [feature, *_] = features_by_column.values()
+        return cls(
+            assigned_variable=feature.assigned_variable,
+            domain_objects=feature.domain_objects,
+            features_by_column=features_by_column,
+        )
 
     def value_in(self, *, sample: np.ndarray) -> Any:
         matching = np.flatnonzero(self.object_matches(sample=sample))
@@ -630,6 +653,13 @@ class RandomVariableGeneration(UnstatedFieldGeneration):
             )
         )
         return not unstated_field.holds_collection and is_variable_type(value_type)
+
+    def chooses_instance(self, *, pattern: Match) -> bool:
+        """
+        Unlike :meth:`~UnstatedFieldGeneration.chooses_instance`, a pattern ranging over
+        a domain chooses one of its instances, by the features a model learned of them.
+        """
+        return pattern._domain_ is not None
 
     def value_to_generate(self, *, unstated_field: FactoryParameter) -> Any:
         """
@@ -854,7 +884,10 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         result = {v.name: v for v in self._random_event_compiler.variables.values()}
 
-        for attribute_match in self.statement._matches_with_variables_:
+        for attribute_match in [
+            *self.statement._matches_with_variables_,
+            *self._matches_choosing_instances,
+        ]:
             if attribute_match.assigned_value is None:
                 continue
 
@@ -865,6 +898,22 @@ class UnderspecifiedParameters(ModelQueryParameters):
             )
 
         return result
+
+    @property
+    def _matches_choosing_instances(self) -> list[AttributeMatch]:
+        """
+        The attribute matches assigned a nested pattern whose instance is chosen among
+        the instances it ranges over, rather than built.
+        """
+        return [
+            expression
+            for expression in self.statement._descendants_
+            if isinstance(expression, AttributeMatch)
+            and isinstance(expression.assigned_value, Match)
+            and self.field_generation.chooses_instance(
+                pattern=expression.assigned_value
+            )
+        ]
 
     @property
     def queried_class(self) -> type:
@@ -1401,7 +1450,10 @@ class UnderspecifiedParameters(ModelQueryParameters):
             feature_values=self._feature_values_of(domain_objects=domain_objects),
             access_path=attribute_match.name_from_variable_access_path,
         )
-        for feature in domain.domain_object_features(attribute_match=attribute_match):
+        for feature in domain.domain_object_features(
+            assigned_variable=attribute_match.assigned_variable,
+            domain_objects=domain_objects,
+        ):
             self._domain_object_features[feature.variable.name] = feature
         result = {variable_.name: variable_ for variable_ in domain.variables}
         self._domains_of_variables.append(domain)
@@ -1489,25 +1541,20 @@ class UnderspecifiedParameters(ModelQueryParameters):
             no column binds, by the features of the objects the samples hold.
         """
         bound = {column.assigned_variable._id_ for column in columns}
-        choices: dict[int, DomainObjectChoice] = {}
+        features_by_column_of_variables: dict[
+            uuid.UUID, dict[int, DomainObjectFeature]
+        ] = {}
         for index, variable_ in enumerate(variables):
             feature = self._domain_object_features.get(variable_.name)
-            if feature is None:
+            if feature is None or feature.assigned_variable._id_ in bound:
                 continue
-            attribute_match = feature.attribute_match
-            assigned_variable_id = attribute_match.assigned_variable._id_
-            if assigned_variable_id in bound:
-                continue
-            if assigned_variable_id not in choices:
-                choices[assigned_variable_id] = DomainObjectChoice(
-                    assigned_variable=attribute_match.assigned_variable,
-                    domain_objects=self._domain_objects_of(
-                        assigned_value=attribute_match.assigned_value
-                    ),
-                    features_by_column={},
-                )
-            choices[assigned_variable_id].features_by_column[index] = feature
-        return list(choices.values())
+            features_by_column_of_variables.setdefault(
+                feature.assigned_variable._id_, {}
+            )[index] = feature
+        return [
+            DomainObjectChoice.from_features(features_by_column=features_by_column)
+            for features_by_column in features_by_column_of_variables.values()
+        ]
 
     def _sample_columns_of(
         self, *, variables: Iterable[krrood.random_events.variable.Variable]
@@ -1539,14 +1586,21 @@ class UnderspecifiedParameters(ModelQueryParameters):
             )
         return columns
 
-    def _domain_objects_of(self, *, assigned_value: SymbolicExpression) -> list[Any]:
+    def _domain_objects_of(
+        self, *, assigned_value: SymbolicExpression | Match
+    ) -> list[Any]:
         """
-        :param assigned_value: An expression assigned to an attribute of the match.
-        :return: The values `assigned_value` evaluates to, the same objects on every
-            call.
+        :param assigned_value: An expression or a nested pattern assigned to an
+            attribute of the match.
+        :return: The values the expression evaluates to, or the instances the pattern
+            ranges over, the same objects on every call.
         """
         if assigned_value not in self._domain_objects_cache:
-            self._domain_objects_cache[assigned_value] = assigned_value.tolist()
+            self._domain_objects_cache[assigned_value] = (
+                assigned_value._domain_instances_
+                if isinstance(assigned_value, Match)
+                else assigned_value.tolist()
+            )
         return self._domain_objects_cache[assigned_value]
 
     def model_sample_from_bindings(
@@ -1610,11 +1664,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
         domain_object_feature = self._domain_object_features.get(variable_.name)
         if (
             domain_object_feature is not None
-            and domain_object_feature.attribute_match.assigned_variable._id_ in bindings
+            and domain_object_feature.assigned_variable._id_ in bindings
         ):
-            domain_object = bindings[
-                domain_object_feature.attribute_match.assigned_variable._id_
-            ]
+            domain_object = bindings[domain_object_feature.assigned_variable._id_]
             return self._value_to_model_sample(
                 variable_=variable_,
                 value=domain_object_feature.value_of(domain_object=domain_object),
