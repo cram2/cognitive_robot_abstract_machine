@@ -1,12 +1,112 @@
 # Changelog
 
 All notable changes to the packages of the Cognitive Robot Abstract Machine are recorded
-here. Every package shares one version, kept in the root `VERSION` file, in the form
+here. The packages share one version, kept in the root `VERSION` file, in the form
 `YY.MM.PATCH`: the year and month of the release, then a counter of the releases made in
-that month. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+that month. The krrood distributions are released on their own, at the version in
+`krrood/VERSION`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Each package section lists the changes since that package's previous release on PyPI.
 Packages that are not published to PyPI are summarised since the 26.07.0 release.
+
+## [26.12.0] - 2026-12-20
+
+Only the krrood distributions are released, at 26.12.0. Every other package stays at
+26.11.0, and the packages of this repository now require the krrood distributions at
+26.12.0 or later.
+
+### Upgrade notes
+
+The changes below can break existing code. Each one is described in full in its pull
+request.
+
+- **Keyword-only**: the dataclass fields and method parameters of
+  `krrood-probabilistic-models` ([#1182](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1182)) and the ones the earlier migrations left positional
+  ([#1191](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1191)) are keyword-only. Methods whose names began with a preposition are renamed,
+  such as `as_probabilistic_circuit` to `to_probabilistic_circuit`.
+- **ORMatic**: `to_dao` and `from_dao` are renamed `to_data_access_object` and
+  `from_data_access_object` ([#1259](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1259)). Two alternative mappings of one domain class raise
+  `SeveralClassesForOneDomainClass`, and `RoleAttributeNotDeclaredError` becomes
+  `AssociationFieldNotDeclaredError` ([#1260](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1260)).
+- **Roles**: a role holds its taker in `associated_object` instead of `role_taker`, so
+  the generated column of a role table is renamed, and `HasRoleTaker` and
+  `AssociationThroughRoleTaker` move to `krrood.patterns.role` ([#1264](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1264)).
+- **EQL patterns**: `field=...` on a field holding a collection raises
+  `MisplacedEllipsis`, and the `ProbabilisticBackend` also generates unstated fields that
+  have defaults ([#1220](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1220)).
+- **random_events**: symbolic values are positions in their domain instead of hashes of
+  their elements, `hash_map` and `SymbolicEncoding` are removed, and stored symbolic
+  distributions keyed by hashes no longer match their domain ([#1204](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1204)).
+- **Joint probability trees** no longer need pyjpt: the `jpt` extra and
+  `build_joint_probability_tree` are removed; construct `JointProbabilityTree` directly
+  ([#1109](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1109)).
+- **Relational circuits**: `ExchangeableDistributionTemplate` is built from the templates
+  of its part classes, and `RelationalProbabilisticCircuit.fit` takes keywords only
+  ([#1139](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1139)).
+- **Generics**: `ActionServerTask` binds only its action type ([#1184](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1184)).
+
+### Repository
+
+- Every package is licensed under the BSD 3-Clause License ([#1113](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1113)).
+- Each version module is a uv cache key, so uv sees a new version ([#1104](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1104)).
+- `krrood/VERSION` holds the version of the krrood distributions, which
+  `scripts/sync_version.py` writes into them, so krrood is released on its own.
+
+### krrood
+
+#### Added
+
+- **EQL**: unstated fields and `...` in patterns ([#1220](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1220)), an implies operator ([#1257](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1257)), and
+  fields of roles and derived associations, with values shared along access paths
+  ([#1264](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1264)).
+- **Patterns**: associations with delegation, stored with their objects ([#1260](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1260)), an
+  enum base whose members are instances of a dataclass ([#1240](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1240)), abstract class
+  properties that are enforced ([#1154](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1154)), and `MemberTypeDerivedGenericParameter` ([#1184](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1184)).
+- `krrood.units`: quantities, data sizes and bit rates ([#1112](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1112)).
+- Points in time are serialized to JSON ([#1095](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1095)).
+- Doctest examples are exempt from the docstring prose limit of `krrood check` ([#1092](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1092)).
+
+#### Performance
+
+- EQL calls each predicate and symbolic function once per distinct argument tuple in
+  one evaluation ([#1127](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1127)).
+- Class diagrams resolve the type hints of a class once for all its fields ([#1246](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1246)).
+
+### probabilistic_model
+
+#### Added
+
+- **Circuit learning**: LearnSPN ([#1100](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1100)), sparse circuits by pruning and growing ([#1118](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1118)),
+  Strudel ([#1194](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1194)), extremely randomized circuits and their ensembles ([#1215](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1215)), cutset
+  networks and their mixtures ([#1233](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1233)), SoftLearn ([#1250](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1250)) and mixed sum product
+  networks ([#1266](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1266)).
+- **Circuit training**: data softening and entropy regularization ([#1130](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1130)), dropout at
+  inputs and sums ([#1188](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1188)), Anemone ([#1193](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1193)), and rows with missing values in
+  tensorized circuits ([#1196](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1196)). Sampling, truncation and conditioning run on any array
+  backend ([#1124](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1124)).
+- **Causal structure learning**: GRaSP ([#1156](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1156)), best order score search ([#1172](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1172)),
+  continuous columns ([#1180](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1180)), exact search for the best BIC ([#1189](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1189)), CD-NOD ([#1201](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1201)),
+  DirectLiNGAM ([#1213](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1213)), repetitive causal discovery ([#1232](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1232)), CAM-UV ([#1244](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1244)), the
+  generalized score ([#1251](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1251)), DGES ([#1261](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1261)), the fewest mechanism shifts across regimes
+  ([#1265](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1265)), benchmarks against known graphs ([#1128](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1128)), and scores of learned graphs by the
+  effects they infer ([#1273](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1273)).
+- Relational circuits model parts of mixed concrete subclasses ([#1139](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1139)).
+
+#### Fixed
+
+- An effect on a learned graph whose directed edges form a cycle is refused ([#1125](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1125)).
+- FCI graphs are usable when its tests disagree ([#1108](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1108)).
+- A dense probability table stored by torch counts its entries ([#1249](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1249)).
+
+#### Performance
+
+- Adjustment sets are chosen 8x faster ([#1108](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1108)).
+- Joint probability trees search splits faster and are available on Windows ([#1109](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1109)).
+
+### random_events
+
+- Set lookups, variables over classes and bounds ([#1204](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1204)).
+- On Windows, a symbolic domain's simple sets follow its elements ([#1109](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1109)).
 
 ## [26.11.0] - 2026-11-28
 
@@ -728,5 +828,6 @@ These packages take the shared version but are not released on PyPI.
 - **experiments**: experiments for causal circuits, layered circuits, graphs of convex
   sets and shelf scenes ([#509](https://github.com/cram2/cognitive_robot_abstract_machine/pull/509), [#604](https://github.com/cram2/cognitive_robot_abstract_machine/pull/604), [#636](https://github.com/cram2/cognitive_robot_abstract_machine/pull/636), [#698](https://github.com/cram2/cognitive_robot_abstract_machine/pull/698), [#711](https://github.com/cram2/cognitive_robot_abstract_machine/pull/711)).
 
-[26.11.0]: https://github.com/cram2/cognitive_robot_abstract_machine/compare/5244715841...main
+[26.12.0]: https://github.com/cram2/cognitive_robot_abstract_machine/compare/baab787b6f...main
+[26.11.0]: https://github.com/cram2/cognitive_robot_abstract_machine/compare/5244715841...baab787b6f
 [26.10.0]: https://github.com/cram2/cognitive_robot_abstract_machine/compare/52f4f745da...5244715841

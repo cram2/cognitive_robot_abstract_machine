@@ -10,10 +10,10 @@ from cramph.composites import Sequence
 from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.executor import StatechartExecutor
-from cramph.reported_statechart import NodeStatesPublisher
+from cramph.reported_statechart import ReportedNodeStates
 from cramph.statechart import Statechart
 from krrood.adapters.json_serializer import from_json, to_json
-from krrood_synchronization.messages import Sender
+from krrood_synchronization.messages import MessageOrigin, Sender, StreamPosition
 from semantic_digital_twin.world import World
 
 from ..dataset.observation_data_mimics import (
@@ -186,9 +186,14 @@ def test_a_copy_takes_over_the_reported_observation_data() -> None:
     executor = _run(server)
     executor.tick()
 
-    report = NodeStatesPublisher(
-        sender=Sender(node_name="server", process_id=0)
-    ).report(statechart=server, tick_count=executor.tick_count)
+    report = ReportedNodeStates.from_statechart(
+        statechart=server,
+        tick_count=executor.tick_count,
+        position=StreamPosition(
+            origin=MessageOrigin(sender=Sender(node_name="server", process_id=0))
+        ),
+        ticking_framework=None,
+    )
     from_json(json.loads(json.dumps(to_json(report)))).apply(statechart=copy)
 
     copied_node = next(node for node in copy.nodes if node.name == "finder")

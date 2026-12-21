@@ -28,6 +28,7 @@ from krrood.rustworkx_utils.graph_visualizer_base import (
 from cramph.context import ContextExtension, StatechartContext
 from cramph.compiled_tick import LifeCycleChange
 from cramph.data_types import (
+    Framework,
     LifeCycleValue,
     TransitionKind,
     ObservationStateValue,
@@ -91,11 +92,15 @@ logger = logging.getLogger(__name__)
 @dataclass(kw_only=True)
 class StatechartModification:
     """
-    Batches changes to a statechart, which the outermost of any nested modifications
-    closes into a :class:`~cramph.statechart_changes.StatechartChangeBlock` and a
-    compiled statechart compiles once. A block that raises after it changed the
-    structure breaks the statechart, which stays as the block left it, see
-    :meth:`Statechart.check_not_broken`; one that raises before leaves it usable.
+    Batches changes to a statechart, which the outermost of any nested
+    modifications closes into a
+    :class:`~cramph.statechart_changes.StatechartChangeBlock` and a compiled
+    statechart compiles once.
+
+    A block that raises after it changed the structure breaks the
+    statechart, which stays as the block left it, see
+    :meth:`Statechart.check_not_broken`; one that raises before leaves
+    it usable.
     """
 
     statechart: Statechart
@@ -207,9 +212,9 @@ class StatechartJSONKey(StrEnum):
 @dataclass(kw_only=True)
 class Statechart(SubclassJSONSerializer):
     """
-    A directed graph of nodes whose life cycle and observation states :meth:`tick`
-    brings up to date, until an :class:`EndStatechart` observes True or a
-    :class:`CancelStatechart` starts.
+    A directed graph of nodes whose life cycle and observation states
+    :meth:`tick` brings up to date, until an :class:`EndStatechart` observes
+    True or a :class:`CancelStatechart` starts.
 
     .. seealso:: ``cramph/doc/statecharts.md`` for the states, the transitions between
         them and their precedence, what one tick does and how a statechart is built,
@@ -319,6 +324,19 @@ class Statechart(SubclassJSONSerializer):
 
     Reading this instead of rebuilding the list from `rx_graph` on every access is what
     keeps :meth:`tick` cheap.
+    """
+
+    ticking_framework: Framework | None = field(init=False, default=None)
+    """
+    The framework that ticks the nodes on the top layer whose class names none, see
+    :meth:`name_ticking_framework`; a node below them takes the framework of its parent.
+    """
+
+    is_shared: bool = field(init=False, default=False)
+    """
+    Whether copies of this statechart may live in other processes, from when a
+    synchronizer started keeping it in step; only then may the children of a node be
+    changed by the framework that ticks it alone.
     """
 
     _nodes_by_id: dict[str, StatechartNode] = field(
@@ -571,8 +589,8 @@ class Statechart(SubclassJSONSerializer):
         it usable; a child created while `node` expands is checked once it joins.
 
         :param node: The node about to join.
-        :param taken_over: A child `node` was handed that it takes over before it
-            adopts its children, see :meth:`~cramph.node.CompositeNode.take_over`.
+        :param taken_over: A child `node` was handed that it takes over before it adopts
+            its children, see :meth:`~cramph.node.CompositeNode.take_over`.
         :raises PrerequisiteNotExpandedError: If `node` is a composite node that reads a
             composite node which has not joined this statechart yet.
         :raises NodesMissingContextExtensionsError: If :attr:`context` lacks an
@@ -614,6 +632,7 @@ class Statechart(SubclassJSONSerializer):
         """
         self.structure_change_recorder.record_change(change=NodeAddition(node=node))
         node.statechart = self
+        self._take_inherited_ticking_framework(node=node)
         node.index = self.rx_graph.add_node(node)
         self.life_cycle_state.append_default_value()
         self.observation_state.append_default_value()
@@ -666,7 +685,7 @@ class Statechart(SubclassJSONSerializer):
         :raises RemovedNodeStillReferencedError: If a node that stays refers to a
             removed node through a condition or as a prerequisite.
         :raises ChildrenOwnedByAnotherFrameworkError: If another framework than the one
-            running this statechart owns the children of the parent of `node`, see
+            running this statechart ticks the parent of `node`, see
             :meth:`~cramph.node.CompositeNode.check_may_change_children`.
         """
         parent_node = node.parent_node
@@ -676,8 +695,8 @@ class Statechart(SubclassJSONSerializer):
 
     def _remove_node(self, *, node: StatechartNode) -> None:
         """
-        Does what :meth:`remove_node` does, without checking who owns the children of
-        the parent of `node`, for a removal the owner made.
+        Does what :meth:`remove_node` does, without checking which framework ticks the
+        parent of `node`, for a removal the framework that ticks it made.
         """
         if node._statechart is not self:
             raise NotInStatechartError(name=node.name)
@@ -720,7 +739,7 @@ class Statechart(SubclassJSONSerializer):
             holds `node`.
         :raises StatechartAlreadyCompiledError: If the latest compile covers `node`.
         :raises ChildrenOwnedByAnotherFrameworkError: If another framework than the one
-            running this statechart owns the children of the node holding `node`, see
+            running this statechart ticks the node holding `node`, see
             :meth:`~cramph.node.CompositeNode.check_may_change_children`.
         """
         if node._statechart is not self:
@@ -740,8 +759,8 @@ class Statechart(SubclassJSONSerializer):
         )
         self._check_can_join(node=replacement, taken_over=node if holds_node else None)
         with self.modify():
-            self._register_node(node=replacement)
             replacement.parent_node = holder
+            self._register_node(node=replacement)
             if holder is not None:
                 holder.list_in_place_of(child=node, substitute=replacement)
             if holds_node:
@@ -926,7 +945,9 @@ class Statechart(SubclassJSONSerializer):
             for change in changes:
                 change.run_callback()
         try:
-            self.record_state(tick_count=self.context.tick_count)
+            self.record_state(
+                tick_count=self.context.tick_count, time=self.context.clock()
+            )
         finally:
             self._end_if_cancelled()
 
@@ -934,6 +955,7 @@ class Statechart(SubclassJSONSerializer):
         self,
         *,
         tick_count: int,
+        time: float,
         cancelled_by: StatechartNode | None = None,
         cancellation_error: Exception | None = None,
     ) -> None:
@@ -942,6 +964,8 @@ class Statechart(SubclassJSONSerializer):
         its observers.
 
         :param tick_count: The number of ticks run by now.
+        :param time: The time the state is taken at, see
+            :attr:`~cramph.state_history.StateHistoryItem.time`.
         :param cancelled_by: The node whose cancellation ends the statechart with this
             state, None if it does not end it.
         :param cancellation_error: The exception `cancelled_by` ends the statechart
@@ -950,6 +974,7 @@ class Statechart(SubclassJSONSerializer):
         self.state_history.append(
             next_item=StateHistoryItem(
                 tick_count=tick_count,
+                time=time,
                 life_cycle_state=self.life_cycle_state,
                 observation_state=self.observation_state,
                 observation_data_changes=self.state_history.observation_data_changes(
@@ -962,15 +987,16 @@ class Statechart(SubclassJSONSerializer):
 
     def _let_waiting_nodes_choose_their_child(self) -> None:
         """
-        Lets every node waiting for a child choose one, in one :meth:`modify` block, so
-        the statechart compiles at most once for all of them.
+        Lets every node waiting for a child whose children this framework may change
+        choose one, in one :meth:`modify` block, so the statechart compiles at most once.
+        The others wait for the change of the framework that ticks them.
 
-        Choosing blocks the tick the way compiling does, so it waits until every
-        :class:`~cramph.compiler.RecompileCallback` is at rest, and a choice is made
-        against a world that holds still.
+        Choosing waits until every :class:`~cramph.compiler.RecompileCallback` is at rest.
         """
         waiting_nodes = [
-            node for node in self._choosing_nodes if node.is_waiting_for_a_child
+            node
+            for node in self._choosing_nodes
+            if node.is_waiting_for_a_child and node.may_change_children
         ]
         if not waiting_nodes:
             return
@@ -999,6 +1025,43 @@ class Statechart(SubclassJSONSerializer):
                 if len(still_waiting) == len(waiting_nodes):
                     return
                 waiting_nodes = still_waiting
+
+    def name_ticking_framework(self, *, framework: Framework | None) -> None:
+        """
+        Names `framework` as :attr:`ticking_framework`, and lets every node that names
+        no ticking framework take it from its parent, or on the top layer `framework`.
+        """
+        self.ticking_framework = framework
+        self._take_inherited_ticking_frameworks(nodes=self.top_level_nodes)
+
+    def _take_inherited_ticking_frameworks(
+        self, *, nodes: list[StatechartNode]
+    ) -> None:
+        """
+        Lets each of `nodes` and then the nodes below it take an inherited ticking
+        framework, see :meth:`_take_inherited_ticking_framework`.
+        """
+        for node in nodes:
+            self._take_inherited_ticking_framework(node=node)
+            self._take_inherited_ticking_frameworks(nodes=node.children)
+
+    def _take_inherited_ticking_framework(self, *, node: StatechartNode) -> None:
+        """
+        Names the ticking framework of the parent of `node`, or :attr:`ticking_framework`
+        on the top layer, as the one that ticks `node`, unless `node` names one, every
+        framework ticks it or it does not
+        :attr:`~cramph.node.StatechartNode.inherits_ticking_framework`.
+        """
+        if (
+            node.ticking_framework is not None
+            or node.is_ticked_by_every_framework
+            or not node.inherits_ticking_framework
+        ):
+            return
+        parent = node.parent_node
+        node.ticking_framework = (
+            self.ticking_framework if parent is None else parent.ticking_framework
+        )
 
     def get_nodes_by_type(
         self, *, node_type: type[GenericStatechartNode]
@@ -1066,6 +1129,7 @@ class Statechart(SubclassJSONSerializer):
         try:
             self.record_state(
                 tick_count=self.context.tick_count,
+                time=self.context.clock(),
                 cancelled_by=cancelling_node,
                 cancellation_error=cancelling_node.pending_exception,
             )
@@ -1130,7 +1194,8 @@ class Statechart(SubclassJSONSerializer):
         layout: GraphLayout = GraphLayout.LAYERED,
     ) -> GraphVisualizerBase:
         """
-        Open an interactive visualization of the nodes and their children, see
+        Open an interactive visualization of the nodes and their children,
+        see
         :class:`~cramph.plotters.interactive_graph.StatechartGraphVisualizer`.
 
         :param backend: The rendering technology to use.
@@ -1149,6 +1214,7 @@ class Statechart(SubclassJSONSerializer):
         path: Path = Path("ganttchart.pdf"),
         context: StatechartContext | None = None,
         second_length_in_cm: float = 2.0,
+        uses_clock_time: bool = False,
     ) -> None:
         """
         Renders a Gantt chart of :attr:`state_evolution_history` and saves it at `path`.
@@ -1157,9 +1223,14 @@ class Statechart(SubclassJSONSerializer):
         :param context: If given, the x-axis is scaled to seconds using its
             :attr:`~StatechartContext.tick_duration` instead of ticks.
         :param second_length_in_cm: Width in cm of one second on the x-axis.
+        :param uses_clock_time: Whether the x-axis shows the seconds the snapshots were
+            taken at, see :attr:`HistoryGanttChartPlotter.uses_clock_time`.
         """
         HistoryGanttChartPlotter(
-            statechart=self, second_width_in_cm=second_length_in_cm, context=context
+            statechart=self,
+            second_width_in_cm=second_length_in_cm,
+            context=context,
+            uses_clock_time=uses_clock_time,
         ).plot_gantt_chart(file_name=path)
 
     def to_json(self, **kwargs: Any) -> dict[str, Any]:

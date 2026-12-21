@@ -82,8 +82,8 @@ from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.mixin import Mixin
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from krrood.parametrization.feature_extraction.exchangeable_relation import (
-    ExchangeableRelation,
+from krrood.parametrization.feature_extraction.collection_association import (
+    CollectionAssociation,
 )
 from krrood.parametrization.feature_extraction.feature_extractor import (
     FeatureExtractor,
@@ -113,9 +113,6 @@ from krrood.probabilistic_models.causal_structure.exceptions import (
 )
 from krrood.probabilistic_models.causal_structure.generalized_score import (
     GeneralizedScore,
-)
-from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
-    DirectedGraphWithHiddenNodes,
 )
 from krrood.probabilistic_models.causal_structure.graph import (
     CausalGraph,
@@ -1466,16 +1463,14 @@ class ExactScoreSearchStructureLearner(DiscretizedTableStructureLearner[CausalGr
             search_method=self.search_method,
             max_parents=self.maximum_parent_count,
         )
+        causal_learn_nodes = [CausalLearnNode(node.name) for node in nodes]
+        best = Dag(causal_learn_nodes)
+        for parent, child in np.argwhere(dag != 0):
+            best.add_directed_edge(
+                causal_learn_nodes[parent], causal_learn_nodes[child]
+            )
         return self.edges_oriented_by_knowledge(
-            equivalence_class=dag2cpdag(
-                DirectedGraphWithHiddenNodes(
-                    directed=[
-                        (nodes[parent].name, nodes[child].name)
-                        for parent, child in np.argwhere(dag != 0)
-                    ],
-                    isolated=[node.name for node in nodes],
-                ).causal_learn_graph()
-            ),
+            equivalence_class=dag2cpdag(best),
             nodes=nodes,
             domain_knowledge=domain_knowledge,
         )
@@ -2270,7 +2265,7 @@ class RelationalCausalStructureLearner:
         tables = circuit.training_tables(instances=instances)
         statistic_names = {
             variable.name
-            for template in circuit.exchangeable_distribution_templates.values()
+            for template in circuit.collection_distribution_templates.values()
             for variable in template.latent_variables
         }
         example_nodes = [
@@ -2432,13 +2427,13 @@ class RelationalCausalStructureLearner:
         )
         endpoints = self.create_endpoints(
             extractor=circuit.feature_extractor,
-            relations=circuit.exchangeable_relations,
+            relations=circuit.collection_associations,
             collection=None,
         )
-        for part, template in circuit.exchangeable_distribution_templates.items():
+        for part, template in circuit.collection_distribution_templates.items():
             endpoints += self.create_endpoints(
                 extractor=template.template_distribution.feature_extractor,
-                relations=template.template_distribution.exchangeable_relations,
+                relations=template.template_distribution.collection_associations,
                 collection=relations.owner.get_field(name=part),
             )
         endpoint_of = {endpoint.name: endpoint for endpoint in endpoints}
@@ -2463,13 +2458,13 @@ class RelationalCausalStructureLearner:
         self,
         *,
         extractor: FeatureExtractor,
-        relations: list[ExchangeableRelation],
+        relations: list[CollectionAssociation],
         collection: WrappedField | None,
     ) -> list[CausalEndpoint]:
         """
         :param extractor: The feature extractor of the circuit's class, or of the parts
             in one of its collections.
-        :param relations: The exchangeable relations of the circuit's class, or of the
+        :param relations: The collection relations of the circuit's class, or of the
             parts in that collection, whose counts the circuit models.
         :param collection: The field of the class holding those parts, or ``None`` for
             the class itself.
@@ -2507,7 +2502,7 @@ class RelationalCausalStructureLearner:
         :param part: One of its exchangeable parts.
         :return: One template node per attribute of the part.
         """
-        template = circuit.exchangeable_distribution_templates[part]
+        template = circuit.collection_distribution_templates[part]
         statistic_names = {variable.name for variable in template.latent_variables}
         return [
             GraphNode(

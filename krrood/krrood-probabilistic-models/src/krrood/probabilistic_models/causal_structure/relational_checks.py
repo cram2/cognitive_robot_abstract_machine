@@ -15,6 +15,7 @@ import pandas as pd
 from typing_extensions import TYPE_CHECKING, Self
 
 from krrood.probabilistic_models.causal_structure.discretization import Discretizer
+from krrood.probabilistic_models.contingency_counts import ContingencyCounts
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     PartTrainingTable,
     RelationalTrainingTables,
@@ -417,17 +418,17 @@ class ExampleToPartCheck:
         values = tables.example_levels[example_attribute].to_numpy()
         part_values = tables.part_levels[part_attribute].to_numpy()
         positions = tables.example_positions
-        observed = self.likelihood_ratio_statistic(
+        observed = ContingencyCounts.from_levels_within_groups(
             first=values[positions], second=part_values, groups=part_groups
-        )
+        ).likelihood_ratio_statistic()
         exceeding = sum(
-            self.likelihood_ratio_statistic(
+            ContingencyCounts.from_levels_within_groups(
                 first=self.permuted_within_groups(
                     values=values, groups=instance_groups, random_state=random_state
                 )[positions],
                 second=part_values,
                 groups=part_groups,
-            )
+            ).likelihood_ratio_statistic()
             >= observed
             for _ in range(self.permutation_count)
         )
@@ -451,32 +452,3 @@ class ExampleToPartCheck:
             members = np.flatnonzero(groups == group)
             permuted[members] = values[random_state.permutation(members)]
         return permuted
-
-    @staticmethod
-    def likelihood_ratio_statistic(
-        *,
-        first: npt.NDArray[np.integer],
-        second: npt.NDArray[np.integer],
-        groups: npt.NDArray[np.integer],
-    ) -> float:
-        """
-        :param first: Integer levels.
-        :param second: Integer levels.
-        :param groups: Integer groups the rows fall into.
-        :return: The likelihood-ratio statistic (G²) of the two within each group, summed
-            over the groups.
-        """
-        shape = (groups.max() + 1, first.max() + 1, second.max() + 1)
-        observed = np.bincount(
-            np.ravel_multi_index((groups, first, second), shape),
-            minlength=int(np.prod(shape)),
-        ).reshape(shape)
-        expected = (
-            observed.sum(axis=2, keepdims=True)
-            * observed.sum(axis=1, keepdims=True)
-            / np.maximum(observed.sum(axis=(1, 2), keepdims=True), 1)
-        )
-        nonzero = observed > 0
-        return 2 * float(
-            (observed[nonzero] * np.log(observed[nonzero] / expected[nonzero])).sum()
-        )

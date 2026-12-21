@@ -571,13 +571,26 @@ class BulletCollisionDetector(CollisionDetector):
             )
         }
 
+    @memoize
+    def prepare_bullet_query(
+        self, *, collision_matrix: CollisionMatrix
+    ) -> bullet.PreparedDistanceQuery:
+        """
+        :param collision_matrix: The checks to perform.
+        :return: The checks of :meth:`collision_matrix_to_bullet_query`, converted for
+            Bullet once so that every collision check can reuse them.
+        """
+        return bullet.PreparedDistanceQuery(
+            self.collision_matrix_to_bullet_query(collision_matrix=collision_matrix)
+        )
+
     def check_collisions(
         self, *, collision_matrix: CollisionMatrix
     ) -> CollisionCheckingResult:
 
-        query = self.collision_matrix_to_bullet_query(collision_matrix=collision_matrix)
-        result: list[bullet.Collision] = (
-            self.kineverse_world.get_closest_filtered_map_batch(query)
+        query = self.prepare_bullet_query(collision_matrix=collision_matrix)
+        result: list[bullet.Collision] = self.kineverse_world.get_closest_prepared(
+            query
         )
         return CollisionCheckingResult(
             contacts=[

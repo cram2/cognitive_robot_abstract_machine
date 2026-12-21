@@ -59,60 +59,6 @@ class PlanningException(GiskardException):
 
 
 @dataclass(kw_only=True)
-class MissingActionResultError(GiskardException):
-    """
-    Raised when a result message is requested before one has been set.
-    """
-
-    action_server_name: str
-    """
-    The name of the action server whose result was requested.
-    """
-
-    goal_id: int
-    """
-    The id of the goal whose result was requested.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"'{self.action_server_name}' goal #{self.goal_id} has no result message."
-        )
-
-    def suggest_correction(self) -> str:
-        return "You tried to access something before it was set."
-
-
-@dataclass(kw_only=True)
-class MissingGoalOutcomeError(GiskardException):
-    """
-    Raised when a goal is answered without having been marked succeeded, aborted or
-    canceled.
-    """
-
-    action_server_name: str
-    """
-    The name of the action server whose goal is being answered.
-    """
-
-    goal_id: int
-    """
-    The id of the goal that is being answered.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"'{self.action_server_name}' goal #{self.goal_id} is being answered "
-            f"without an outcome."
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            "Mark the goal as succeeded, aborted or canceled before sending its result."
-        )
-
-
-@dataclass(kw_only=True)
 class DuplicateNameException(GiskardException):
     """
     Raised when a name that must be unique is used more than once.
