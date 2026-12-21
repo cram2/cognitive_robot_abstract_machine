@@ -100,7 +100,6 @@ class JaxScatterAddition(ScatterAddition):
         :meth:`ScatterAddition.sums_of_groups` for jax arrays, differentiable in reverse
         mode only.
         """
-        # jax is optional, see the core boundary in pyproject.toml
         import jax
 
         sums = jax.custom_vjp(gathered_sums)

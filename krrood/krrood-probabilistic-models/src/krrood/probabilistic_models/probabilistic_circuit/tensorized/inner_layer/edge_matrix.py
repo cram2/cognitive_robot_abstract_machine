@@ -1094,8 +1094,6 @@ class CrossProductRanges:
         number_of_blocks, ranges_per_group = block_columns.shape
         if ranges_per_group < 2 or number_of_blocks < 2:
             return None
-        # from the first block to the second only the range that changes first does, and
-        # its first column returns after one pass over the range
         changed = np.flatnonzero(block_columns[1] != block_columns[0])
         if len(changed) != 1:
             return None
@@ -1205,7 +1203,6 @@ class CrossProducts:
         logarithms = ranges.values_by_range(values=self.log_factors)
         namespace = array_namespace(logarithms)
         batch_shape = tuple(logarithms.shape[:-3])
-        # the shifts of the ranges of a group and the shift of its sum are added up
         shifts = RowReduction.finite_largest_value(
             values=logarithms, number_of_terms=ranges.ranges_per_group + 1
         )
@@ -1215,7 +1212,6 @@ class CrossProducts:
         shift = group_shifts
         logarithms = logarithms - shifts
         if groups_per_sum > 1:
-            # the groups of a sum share one shift, so each is scaled by its distance to it
             shift = RowReduction.finite_largest_value(values=group_shifts)
             distances = namespace.reshape(
                 group_shifts - shift, batch_shape + (ranges.number_of_groups, 1, 1)
@@ -1525,14 +1521,16 @@ class EdgeBlockStack:
         :param log_weights: The logarithm of the weight of every edge of the matrix.
         :return: The logarithm of the weighted mean of the rows of every block, block by
             block, in the last axis.
+
+        .. note::
+            An impossible row keeps the gradient of the normalization, which cancels its
+            node counts in expectation maximization.
         """
         weights = ShiftedExponentials.from_logarithms(
             logarithms=self.stored_values_of_blocks(stored=log_weights)
         ).exponentials
         namespace = array_namespace(weights)
         totals = namespace.sum(weights, axis=-1)
-        # normalized after the sums, so that an impossible row keeps the gradient of the
-        # normalization, which cancels its node counts in expectation maximization
         means = self.logarithm_of_weighted_sums(
             children=children, weights=weights
         ) - namespace.log(namespace.where(totals > 0.0, totals, 1.0))

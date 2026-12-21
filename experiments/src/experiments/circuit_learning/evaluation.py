@@ -7,6 +7,7 @@ from __future__ import annotations
 # %% imports
 import math
 from dataclasses import dataclass
+from enum import StrEnum
 from functools import cached_property
 
 import jax
@@ -36,6 +37,20 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
 
 if TYPE_CHECKING:
     import torch
+
+
+# %% padding
+
+
+class PaddingMode(StrEnum):
+    """
+    How :func:`numpy.pad` fills the rows it adds, named as numpy names its modes.
+    """
+
+    EDGE = "edge"
+    """
+    Every added row repeats the last row.
+    """
 
 
 # %% evaluation
@@ -196,7 +211,11 @@ class ChunkedLogLikelihoodEvaluation:
         :param chunk: At most :attr:`chunk_rows` rows.
         :return: The chunk with its last row repeated up to :attr:`chunk_rows` rows.
         """
-        return np.pad(chunk, ((0, self.chunk_rows - len(chunk)), (0, 0)), "edge")
+        return np.pad(
+            chunk,
+            pad_width=((0, self.chunk_rows - len(chunk)), (0, 0)),
+            mode=PaddingMode.EDGE,
+        )
 
     def padded_torch_chunk(self, *, chunk: HostSampleArray) -> torch.Tensor:
         """

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 # %% imports
 import gc
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from types import TracebackType
 
@@ -100,17 +101,17 @@ class RecordedComputation:
     ) -> None:
         """
         Record the computation on copies of the arguments as :attr:`graph`, without
-        computing it.
+        computing it, with the garbage collector paused, as freeing another recorded
+        graph during the recording invalidates it.
         """
         self.arguments = tuple(array.clone() for array in arguments)
         self.graph = torch.cuda.CUDAGraph()
-        # freeing another recorded graph during the recording invalidates it
         with PausedGarbageCollection(), torch.cuda.graph(self.graph):
             self.result = computation(arguments=self.arguments)
 
 
 @dataclass(kw_only=True)
-class PausedGarbageCollection:
+class PausedGarbageCollection(AbstractContextManager):
     """
     Keeps the garbage collector from running automatically inside the context, and lets
     it run afterwards if it did before.

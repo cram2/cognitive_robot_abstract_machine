@@ -156,6 +156,11 @@ class ProductsOfTableColumns:
         :param log_probabilities: The log-probability of every column under every node,
             shape (#nodes, #columns).
         :return: The log-likelihood of every product, shape (#events, #products).
+
+        .. note::
+            An impossible log-probability enters the matrix as a finite number, so that
+            a zero indicator multiplies it to zero, and so low that any sum with it lies
+            below half of it.
         """
         namespace = array_namespace(log_probabilities)
         device = array_api_compat.device(log_probabilities)
@@ -164,8 +169,6 @@ class ProductsOfTableColumns:
             columns.shape[1],
             log_probabilities.shape[1],
         )
-        # an impossible factor is finite, so that the indicators that are zero multiply it
-        # to zero, and so low that any sum with it lies below half of it
         impossible = float(namespace.finfo(dtype).min) / (2 * (number_of_variables + 1))
         values = self.structure_array_copies.values_at_positions(
             values=namespace.reshape(
