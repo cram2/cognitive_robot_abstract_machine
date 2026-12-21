@@ -37,6 +37,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.ba
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     ChildColumnSelection,
     EdgeMatrix,
+    MixtureOfCrossProducts,
     ReadChildNodes,
     RowReduction,
     SparseEdgeMatrix,
@@ -306,6 +307,48 @@ class ProductLayer(InnerLayer):
                     self.child_layers, selection.read_child_nodes
                 )
             ]
+        )
+
+    def mixture_of_cross_products(
+        self, *, sums: EdgeMatrix, cache: QueryCache
+    ) -> MixtureOfCrossProducts | None:
+        """
+        :param sums: The edges from sums into the nodes of this layer, which are the
+            columns.
+        :param cache: The results of the pass.
+        :return: The sums as mixtures of cross products of the factors of this layer,
+            ``None`` if they are none or the pass changes the log-likelihoods of this
+            layer.
+        """
+        if cache.changes_result(
+            key=QueryCacheKey.from_query(
+                query=type(self).log_likelihood_of_nodes, layer=self
+            )
+        ):
+            return None
+        return sums.mixture_of_cross_products(
+            factor_edges=self.child_column_selection.edges
+        )
+
+    def log_likelihood_of_mixtures(
+        self,
+        *,
+        mixtures: EdgeMatrix,
+        log_weights: BackendArray,
+        events: SampleArray,
+        cache: QueryCache,
+    ) -> SampleNodeValues | None:
+        """
+        :meth:`Layer.log_likelihood_of_mixtures` from the factors of the products,
+        without computing the products, if the mixtures are
+        :meth:`mixture_of_cross_products`.
+        """
+        mixture = self.mixture_of_cross_products(sums=mixtures, cache=cache)
+        if mixture is None:
+            return None
+        return mixture.log_weighted_means(
+            log_factors=self.log_factors_of_nodes(events=events, cache=cache),
+            log_weights=log_weights,
         )
 
     def log_likelihood_of_read_nodes(

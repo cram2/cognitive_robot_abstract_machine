@@ -195,31 +195,24 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         )
         return self.namespace.where(found, positions, -1)
 
-    def table_columns_of(self, *, values: LeafValues) -> LeafStateIndices:
-        """
-        :param values: Values as :meth:`state_indices_of` reads them.
-        :return: The column of the :attr:`table` every value reads, in the shape of
-            ``values``.
-        """
-        indices = self.state_indices_of(values=values)
-        floats = self.float_column(values=values)
-        if indices.ndim == 1:
-            floats = floats[:, 0]
-        return self.namespace.where(
-            self.namespace.isnan(floats),
-            self.table.unknown_value_column,
-            self.namespace.where(indices >= 0, indices, self.table.no_state_column),
-        )
-
     def table_columns_of_variables(self, *, events: SampleArray) -> LeafStateIndices:
         """
         :param events: The events with shape (#events, #variables of the circuit).
         :return: The column of the :attr:`table` that the value of every distinct
             variable of the nodes reads, shape (#events, #distinct variables).
         """
+        values = self.values_of_variables(events=events)
+        indices = self.state_indices_of(values=values)
+        floats = self.float_column(values=values)
+        if indices.ndim == 1:
+            floats = floats[:, 0]
+        columns = self.namespace.where(
+            self.namespace.isnan(floats),
+            self.table.unknown_value_column,
+            self.namespace.where(indices >= 0, indices, self.table.no_state_column),
+        )
         return self.namespace.reshape(
-            self.table_columns_of(values=self.values_of_variables(events=events)),
-            (-1, len(self.node_variable_groups.variables)),
+            columns, (-1, len(self.node_variable_groups.variables))
         )
 
     def log_likelihood_of_products(

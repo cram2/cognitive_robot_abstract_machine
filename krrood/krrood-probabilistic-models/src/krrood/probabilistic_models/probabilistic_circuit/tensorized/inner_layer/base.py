@@ -320,6 +320,25 @@ class Layer(DataclassDeepcopyMixin, Interface):
         """
         return None
 
+    def log_likelihood_of_mixtures(
+        self,
+        *,
+        mixtures: EdgeMatrix,
+        log_weights: BackendArray,
+        events: SampleArray,
+        cache: QueryCache,
+    ) -> SampleNodeValues | None:
+        """
+        :param mixtures: The edges from mixtures into their components, the nodes of
+            this layer, which are the columns.
+        :param log_weights: The logarithm of the weight of every edge of ``mixtures``.
+        :param events: The events, as :meth:`log_likelihood_of_nodes` takes them.
+        :param cache: The results of the pass.
+        :return: The log-likelihood of every mixture, ``None`` if this layer computes
+            it only from :meth:`log_likelihood_of_nodes`.
+        """
+        return None
+
     @property
     def log_normalization_constants(self) -> NodeValues:
         """

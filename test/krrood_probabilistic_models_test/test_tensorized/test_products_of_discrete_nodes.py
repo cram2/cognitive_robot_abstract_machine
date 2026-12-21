@@ -17,6 +17,7 @@ import pytest
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Symbolic
 from sortedcontainers import SortedSet
+from typing_extensions import Any
 
 from krrood.probabilistic_models.learning.structure.region_graph.region_graph import (
     RegionGraph,
@@ -108,7 +109,7 @@ def events() -> np.ndarray:
     )
 
 
-def product_of(
+def product_layer_of_factors(
     *,
     leaves: SymbolicLayer,
     factors: list[list[int]],
@@ -120,7 +121,9 @@ def product_of(
     return ProductLayer.from_edges(
         child_layers=[leaves],
         edges=InnerLayerEdges(
-            nodes=np.repeat(np.arange(len(factors)), [len(f) for f in factors]),
+            nodes=np.repeat(
+                np.arange(len(factors)), [len(factor) for factor in factors]
+            ),
             child_layer_indices=np.zeros(sum(map(len, factors)), dtype=np.int64),
             child_nodes=np.asarray(sum(factors, []), dtype=np.int64),
         ),
@@ -141,7 +144,9 @@ def summed_log_likelihoods(
     )
 
 
-def leaves_in(*, leaves: SymbolicLayer, namespace: ModuleType, dtype: object = None):
+def leaves_in_namespace(
+    *, leaves: SymbolicLayer, namespace: ModuleType, dtype: Any = None
+) -> SymbolicLayer:
     """
     :return: The leaves with their table in an array of the namespace.
     """
@@ -166,8 +171,8 @@ def test_products_of_discrete_nodes_are_their_summed_log_probabilities(
     The leaves give the products the sums of their log-probabilities as one matrix
     product, impossible, unknown and missing states included.
     """
-    leaves_of_backend = leaves_in(leaves=leaves, namespace=array_backend)
-    product = product_of(
+    leaves_of_backend = leaves_in_namespace(leaves=leaves, namespace=array_backend)
+    product = product_layer_of_factors(
         leaves=leaves_of_backend, factors=factors, edge_matrix_type=edge_matrix_type
     )
     values = array_backend.asarray(events)
@@ -191,8 +196,8 @@ def test_products_of_discrete_nodes_in_single_precision(leaves, factors, events)
     In single precision the products keep their log-likelihoods and impossible products
     stay impossible.
     """
-    product = product_of(
-        leaves=leaves_in(leaves=leaves, namespace=np, dtype=np.float32),
+    product = product_layer_of_factors(
+        leaves=leaves_in_namespace(leaves=leaves, namespace=np, dtype=np.float32),
         factors=factors,
         edge_matrix_type=BlockEdgeMatrix,
     )
@@ -214,7 +219,7 @@ def test_gradients_of_products_of_discrete_nodes_are_those_of_their_nodes(
     The gradient of the possible log-likelihoods of the products by the table is that of
     the summed log-likelihoods of the nodes.
     """
-    product = product_of(
+    product = product_layer_of_factors(
         leaves=leaves, factors=factors, edge_matrix_type=BlockEdgeMatrix
     )
 
@@ -235,7 +240,7 @@ def test_gradients_of_products_of_discrete_nodes_are_those_of_their_nodes(
         nodes = leaves.copy_with_parameters(
             parameters=[log_probabilities]
         ).log_likelihood_of_nodes(events=jnp.asarray(events))
-        result = jnp.stack([nodes[:, f].sum(axis=1) for f in factors], axis=1)
+        result = jnp.stack([nodes[:, factor].sum(axis=1) for factor in factors], axis=1)
         return jnp.sum(jnp.where(jnp.isfinite(result), result, 0.0))
 
     with jax.enable_x64(True):
@@ -255,7 +260,7 @@ def test_products_with_two_factors_over_one_variable_read_the_nodes(leaves, even
     leaves leave it to their log-likelihoods, whose sum it still is.
     """
     factors = [[0, 1, 2]]
-    product = product_of(
+    product = product_layer_of_factors(
         leaves=leaves, factors=factors, edge_matrix_type=BlockEdgeMatrix
     )
 
@@ -281,7 +286,7 @@ def test_leaves_with_a_sparse_table_leave_products_to_their_nodes(
     likelihoods of the nodes.
     """
     sparse = leaves.stored_as(table_type=SparseProbabilityTable)
-    product = product_of(
+    product = product_layer_of_factors(
         leaves=sparse, factors=factors, edge_matrix_type=BlockEdgeMatrix
     )
 
@@ -302,7 +307,7 @@ def test_a_pass_that_reads_known_rows_records_them_for_the_leaves(
     A pass that reads which values were known evaluates the leaves themselves, which
     record them.
     """
-    product = product_of(
+    product = product_layer_of_factors(
         leaves=leaves, factors=factors, edge_matrix_type=BlockEdgeMatrix
     )
     cache = KnownRowsQueryCache()

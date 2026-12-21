@@ -212,7 +212,9 @@ def test_folded_sums_mix_cross_products(
     sum_layers = [layer for layer in folded.layers if isinstance(layer, SumLayer)]
     assert len(sum_layers) > 1
     assert None not in [
-        layer.mixture_of_cross_products(cache=QueryCache()) for layer in sum_layers
+        product_layer.mixture_of_cross_products(sums=layer.edges, cache=QueryCache())
+        for layer in sum_layers
+        for product_layer in layer.child_layers
     ]
     result = folded.to_namespace(namespace=array_backend).log_likelihood(
         events=array_backend.asarray(samples)

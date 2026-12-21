@@ -812,7 +812,8 @@ def test_mixtures_read_only_the_cross_products_they_mix(
     factors_of_products.append([2, 5])
     products = factor_edges_type.from_edge_positions(
         rows=np.repeat(
-            np.arange(len(factors_of_products)), [len(f) for f in factors_of_products]
+            np.arange(len(factors_of_products)),
+            [len(factor) for factor in factors_of_products],
         ),
         columns=np.concatenate(factors_of_products),
         shape=MatrixShape2D(
