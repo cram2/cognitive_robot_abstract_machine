@@ -42,7 +42,7 @@ jobs:
       - name: Check version against PyPI
         id: check
         run: &check_version |
-          LOCAL_VERSION=$(cat VERSION)
+          LOCAL_VERSION=$(cat krrood/VERSION)
           echo "Local version: $LOCAL_VERSION"
 
           PYPI_VERSION=$(pip index versions ${{ matrix.distribution }} 2>/dev/null \
