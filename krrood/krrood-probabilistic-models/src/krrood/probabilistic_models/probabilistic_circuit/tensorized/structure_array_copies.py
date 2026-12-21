@@ -54,9 +54,10 @@ The type of structure derived from an array.
 
 
 @dataclass(kw_only=True, unsafe_hash=True)
-class Derivation(Generic[DerivedStructureType], SubClassSafeGeneric):
+class DerivedStructureIdentity(Generic[DerivedStructureType], SubClassSafeGeneric):
     """
-    A numpy array of a structure and the type of structure derived from it.
+    Identifies a structure derived from a numpy array of a structure by that array and
+    the type of the structure.
     """
 
     array_identity: int
@@ -122,9 +123,9 @@ class StructureArrayCopies:
     """
 
     @functools.cached_property
-    def derived_structures(self) -> dict[Derivation, DerivedStructure]:
+    def derived_structures(self) -> dict[DerivedStructureIdentity, DerivedStructure]:
         """
-        :return: The structures derived so far, by the array they are derived from.
+        :return: The structures derived so far, by their identity.
         """
         return {}
 
@@ -138,12 +139,14 @@ class StructureArrayCopies:
             a layer with other parameters, so that its arrays are copied to a device
             once.
         """
-        derivation = Derivation(array_identity=id(array), structure_type=structure_type)
-        if derivation not in self.derived_structures:
-            self.derived_structures[derivation] = structure_type.from_source(
+        structure_identity = DerivedStructureIdentity(
+            array_identity=id(array), structure_type=structure_type
+        )
+        if structure_identity not in self.derived_structures:
+            self.derived_structures[structure_identity] = structure_type.from_source(
                 source=array
             )
-        return self.derived_structures[derivation]
+        return self.derived_structures[structure_identity]
 
     def __deepcopy__(self, memo: dict[int, Any]) -> Self:
         """
