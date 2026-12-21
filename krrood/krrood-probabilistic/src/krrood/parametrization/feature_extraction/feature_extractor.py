@@ -431,29 +431,29 @@ class FeatureExtractor:
         return pd.DataFrame(columns=features_names, data=result)
 
     def hold_enumeration_members(
-        self, *, df: pd.DataFrame, column_names: list[str]
+        self, *, dataframe: pd.DataFrame, column_names: list[str]
     ) -> None:
         """
         Make every column of a feature of an enumeration hold its members, also of an
         enumeration whose members are numbers, which the frame would store as numbers; a
         missing value stays missing.
 
-        :param df: A dataframe of rows of the features.
+        :param dataframe: A dataframe of rows of the features.
         :param column_names: The column of every feature, in the order of
             :attr:`features`.
         """
         for feature, column in zip(self.features, column_names):
             if isinstance(feature._type_, enum.EnumType):
-                df[column] = pd.Series(
+                dataframe[column] = pd.Series(
                     [
                         value if pd.isna(value) else feature._type_(value)
-                        for value in df[column]
+                        for value in dataframe[column]
                     ],
-                    index=df.index,
+                    index=dataframe.index,
                     dtype=object,
                 )
 
-    def preprocess_dataframe(self, *, df: pd.DataFrame) -> pd.DataFrame:
+    def preprocess_dataframe(self, *, dataframe: pd.DataFrame) -> pd.DataFrame:
         """
         Check the dataframe's columns can be fitted on.
 
@@ -461,13 +461,15 @@ class FeatureExtractor:
         boolean column is left as it is, so either becomes a ``Symbolic`` variable over
         the values a query conditions on.
 
-        :param df: The dataframe to preprocess.
+        :param dataframe: The dataframe to preprocess.
         :return: The dataframe in a JPT compatible format.
         :raises UnsupportedFeatureTypeError: If a column's type cannot be fitted on.
         """
-        self.hold_enumeration_members(df=df, column_names=list(df.columns))
-        feature_map = dict(zip(df.columns, self.features))
-        for column in df.columns:
+        self.hold_enumeration_members(
+            dataframe=dataframe, column_names=list(dataframe.columns)
+        )
+        feature_map = dict(zip(dataframe.columns, self.features))
+        for column in dataframe.columns:
             feature = feature_map[column]
             if isinstance(feature._type_, enum.EnumType) or (
                 get_origin(feature._type_) is type
@@ -477,4 +479,4 @@ class FeatureExtractor:
                 raise UnsupportedFeatureTypeError(
                     feature_type=feature._type_, column_name=column
                 )
-        return df
+        return dataframe

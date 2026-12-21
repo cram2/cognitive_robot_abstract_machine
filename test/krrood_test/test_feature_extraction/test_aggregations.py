@@ -19,6 +19,7 @@ from krrood.parametrization.feature_extraction.feature_extractor import (
 )
 from krrood.entity_query_language.core.mapped_variable import Call
 from krrood.random_events.interval import SimpleInterval, Bound
+from krrood.random_events.variable import Continuous
 from ..dataset.example_classes import (
     SceneObject,
     SceneRoom,
@@ -527,3 +528,36 @@ def test_excluding_something_that_is_no_field_is_refused():
 
     with pytest.raises(InvalidExcludedFeatureError):
         OwnerFeatures.excluded_field_names()
+
+
+# %% statistics a model's latent variables take
+
+
+def test_a_statistic_that_cannot_be_calculated_is_left_undetermined():
+    @dataclass(kw_only=True)
+    class Owner:
+        items: list[SceneObject]
+
+    @dataclass(kw_only=True, eq=False)
+    class OwnerAggregations(FeatureDefinition[Owner]):
+        @aggregation_statistic(variable(Owner).items)
+        def item_count(self) -> int:
+            return len(self.items)
+
+        @aggregation_statistic(variable(Owner).items)
+        def mean_item_size(self) -> float | None:
+            return None
+
+    count_feature, mean_feature = OwnerAggregations.symbolic_features_of_field(
+        field_name="items"
+    )
+    count_variable = Continuous(name=count_feature._name_)
+    mean_variable = Continuous(name=mean_feature._name_)
+
+    values = OwnerAggregations(
+        associated_object=Owner(items=[])
+    ).latent_variable_values(
+        field_name="items", latent_variables=[count_variable, mean_variable]
+    )
+
+    assert values == {count_variable: 0}

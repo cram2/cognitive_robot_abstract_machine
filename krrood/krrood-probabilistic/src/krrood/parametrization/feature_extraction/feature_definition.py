@@ -323,7 +323,9 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
         :param field_name: The exchangeable-part field whose statistics are evaluated.
         :param latent_variables: Latent variables that define which statistics are
             relevant, matched by name.
-        :return: A mapping from matched latent variables to their observed values.
+        :return: A mapping from matched latent variables to their observed values; a
+            statistic whose value is no value of its variable is left out, so it stays
+            undetermined.
         """
         latent_variable_by_name = {
             latent_variable.name: latent_variable
@@ -339,7 +341,9 @@ class FeatureDefinition(DerivedAssociation[TDescribedObject]):
                 latent_variable.make_value(value=value)
             except (ValueError, TypeError):
                 logger.info(
-                    "Could not determine value for the aggregation statistic. Falling back to Monte-Carlo integration",
+                    "Could not determine the value of the aggregation statistic %s; it is left undetermined.",
+                    latent_variable.name,
                 )
+                continue
             statistics[latent_variable] = value
         return statistics
