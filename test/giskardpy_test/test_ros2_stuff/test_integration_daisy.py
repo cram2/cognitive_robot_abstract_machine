@@ -112,7 +112,7 @@ def test_joints1(giskard: DAiSyTester) -> None:
                         "left_wrist_2_joint": 1.23,
                         "left_wrist_3_joint": 1.23,
                     },
-                    world=giskard.api.world,
+                    world=giskard.client_world,
                 )
             )
         ),

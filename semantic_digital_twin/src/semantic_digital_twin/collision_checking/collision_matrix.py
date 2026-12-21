@@ -167,9 +167,16 @@ class CollisionMatrix:
     def __post_init__(self):
         self.sort_bodies()
 
-    def sort_bodies(self):
-        for collision in self.collision_checks:
-            collision.sort_bodies()
+    def sort_bodies(self) -> None:
+        """
+        Sort the bodies of every check of the matrix, keeping each check findable in
+        :attr:`collision_checks` under the hash of its sorted bodies.
+        """
+        sorted_collision_checks = set()
+        for collision_check in self.collision_checks:
+            collision_check.sort_bodies()
+            sorted_collision_checks.add(collision_check)
+        self.collision_checks = sorted_collision_checks
 
     def __hash__(self):
         return hash(id(self))
