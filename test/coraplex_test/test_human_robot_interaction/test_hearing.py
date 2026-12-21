@@ -27,9 +27,9 @@ from coraplex.human_robot_interaction.hearing import (
     HearScriptedUtterances,
     Utterance,
 )
-from coraplex.human_robot_interaction.interpretations import (
+from coraplex.human_robot_interaction.interpreters import (
     AgreeingWord,
-    Agreement,
+    AgreementInterpreter,
     ContentT,
     RefusingWord,
 )
@@ -68,7 +68,7 @@ def hear_agreement(
     :return: A node listening for agreement.
     """
     return HearScriptedUtterances[bool](
-        interpretation=Agreement(),
+        interpreter=AgreementInterpreter(),
         listening_time=listening_time,
         utterances=utterances,
         **kwargs,
@@ -176,7 +176,7 @@ def tick_until(
 
 def test_a_sentence_published_on_the_topic_is_heard(rclpy_node: Node) -> None:
     hear = HearPlainText[bool](
-        interpretation=Agreement(),
+        interpreter=AgreementInterpreter(),
         listening_time=100.0,
         topic_name="/test_hearing/speech",
     )
@@ -204,7 +204,7 @@ def test_a_node_created_for_a_robot_hears_on_its_speech_recognition_topic(
     )[0]
 
     hear = HearPlainText[bool].from_robot(
-        robot=tiago, interpretation=Agreement(), listening_time=1.0
+        robot=tiago, interpreter=AgreementInterpreter(), listening_time=1.0
     )
 
     assert hear.topic_name == tiago.speech_recognition_topic
@@ -217,7 +217,7 @@ def test_a_robot_without_speech_recognition_topic_cannot_hear_on_a_topic(
 
     with pytest.raises(RobotWithoutSpeechRecognitionTopic):
         HearPlainText[bool].from_robot(
-            robot=pr2, interpretation=Agreement(), listening_time=1.0
+            robot=pr2, interpreter=AgreementInterpreter(), listening_time=1.0
         )
 
 
@@ -226,7 +226,7 @@ def test_a_robot_without_speech_recognition_topic_cannot_hear_on_a_topic(
 
 def test_a_json_round_trip_keeps_what_the_node_listens_for() -> None:
     hear = HearPlainText[bool](
-        interpretation=Agreement(),
+        interpreter=AgreementInterpreter(),
         listening_time=2.0,
         minimum_confidence=0.5,
         topic_name="/test_hearing/speech",
@@ -235,7 +235,7 @@ def test_a_json_round_trip_keeps_what_the_node_listens_for() -> None:
     copy = from_json(to_json(hear))
 
     assert type(copy) is HearPlainText
-    assert isinstance(copy.interpretation, Agreement)
+    assert isinstance(copy.interpreter, AgreementInterpreter)
     assert (copy.listening_time, copy.minimum_confidence, copy.topic_name) == (
         hear.listening_time,
         hear.minimum_confidence,

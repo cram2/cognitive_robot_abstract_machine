@@ -1,5 +1,5 @@
 """
-Tests for :class:`~coraplex.human_robot_interaction.questions.AskAction`, run on the
+Tests for :class:`~coraplex.human_robot_interaction.asking.Ask`, run on the
 simulated PR2 with scripted answers.
 """
 
@@ -14,12 +14,12 @@ from coraplex.human_robot_interaction.hearing import (
     HearScriptedUtterances,
     Utterance,
 )
-from coraplex.human_robot_interaction.interpretations import (
+from coraplex.human_robot_interaction.interpreters import (
     AgreeingWord,
-    Agreement,
+    AgreementInterpreter,
     RefusingWord,
 )
-from coraplex.human_robot_interaction.questions import AskAction
+from coraplex.human_robot_interaction.asking import Ask
 from coraplex.human_robot_interaction.saying import Say
 from coraplex.plans.plan_transformation import (
     ConfigurationTransformation,
@@ -62,7 +62,7 @@ class HearRefusal(HearScriptedUtterances):
 
 
 @dataclass(kw_only=True)
-class LetSomeoneAnswer(ConfigurationTransformation[AskAction]):
+class LetSomeoneAnswer(ConfigurationTransformation[Ask]):
     """
     Lets every question be heard with :attr:`hear_type`.
     """
@@ -72,10 +72,10 @@ class LetSomeoneAnswer(ConfigurationTransformation[AskAction]):
     The kind of node hearing what is answered to every question.
     """
 
-    def is_applicable(self, *, plan_node: AskAction) -> bool:
+    def is_applicable(self, *, plan_node: Ask) -> bool:
         return True
 
-    def apply(self, *, plan_node: AskAction) -> None:
+    def apply(self, *, plan_node: Ask) -> None:
         plan_node.hear_type = self.hear_type
 
 
@@ -91,13 +91,13 @@ def answered_with(
     ]
 
 
-def ask_whether_to_come_along() -> AskAction[bool]:
+def ask_whether_to_come_along() -> Ask[bool]:
     """
     :return: A yes or no question.
     """
-    return AskAction[bool](
+    return Ask[bool](
         question="Do you want to come along?",
-        interpretation=Agreement(),
+        interpreter=AgreementInterpreter(),
         listening_time=1.0,
     )
 
@@ -108,7 +108,7 @@ def ask_whether_to_come_along() -> AskAction[bool]:
 @pytest.mark.parametrize(
     ("hear_type", "agreed"), [(HearAgreement, True), (HearRefusal, False)]
 )
-def test_the_answer_understood_is_the_answer_of_the_action(
+def test_the_answer_heard_is_understood(
     simple_pr2_context, hear_type: type[HearScriptedUtterances], agreed: bool
 ) -> None:
     _, _, extensions = simple_pr2_context
@@ -120,7 +120,7 @@ def test_the_answer_understood_is_the_answer_of_the_action(
     )
 
     assert ask.life_cycle_state == LifeCycleValue.SUCCEEDED
-    assert ask.answer is agreed
+    assert ask.hearing.content is agreed
 
 
 def test_the_question_is_spoken_before_the_answer_is_heard(

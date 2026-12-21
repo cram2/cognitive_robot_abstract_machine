@@ -22,7 +22,7 @@ from coraplex.human_robot_interaction.exceptions import (
     NothingUnderstood,
     RobotWithoutSpeechRecognitionTopic,
 )
-from coraplex.human_robot_interaction.interpretations import ContentT, Interpretation
+from coraplex.human_robot_interaction.interpreters import ContentT, Interpreter
 from coraplex.ticked_node import CoraplexTickedNode
 from cramph.context import ContextExtension
 from cramph.data_types import ObservationStateValue
@@ -70,15 +70,15 @@ class Hear(
 ):
     """
     Listens from the moment it starts until it understood an utterance with
-    :attr:`interpretation`, and then succeeds.
+    :attr:`interpreter`, and then succeeds.
 
     It fails once it listened for :attr:`listening_time` seconds of statechart time
     without understanding anything, keeping why in :attr:`failure`.
     """
 
-    interpretation: Interpretation[ContentT]
+    interpreter: Interpreter[ContentT]
     """
-    How an utterance heard is understood.
+    What understands an utterance heard.
     """
 
     listening_time: float
@@ -125,12 +125,12 @@ class Hear(
         cls,
         *,
         robot: AbstractRobot,
-        interpretation: Interpretation[ContentT],
+        interpreter: Interpreter[ContentT],
         listening_time: float,
     ) -> Self:
         """
         :param robot: The robot that hears.
-        :param interpretation: How an utterance heard is understood.
+        :param interpreter: How an utterance heard is understood.
         :param listening_time: How many seconds the node listens before it gives up.
         :return: A new node hearing through the speech recognition of `robot`.
         """
@@ -201,7 +201,7 @@ class Hear(
     def _understand(self, *, utterance: Utterance) -> ContentT | None:
         """
         :return: What the utterance means, ``None`` if the speech recognition is less
-            sure of it than :attr:`minimum_confidence` or :attr:`interpretation` does
+            sure of it than :attr:`minimum_confidence` or :attr:`interpreter` does
             not understand it.
         """
         if (
@@ -209,7 +209,7 @@ class Hear(
             and utterance.confidence < self.minimum_confidence
         ):
             return None
-        return self.interpretation.interpret(sentence=utterance.text)
+        return self.interpreter.interpret(sentence=utterance.text)
 
     def _has_listened_long_enough(self) -> bool:
         """
@@ -301,7 +301,7 @@ class HearOnTopic(Hear[ContentT], Generic[ContentT, MessageType], ABC):
         cls,
         *,
         robot: AbstractRobot,
-        interpretation: Interpretation[ContentT],
+        interpreter: Interpreter[ContentT],
         listening_time: float,
     ) -> Self:
         """
@@ -312,7 +312,7 @@ class HearOnTopic(Hear[ContentT], Generic[ContentT, MessageType], ABC):
         if topic_name is None:
             raise RobotWithoutSpeechRecognitionTopic(robot=robot)
         return cls(
-            interpretation=interpretation,
+            interpreter=interpreter,
             listening_time=listening_time,
             topic_name=topic_name,
         )
@@ -396,10 +396,10 @@ class HearScriptedUtterances(Hear[ContentT]):
         cls,
         *,
         robot: AbstractRobot,
-        interpretation: Interpretation[ContentT],
+        interpreter: Interpreter[ContentT],
         listening_time: float,
     ) -> Self:
-        return cls(interpretation=interpretation, listening_time=listening_time)
+        return cls(interpreter=interpreter, listening_time=listening_time)
 
     def start_listening(self) -> None:
         self._utterances_not_taken = list(self.utterances)

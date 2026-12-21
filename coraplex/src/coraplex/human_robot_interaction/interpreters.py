@@ -1,5 +1,5 @@
 """
-How the robot understands a sentence it heard: interpretations turn the words into the
+How the robot understands a sentence it heard: interpreters turn the words into the
 content the robot acts on.
 """
 
@@ -21,12 +21,12 @@ ContentT = TypeVar("ContentT")
 
 
 @dataclass(kw_only=True)
-class Interpretation(Generic[ContentT], SubClassSafeGeneric, ABC):
+class Interpreter(Generic[ContentT], SubClassSafeGeneric, ABC):
     """
     Understands a sentence as content of one kind.
 
     Subclasses name the kind of content by binding the generic parameter, as in
-    ``Interpretation[bool]``.
+    ``Interpreter[bool]``.
     """
 
     @abstractmethod
@@ -67,7 +67,7 @@ class RefusingWord(StrEnum):
 
 
 @dataclass(kw_only=True)
-class Agreement(Interpretation[bool]):
+class AgreementInterpreter(Interpreter[bool]):
     """
     Understands a sentence as agreeing (``True``) or refusing (``False``), by the
     :class:`AgreeingWord` and :class:`RefusingWord` it contains.

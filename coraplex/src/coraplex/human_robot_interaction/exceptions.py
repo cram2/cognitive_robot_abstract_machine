@@ -76,7 +76,7 @@ class NothingUnderstood(HearingFailure):
         """
         :return: How to get an utterance that is understood.
         """
-        return "ask again, or extend the interpretation to understand these sentences."
+        return "ask again, or extend the interpreter to understand these sentences."
 
 
 # %% robots that cannot hear

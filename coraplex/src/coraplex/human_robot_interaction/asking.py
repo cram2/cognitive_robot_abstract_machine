@@ -1,5 +1,6 @@
 """
-The actions with which the robot asks people something and understands their answer.
+The statechart nodes with which the robot asks people something and understands their
+answer.
 """
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ from dataclasses import dataclass, field
 from typing_extensions import Generic
 
 from coraplex.human_robot_interaction.hearing import Hear, HearScriptedUtterances
-from coraplex.human_robot_interaction.interpretations import ContentT, Interpretation
+from coraplex.human_robot_interaction.interpreters import ContentT, Interpreter
 from coraplex.human_robot_interaction.saying import Say, SayInLog
 from coraplex.robot_plans.actions.base import SequentialAction
 from cramph.node import StatechartNode, expanded_child_field
@@ -19,7 +20,7 @@ from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class AskAction(SequentialAction, Generic[ContentT], SubClassSafeGeneric):
+class Ask(SequentialAction, Generic[ContentT], SubClassSafeGeneric):
     """
     Speaks :attr:`question` and then hears the answer, so the robot does not hear its
     own question.
@@ -33,9 +34,9 @@ class AskAction(SequentialAction, Generic[ContentT], SubClassSafeGeneric):
     The words the robot asks.
     """
 
-    interpretation: Interpretation[ContentT]
+    interpreter: Interpreter[ContentT]
     """
-    How the answer is understood.
+    What understands the answer.
     """
 
     listening_time: float
@@ -58,21 +59,15 @@ class AskAction(SequentialAction, Generic[ContentT], SubClassSafeGeneric):
     hearing: Hear[ContentT] | None = expanded_child_field(default=None)
     """
     The step hearing the answer, ``None`` until the action was expanded.
-    """
 
-    @property
-    def answer(self) -> ContentT | None:
-        """
-        :return: What the answer means, ``None`` until an answer was understood.
-        """
-        if self.hearing is None:
-            return None
-        return self.hearing.content
+    Its :attr:`~coraplex.human_robot_interaction.hearing.Hear.content` is what the answer
+    means.
+    """
 
     def create_steps(self) -> list[StatechartNode]:
         self.hearing = self.hear_type.from_robot(
             robot=self.robot,
-            interpretation=self.interpretation,
+            interpreter=self.interpreter,
             listening_time=self.listening_time,
         )
         return [
