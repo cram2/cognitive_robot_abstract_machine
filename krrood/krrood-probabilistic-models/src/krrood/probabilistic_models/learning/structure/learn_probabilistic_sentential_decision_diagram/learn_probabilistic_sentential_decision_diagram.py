@@ -492,10 +492,12 @@ class LearnProbabilisticSententialDecisionDiagram(
             )
             if best is None:
                 break
-            best.operation.execute(diagram=structure, flows=(flows, validation_flows))
+            changed = best.operation.execute(
+                diagram=structure, flows=(flows, validation_flows)
+            )
             history.operations.append(best.operation)
-            structure.structure.estimate_parameters(
-                flows=flows, pseudocount=self.pseudocount
+            structure.structure.estimate_weights(
+                sum_units=changed, flows=flows, pseudocount=self.pseudocount
             )
             scores.append(
                 validation_flows.log_likelihood() / validation_states.number_of_rows

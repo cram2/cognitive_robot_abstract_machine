@@ -289,13 +289,13 @@ class ChildCounts:
         :return: The summed log-likelihood contribution of the rows at the sum unit, by
             the weights of :meth:`log_weights`.
         """
-        if self.total == 0:
+        total = self.total
+        if total == 0:
             return 0.0
+        log_total = math.log(total + pseudocount * len(self.number_of_rows))
         return sum(
-            count * log_weight
-            for count, log_weight in zip(
-                self.number_of_rows, self.log_weights(pseudocount=pseudocount)
-            )
+            count * (math.log(count + pseudocount) - log_total)
+            for count in self.number_of_rows
             if count
         )
 
@@ -745,14 +745,31 @@ class StructuredDeterministicCircuit:
 
     def estimate_parameters(self, *, flows: Flows, pseudocount: float) -> None:
         """
-        Set the weights of every sum unit to the maximum likelihood estimate from the
-        rows flowing through its edges, every edge counted with the pseudocount added;
-        uniform weights for a sum unit whose edges count nothing.
+        Set the weights of every sum unit the rows flow through, as
+        :meth:`estimate_weights` does.
 
         :param flows: The flows of the rows.
         :param pseudocount: The count added to every edge.
         """
-        for sum_unit in dict.fromkeys(edge.sum_unit for edge in flows.counts_of_edges):
+        self.estimate_weights(
+            sum_units=dict.fromkeys(edge.sum_unit for edge in flows.counts_of_edges),
+            flows=flows,
+            pseudocount=pseudocount,
+        )
+
+    def estimate_weights(
+        self, *, sum_units: Iterable[SumUnit], flows: Flows, pseudocount: float
+    ) -> None:
+        """
+        Set the weights of sum units to the maximum likelihood estimate from the rows
+        flowing through their edges, every edge counted with the pseudocount added;
+        uniform weights for a sum unit whose edges count nothing.
+
+        :param sum_units: The sum units, each once.
+        :param flows: The flows of the rows.
+        :param pseudocount: The count added to every edge.
+        """
+        for sum_unit in sum_units:
             log_weights = flows.child_counts(sum_unit=sum_unit).log_weights(
                 pseudocount=pseudocount
             )

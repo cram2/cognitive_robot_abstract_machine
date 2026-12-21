@@ -214,6 +214,8 @@ class PlannedCopyRowRouting(TopDownRowRouting[PlannedCopy]):
     def rows_of_children(
         self, *, node: PlannedCopy, rows: npt.NDArray[np.int64]
     ) -> list[npt.NDArray[np.int64]]:
+        if len(node.children) == 1:
+            return [rows]
         return [
             self.flows.rows_through(
                 edge=SumEdge(sum_unit=node.original, child=child.original), rows=rows
@@ -342,6 +344,19 @@ class MaterializedCopies:
                 ),
             )
 
+    def sum_units_with_new_rows(self) -> list[SumUnit]:
+        """
+        :return: The copies and the units they copy, whose rows the copies divide, each
+            once.
+        """
+        return list(
+            dict.fromkeys(
+                sum_unit
+                for planned, materialized in self.copies.items()
+                for sum_unit in (planned.original, materialized.sum_unit)
+            )
+        )
+
 
 # %% effects of operations
 
@@ -407,14 +422,15 @@ class SimulatedCopies:
     The number of edges of the copies.
     """
 
-    new_references: Counter[Unit] = field(default_factory=Counter)
+    new_references: Counter[int] = field(default_factory=Counter)
     """
-    The number of new elements that have an existing unit as a factor, by that unit.
+    The number of new elements that have an existing unit as a factor, by the index of
+    that unit.
     """
 
-    counts_of_originals: dict[SumUnit, CopiedUnitCounts] = field(default_factory=dict)
+    counts_of_originals: dict[int, CopiedUnitCounts] = field(default_factory=dict)
     """
-    The rows of every copied unit looked up so far.
+    The rows of every copied unit looked up so far, by the index of the unit.
     """
 
     def counts_of_original(self, *, original: SumUnit) -> CopiedUnitCounts:
@@ -422,15 +438,15 @@ class SimulatedCopies:
         :param original: A copied unit.
         :return: The rows flowing to every child of it and their log-likelihood.
         """
-        if original not in self.counts_of_originals:
+        if original.index not in self.counts_of_originals:
             child_counts = self.flows.child_counts(sum_unit=original)
-            self.counts_of_originals[original] = CopiedUnitCounts(
+            self.counts_of_originals[original.index] = CopiedUnitCounts(
                 child_counts=child_counts,
                 log_likelihood=child_counts.log_likelihood(
                     pseudocount=self.diagram.pseudocount
                 ),
             )
-        return self.counts_of_originals[original]
+        return self.counts_of_originals[original.index]
 
     def add_structure(self, *, planned: PlannedCopy) -> None:
         """
@@ -442,7 +458,7 @@ class SimulatedCopies:
             for child in copy.children:
                 for factor in child.factors:
                     if not isinstance(factor, PlannedCopy):
-                        self.new_references[factor] += 1
+                        self.new_references[factor.index] += 1
 
     def add(self, *, planned: PlannedCopy, rows: npt.NDArray[np.int64]) -> None:
         """
@@ -460,23 +476,24 @@ class SimulatedCopies:
         """
         pseudocount = self.diagram.pseudocount
         result = 0.0
-        remaining: dict[SumUnit, list[int]] = {}
+        remaining: dict[int, list[int]] = {}
         for copy in self.copies:
             counts = self.counts.counts_of_copies.get(copy)
             if counts is None:
                 continue
             result += counts.log_likelihood(pseudocount=pseudocount)
             original = copy.original
-            if original not in remaining:
-                remaining[original] = list(
+            if original.index not in remaining:
+                remaining[original.index] = list(
                     self.counts_of_original(
                         original=original
                     ).child_counts.number_of_rows
                 )
+            remaining_of_original = remaining[original.index]
             for child, count in zip(copy.children, counts.number_of_rows):
-                remaining[original][child.position] -= count
-        for original, number_of_rows in remaining.items():
-            result -= self.counts_of_originals[original].log_likelihood - ChildCounts(
+                remaining_of_original[child.position] -= count
+        for index, number_of_rows in remaining.items():
+            result -= self.counts_of_originals[index].log_likelihood - ChildCounts(
                 number_of_rows=number_of_rows
             ).log_likelihood(pseudocount=pseudocount)
         return result
@@ -576,7 +593,9 @@ class CloneSimulation:
         if number_of_parents not in self.removed_edges_by_number_of_parents:
             self.removed_edges_by_number_of_parents[number_of_parents] = (
                 self.diagram.removed_edges(
-                    lost_references=Counter({self.decision_node: number_of_parents}),
+                    lost_references=Counter(
+                        {self.decision_node.index: number_of_parents}
+                    ),
                     new_references=self.structure.new_references,
                 )
             )
@@ -733,13 +752,16 @@ class ProbabilisticSententialDecisionDiagram:
             return ElementFactors(left_factor=first, right_factor=second)
         return ElementFactors(left_factor=second, right_factor=first)
 
-    @staticmethod
-    def is_decision_node(*, unit: Unit) -> bool:
+    def is_decision_node(self, *, unit: Unit) -> bool:
         """
         :param unit: A unit of the diagram.
-        :return: Whether the unit is a decision node, a sum over elements.
+        :return: Whether the unit is a decision node, a sum over elements, which unlike
+            a terminal ranges over more than one variable.
         """
-        return isinstance(unit, SumUnit) and not unit.subcircuits[0].is_leaf
+        return (
+            isinstance(unit, SumUnit)
+            and len(self.structure.supports[unit.index].scope) > 1
+        )
 
     def size(self) -> int:
         """
@@ -780,7 +802,7 @@ class ProbabilisticSententialDecisionDiagram:
         unit: SumUnit,
         assignment: StateAssignment | None,
         depth: int,
-        planned: dict[SumUnit, PlannedCopy],
+        planned: dict[int, PlannedCopy],
     ) -> PlannedCopy:
         """
         Plan the partial copy of a unit :cite:`liang2017learning`, algorithm 3.
@@ -789,11 +811,12 @@ class ProbabilisticSententialDecisionDiagram:
         :param assignment: The assignment the copy is constrained to, ``None`` for none.
         :param depth: The levels of decision nodes below the unit to copy even where
             the assignment does not require it.
-        :param planned: The copies planned so far by the same copy, by original.
+        :param planned: The copies planned so far by the same copy, by the index of
+            the original.
         :return: The copy, with the children of the unit that agree with the assignment.
         """
-        if unit in planned:
-            return planned[unit]
+        if unit.index in planned:
+            return planned[unit.index]
         children = []
         for position, child in enumerate(unit.subcircuits):
             if not self.agrees(unit=child, assignment=assignment):
@@ -816,8 +839,8 @@ class ProbabilisticSententialDecisionDiagram:
                     ],
                 )
             )
-        planned[unit] = PlannedCopy(original=unit, children=children)
-        return planned[unit]
+        planned[unit.index] = PlannedCopy(original=unit, children=children)
+        return planned[unit.index]
 
     def copied_factor(
         self,
@@ -825,7 +848,7 @@ class ProbabilisticSententialDecisionDiagram:
         factor: SumUnit,
         assignment: StateAssignment | None,
         depth: int,
-        planned: dict[SumUnit, PlannedCopy],
+        planned: dict[int, PlannedCopy],
     ) -> Unit | PlannedCopy:
         """
         :param factor: A factor of an element of a unit being copied.
@@ -916,31 +939,32 @@ class ProbabilisticSententialDecisionDiagram:
         return built.copies[planned].sum_unit
 
     def removed_edges(
-        self, *, lost_references: Counter[Unit], new_references: Counter[Unit]
+        self, *, lost_references: Counter[int], new_references: Counter[int]
     ) -> int:
         """
-        :param lost_references: The number of parents every unit loses.
-        :param new_references: The number of parents every existing unit gains.
+        :param lost_references: The number of parents every unit loses, by its index.
+        :param new_references: The number of parents every existing unit gains, by its
+            index.
         :return: The number of edges of the sum units that no parent reaches anymore,
             the units below them included once they have no parent left.
         """
-        circuit = self.structure.circuit
+        graph = self.structure.circuit.graph
         remaining = Counter(
             {
-                unit: len(unit.parents) - lost + new_references[unit]
-                for unit, lost in lost_references.items()
+                index: graph.in_degree(index) - lost + new_references[index]
+                for index, lost in lost_references.items()
             }
         )
-        unreachable = [unit for unit, count in remaining.items() if count == 0]
+        unreachable = [index for index, count in remaining.items() if count == 0]
         result = 0
         while unreachable:
-            unit = unreachable.pop()
-            children = circuit.successors(unit=unit)
-            if isinstance(unit, SumUnit):
+            index = unreachable.pop()
+            children = graph.successor_indices(index)
+            if isinstance(graph[index], SumUnit):
                 result += len(children)
             for child in children:
                 if child not in remaining:
-                    remaining[child] = len(child.parents) + new_references[child]
+                    remaining[child] = graph.in_degree(child) + new_references[child]
                 remaining[child] -= 1
                 if remaining[child] == 0:
                     unreachable.append(child)
@@ -1001,7 +1025,7 @@ class Operation(ABC):
         *,
         diagram: ProbabilisticSententialDecisionDiagram,
         flows: tuple[Flows, ...] = (),
-    ) -> None:
+    ) -> list[SumUnit]:
         """
         Change the structure of the diagram by the operation and remove the units no
         parent reaches anymore; the weights of new edges are those of their originals.
@@ -1009,6 +1033,8 @@ class Operation(ABC):
         :param diagram: A diagram the operation is applicable to.
         :param flows: Flows of rows through the diagram, updated in place to the
             changed diagram.
+        :return: The sum units left in the diagram whose children or rows the operation
+            changed, each once; the rows of every other sum unit stay the same.
         """
 
 
@@ -1077,7 +1103,7 @@ class Split(Operation):
         factors = diagram.element_factors(element=diagram.unit(index=self.element))
         result = []
         for state in self.split_states(diagram=diagram):
-            planned: dict[SumUnit, PlannedCopy] = {}
+            planned: dict[int, PlannedCopy] = {}
             result.append(
                 PlannedElement(
                     state=state,
@@ -1152,7 +1178,7 @@ class Split(Operation):
             + len(counts_of_new_elements)
             - 1
             - diagram.removed_edges(
-                lost_references=Counter({element: 1}),
+                lost_references=Counter({element.index: 1}),
                 new_references=simulated.new_references,
             ),
         )
@@ -1162,7 +1188,7 @@ class Split(Operation):
         *,
         diagram: ProbabilisticSententialDecisionDiagram,
         flows: tuple[Flows, ...] = (),
-    ) -> None:
+    ) -> list[SumUnit]:
         root = diagram.root
         decision_node = diagram.unit(index=self.decision_node)
         element = diagram.unit(index=self.element)
@@ -1220,6 +1246,11 @@ class Split(Operation):
             )
         diagram.structure.circuit.remove_edge(parent=decision_node, child=element)
         diagram.remove_unreachable_units(root=root, flows=flows)
+        return [
+            sum_unit
+            for sum_unit in [decision_node, *built.sum_units_with_new_rows()]
+            if sum_unit.index is not None
+        ]
 
 
 @dataclass(kw_only=True)
@@ -1294,7 +1325,7 @@ class Clone(Operation):
         *,
         diagram: ProbabilisticSententialDecisionDiagram,
         flows: tuple[Flows, ...] = (),
-    ) -> None:
+    ) -> list[SumUnit]:
         root = diagram.root
         decision_node = diagram.unit(index=self.decision_node)
         parents = [diagram.unit(index=parent) for parent in self.parents]
@@ -1332,3 +1363,8 @@ class Clone(Operation):
             diagram.structure.circuit.remove_edge(parent=parent, child=decision_node)
             parent.add_subcircuit(subcircuit=copy)
         diagram.remove_unreachable_units(root=root, flows=flows)
+        return [
+            sum_unit
+            for sum_unit in built.sum_units_with_new_rows()
+            if sum_unit.index is not None
+        ]

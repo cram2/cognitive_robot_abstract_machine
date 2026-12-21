@@ -520,6 +520,94 @@ def test_clone_updates_the_flows_to_those_of_the_cloned_diagram(
         )
 
 
+# %% weights estimated after operations
+
+
+def assert_changed_sum_units_hold_every_new_weight(
+    *,
+    learn: LearnProbabilisticSententialDecisionDiagram,
+    diagram: ProbabilisticSententialDecisionDiagram,
+    states: DistinctStates,
+    operation: Operation,
+) -> None:
+    """
+    Assert that estimating the weights of the sum units the operation reports as changed
+    gives every edge the weight that estimating every sum unit gives.
+    """
+    flows = diagram.structure.fit(states=states, pseudocount=learn.pseudocount)
+
+    changed = operation.execute(diagram=diagram, flows=(flows,))
+    diagram.structure.estimate_weights(
+        sum_units=changed, flows=flows, pseudocount=learn.pseudocount
+    )
+
+    graph = diagram.structure.circuit.graph
+    weights = {
+        (parent, child): weight for parent, child, weight in graph.weighted_edge_list()
+    }
+    diagram.structure.fit(states=states, pseudocount=learn.pseudocount)
+    expected = {
+        (parent, child): weight for parent, child, weight in graph.weighted_edge_list()
+    }
+    assert weights == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("copy_depth", [0, 3])
+def test_a_split_reports_every_sum_unit_whose_weights_it_changes(
+    training_bits, copy_depth
+):
+    """
+    Re-estimating only the sum units a split reports gives the weights of the whole
+    split diagram.
+    """
+    learn = learner(copy_depth=copy_depth)
+    states = distinct_states(learn=learn, training=training_bits)
+    reference = grown_diagram(learn=learn, training=training_bits, number_of_splits=2)
+    splits = candidates(
+        learn=learn, diagram=reference, states=states, operation_type=Split
+    )
+
+    assert splits
+    for split in splits:
+        assert_changed_sum_units_hold_every_new_weight(
+            learn=learn,
+            diagram=grown_diagram(
+                learn=learn, training=training_bits, number_of_splits=2
+            ),
+            states=states,
+            operation=split,
+        )
+
+
+@pytest.mark.parametrize("copy_depth", [0, 3])
+def test_a_clone_reports_every_sum_unit_whose_weights_it_changes(
+    training_bits, copy_depth
+):
+    """
+    Re-estimating only the sum units a clone reports gives the weights of the whole
+    cloned diagram.
+    """
+    learn = learner(copy_depth=0)
+    states = distinct_states(learn=learn, training=training_bits)
+    reference = shared_diagram(
+        learn=learn, training=training_bits, copy_depth=copy_depth
+    )
+    clones = candidates(
+        learn=learn, diagram=reference, states=states, operation_type=Clone
+    )
+
+    assert clones
+    for clone in clones:
+        assert_changed_sum_units_hold_every_new_weight(
+            learn=learn,
+            diagram=shared_diagram(
+                learn=learn, training=training_bits, copy_depth=copy_depth
+            ),
+            states=states,
+            operation=clone,
+        )
+
+
 # %% candidate queue
 
 
