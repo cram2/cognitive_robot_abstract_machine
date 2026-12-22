@@ -26,6 +26,7 @@ from cramph.exceptions import (
     RequiredChangesNotReceivedError,
     SeveralPeersOfOneFrameworkError,
     StatechartRunCancelledError,
+    StatechartRunChannelFailedError,
     StatechartRunEndsMissingError,
     StatechartRunNotStartedError,
 )
@@ -40,6 +41,7 @@ from cramph.statechart_run import (
     StatechartRunCancellation,
     StatechartRunEnd,
     StatechartRunInitiator,
+    StatechartRunInterruption,
     StatechartRunMailbox,
     StatechartRunParticipant,
     StatechartRunRefusal,
@@ -53,6 +55,8 @@ from ..dataset.statechart_run_mimics import (
     FailureHoldingAnUnserializableObject,
     FailureNeedingTwoArguments,
     NodeFailingWhenStarted,
+    ParticipantFailingAfterItsStepSucceeded,
+    ParticipantFailingAndPublishingBeyondWhatArrives,
     ParticipantFailingToPrepare,
     ParticipantFailingToReleaseItsRun,
     ParticipantNotSayingItsRunEnded,
@@ -67,6 +71,7 @@ from ..dataset.statechart_run_mimics import (
     StatechartRunBus,
     StatechartUpdateBus,
     TickedSynchronizerOnBus,
+    TickedSynchronizerReceivingLate,
     TickingParticipantOfAnotherProcess,
     offer_of,
 )
@@ -154,12 +159,18 @@ class Processes:
     The thread of every participant serving offers.
     """
 
-    def start_process(self, *, framework: Framework, process_id: int) -> Process:
+    def start_process(
+        self,
+        *,
+        framework: Framework,
+        process_id: int,
+        synchronizer_type: type[TickedSynchronizerOnBus] = TickedSynchronizerOnBus,
+    ) -> Process:
         """
         :return: A process of `framework`, ticking 100 times a second.
         """
         sender = Sender(node_name=f"{framework.value} process", process_id=process_id)
-        synchronizer = TickedSynchronizerOnBus(sender=sender, bus=self.update_bus)
+        synchronizer = synchronizer_type(sender=sender, bus=self.update_bus)
         context = StatechartContext(
             world=World(), framework=framework, tick_duration=0.01
         )
@@ -453,6 +464,61 @@ def test_the_error_a_peer_fails_its_run_with_is_raised(processes: Processes) -> 
     assert raised.value.node_name == "failing perception step"
 
 
+def test_a_failed_run_raises_once_the_final_changes_of_the_peer_arrived(
+    processes: Processes,
+) -> None:
+    processes.serve(
+        framework=Framework.ROBOKUDO,
+        process_id=2,
+        participant_type=ParticipantFailingAfterItsStepSucceeded,
+    )
+    plan = processes.start_process(
+        framework=Framework.CORAPLEX,
+        process_id=1,
+        synchronizer_type=TickedSynchronizerReceivingLate,
+    )
+    compile_steps(
+        executor=plan.executor,
+        steps=[
+            NodeSucceedingOnObservingTrue(
+                name="perception step",
+                observation=ObservationStateValue.TRUE,
+                ticking_framework=Framework.ROBOKUDO,
+            ),
+            NodeSucceedingOnObservingTrue(
+                name="plan step", observation=ObservationStateValue.FALSE
+            ),
+        ],
+    )
+
+    with pytest.raises(RunFailure):
+        initiator_of(process=plan, end_timeout=timedelta(seconds=5)).run(
+            executor=plan.executor
+        )
+
+    assert (
+        plan.node_named(name="perception step").life_cycle_state
+        == LifeCycleValue.SUCCEEDED
+    )
+
+
+def test_a_failed_run_whose_final_changes_never_arrive_raises_the_error_of_the_peer(
+    processes: Processes,
+) -> None:
+    processes.serve(
+        framework=Framework.ROBOKUDO,
+        process_id=2,
+        participant_type=ParticipantFailingAndPublishingBeyondWhatArrives,
+    )
+    plan = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    compile_steps(executor=plan.executor, steps=[endless_perception_step()])
+
+    with pytest.raises(RunFailure):
+        initiator_of(process=plan, end_timeout=timedelta(seconds=0.2)).run(
+            executor=plan.executor
+        )
+
+
 def test_a_failed_run_is_cancelled_for_every_other_peer(processes: Processes) -> None:
     processes.serve(framework=Framework.ROBOKUDO, process_id=2)
     _, segmentation = processes.serve(framework=Framework.SEGMIND, process_id=3)
@@ -493,6 +559,41 @@ def test_a_peer_that_left_before_its_run_ended_stops_the_run(
         initiator_of(process=plan).run(executor=plan.executor)
 
     assert raised.value.peers == [perception.sender]
+
+
+# %% a process that no longer receives messages
+
+
+def test_an_initiator_that_no_longer_receives_messages_fails_its_run(
+    processes: Processes,
+) -> None:
+    _, perception = processes.serve(framework=Framework.ROBOKUDO, process_id=2)
+    plan = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    compile_steps(executor=plan.executor, steps=[endless_perception_step()])
+    plan.channel.has_stopped_receiving = True
+
+    with pytest.raises(StatechartRunChannelFailedError):
+        initiator_of(process=plan).run(executor=plan.executor)
+
+    assert wait_until(condition=lambda: not perception.is_busy)
+
+
+def test_a_participant_that_no_longer_receives_messages_fails_its_run(
+    processes: Processes,
+) -> None:
+    perception = processes.start_process(framework=Framework.ROBOKUDO, process_id=2)
+    interruption = StatechartRunInterruption(
+        mailbox=StatechartRunMailbox(statechart_id=uuid4(), receiver=perception.sender),
+        presence=perception.presence,
+        channel=perception.channel,
+        initiator=Sender(node_name="plan", process_id=1),
+    )
+    interruption.raise_if_interrupted()
+
+    perception.channel.has_stopped_receiving = True
+
+    with pytest.raises(StatechartRunChannelFailedError):
+        interruption.raise_if_interrupted()
 
 
 # %% a run that ends otherwise

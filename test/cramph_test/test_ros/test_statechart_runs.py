@@ -12,11 +12,13 @@ from uuid import uuid4
 
 import pytest
 import rclpy
+import std_msgs.msg
 from rclpy.node import Node
 from typing_extensions import Iterator
 
 from cramph.context import StatechartContext
 from cramph.data_types import Framework, LifeCycleValue
+from cramph.exceptions import StatechartRunChannelFailedError
 from cramph.executor import RealTimePacer, StatechartExecutor
 from cramph.ros.statechart_runs import (
     StatechartRunInitiatorOnTopics,
@@ -264,6 +266,46 @@ def test_the_end_of_a_run_arrives_while_the_node_is_busy(busy_node: Node) -> Non
 
     assert wait_until(condition=lambda: mailbox.ended_peers() == [peer.sender])
     topics.close()
+
+
+# %% a message that cannot be handled
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_a_participant_takes_no_offers_after_a_message_it_cannot_read(
+    topics: TopicsOfATest,
+) -> None:
+    """
+    A process that no longer receives messages would otherwise keep announcing itself
+    while it ignores every cancellation.
+    """
+    process = topics.start_process(framework=Framework.ROBOKUDO, process_id=2)
+    participant = TickingParticipantOfAnotherProcess(
+        sender=process.sender,
+        framework=process.framework,
+        channel=process.run_topic,
+        presence=process.presence,
+        executor=process.executor,
+        synchronizer=process.synchronizer,
+    )
+    assert participant.take_next_offered_run(timeout=timedelta(0)) is None
+    assert wait_until(
+        condition=lambda: process.run_topic.publisher.get_subscription_count() == 1
+    )
+
+    process.run_topic.publisher.publish(std_msgs.msg.String(data="no JSON"))
+
+    assert wait_until(condition=lambda: process.run_topic.has_stopped_receiving)
+    with pytest.raises(StatechartRunChannelFailedError):
+        participant.take_next_offered_run(timeout=timedelta(0))
+
+
+def test_a_closed_run_topic_did_not_fail(rclpy_node: Node) -> None:
+    run_topic = StatechartRunTopic(node=rclpy_node)
+
+    run_topic.close()
+
+    assert not run_topic.has_stopped_receiving
 
 
 # %% one namespace per robot

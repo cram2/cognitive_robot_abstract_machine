@@ -30,6 +30,7 @@ from cramph.exceptions import (
     RequiredChangesNotReceivedError,
     SeveralPeersOfOneFrameworkError,
     StatechartRunCancelledError,
+    StatechartRunChannelFailedError,
     StatechartRunEndsMissingError,
     StatechartRunNotStartedError,
 )
@@ -454,6 +455,20 @@ class StatechartRunChannel(ABC):
     Guards :attr:`_participants` and :attr:`_mailboxes`.
     """
 
+    @property
+    @abstractmethod
+    def has_stopped_receiving(self) -> bool:
+        """
+        Whether no message arrives anymore because handling one of them failed.
+        """
+
+    def raise_if_stopped_receiving(self) -> None:
+        """
+        :raises StatechartRunChannelFailedError: If :attr:`has_stopped_receiving`.
+        """
+        if self.has_stopped_receiving:
+            raise StatechartRunChannelFailedError()
+
     def send(self, *, message: StatechartRunMessage) -> None:
         """
         Send `message` to every peer.
@@ -564,8 +579,13 @@ class RunInterruption(ABC):
 @dataclass(kw_only=True)
 class StatechartRunInterruption(RunInterruption):
     """
-    Stops a peer taking part in a run once its initiator cancelled it or a peer left
-    before it said that its run ended.
+    Stops a peer taking part in a run once its initiator cancelled it, a peer left
+    before it said that its run ended, or the peer would no longer learn of either.
+    """
+
+    channel: StatechartRunChannel
+    """
+    Carries the messages of the run to :attr:`mailbox`.
     """
 
     mailbox: StatechartRunMailbox
@@ -585,9 +605,12 @@ class StatechartRunInterruption(RunInterruption):
 
     def raise_if_interrupted(self) -> None:
         """
+        :raises StatechartRunChannelFailedError: If the messages of the peers no longer
+            arrive.
         :raises StatechartRunCancelledError: If the initiator cancelled the run.
         :raises PeerLeftStatechartError: If a peer left before it ended its run.
         """
+        self.channel.raise_if_stopped_receiving()
         if self.mailbox.is_cancelled:
             raise StatechartRunCancelledError(
                 statechart_id=self.mailbox.statechart_id, initiator=self.initiator
@@ -699,6 +722,8 @@ class StatechartRunInitiator:
         :raises PeerLeftStatechartError: If a peer stopped announcing the statechart
             before its run ended.
         :raises StatechartRunCancelledError: If :meth:`cancel` stopped the run.
+        :raises StatechartRunChannelFailedError: If the messages of the peers no longer
+            arrive.
         :raises Exception: The error a peer refused the offer or failed its run with.
         """
         self._cancel_requested.clear()
@@ -720,6 +745,7 @@ class StatechartRunInitiator:
                 )
             )
             while not self.statechart.is_ended():
+                self.channel.raise_if_stopped_receiving()
                 self._accepting_peers(required_frameworks=required_frameworks)
                 self._raise_if_cancel_requested()
                 self._raise_if_a_peer_failed()
@@ -764,6 +790,8 @@ class StatechartRunInitiator:
             time.
         :raises SeveralPeersOfOneFrameworkError: If several peers of one
             framework took part.
+        :raises StatechartRunChannelFailedError: If the messages of the peers
+            no longer arrive.
         :raises Exception: The error a peer refused the offer with.
         """
         offer = StatechartRunOffer(
@@ -785,6 +813,7 @@ class StatechartRunInitiator:
             ):
                 self.channel.send(message=offer)
                 offered_at = time.monotonic()
+            self.channel.raise_if_stopped_receiving()
             self._raise_if_cancel_requested()
             self._raise_if_refused()
             accepting_peers = self._accepting_peers(
@@ -860,11 +889,19 @@ class StatechartRunInitiator:
 
     def _raise_if_a_peer_failed(self) -> None:
         """
+        If the run of a peer failed, tell the others to stop and wait for the final
+        changes of that peer, at most :attr:`end_timeout`, before raising its error.
+
         :raises Exception: The error the run of the first peer taking part that failed
             failed with.
         """
         for end in self._mailbox.received(message_type=StatechartRunEnd):
             if end.error is not None and end.sender in self._participants:
+                self._send_cancellation()
+                # Changes that never arrive must not hide the error of the peer.
+                self.synchronizer.wait_until_caught_up(
+                    positions=end.published_positions, timeout=self.end_timeout
+                )
                 raise end.error.to_exception(
                     statechart_id=self.statechart.statechart_id,
                     peer=end.sender,
@@ -877,6 +914,8 @@ class StatechartRunInitiator:
         this process holds its final changes.
 
         :raises StatechartRunEndsMissingError: If a peer reported no end in time.
+        :raises StatechartRunChannelFailedError: If the messages of the peers no longer
+            arrive.
         :raises Exception: The error the run of a peer failed with.
         :raises RequiredChangesNotReceivedError: If the final changes of the peers did
             not arrive in time.
@@ -890,6 +929,7 @@ class StatechartRunInitiator:
             ]
             if not missing_peers:
                 break
+            self.channel.raise_if_stopped_receiving()
             if time.monotonic() >= deadline:
                 raise StatechartRunEndsMissingError(
                     statechart_id=self.statechart.statechart_id,
@@ -916,18 +956,25 @@ class StatechartRunInitiator:
                 timeout=self.end_timeout,
             )
 
-    def _cancel(self) -> None:
+    def _send_cancellation(self) -> None:
         """
-        Tell every peer to stop running the statechart, and wait until those that took
-        part said they stopped, at most :attr:`end_timeout`.
+        Tell every peer to stop running the statechart.
         """
         self.channel.send(
             message=StatechartRunCancellation(
                 statechart_id=self.statechart.statechart_id, sender=self.sender
             )
         )
+
+    def _cancel(self) -> None:
+        """
+        Tell every peer to stop running the statechart, and wait until those that took
+        part said they stopped, at most :attr:`end_timeout` and only while their
+        messages arrive.
+        """
+        self._send_cancellation()
         deadline = time.monotonic() + self.end_timeout.total_seconds()
-        while time.monotonic() < deadline:
+        while time.monotonic() < deadline and not self.channel.has_stopped_receiving:
             seen_messages = self._mailbox.message_count
             ended_peers = self._mailbox.ended_peers()
             if all(peer in ended_peers for peer in self._participants):
@@ -1140,7 +1187,9 @@ class StatechartRunParticipant(ABC):
         :return: The run offered longest ago and not taken yet, which this participant
             counts as running from now on, waiting at most `timeout` for one; ``None``
             if none was offered.
+        :raises StatechartRunChannelFailedError: If no offer can arrive anymore.
         """
+        self.channel.raise_if_stopped_receiving()
         with self._offer_condition:
             self._offer_condition.wait_for(
                 lambda: bool(self._offered_runs), timeout=timeout.total_seconds()
@@ -1188,7 +1237,10 @@ class StatechartRunParticipant(ABC):
                 )
                 has_accepted = True
                 interruption = StatechartRunInterruption(
-                    mailbox=mailbox, presence=self.presence, initiator=offer.sender
+                    mailbox=mailbox,
+                    presence=self.presence,
+                    channel=self.channel,
+                    initiator=offer.sender,
                 )
                 start = self._wait_for_start(mailbox=mailbox, interruption=interruption)
                 if self.sender in start.participants:

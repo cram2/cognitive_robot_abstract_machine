@@ -87,6 +87,10 @@ class StatechartRunTopic(StatechartRunChannel):
             self.queue_size,
         )
 
+    @property
+    def has_stopped_receiving(self) -> bool:
+        return self.message_node.has_failed
+
     def _transmit(self, *, content: JSONData) -> None:
         self.publisher.publish(std_msgs.msg.String(data=json.dumps(content)))
 

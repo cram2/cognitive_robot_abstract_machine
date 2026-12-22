@@ -822,8 +822,13 @@ the topic `StatechartTopicName.RUNS` relative to the namespace of the node
    (`RunInterruption`).
 5. Every participant reports its end (`StatechartRunEnd`), with the last change it published
    of each stream and the error its run failed with. The initiator waits for every end and
-   for its copy to catch up with those changes, ticks once more and raises the first error,
-   rebuilt against its world. A failure of the initiator cancels the run instead.
+   for its copy to catch up with those changes, then ticks once more. If a peer failed, it
+   cancels the run right away, waits at most `end_timeout` for the changes of that peer and
+   raises its error, rebuilt against its world. A failure of the initiator cancels the run too.
+
+A process that fails to handle a message, such as one from a peer of another version, receives
+no further ones and could miss a cancellation. It therefore fails its run and takes no more
+offers, both with a `StatechartRunChannelFailedError`, which ends Giskard.
 
 A `TickingParticipant` takes part by ticking its copy with an executor, as a framework without
 a control loop of its own does; Giskard's motion server takes part with its control loop, beside

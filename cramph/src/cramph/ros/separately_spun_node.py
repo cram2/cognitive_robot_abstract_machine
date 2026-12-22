@@ -47,6 +47,11 @@ class SeparatelySpunNode:
     Thread that spins :attr:`executor`.
     """
 
+    is_stopped: bool = field(init=False, default=False)
+    """
+    Whether :meth:`stop` was called.
+    """
+
     def __post_init__(self) -> None:
         """
         Create :attr:`node` beside :attr:`owner` and start spinning it on
@@ -67,12 +72,25 @@ class SeparatelySpunNode:
         )
         self.thread.start()
 
+    @property
+    def has_failed(self) -> bool:
+        """
+        Whether :attr:`thread` ended because a callback raised, rather than because the
+        node was stopped or ROS shut down.
+        """
+        return (
+            not self.thread.is_alive()
+            and not self.is_stopped
+            and self.owner.context.ok()
+        )
+
     def stop(self) -> None:
         """
         Stop the thread and destroy the node with everything created on it.
 
         Does nothing if already stopped.
         """
+        self.is_stopped = True
         self.executor.shutdown()
         self.thread.join()
         self.node.destroy_node()
