@@ -1,6 +1,7 @@
 """
-The camera configuration that renders images by ray tracing a world, and the sources that
-world can come from.
+The camera configuration that renders images by ray tracing a world, what it shares with
+every camera configuration that renders a world, and the sources that world can come
+from.
 """
 
 from __future__ import annotations
@@ -70,11 +71,34 @@ class RuntimeRobotWorldSource:
     """
 
 
+# %% Configuration shared by rendered cameras
+
+
+@dataclass(kw_only=True)
+class RenderedCameraConfiguration:
+    """
+    Camera component with the configuration every simulated RGB-D camera that renders a
+    SemDT world shares.
+    """
+
+    source: WorldDescriptorSource | RuntimeRobotWorldSource = field(
+        default_factory=WorldDescriptorSource
+    )
+    """
+    World source and camera-selection policy used for rendering.
+    """
+
+    color_to_depth_ratio: ColorToDepthRatio = field(default_factory=ColorToDepthRatio)
+    """
+    Scale factor from RGB image to depth image resolution.
+    """
+
+
 # %% Semantic Digital Twin ray-tracer configuration
 
 
 @dataclass(slots=True, kw_only=True)
-class RayTracingCameraConfiguration(BaseCameraConfig):
+class RayTracingCameraConfiguration(RenderedCameraConfiguration, BaseCameraConfig):
     """
     Configuration for a simulated RGB-D camera backed by SemDT's RayTracer.
     """
@@ -93,18 +117,6 @@ class RayTracingCameraConfiguration(BaseCameraConfig):
     interface_type: str = "RayTracingCameraInterface"
     """
     Camera interface selected by the collection-reader factory.
-    """
-
-    source: WorldDescriptorSource | RuntimeRobotWorldSource = field(
-        default_factory=WorldDescriptorSource
-    )
-    """
-    World source and camera-selection policy used for rendering.
-    """
-
-    color_to_depth_ratio: ColorToDepthRatio = field(default_factory=ColorToDepthRatio)
-    """
-    Scale factor from RGB image to depth image resolution.
     """
 
     color_rendering_mode: ColorRenderingMode = field(
