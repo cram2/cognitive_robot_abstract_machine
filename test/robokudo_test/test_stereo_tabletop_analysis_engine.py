@@ -13,6 +13,7 @@ from py_trees.common import Status
 from rclpy.node import Node
 from rclpy.publisher import Publisher
 from robokudo.annotators.collection_reader import CollectionReaderAnnotator
+from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
 from robokudo.cas import CAS, CASViews
 from robokudo.datastructures.ros_image_encoding import ROSImageEncoding
 from robokudo.descriptors.analysis_engines.stereo_tabletop import AnalysisEngine
@@ -187,3 +188,21 @@ def test_engine_reads_from_the_selected_camera(
         if isinstance(child, CollectionReaderAnnotator)
     )
     assert type(reader.descriptor.parameters.camera_configuration) is configuration_type
+
+
+# %% Background
+
+
+def test_points_beyond_the_maximum_distance_are_cropped(node: Node) -> None:
+    """
+    The crop ends at the distance the engine was given.
+    """
+    engine = AnalysisEngine(maximum_distance=0.7)
+
+    crop = next(
+        child
+        for child in engine.implementation().children
+        if isinstance(child, PointcloudCropAnnotator)
+    )
+
+    assert crop.descriptor.parameters.maximum_z == engine.maximum_distance

@@ -12,7 +12,11 @@ from robokudo.annotators.collection_reader import CollectionReaderAnnotator
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.annotators.plane import PlaneAnnotator
 from robokudo.annotators.pointcloud_cluster_extractor import PointCloudClusterExtractor
-from robokudo.annotators.pointcloud_crop import PointcloudCropAnnotator
+from robokudo.annotators.pointcloud_crop import (
+    PointcloudCropAnnotator,
+    PointcloudCropDescriptor,
+    PointcloudCropParameters,
+)
 from robokudo.annotators.world_updating import WorldUpdatingAnnotator
 from robokudo.descriptors.camera_configs.config_stereo import StereoCameraConfig
 from robokudo.descriptors.camera_configs.config_zed import ZedCameraConfig
@@ -40,6 +44,11 @@ class AnalysisEngine(AnalysisEngineInterface):
     Preset naming the topics and the optical frame of the connected stereo camera.
     """
 
+    maximum_distance: float = 1.5
+    """
+    Depth in meters beyond which everything is background.
+    """
+
     def name(self) -> str:
         return "stereo_tabletop"
 
@@ -54,7 +63,13 @@ class AnalysisEngine(AnalysisEngineInterface):
                 pipeline_init(),
                 CollectionReaderAnnotator(descriptor=camera_descriptor),
                 ImagePreprocessorAnnotator(name="ImagePreprocessor"),
-                PointcloudCropAnnotator(),
+                PointcloudCropAnnotator(
+                    descriptor=PointcloudCropDescriptor(
+                        parameters=PointcloudCropParameters(
+                            maximum_z=self.maximum_distance
+                        )
+                    )
+                ),
                 PlaneAnnotator(),
                 PointCloudClusterExtractor(),
                 WorldUpdatingAnnotator(),
