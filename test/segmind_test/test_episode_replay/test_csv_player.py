@@ -56,9 +56,9 @@ def test_replay_episode(test_csv_player_context):
     file_player.start()
     assert file_player.is_alive()
     obj = episode_executor.context.world.bodies_with_collision[0]
-    frozen_pose = obj.global_pose.to_np()
+    frozen_pose = obj.global_pose
     time.sleep(0.5)
-    assert not np.allclose(obj.global_pose.to_np(), frozen_pose)
+    assert not np.allclose(obj.global_pose, frozen_pose)
     file_player.stop()
     time.sleep(0.5)
     assert len(episode_executor.context.world.bodies_with_collision) == 18

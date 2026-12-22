@@ -16,8 +16,11 @@ from trimesh import Geometry
 
 
 from segmind.players.data_player import FilePlayer, FrameData
-from krrood_spatial_math.spatial_types import RotationMatrix
-from krrood_spatial_math.spatial_types import Pose3Dimensional
+from krrood_spatial_math.spatial_types import (
+    Point3Dimensional,
+    Pose3Dimensional,
+    RotationMatrix,
+)
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.world_entity import Body
 
@@ -121,19 +124,12 @@ class JSONPlayer(FilePlayer):
                 )
                 continue
             for detection in obj_data:
-                position = detection["t"]
                 rotation_matrix = RotationMatrix(
-                    data=np.array(detection["R"]).reshape(3, 3)
+                    data=np.reshape(detection["R"], (3, 3))
                 )
-                orientation = rotation_matrix.quaternion.to_np()
-                obj_pose = Pose3Dimensional.from_xyz_quaternion(
-                    pos_x=position[0],
-                    pos_y=position[1],
-                    pos_z=position[2],
-                    quat_x=orientation[0],
-                    quat_y=orientation[1],
-                    quat_z=orientation[2],
-                    quat_w=orientation[3],
+                obj_pose = Pose3Dimensional(
+                    position=Point3Dimensional.from_iterable(data=detection["t"]),
+                    orientation=rotation_matrix.quaternion,
                     reference_frame=self.world.root,
                 )
                 obj_pose.timestamp = detection["time"]
