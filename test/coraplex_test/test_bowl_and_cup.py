@@ -372,8 +372,8 @@ def test_poses_perceived_during_the_transport_reach_the_nodes_reading_them(
     assert_bowl_and_cup_stand_on_the_kitchen_island(kitchen)
     for relay in relays:
         np.testing.assert_allclose(
-            relay.last_observation_data.world_T_body.to_np(),
-            relay.perception.perceived_body.global_pose.to_np(),
+            relay.last_observation_data.world_T_body,
+            relay.perception.perceived_body.global_pose,
         )
 
 
