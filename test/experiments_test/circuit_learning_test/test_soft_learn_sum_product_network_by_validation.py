@@ -49,7 +49,7 @@ def test_the_grid_has_one_learner_per_clustering_and_significance_level(
     learners = small_grid.candidates(dataset=dataset)
 
     assert sorted(
-        (type(learner.clustering).__name__, learner.significance_level)
+        (type(learner.clustering).__name__, learner.dependence_test.significance_level)
         for learner in learners
     ) == sorted(
         (type(clustering).__name__, level)

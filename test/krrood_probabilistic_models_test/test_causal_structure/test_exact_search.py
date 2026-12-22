@@ -91,6 +91,20 @@ def test_large_means_do_not_change_the_graph():
     ) == graph_of(rows, ExactScoreSearchStructureLearner(), variable_type=Continuous)
 
 
+def test_the_collider_is_recovered_from_columns_out_of_name_order():
+    rows = linear_gaussian_collider()
+    graph = graph_of(
+        rows[list(reversed(rows.columns))],
+        ExactScoreSearchStructureLearner(),
+        variable_type=Continuous,
+    )
+
+    assert {(edge.parent.name, edge.child.name) for edge in graph.edges()} == {
+        ("A", "C"),
+        ("B", "C"),
+    }
+
+
 # %% tiers and edge constraints restrict the search
 
 

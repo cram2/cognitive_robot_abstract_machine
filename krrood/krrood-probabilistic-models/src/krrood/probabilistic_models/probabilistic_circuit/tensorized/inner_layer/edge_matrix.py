@@ -17,6 +17,7 @@ import numpy as np
 import numpy.typing as npt
 import array_api_compat
 from array_api_compat import array_namespace
+from krrood.patterns.called_positionally import called_positionally
 from typing_extensions import Self
 
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.matrix_shape import (
@@ -25,13 +26,21 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.matrix_shape i
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.gradient_stop import (
     GradientStop,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.scatter_addition import (
+    ScatterAddition,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structure_array_copies import (
     StructureArrayCopies,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.table_column_products import (
+    ProductsOfTableColumns,
+    TableColumnLayout,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
     EdgeValues,
     NodeColumnMask,
+    NodeIndices,
     NodeValues,
 )
 
@@ -110,17 +119,25 @@ class RowReduction(Enum):
                 )
 
     @staticmethod
-    def finite_largest_value(*, values: BackendArray) -> BackendArray:
+    def finite_largest_value(
+        *, values: BackendArray, number_of_terms: int = 1
+    ) -> BackendArray:
         """
         :param values: Logarithms of values to add up along the last axis.
+        :param number_of_terms: How many of the results are added to each other, whose
+            sum stays finite too.
         :return: The largest value along the last axis, kept as an axis of length one,
-            or zero where every value is ``-inf``, a constant of automatic
+            or the closest finite number where it is infinite, a constant of automatic
             differentiation, as subtracting it and adding it back cancels out.
         """
         namespace = array_namespace(values)
-        largest = namespace.max(values, axis=-1, keepdims=True)
+        limits = namespace.finfo(values.dtype)
         return GradientStop.from_arrays(arrays=[values]).stop_gradient(
-            values=namespace.where(namespace.isfinite(largest), largest, 0.0)
+            values=namespace.clip(
+                namespace.max(values, axis=-1, keepdims=True),
+                float(limits.min) / number_of_terms,
+                float(limits.max) / number_of_terms,
+            )
         )
 
     @staticmethod
@@ -233,14 +250,17 @@ class ReadChildNodes(ABC):
     """
 
     @abstractmethod
-    def values_of_read_nodes(
-        self, *, values: BackendArray, structure_array_copies: StructureArrayCopies
-    ) -> BackendArray:
+    def values_of_read_nodes(self, *, values: BackendArray) -> BackendArray:
         """
         :param values: The values of the child layer, its nodes in the last axis.
-        :param structure_array_copies: The copies of the arrays of the matrix on the
-            devices of the values.
         :return: The values of the read nodes, in increasing order, in the last axis.
+        """
+
+    @abstractmethod
+    def edges_of_read_nodes(self, *, edges: EdgeMatrix) -> EdgeMatrix:
+        """
+        :param edges: The edges from the nodes of the child layer into its own children.
+        :return: The edges of the read nodes, which become the rows in increasing order.
         """
 
 
@@ -250,13 +270,14 @@ class EveryChildNode(ReadChildNodes):
     Every node of the child layer is read.
     """
 
-    def values_of_read_nodes(
-        self, *, values: BackendArray, structure_array_copies: StructureArrayCopies
-    ) -> BackendArray:
+    def values_of_read_nodes(self, *, values: BackendArray) -> BackendArray:
         return values
 
+    def edges_of_read_nodes(self, *, edges: EdgeMatrix) -> EdgeMatrix:
+        return edges
 
-@dataclass(kw_only=True)
+
+@dataclass(kw_only=True, eq=False)
 class SelectedChildNodes(ReadChildNodes):
     """
     Only some nodes of the child layer are read.
@@ -267,12 +288,38 @@ class SelectedChildNodes(ReadChildNodes):
     The read nodes, in increasing order.
     """
 
-    def values_of_read_nodes(
-        self, *, values: BackendArray, structure_array_copies: StructureArrayCopies
-    ) -> BackendArray:
-        return structure_array_copies.values_at_positions(
+    @functools.cached_property
+    def structure_array_copies(self) -> StructureArrayCopies:
+        """
+        :return: The copies of the nodes on the devices of the values they index.
+        """
+        return StructureArrayCopies()
+
+    @functools.cached_property
+    def selected_edges(self) -> dict[EdgeMatrix, EdgeMatrix]:
+        """
+        :return: The results of :meth:`edges_of_read_nodes` so far, by the edges of all
+            nodes.
+        """
+        return {}
+
+    def values_of_read_nodes(self, *, values: BackendArray) -> BackendArray:
+        return self.structure_array_copies.values_at_positions(
             values=values, positions=self.nodes
         )
+
+    def edges_of_read_nodes(self, *, edges: EdgeMatrix) -> EdgeMatrix:
+        if edges not in self.selected_edges:
+            is_read = np.isin(edges.rows, self.nodes)
+            self.selected_edges[edges] = type(edges).from_edge_positions(
+                rows=np.searchsorted(self.nodes, edges.rows[is_read]),
+                columns=edges.columns[is_read],
+                shape=MatrixShape2D(
+                    number_of_rows=len(self.nodes),
+                    number_of_columns=edges.shape.number_of_columns,
+                ),
+            )
+        return self.selected_edges[edges]
 
 
 @dataclass(kw_only=True, eq=False)
@@ -300,15 +347,11 @@ class ChildColumnSelection:
         :return: The values of the read nodes, joined in the order of the child layers,
             the columns of :attr:`edges` in the last axis.
         """
-        return array_namespace(*child_values).concat(
-            [
-                read_nodes.values_of_read_nodes(
-                    values=values,
-                    structure_array_copies=self.edges.structure_array_copies,
-                )
+        return self.edges.joined_along_last_axis(
+            parts=[
+                read_nodes.values_of_read_nodes(values=values)
                 for values, read_nodes in zip(child_values, self.read_child_nodes)
-            ],
-            axis=-1,
+            ]
         )
 
 
@@ -406,6 +449,18 @@ class EdgeMatrix(ABC):
         """
         raise NotImplementedError
 
+    @staticmethod
+    def joined_along_last_axis(*, parts: list[BackendArray]) -> BackendArray:
+        """
+        :param parts: Arrays of one backend, at least one, such as the values of every
+            child layer.
+        :return: The parts one after another in the last axis; a single part itself,
+            without a copy.
+        """
+        if len(parts) == 1:
+            return parts[0]
+        return array_namespace(*parts).concat(parts, axis=-1)
+
     @abstractmethod
     def reduce_by_row(
         self, *, values: BackendArray, reduction: RowReduction
@@ -448,6 +503,56 @@ class EdgeMatrix(ABC):
                 second=weighting.stored,
             )
         return self.reduce_by_row(values=edge_values, reduction=reduction)
+
+    def log_weighted_means_by_row(
+        self, *, values: BackendArray, log_weights: BackendArray
+    ) -> BackendArray:
+        """
+        :param values: The logarithm of one value per column, the columns in the last
+            axis.
+        :param log_weights: The logarithm of the weight of every edge, as this matrix
+            stores them, which need not be normalized.
+        :return: The logarithm of the weighted mean of the children of every node, the
+            nodes in the last axis, ``-inf`` for a node without a possible edge.
+        """
+        namespace = array_namespace(values)
+        log_totals = self.reduce_by_row(
+            values=log_weights, reduction=RowReduction.LOG_SUM_EXP
+        )
+        log_sums = self.reduce_child_values_by_row(
+            values=values,
+            reduction=RowReduction.LOG_SUM_EXP,
+            weighting=EdgeWeighting(stored=log_weights, combination=RowReduction.SUM),
+        )
+        return log_sums - namespace.where(log_totals > -np.inf, log_totals, 0.0)
+
+    def mixture_of_cross_products(
+        self, *, factor_edges: EdgeMatrix
+    ) -> MixtureOfCrossProducts | None:
+        """
+        :param factor_edges: The edges from the products that are the columns of this
+            matrix into their factors.
+        :return: The nodes of this matrix as mixtures of cross products of ranges of
+            factors, ``None`` if they are none or this matrix does not know.
+        """
+        return None
+
+    def columns_of_rows(
+        self, *, rows: npt.NDArray[np.int64]
+    ) -> npt.NDArray[np.int64] | None:
+        """
+        :param rows: Some rows of this matrix.
+        :return: The columns of the edges of every row in increasing order, shape
+            (#rows, #edges per row), ``None`` if the rows have different numbers of
+            edges or none.
+        """
+        edges_per_row = np.bincount(self.rows, minlength=self.shape.number_of_rows)
+        counts = np.unique(edges_per_row[rows])
+        if len(counts) != 1 or counts[0] == 0:
+            return None
+        first_edges = np.cumsum(edges_per_row) - edges_per_row
+        sorted_columns = self.columns[np.lexsort((self.columns, self.rows))]
+        return sorted_columns[first_edges[rows][:, None] + np.arange(counts[0])]
 
     @functools.cached_property
     def transposed(self) -> SparseEdgeMatrix:
@@ -492,6 +597,39 @@ class EdgeMatrix(ABC):
             they are used with.
         """
         return StructureArrayCopies()
+
+    @functools.cached_property
+    def table_column_products(
+        self,
+    ) -> dict[TableColumnLayout, ProductsOfTableColumns | None]:
+        """
+        :return: The results of :meth:`products_of_table_columns` so far.
+        """
+        return {}
+
+    def products_of_table_columns(
+        self, *, node_positions: NodeIndices, number_of_columns: int
+    ) -> ProductsOfTableColumns | None:
+        """
+        :param node_positions: The position of the variable of every column among the
+            variables of the columns, the columns nodes of a table.
+        :param number_of_columns: The number of columns of the table.
+        :return: The rows of this matrix as products of the columns, ``None`` if a row
+            has two columns over one variable.
+        """
+        layout = TableColumnLayout(
+            node_positions_identity=id(node_positions),
+            number_of_columns=number_of_columns,
+        )
+        if layout not in self.table_column_products:
+            self.table_column_products[layout] = ProductsOfTableColumns.from_factors(
+                products=self.rows,
+                factors=self.columns,
+                number_of_products=self.shape.number_of_rows,
+                node_positions=node_positions,
+                number_of_columns=number_of_columns,
+            )
+        return self.table_column_products[layout]
 
     @functools.cached_property
     def child_column_selections(self) -> dict[tuple[int, ...], ChildColumnSelection]:
@@ -862,27 +1000,19 @@ class EdgeBlockStackShape:
         return self.number_of_blocks, self.rows_per_block, self.columns_per_block
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, eq=False)
 class CrossProductRanges:
     """
-    Groups of equally long ranges of columns, one group after another without gaps,
-    whose blocks each have one row that combines one column of every range of a group,
-    every combination once.
+    Groups of equally long ranges of columns, whose blocks each have one row that
+    combines one column of every range of a group, every combination once.
+
+    The ranges may start at any column, and groups may share them.
     """
 
-    first_column: int
+    first_columns: npt.NDArray[np.int64]
     """
-    The first column of the first range of the first group.
-    """
-
-    number_of_groups: int
-    """
-    The number of groups of ranges.
-    """
-
-    ranges_per_group: int
-    """
-    The number of ranges in every group, the columns every block combines.
+    The first column of every range, shape (#groups, #ranges of a group), the range
+    whose column changes last from block to block first.
     """
 
     columns_per_range: int
@@ -891,11 +1021,18 @@ class CrossProductRanges:
     """
 
     @property
-    def number_of_columns(self) -> int:
+    def number_of_groups(self) -> int:
         """
-        :return: The number of columns of all ranges together.
+        :return: The number of groups of ranges.
         """
-        return self.number_of_groups * self.ranges_per_group * self.columns_per_range
+        return int(self.first_columns.shape[0])
+
+    @property
+    def ranges_per_group(self) -> int:
+        """
+        :return: The number of ranges in every group, the columns every block combines.
+        """
+        return int(self.first_columns.shape[1])
 
     @property
     def combinations_per_group(self) -> int:
@@ -904,29 +1041,43 @@ class CrossProductRanges:
         """
         return self.columns_per_range**self.ranges_per_group
 
+    @functools.cached_property
+    def columns(self) -> npt.NDArray[np.int64]:
+        """
+        :return: The columns of every range, the ranges one after another.
+        """
+        return (
+            self.first_columns[..., None] + np.arange(self.columns_per_range)
+        ).reshape(-1)
+
+    @functools.cached_property
+    def has_contiguous_columns(self) -> bool:
+        """
+        :return: Whether every range starts where the range before it ends.
+        """
+        return bool(
+            np.array_equal(self.columns, self.columns[0] + np.arange(len(self.columns)))
+        )
+
+    @functools.cached_property
+    def structure_array_copies(self) -> StructureArrayCopies:
+        """
+        :return: The copies of the columns on the devices of the values they index.
+        """
+        return StructureArrayCopies()
+
     @property
     def block_columns(self) -> npt.NDArray[np.int64]:
         """
-        :return: The columns of every block, shape (#blocks, :attr:`ranges_per_group`),
-            the blocks in the order of their group and then of their columns.
+        :return: The columns of every block in the order of their ranges, shape
+            (#blocks, :attr:`ranges_per_group`), the blocks in the order of their group
+            and then of their columns.
         """
         grids = np.meshgrid(
             *[np.arange(self.columns_per_range)] * self.ranges_per_group, indexing="ij"
         )
-        offsets = np.stack(
-            [
-                range_index * self.columns_per_range + grid.reshape(-1)
-                for range_index, grid in enumerate(grids)
-            ],
-            axis=-1,
-        )
-        group_starts = (
-            self.first_column
-            + np.arange(self.number_of_groups)
-            * self.ranges_per_group
-            * self.columns_per_range
-        )
-        return (group_starts[:, None, None] + offsets[None]).reshape(
+        offsets = np.stack([grid.reshape(-1) for grid in grids], axis=-1)
+        return (self.first_columns[:, None, :] + offsets[None]).reshape(
             -1, self.ranges_per_group
         )
 
@@ -935,32 +1086,33 @@ class CrossProductRanges:
         cls, *, block_columns: npt.NDArray[np.int64]
     ) -> CrossProductRanges | None:
         """
-        :param block_columns: The columns of every block of one row, shape (#blocks,
-            #columns of a block).
+        :param block_columns: The columns of every block of one row in any order, shape
+            (#blocks, #columns of a block).
         :return: The ranges of at least two columns whose cross products the blocks
             are, in the order of :attr:`block_columns`, or ``None`` if they are none.
         """
         number_of_blocks, ranges_per_group = block_columns.shape
-        if ranges_per_group < 2:
+        if ranges_per_group < 2 or number_of_blocks < 2:
             return None
-        first_column = int(block_columns.min())
-        width = int(block_columns.max()) - first_column + 1
-        columns_per_range = round(
-            (number_of_blocks * ranges_per_group / width)
-            ** (1 / (ranges_per_group - 1))
-        )
-        if columns_per_range < 2 or width % (ranges_per_group * columns_per_range):
+        changed = np.flatnonzero(block_columns[1] != block_columns[0])
+        if len(changed) != 1:
             return None
+        fastest = block_columns[:, changed[0]]
+        returns = np.flatnonzero(fastest[1:] == fastest[0])
+        columns_per_range = int(returns[0]) + 1 if len(returns) else 0
+        combinations_per_group = columns_per_range**ranges_per_group
+        if columns_per_range < 2 or number_of_blocks % combinations_per_group:
+            return None
+        groups = block_columns.reshape(-1, combinations_per_group, ranges_per_group)
+        first_changes = np.argmax(groups != groups[:, :1], axis=1)
+        order = np.argsort(-first_changes, axis=1)
         candidate = cls(
-            first_column=first_column,
-            number_of_groups=width // (ranges_per_group * columns_per_range),
-            ranges_per_group=ranges_per_group,
+            first_columns=np.take_along_axis(groups[:, 0], order, axis=1),
             columns_per_range=columns_per_range,
         )
-        if (
-            candidate.number_of_groups * candidate.combinations_per_group
-            != number_of_blocks
-            or not np.array_equal(candidate.block_columns, block_columns)
+        ordered = np.take_along_axis(groups, order[:, None], axis=2)
+        if not np.array_equal(
+            candidate.block_columns, ordered.reshape(-1, ranges_per_group)
         ):
             return None
         return candidate
@@ -974,20 +1126,25 @@ class CrossProductRanges:
         :return: The combined values of every block in the order of
             :attr:`block_columns`, in the last axis.
         """
-        namespace = array_namespace(values)
-        batch_shape = tuple(values.shape[:-1])
-        ranges = namespace.reshape(
-            values[..., self.first_column : self.first_column + self.number_of_columns],
-            batch_shape
-            + (self.number_of_groups, self.ranges_per_group, self.columns_per_range),
+        return self.combine_values_by_range(
+            values=self.values_by_range(values=values), reduction=reduction
         )
-        combined = ranges[..., 0, :]
+
+    def combine_values_by_range(
+        self, *, values: BackendArray, reduction: RowReduction
+    ) -> BackendArray:
+        """
+        :meth:`combine_ranges` for values that :meth:`values_by_range` read.
+        """
+        namespace = array_namespace(values)
+        batch_shape = tuple(values.shape[:-3])
+        combined = values[..., 0, :]
         for range_index in range(1, self.ranges_per_group):
             combined = namespace.reshape(
                 reduction.combine(
                     namespace=namespace,
                     first=namespace.expand_dims(combined, axis=-1),
-                    second=namespace.expand_dims(ranges[..., range_index, :], axis=-2),
+                    second=namespace.expand_dims(values[..., range_index, :], axis=-2),
                 ),
                 batch_shape
                 + (
@@ -998,6 +1155,109 @@ class CrossProductRanges:
         return namespace.reshape(
             combined,
             batch_shape + (self.number_of_groups * self.combinations_per_group,),
+        )
+
+    def values_by_range(self, *, values: BackendArray) -> BackendArray:
+        """
+        :param values: One value per column, the columns in the last axis.
+        :return: The values of the columns of every range, shape (..., #groups, #ranges
+            of a group, #columns of a range).
+        """
+        if self.has_contiguous_columns:
+            first_column = int(self.columns[0])
+            read = values[..., first_column : first_column + len(self.columns)]
+        else:
+            read = self.structure_array_copies.values_at_positions(
+                values=values, positions=self.columns
+            )
+        return array_namespace(values).reshape(
+            read,
+            tuple(values.shape[:-1])
+            + (self.number_of_groups, self.ranges_per_group, self.columns_per_range),
+        )
+
+
+@dataclass(kw_only=True)
+class CrossProducts:
+    """
+    The logarithms of products, as the factors whose cross products they are.
+    """
+
+    ranges: CrossProductRanges
+    """
+    The ranges of factors that are combined.
+    """
+
+    log_factors: BackendArray
+    """
+    The logarithm of every factor, the factors in the last axis.
+    """
+
+    def exponentiated(self, *, groups_per_sum: int) -> ShiftedExponentials:
+        """
+        :param groups_per_sum: How many consecutive groups of products are added up.
+        :return: The products of as many groups in the last axis, shape (..., #groups /
+            ``groups_per_sum``, #products added up), as multiples of one shift.
+        """
+        ranges = self.ranges
+        logarithms = ranges.values_by_range(values=self.log_factors)
+        namespace = array_namespace(logarithms)
+        batch_shape = tuple(logarithms.shape[:-3])
+        shifts = RowReduction.finite_largest_value(
+            values=logarithms, number_of_terms=ranges.ranges_per_group + 1
+        )
+        group_shifts = namespace.reshape(
+            namespace.sum(shifts, axis=-2), batch_shape + (-1, groups_per_sum)
+        )
+        shift = group_shifts
+        logarithms = logarithms - shifts
+        if groups_per_sum > 1:
+            shift = RowReduction.finite_largest_value(values=group_shifts)
+            distances = namespace.reshape(
+                group_shifts - shift, batch_shape + (ranges.number_of_groups, 1, 1)
+            )
+            logarithms = namespace.concat(
+                [logarithms[..., :1, :] + distances, logarithms[..., 1:, :]], axis=-2
+            )
+        products = ranges.combine_values_by_range(
+            values=namespace.exp(logarithms), reduction=RowReduction.PRODUCT
+        )
+        return ShiftedExponentials(
+            exponentials=namespace.reshape(
+                products,
+                batch_shape + (-1, groups_per_sum * ranges.combinations_per_group),
+            ),
+            shift=shift,
+        )
+
+
+@dataclass(kw_only=True)
+class ShiftedExponentials:
+    """
+    Values along the last axis of which the logarithms are known, as multiples of the
+    exponential of a shift, so that none overflows.
+    """
+
+    exponentials: BackendArray
+    """
+    The exponentials of the logarithms minus :attr:`shift`.
+    """
+
+    shift: BackendArray
+    """
+    What was subtracted from the logarithms, an axis of length one last.
+    """
+
+    @classmethod
+    def from_logarithms(cls, *, logarithms: BackendArray) -> Self:
+        """
+        :param logarithms: The logarithms of the values.
+        :return: The values, shifted by the largest logarithm along the last axis.
+        """
+        shift = RowReduction.finite_largest_value(values=logarithms)
+        return cls(
+            exponentials=array_namespace(logarithms).exp(logarithms - shift),
+            shift=shift,
         )
 
 
@@ -1074,6 +1334,19 @@ class EdgeBlockStack:
             )
         )
 
+    def stored_values_of_blocks(self, *, stored: BackendArray) -> BackendArray:
+        """
+        :param stored: One value per edge of the matrix, the edges in the last axis.
+        :return: The values of the edges of this stack, shape (..., #blocks, #rows of a
+            block, #columns of a block).
+        """
+        return array_namespace(stored).reshape(
+            stored[
+                ..., self.first_position : self.first_position + self.number_of_edges
+            ],
+            tuple(stored.shape[:-1]) + self.stack_shape.to_tuple(),
+        )
+
     def block_column_values(self, *, values: BackendArray) -> BackendArray:
         """
         :param values: One value per column, the columns in the last axis.
@@ -1145,12 +1418,7 @@ class EdgeBlockStack:
         else:
             combined = self.weighted_reduction(
                 children=children,
-                edge_values=namespace.reshape(
-                    weighting.stored[
-                        self.first_position : self.first_position + self.number_of_edges
-                    ],
-                    shape.to_tuple(),
-                ),
+                edge_values=self.stored_values_of_blocks(stored=weighting.stored),
                 reduction=reduction,
                 combination=weighting.combination,
             )
@@ -1238,16 +1506,72 @@ class EdgeBlockStack:
             A row whose children and weights both spread over more than the exponent
             range of their floating point type can come out as ``-inf``.
         """
-        namespace = array_namespace(children)
-        child_shift = RowReduction.finite_largest_value(values=children)
-        weight_shift = RowReduction.finite_largest_value(values=log_weights)
-        total = self.weighted_sums(
-            children=namespace.exp(children - child_shift),
-            weights=namespace.exp(log_weights - weight_shift),
-        )
+        weights = ShiftedExponentials.from_logarithms(logarithms=log_weights)
+        return self.logarithm_of_weighted_sums(
+            children=ShiftedExponentials.from_logarithms(logarithms=children),
+            weights=weights.exponentials,
+        ) + array_namespace(children).squeeze(weights.shift, axis=-1)
+
+    def log_weighted_means(
+        self, *, children: ShiftedExponentials, log_weights: BackendArray
+    ) -> BackendArray:
+        """
+        :param children: The values of the columns of every block, shape (...,
+            #blocks, #columns of a block).
+        :param log_weights: The logarithm of the weight of every edge of the matrix.
+        :return: The logarithm of the weighted mean of the rows of every block, block by
+            block, in the last axis.
+
+        .. note::
+            An impossible row keeps the gradient of the normalization, which cancels its
+            node counts in expectation maximization.
+        """
+        weights = ShiftedExponentials.from_logarithms(
+            logarithms=self.stored_values_of_blocks(stored=log_weights)
+        ).exponentials
+        namespace = array_namespace(weights)
+        totals = namespace.sum(weights, axis=-1)
+        means = self.logarithm_of_weighted_sums(
+            children=children, weights=weights
+        ) - namespace.log(namespace.where(totals > 0.0, totals, 1.0))
+        return namespace.reshape(means, tuple(means.shape[:-2]) + (-1,))
+
+    def logarithm_of_weighted_sums(
+        self, *, children: ShiftedExponentials, weights: BackendArray
+    ) -> BackendArray:
+        """
+        :param children: The values of the columns of every block, shape (...,
+            #blocks, #columns of a block).
+        :param weights: The weight of every edge, the shape of this stack.
+        :return: The logarithm of the sum of the weighted values of the children of
+            every row, shape (..., #blocks, #rows of a block).
+        """
         return RowReduction.shifted_logarithm(
-            total=total, shift=child_shift + namespace.squeeze(weight_shift, axis=-1)
+            total=self.weighted_sums(children=children.exponentials, weights=weights),
+            shift=children.shift,
         )
+
+    def cross_products_of_blocks(
+        self, *, factor_edges: EdgeMatrix
+    ) -> CrossProductRanges | None:
+        """
+        :param factor_edges: The edges from the products that are the columns of the
+            blocks into their factors.
+        :return: The ranges of factors whose cross products the columns of the blocks
+            are, every block a whole number of groups, ``None`` if they are none.
+        """
+        block_columns = factor_edges.columns_of_rows(
+            rows=self.block_columns.reshape(-1)
+        )
+        if block_columns is None:
+            return None
+        ranges = CrossProductRanges.from_block_columns(block_columns=block_columns)
+        if (
+            ranges is None
+            or self.stack_shape.columns_per_block % ranges.combinations_per_group
+        ):
+            return None
+        return ranges
 
 
 @dataclass(eq=False, kw_only=True)
@@ -1395,13 +1719,7 @@ class BlockEdgeMatrix(EdgeMatrix):
         reduced = []
         for stack in self.stacks:
             stack_shape = stack.stack_shape
-            blocks = namespace.reshape(
-                values[
-                    ...,
-                    stack.first_position : stack.first_position + stack.number_of_edges,
-                ],
-                batch_shape + stack_shape.to_tuple(),
-            )
+            blocks = stack.stored_values_of_blocks(stored=values)
             reduced.append(
                 namespace.reshape(
                     reduction.reduce_last_axis(namespace=namespace, values=blocks),
@@ -1420,7 +1738,35 @@ class BlockEdgeMatrix(EdgeMatrix):
     ) -> BackendArray:
         """
         Read the values of the children of every block once and combine them one stack
-        at a time, see :meth:`EdgeMatrix.reduce_child_values_by_row`.
+        at a time, or add every child to its only parent where that is faster, see
+        :meth:`EdgeMatrix.reduce_child_values_by_row`.
+        """
+        reduce_stacks = functools.partial(
+            self.reduce_child_values_by_stack, reduction=reduction, weighting=weighting
+        )
+        if (
+            weighting is not None
+            or reduction is not RowReduction.SUM
+            or self.only_parents is None
+        ):
+            return reduce_stacks(values)
+        return ScatterAddition.from_arrays(
+            arrays=[values],
+            groups=self.only_parents,
+            number_of_groups=self.matrix_shape.number_of_rows,
+            structure_array_copies=self.structure_array_copies,
+        ).sums_of_groups(values=values, gathered_sums=reduce_stacks)
+
+    @called_positionally
+    def reduce_child_values_by_stack(
+        self,
+        values: BackendArray,
+        *,
+        reduction: RowReduction,
+        weighting: EdgeWeighting | None,
+    ) -> BackendArray:
+        """
+        :meth:`reduce_child_values_by_row` one stack at a time.
         """
         return self.nodes_in_order(
             reduced=[
@@ -1432,6 +1778,72 @@ class BlockEdgeMatrix(EdgeMatrix):
             reduction=reduction,
             values=values,
         )
+
+    def log_weighted_means_by_row(
+        self, *, values: BackendArray, log_weights: BackendArray
+    ) -> BackendArray:
+        """
+        Normalize the weights of every block where they are exponentiated already, see
+        :meth:`EdgeMatrix.log_weighted_means_by_row`.
+        """
+        return self.nodes_in_order(
+            reduced=[
+                stack.log_weighted_means(
+                    children=ShiftedExponentials.from_logarithms(
+                        logarithms=stack.block_column_values(values=values)
+                    ),
+                    log_weights=log_weights,
+                )
+                for stack in self.stacks
+            ],
+            reduction=RowReduction.LOG_SUM_EXP,
+            values=values,
+        )
+
+    @functools.cached_property
+    def mixtures_of_cross_products(
+        self,
+    ) -> dict[EdgeMatrix, MixtureOfCrossProducts | None]:
+        """
+        :return: The results of :meth:`mixture_of_cross_products` so far, by the edges
+            into the factors.
+        """
+        return {}
+
+    def mixture_of_cross_products(
+        self, *, factor_edges: EdgeMatrix
+    ) -> MixtureOfCrossProducts | None:
+        """
+        :meth:`EdgeMatrix.mixture_of_cross_products`, if the blocks of every stack mix
+        whole groups of products in their order.
+        """
+        if factor_edges not in self.mixtures_of_cross_products:
+            ranges_of_stacks = [
+                stack.cross_products_of_blocks(factor_edges=factor_edges)
+                for stack in self.stacks
+            ]
+            self.mixtures_of_cross_products[factor_edges] = (
+                None
+                if None in ranges_of_stacks or not ranges_of_stacks
+                else MixtureOfCrossProducts(
+                    edges=self, ranges_of_stacks=ranges_of_stacks
+                )
+            )
+        return self.mixtures_of_cross_products[factor_edges]
+
+    @functools.cached_property
+    def only_parents(self) -> npt.NDArray[np.int64] | None:
+        """
+        :return: The node of the one edge of every column, ``None`` if a column has
+            several edges or none.
+        """
+        number_of_columns = self.matrix_shape.number_of_columns
+        edges_per_column = np.bincount(self.columns, minlength=number_of_columns)
+        if not np.all(edges_per_column == 1):
+            return None
+        parents = np.empty(number_of_columns, dtype=np.int64)
+        parents[self.columns] = self.rows
+        return parents
 
     @functools.cached_property
     def reduces_nodes_in_order(self) -> bool:
@@ -1473,9 +1885,56 @@ class BlockEdgeMatrix(EdgeMatrix):
                     device=array_api_compat.device(values),
                 )
             ]
-        result = reduced[0] if len(reduced) == 1 else namespace.concat(reduced, axis=-1)
+        result = self.joined_along_last_axis(parts=reduced)
         if self.reduces_nodes_in_order:
             return result
         return self.structure_array_copies.values_at_positions(
             values=result, positions=self.node_positions
+        )
+
+
+@dataclass(eq=False, kw_only=True)
+class MixtureOfCrossProducts:
+    """
+    Nodes that each mix the cross products of ranges of factors, which multiply the
+    factors rather than adding their logarithms.
+    """
+
+    edges: BlockEdgeMatrix
+    """
+    The edges from the nodes into the products.
+    """
+
+    ranges_of_stacks: list[CrossProductRanges]
+    """
+    The ranges of factors whose cross products the blocks of every stack of
+    :attr:`edges` mix.
+    """
+
+    def log_weighted_means(
+        self, *, log_factors: BackendArray, log_weights: BackendArray
+    ) -> BackendArray:
+        """
+        :meth:`EdgeMatrix.log_weighted_means_by_row` of the products.
+
+        :param log_factors: The logarithm of every factor, the factors in the last axis.
+        :param log_weights: The logarithm of the weight of every edge of :attr:`edges`,
+            which need not be normalized.
+        :return: The logarithm of the weighted mean of the products of every node.
+        """
+        return self.edges.nodes_in_order(
+            reduced=[
+                stack.log_weighted_means(
+                    children=CrossProducts(
+                        ranges=ranges, log_factors=log_factors
+                    ).exponentiated(
+                        groups_per_sum=ranges.number_of_groups
+                        // stack.stack_shape.number_of_blocks
+                    ),
+                    log_weights=log_weights,
+                )
+                for stack, ranges in zip(self.edges.stacks, self.ranges_of_stacks)
+            ],
+            reduction=RowReduction.LOG_SUM_EXP,
+            values=log_factors,
         )

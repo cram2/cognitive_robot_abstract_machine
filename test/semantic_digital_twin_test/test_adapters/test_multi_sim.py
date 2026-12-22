@@ -22,6 +22,7 @@ from semantic_digital_twin.adapters.mesh import STLParser
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import ParsingError, SimulationNotStartedError
+from semantic_digital_twin.testing import StateChangeCounter
 from semantic_digital_twin.robots.hsrb import HSRB
 from semantic_digital_twin.robots.tracy import Tracy
 from krrood_spatial_math.spatial_types import (
@@ -2080,6 +2081,49 @@ def test_a_textured_mesh_written_as_glb_keeps_its_texture(tmp_path):
     assert Image.open(texture.file).convert("RGB").getpixel((0, 0)) == texture_color
 
 
+def test_textured_glb_meshes_in_one_directory_each_keep_their_own_texture(tmp_path):
+    """
+    Two GLB meshes whose materials have no name, lying in one directory, are each
+    textured with their own image in the scene MuJoCo loads.
+    """
+    texture_colors = {"milk_carton": (250, 250, 250), "cereal_box": (200, 120, 0)}
+    shared_directory = tmp_path / "objects"
+    shared_directory.mkdir()
+    world = World()
+    with world.modify_world():
+        root = Body(name=PrefixedName(name="root"))
+        world.add_body(body=root)
+        for mesh_name, texture_color in texture_colors.items():
+            written_file = _textured_tetrahedron_as_glb(
+                tmp_path, texture_color=texture_color
+            )
+            glb_file = shared_directory / f"{mesh_name}.{MeshFileFormat.GLB}"
+            os.replace(written_file, glb_file)
+            body = Body(
+                name=PrefixedName(name=mesh_name),
+                visual=ShapeCollection(
+                    shapes=[Mesh(filename=str(glb_file), scale=Scale(x=1, y=1, z=1))]
+                ),
+            )
+            world.add_kinematic_structure_entity(kinematic_structure_entity=body)
+            world.add_connection(connection=FixedConnection(parent=root, child=body))
+    builder = MujocoBuilder()
+    scene_file = tmp_path / "scene.xml"
+
+    builder.build_world(world=world, file_path=str(scene_file))
+
+    model = mujoco.MjModel.from_xml_path(str(scene_file))
+    rendered_colors = {}
+    for mesh_name in texture_colors:
+        [geom] = builder.spec.body(mesh_name).geoms
+        texture_id = model.mat_texid[model.material(geom.material).id][
+            mujoco.mjtTextureRole.mjTEXROLE_RGB
+        ]
+        texture_pixels = model.tex_data[model.tex_adr[texture_id] :]
+        rendered_colors[mesh_name] = tuple(int(value) for value in texture_pixels[:3])
+    assert rendered_colors == texture_colors
+
+
 # %% stepped simulation
 
 
@@ -2139,6 +2183,36 @@ def test_a_stepped_simulation_advances_exactly_the_requested_time(falling_box_wo
 
     fallen = 0.5 * 9.81 * duration.total_seconds() ** 2
     assert height == pytest.approx(1.0 - fallen, abs=0.01)
+
+
+def test_a_stepped_simulation_hands_its_state_to_the_world_once_per_step(
+    falling_box_world,
+):
+    multi_sim = MujocoSim(world=falling_box_world, headless=headless)
+    multi_sim.start_stepped_simulation()
+    counter = StateChangeCounter(_world=falling_box_world)
+    try:
+        multi_sim.step_simulation(duration=timedelta(milliseconds=100))
+    finally:
+        counter.stop()
+        stop_multisim_if_running(multi_sim)
+
+    assert counter.count == 1
+
+
+def test_the_world_holds_the_state_a_stepped_simulation_reached(falling_box_world):
+    multi_sim = MujocoSim(world=falling_box_world, headless=headless)
+    multi_sim.start_stepped_simulation()
+    try:
+        multi_sim.step_simulation(duration=timedelta(milliseconds=100))
+        simulated_height = multi_sim.simulator.get_body_position(
+            body_name="box"
+        ).result[2]
+    finally:
+        stop_multisim_if_running(multi_sim)
+
+    box = falling_box_world.get_body_by_name(name="box")
+    assert box.global_pose.to_np()[2, 3] == pytest.approx(simulated_height)
 
 
 # %% meshes over MuJoCo's face limit

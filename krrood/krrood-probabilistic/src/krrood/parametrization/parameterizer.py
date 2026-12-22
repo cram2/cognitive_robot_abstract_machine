@@ -49,7 +49,9 @@ from krrood.class_diagrams.factory_parameter import FactoryParameter
 from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )
-from krrood.parametrization.feature_extraction.aggregations import get_aggregation_class
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
+)
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.entity_query_language.class_diagram_lookup import get_method_return_type
 from krrood.random_events.interval import singleton
@@ -363,10 +365,11 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         self.field_generation.state_fields_to_generate(expression=self.statement)
         self.statement._get_expression_().build()
+        conditions = self.statement._where_conditions_beyond_stated_values_
         self._random_event_compiler = WhereExpressionToRandomEventTranslator(
-            conditions_root=and_(*self.statement._where_conditions_)
+            conditions_root=and_(*conditions)
         )
-        if self.statement._where_conditions_:
+        if conditions:
             self.truncation_assignments_from_where_conditions = (
                 self._random_event_compiler.translate()
             )
@@ -591,11 +594,11 @@ class UnderspecifiedParameters(ModelQueryParameters):
         gives the right qualified name and whose type
         :meth:`AttributeMatch.assigned_variable` already carries. One that instead
         names an aggregation statistic (e.g. ``chlorine_count`` on a class whose
-        :class:`~krrood.parametrization.feature_extraction.aggregations.AggregationStatistic`
-        subclass declares it) has no field of its own on the owner class: its type
+        :class:`~krrood.parametrization.feature_extraction.feature_definition.FeatureDefinition`
+        declares it) has no field of its own on the owner class: its type
         falls back to that statistic's own return annotation, and its name is built
-        the same way EQL's own ``variable(AggregationClass).method()`` attribute
-        access names it (``"{AggregationClass}.{method}()"``), matching how grounding
+        the same way EQL's own ``variable(Definition).method()`` attribute
+        access names it (``"{Definition}.{method}()"``), matching how grounding
         actually names that variable on the circuit -- the owner class's own dotted
         access path does not.
 
@@ -612,13 +615,11 @@ class UnderspecifiedParameters(ModelQueryParameters):
         owner_class = attribute_match.attribute._owner_class_
         if owner_class is None:
             return attribute_match.name_from_variable_access_path, None
-        aggregation_class = get_aggregation_class(owner_class)
-        if aggregation_class is None:
+        definition = FeatureDefinition.nearest_bound_class(domain_class=owner_class)
+        if definition is None:
             return attribute_match.name_from_variable_access_path, None
-        name = f"{aggregation_class.__name__}.{attribute_match.attribute_name}()"
-        type_ = get_method_return_type(
-            aggregation_class, attribute_match.attribute_name
-        )
+        name = f"{definition.__name__}.{attribute_match.attribute_name}()"
+        type_ = get_method_return_type(definition, attribute_match.attribute_name)
         return name, type_
 
     def _handle_literal_attribute_match(

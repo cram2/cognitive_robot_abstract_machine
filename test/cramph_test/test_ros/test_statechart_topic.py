@@ -22,7 +22,11 @@ from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
 from cramph.monitors import CountTicks
 from cramph.nodes_for_testing import ConstTrueNode
-from cramph.ros.statechart_topic import StatechartSynchronizerOnTopic, StatechartTopic
+from cramph.ros.statechart_topic import (
+    StatechartSynchronizerOnTopic,
+    StatechartTopic,
+    TickedStatechartSynchronizerOnTopic,
+)
 from cramph.statechart import Statechart
 from krrood_synchronization.messages import Sender, StreamPosition
 
@@ -57,7 +61,7 @@ class TwoProcessesOnTheTopic:
     Ticks the statechart of the running process.
     """
 
-    running: StatechartSynchronizerOnTopic
+    running: TickedStatechartSynchronizerOnTopic
     """
     Keeps the statechart :attr:`executor` compiles in step.
     """
@@ -100,7 +104,7 @@ def two_processes(
     topic_name = unique_topic(scenario="statechart")
     running_topic = StatechartTopic(node=rclpy_node, topic_name=topic_name)
     following_topic = StatechartTopic(node=rclpy_node, topic_name=topic_name)
-    running = StatechartSynchronizerOnTopic(
+    running = TickedStatechartSynchronizerOnTopic(
         sender=Sender(node_name="running", process_id=1), topic=running_topic
     )
     following = StatechartSynchronizerOnTopic(
@@ -181,7 +185,7 @@ def test_the_updates_of_a_statechart_nobody_follows_are_ignored(
 ) -> None:
     statechart = running_statechart(context=statechart_context)
     follow_and_compile(processes=two_processes, statechart=statechart)
-    unfollowed = StatechartSynchronizerOnTopic(
+    unfollowed = TickedStatechartSynchronizerOnTopic(
         sender=Sender(node_name="unfollowed", process_id=1),
         topic=two_processes.running.topic,
     )

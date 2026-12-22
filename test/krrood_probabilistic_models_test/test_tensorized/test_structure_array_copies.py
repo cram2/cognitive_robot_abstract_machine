@@ -74,6 +74,46 @@ def test_copies_of_an_input_layer_share_its_structure_array_copies():
     assert copy.structure_array_copies is layer.structure_array_copies
 
 
+# %% structures derived from arrays
+
+
+def test_copies_of_an_input_layer_share_its_node_variable_groups():
+    """
+    A copy of an input layer with other parameters, as every step of training makes one,
+    has the same groups of nodes, so that their copies on a device are made once.
+    """
+    layer = GaussianLayer(
+        node_variables=np.array([0, 0, 1]),
+        location=np.zeros(3),
+        log_scale=np.zeros(3),
+    )
+
+    copy = layer.copy_with_parameters(parameters=[np.ones(3), np.zeros(3)])
+
+    assert copy.node_variable_groups is layer.node_variable_groups
+
+
+def test_remapping_the_variables_of_an_input_layer_regroups_its_nodes():
+    """
+    The groups of an input layer whose variables were remapped are of the new variables.
+    """
+    layer = GaussianLayer(
+        node_variables=np.array([0, 0, 1]),
+        location=np.zeros(3),
+        log_scale=np.zeros(3),
+    )
+    remap = np.array([2, 5])
+
+    groups = layer.node_variable_groups
+    layer.remap_variables(remap=remap)
+
+    assert layer.node_variable_groups is not groups
+    np.testing.assert_array_equal(layer.node_variable_groups.variables, remap)
+    np.testing.assert_array_equal(
+        remap[layer.node_variable_groups.node_positions], layer.node_variables
+    )
+
+
 # %% deep copies and JSON
 
 

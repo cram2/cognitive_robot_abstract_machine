@@ -43,6 +43,9 @@ from krrood.probabilistic_models.distributions.multivariate_gaussian import (
 from krrood.probabilistic_models.distributions.truncated_multivariate_gaussian import (
     TruncatedMultivariateGaussianDistribution,
 )
+from krrood.probabilistic_models.distributions.linear_density import (
+    LinearDensityDistribution,
+)
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
     ProbabilisticCircuit,
@@ -79,6 +82,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.mu
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.multivariate_gaussian.truncated_multivariate_gaussian_layer import (
     TruncatedMultivariateGaussianLayer,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.linear_density_layer import (
+    LinearDensityLayer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.uniform_layer import (
     UniformLayer,
@@ -429,6 +435,14 @@ class DiracDeltaLeavesToDiracDeltaLayerConverter(
 class UniformLeavesToUniformLayerConverter(
     LeavesToInputLayerConverter[UniformDistribution, UniformLayer]
 ): ...
+
+
+class LinearDensityLeavesToLinearDensityLayerConverter(
+    LeavesToInputLayerConverter[LinearDensityDistribution, LinearDensityLayer]
+):
+    """
+    Converts leaves of linear densities into a :class:`LinearDensityLayer`.
+    """
 
 
 class GaussianLeavesToGaussianLayerConverter(

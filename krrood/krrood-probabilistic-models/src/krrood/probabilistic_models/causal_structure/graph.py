@@ -665,6 +665,21 @@ class EdgeMarkedGraph(Graph[GraphNode], SubclassJSONSerializer, ABC):
             edge for _, _, edge in self.graph.out_edges(index)
         ]
 
+    @cached_property
+    def directed_part(self) -> MemberGraph:
+        """
+        :return: The graph's nodes and its directed edges, each from its parent to its
+            child.
+        """
+        directed = MemberGraph()
+        directed.add_nodes_from(nodes=self.nodes())
+        directed.add_edges_from(
+            edges=(
+                (edge.parent, edge.child) for edge in self.edges() if edge.is_directed
+            )
+        )
+        return directed
+
     def to_causal_learn_graph(self) -> GeneralGraph:
         """
         :return: The same graph as causal-learn holds it, its nodes named as here and in

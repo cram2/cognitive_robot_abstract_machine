@@ -468,7 +468,7 @@ class SumLayer(HasParameterArrays, InnerLayer):
         :return: The result for the nodes of this layer, shape (..., #nodes).
         """
         return self.edges.reduce_child_values_by_row(
-            values=self.namespace.concat(child_results, axis=-1),
+            values=self.edges.joined_along_last_axis(parts=child_results),
             reduction=RowReduction.SUM,
             weighting=EdgeWeighting(
                 stored=self.normalized_weights, combination=RowReduction.PRODUCT
@@ -499,21 +499,25 @@ class SumLayer(HasParameterArrays, InnerLayer):
             of the child layer).
         :return: The log-result of the nodes of this layer with shape (..., #nodes).
         """
-        return (
-            self.edges.reduce_child_values_by_row(
-                values=self.namespace.concat(child_results, axis=-1),
-                reduction=RowReduction.LOG_SUM_EXP,
-                weighting=EdgeWeighting(
-                    stored=self.log_weights, combination=RowReduction.SUM
-                ),
-            )
-            - self.log_normalization_constants
+        return self.edges.log_weighted_means_by_row(
+            values=self.edges.joined_along_last_axis(parts=child_results),
+            log_weights=self.log_weights,
         )
 
     @memoized
     def log_likelihood_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
+        if len(self.child_layers) == 1:
+            [child_layer] = self.child_layers
+            log_likelihoods = child_layer.log_likelihood_of_mixtures(
+                mixtures=self.edges,
+                log_weights=self.log_weights,
+                events=events,
+                cache=cache,
+            )
+            if log_likelihoods is not None:
+                return log_likelihoods
         child_results = [
             child_layer.log_likelihood_of_nodes(events=events, cache=cache)
             for child_layer in self.child_layers

@@ -38,6 +38,12 @@ class NodeStatesAtTick:
     The number of ticks run when the values were recorded.
     """
 
+    time: float
+    """
+    The time the values were taken at, see
+    :attr:`~cramph.state_history.StateHistoryItem.time`.
+    """
+
     life_cycle_values: list[float]
     """
     The life cycle value of every node that had joined the statechart by then, in index
@@ -70,6 +76,7 @@ class NodeStatesAtTick:
         """
         return cls(
             tick_count=item.tick_count,
+            time=item.time,
             life_cycle_values=item.life_cycle_state.data.tolist(),
             observation_values=item.observation_state.data.tolist(),
             cancelling_node_index=(
@@ -85,6 +92,7 @@ class NodeStatesAtTick:
         """
         return StateHistoryItem(
             tick_count=self.tick_count,
+            time=self.time,
             life_cycle_state=LifeCycleState(
                 statechart=statechart,
                 data=np.array(self.life_cycle_values, dtype=np.float64),

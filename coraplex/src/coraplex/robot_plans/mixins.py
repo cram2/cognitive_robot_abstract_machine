@@ -14,6 +14,7 @@ import numpy as np
 
 
 from coraplex.robot_plans.actions.base import Action
+from cramph.data_types import Framework
 from cramph.node import StatechartNode
 from cramph.world_modification_nodes import MoveBranch
 from giskardpy.motion_statechart.tasks.gripper import (
@@ -25,6 +26,7 @@ from giskardpy.motion_statechart.mixins import (
     HasPositionThresholdParameter,
 )
 from krrood.patterns.mixin import ParameterMixin
+from krrood.symbolic_math.symbolic_math import FloatVariable
 from giskardpy.motion_statechart.cruise_velocities import DefaultCruiseVelocity
 from giskardpy.motion_statechart.tasks.cartesian_tasks import CartesianPose
 from semantic_digital_twin.datastructures.definitions import TorsoState
@@ -665,11 +667,18 @@ class ReattachesBranches(Action, ABC):
         :param branch_root: The root of the branch to move.
         :param new_parent: The entity the branch is moved under.
         :return: The node moving `branch_root` under `new_parent`, none unless this
-            action :attr:`reattaches_in_world_model`.
+            action :attr:`reattaches_in_world_model`. Giskard moves it, since a change
+            of the world from another process ends the motion it runs.
         """
         if not self.reattaches_in_world_model:
             return []
-        return [MoveBranch(branch_root=branch_root, new_parent=new_parent)]
+        return [
+            MoveBranch(
+                branch_root=branch_root,
+                new_parent=new_parent,
+                ticking_framework=Framework.GISKARDPY,
+            )
+        ]
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -686,6 +695,18 @@ class HasVariablePoses(Action, ABC):
         """
         :return: The poses of this action made by :meth:`create_variable_pose`.
         """
+
+    @property
+    def written_variables(self) -> list[FloatVariable]:
+        """
+        The variables of :attr:`variable_poses`, see
+        :attr:`~cramph.node.StatechartNode.written_variables`.
+        """
+        return [
+            variable
+            for pose in self.variable_poses
+            for variable in pose.free_variables()
+        ]
 
     def create_variable_pose(
         self, *, name: str, reference_frame: CartesianFrame3Dimensional

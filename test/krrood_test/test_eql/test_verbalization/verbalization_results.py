@@ -9,6 +9,7 @@ before committing an intentional wording change.
 
 from __future__ import annotations
 
+from krrood.entity_query_language.testing.result_verification import VerbalizationResult
 from krrood.entity_query_language.factories import (
     AttributeOwnerClass,
     IsClass,
@@ -25,7 +26,6 @@ from krrood.entity_query_language.role_predicates import (
     IsSameSemanticEntity,
     IsSubClassOrRole,
 )
-from krrood.entity_query_language.testing.result_verification import VerbalizationResult
 from krrood.entity_query_language.verbalization._example_domain import (
     IsReachable,
     WorksIn,

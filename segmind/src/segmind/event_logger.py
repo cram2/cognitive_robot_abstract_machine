@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from os.path import dirname, abspath
 from threading import RLock
 
+from krrood.utils import recursive_subclasses
 from segmind.datastructures.event_plotter import EventPlotter
 from segmind.datastructures.events import DetectionEvent, EventWithTrackedObjects
 from segmind.datastructures.object_tracker import ObjectTrackerFactory
@@ -28,21 +29,27 @@ CallbackFunction = Callable[[DetectionEvent], None]
 
 class EventCallbacks(UserDict):
     """
-    A dictionary that maps event types to a list of tuples each has a condition and a callback, the callback will be called when the event occurs and the condition is met.
-    This modifies the setitem such that if a class or its subclass is added, the callback is also added to the subclass.
+    The conditions and callbacks registered for each kind of event.
+
+    Assigning to a kind adds to the callbacks of that kind and of every kind derived from
+    it. A callback is called when an event occurs and its condition is met.
     """
 
     def __setitem__(
         self,
         key: type[DetectionEvent],
         value: list[tuple[ConditionFunction, CallbackFunction]],
-    ):
-        if key not in self:
-            super().__setitem__(key, value)
-        else:
-            self[key].extend(value)
-        for subclass in key.__subclasses__():
-            self.__setitem__(subclass, value)
+    ) -> None:
+        """
+        Overrides :meth:`UserDict.__setitem__`: adds to the callbacks already registered
+        instead of replacing them, once for each kind however many ways it derives from
+        ``key``.
+
+        :param key: The kind of event the callbacks are registered for.
+        :param value: The conditions and callbacks to add.
+        """
+        for event_type in {key, *recursive_subclasses(key)}:
+            self.data.setdefault(event_type, []).extend(value)
 
 
 @dataclass(kw_only=True)

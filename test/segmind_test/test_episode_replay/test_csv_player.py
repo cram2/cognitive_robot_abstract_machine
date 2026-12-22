@@ -1,6 +1,8 @@
 import datetime
 import time
 from pathlib import Path
+
+import numpy as np
 import pytest
 import segmind
 from cramph.context import StatechartContext
@@ -56,7 +58,7 @@ def test_replay_episode(test_csv_player_context):
     obj = episode_executor.context.world.bodies_with_collision[0]
     frozen_pose = obj.global_pose
     time.sleep(0.5)
-    assert obj.global_pose != frozen_pose
+    assert not np.allclose(obj.global_pose, frozen_pose)
     file_player.stop()
     time.sleep(0.5)
     assert len(episode_executor.context.world.bodies_with_collision) == 18

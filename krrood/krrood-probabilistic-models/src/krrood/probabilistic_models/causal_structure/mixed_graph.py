@@ -64,20 +64,6 @@ class AcyclicDirectedMixedGraph(GraphWithMembers):
         return CyclicDirectedEdges(cycle=self.directed_part.cycle())
 
     @cached_property
-    def directed_part(self) -> MemberGraph:
-        """
-        :return: The graph's nodes and directed edges.
-        """
-        directed = MemberGraph()
-        directed.add_nodes_from(nodes=self.nodes())
-        directed.add_edges_from(
-            edges=(
-                (edge.parent, edge.child) for edge in self.edges() if edge.is_directed
-            )
-        )
-        return directed
-
-    @cached_property
     def _member_graphs(self) -> list[MemberGraph]:
         """
         :return: The member graphs, as :meth:`GraphWithMembers._member_graphs` lists

@@ -16,7 +16,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from krrood.entity_query_language.factories import an, entity, variable
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.eql_interface import eql_to_sql
 from krrood.ormatic.utils import create_engine
 import sqlalchemy
@@ -478,7 +478,7 @@ class TypstRenderer:
         :param caption: Caption text describing what the table shows.
         :return: Typst markup for a captioned figure.
         """
-        return f"#figure(\n{self.render_table()},\n  caption: [{caption}]\n)"
+        return f"#figure(\n[{self.render_table()}],\n  caption: [{caption}]\n)"
 
 
 @dataclass(kw_only=True)
@@ -551,7 +551,9 @@ class ExperimentDatabase:
             transaction.
         """
         with self.session_maker() as session:
-            session.add_all([to_dao(record) for record in records])
+            session.add_all(
+                [to_data_access_object(source_object=record) for record in records]
+            )
             session.commit()
 
     def stored(self, *, record_type: type[RecordType]) -> list[RecordType]:
@@ -563,6 +565,6 @@ class ExperimentDatabase:
         with self.session_maker() as session:
             stored = eql_to_sql(an(entity(record)), session).evaluate()
             return [
-                dao.from_dao()
+                dao.from_data_access_object()
                 for dao in sorted(stored, key=lambda dao: dao.database_id)
             ]
