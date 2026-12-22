@@ -686,16 +686,8 @@ class CompiledTick:
         last_observation_data = self.statechart.last_observation_data
         indices_with_data = {
             *self._tick_observation_data,
-            *(
-                index
-                for index, observation in enumerate(observation_data.data)
-                if observation is not None
-            ),
-            *(
-                index
-                for index, observation in enumerate(last_observation_data.data)
-                if observation is not None
-            ),
+            *observation_data.indices_holding_data(),
+            *last_observation_data.indices_holding_data(),
         }
         for index in indices_with_data:
             if not self._ticked_nodes[index]:

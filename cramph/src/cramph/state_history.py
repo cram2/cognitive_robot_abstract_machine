@@ -309,13 +309,22 @@ class StateHistory:
         :return: The data of every node of `observation_data` that differs from what
             the node held as of :attr:`latest_item`, None for data that was cleared.
         """
-        return {
-            node: observation
-            for node, observation in zip(
-                observation_data.statechart.nodes, observation_data.data
-            )
-            if observation != self._latest_observation_data.get(node)
+        latest = self._latest_observation_data
+        nodes = observation_data.statechart.nodes
+        changes = {
+            nodes[index]: observation_data.data[index]
+            for index in observation_data.indices_holding_data()
+            if observation_data.data[index] != latest.get(nodes[index])
         }
+        # Only a node that held data can have it cleared; a removed node has no index.
+        changes.update(
+            {
+                node: None
+                for node in latest
+                if node.index is not None and observation_data[node] is None
+            }
+        )
+        return changes
 
     def observation_data_at(
         self, *, node: StatechartNode, tick: int

@@ -317,6 +317,20 @@ class ObservationData:
         """
         self.data[node.index] = observation
 
+    def indices_holding_data(self) -> list[int]:
+        """
+        .. warning:: This method is called inside a control loop, make sure it is fast.
+
+        :return: The indices of the nodes that hold an observation.
+        """
+        if self.data.count(None) == len(self.data):
+            return []
+        return [
+            index
+            for index, observation in enumerate(self.data)
+            if observation is not None
+        ]
+
     def append_default_value(self) -> None:
         """
         Appends no observation, keeping :attr:`data` in sync with a newly added node.

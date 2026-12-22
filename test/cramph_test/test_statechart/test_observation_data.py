@@ -153,6 +153,23 @@ def test_the_history_records_data_only_on_the_tick_it_changes() -> None:
     assert recorded == [found]
 
 
+def test_the_history_records_when_data_is_cleared() -> None:
+    found = FoundItems(item_names=["cup"])
+    node = NodeObservingTheGivenResult(tick_result=found)
+    executor = _statechart_observing(node)
+
+    node.tick_result = ObservationStateValue.TRUE
+    for _ in range(2):
+        executor.tick()
+
+    recorded = [
+        item.observation_data_changes[node]
+        for item in node.statechart.state_history.items
+        if node in item.observation_data_changes
+    ]
+    assert recorded == [found, None]
+
+
 def test_the_history_tells_the_data_a_node_held_at_an_earlier_tick() -> None:
     found = FoundItems(item_names=["cup"])
     node = NodeObservingTheGivenResult(tick_result=found)
