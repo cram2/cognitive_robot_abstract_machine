@@ -512,6 +512,8 @@ class CloseFingersToObjectWidth(PlanTransformation[GraspingAction]):
                     two_finger_gripper=plan_node.arm.end_effector,
                     width=plan_node.grasp_candidate.width_along_closing_axis,
                     squeeze=self.squeeze,
+                    max_grasp_closing_velocity=plan_node.max_grasp_closing_velocity,
+                    grasp_force=plan_node.grasp_force,
                 )
             ),
         )

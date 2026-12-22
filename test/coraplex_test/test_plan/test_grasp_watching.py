@@ -340,6 +340,7 @@ def test_a_grasp_holds_its_object_depending_on_where_it_closes_and_the_objects_m
         "GraspingAction.grasp_candidate.graspable.material_elasticity",
         "GraspingAction.grasp_candidate.graspable.root.sliding_friction",
         "GraspingAction.max_grasp_closing_velocity",
+        "GraspingAction.grasp_force",
     }
 
 
@@ -452,6 +453,7 @@ def test_the_declared_causes_read_the_grasped_objects_values(
             str(grasp.name),
             grasp.max_grasp_closing_velocity,
         ),
+        "grasp_force": (str(grasp.name), grasp.grasp_force),
     }
 
 

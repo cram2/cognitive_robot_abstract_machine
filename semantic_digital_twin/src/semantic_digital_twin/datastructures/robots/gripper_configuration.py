@@ -53,6 +53,14 @@ class GripperConfiguration(SubClassSafeGeneric, ABC, Generic[TGripperConfigurati
     ``None`` leaves the speed unconstrained.
     """
 
+    grasp_force: float | None = None
+    """
+    The force each finger presses with once it touches what it grasps, in newtons, for a
+    gripper that grips with a set force.
+
+    ``None`` keeps the gripper's default.
+    """
+
     def __post_init__(self):
         """
         Validates that the joint state only commands connections inside the end

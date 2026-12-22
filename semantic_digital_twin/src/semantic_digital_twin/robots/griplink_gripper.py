@@ -319,6 +319,7 @@ class GriplinkGripper(EndEffector, HasGripperActionServers, ABC):
         *,
         state_type: GripperState,
         finger_velocity: float | None = None,
+        grasp_force: float | None = None,
     ) -> GripperConfiguration:
         """
         Build the griplink configuration for a state this gripper declares.
@@ -331,6 +332,7 @@ class GriplinkGripper(EndEffector, HasGripperActionServers, ABC):
         :param state_type: The state type to build the configuration for.
         :param finger_velocity: Optional maximum finger joint velocity (in m/s) to
             enforce during the motion.
+        :param grasp_force: See :attr:`GripperConfiguration.grasp_force`.
         :return: The griplink configuration for that state type, or the configuration
             the base implementation builds for state types a griplink controller does
             not command.
@@ -345,10 +347,13 @@ class GriplinkGripper(EndEffector, HasGripperActionServers, ABC):
             )
         else:
             return super().default_configuration(
-                state_type=state_type, finger_velocity=finger_velocity
+                state_type=state_type,
+                finger_velocity=finger_velocity,
+                grasp_force=grasp_force,
             )
         if finger_velocity is not None:
             configuration.finger_velocity = finger_velocity
+        configuration.grasp_force = grasp_force
         return configuration
 
     def griplink_endpoint(self, *, state_type: GripperState) -> GriplinkEndpoint | None:
