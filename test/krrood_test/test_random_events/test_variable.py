@@ -134,3 +134,84 @@ class CustomObjectSetTestCase(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# %% variables of classes
+
+
+class Vessel:
+    """
+    The root of a diamond of classes.
+    """
+
+
+class Cup(Vessel):
+    """
+    One side of the diamond.
+    """
+
+
+class Bowl(Vessel):
+    """
+    The other side of the diamond.
+    """
+
+
+class SoupMug(Cup, Bowl):
+    """
+    The class both sides of the diamond lead to.
+    """
+
+
+def test_a_variable_of_a_class_with_a_diamond_of_subclasses_takes_each_once():
+    variable_ = variable_from_name_and_type("vessel", type[Vessel])
+    event = SimpleEvent.from_data({variable_: SoupMug})
+    assert [element.element for element in variable_.domain.simple_sets] == [
+        Vessel,
+        Cup,
+        Bowl,
+        SoupMug,
+    ]
+    assert [element.element for element in event[variable_].simple_sets] == [SoupMug]
+
+
+def test_a_set_given_as_the_value_of_a_symbolic_variable_is_the_value():
+    variable_ = Symbolic(
+        name="colour", domain=Set.from_iterable(iterable=("red", "blue"))
+    )
+    assert variable_.make_value(value=variable_.domain) is variable_.domain
+
+
+def test_a_set_over_other_elements_is_read_as_its_elements_of_the_domain():
+    variable_ = Symbolic(
+        name="colour", domain=Set.from_iterable(iterable=("red", "green", "blue"))
+    )
+    value = variable_.make_value(value=Set.from_iterable(iterable=["blue"]))
+    assert value.all_elements == variable_.domain.all_elements
+    assert [simple_set.element for simple_set in value.simple_sets] == ["blue"]
+
+
+def test_a_set_over_more_elements_is_read_as_those_the_domain_holds():
+    variable_ = Symbolic(name="colour", domain=Set.from_iterable(iterable=("blue",)))
+    value = variable_.make_value(value=Set.from_iterable(iterable=["red", "blue"]))
+    assert value.all_elements == variable_.domain.all_elements
+    assert [simple_set.element for simple_set in value.simple_sets] == ["blue"]
+
+
+def test_a_set_element_over_other_elements_is_read_as_its_element_of_the_domain():
+    variable_ = Symbolic(
+        name="colour", domain=Set.from_iterable(iterable=("red", "green", "blue"))
+    )
+    value = variable_.make_value(
+        value=[SetElement.from_data(element="blue", all_elements=("blue",))]
+    )
+    assert value.all_elements == variable_.domain.all_elements
+    assert [simple_set.element for simple_set in value.simple_sets] == ["blue"]
+
+
+def test_the_type_of_a_class_is_a_variable_type():
+    assert is_variable_type(type[Vessel])
+
+
+def test_the_type_of_a_union_of_classes_is_no_variable_type():
+    assert not is_variable_type(type[Cup | Bowl])

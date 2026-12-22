@@ -37,7 +37,7 @@ from krrood.patterns.called_positionally import called_positionally
 from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world import World
 
-from .test_client_presence import wait_until
+from ...krrood_synchronization_test.dataset.waiting import wait_until
 
 # %% goal-holding stand-in
 
@@ -202,18 +202,9 @@ class ServerStateMonitor(EndedByOwner, StatechartNode):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class ResultObservingTask(
-    ActionServerTask[
-        JsonAction, JsonAction.Goal, JsonAction.Result, JsonAction.Feedback
-    ]
-):
+class ResultObservingTask(ActionServerTask[JsonAction]):
     """
     Sends an empty goal and takes any result to report it reached, or not reached.
-    """
-
-    message_type: type[JsonAction] = field(default=JsonAction, kw_only=True)
-    """
-    The action the task sends its goal through.
     """
 
     any_result_reports_goal_reached: bool = True
@@ -467,7 +458,7 @@ def test_ending_the_statechart_cancels_the_goal_of_a_running_task(
     )
 
     scenario.run_until(condition=lambda: holding_server.received_goal_count >= 1)
-    wait_until(lambda: holding_server.cancel_request_count >= 1)
+    wait_until(condition=lambda: holding_server.cancel_request_count >= 1)
 
     assert holding_server.cancel_request_count == 1
 
@@ -693,7 +684,6 @@ def test_a_navigation_task_observes_unknown_until_its_goal_is_answered(
     """
     task = NavigateActionServerTask(
         action_topic=GoalTopic.NAVIGATION,
-        message_type=NavigateToPose,
         target_pose=Pose3Dimensional.from_xyz_rpy(
             x=1.0, reference_frame=prismatic_bot.root
         ),

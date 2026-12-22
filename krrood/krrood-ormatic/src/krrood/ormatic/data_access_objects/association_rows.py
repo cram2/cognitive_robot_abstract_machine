@@ -319,9 +319,9 @@ class AssociationRowReader:
             a mapped key, None for an unkeyed level.
         """
         if level.key_relationship is not None:
-            return read_single_relationship(row, level.key_relationship).from_dao(
-                state=self.state
-            )
+            return read_single_relationship(
+                row, level.key_relationship
+            ).from_data_access_object(state=self.state)
         if level.is_keyed:
             return getattr(row, level.column_names.key)
         return None
@@ -335,7 +335,7 @@ class AssociationRowReader:
             return getattr(row, AssociationLeafAttribute.VALUE)
         return read_single_relationship(
             row, self.relationship.association_target_relationship
-        ).from_dao(state=self.state)
+        ).from_data_access_object(state=self.state)
 
     @staticmethod
     def _reference_through(

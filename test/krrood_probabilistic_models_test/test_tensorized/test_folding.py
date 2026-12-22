@@ -6,6 +6,8 @@ circuit it was folded from, in a few layers.
 from __future__ import annotations
 
 # %% imports
+from types import ModuleType
+
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -41,6 +43,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.pr
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
+    QueryCache,
 )
 
 from ..test_learning.test_hidden_chow_liu_tree.dependent_bits import DependentBits
@@ -179,6 +184,44 @@ def test_folding_merges_the_leaf_layers_of_one_type(mixture_over_four_variables)
 # %% queries agree with the circuit
 
 
+@pytest.mark.parametrize("number_of_variables", [4, 5, 6, 8])
+def test_folded_sums_mix_cross_products(
+    number_of_variables: int, array_backend: ModuleType
+):
+    """
+    Every sum layer of a folded RAT-SPN mixes the products of its child layer without
+    the logarithm of every product, also where regions of one variable scatter the
+    factors, and the likelihood stays that of the network.
+    """
+    np.random.seed(0)
+    variables = SortedSet(
+        [Continuous(name=f"x{index}") for index in range(number_of_variables)]
+    )
+    network = (
+        RegionGraph(variables=variables, depth=2, repetitions=3)
+        .create_random_region_graph()
+        .to_probabilistic_circuit(input_units=3, sum_units=3)
+    )
+    folded = network.folded()
+    samples = np.random.default_rng(0).normal(size=(20, number_of_variables))
+    samples[0, 3] = np.nan
+    expected = network.store_edges_as(edge_matrix_type=SparseEdgeMatrix).log_likelihood(
+        events=samples
+    )
+
+    sum_layers = [layer for layer in folded.layers if isinstance(layer, SumLayer)]
+    assert len(sum_layers) > 1
+    assert None not in [
+        product_layer.mixture_of_cross_products(sums=layer.edges, cache=QueryCache())
+        for layer in sum_layers
+        for product_layer in layer.child_layers
+    ]
+    result = folded.to_namespace(namespace=array_backend).log_likelihood(
+        events=array_backend.asarray(samples)
+    )
+    np.testing.assert_allclose(np.asarray(result), expected, rtol=1e-5)
+
+
 def test_folded_log_likelihood(circuit, samples):
     """
     The folded circuit gives every sample the log-likelihood of the circuit.
@@ -254,9 +297,10 @@ def test_folded_conditioning(circuit, samples):
     conditioned_samples[:, continuous_column] = point[
         circuit.variables[continuous_column]
     ]
-    conditioned_samples[:, symbolic_column] = hash(
-        point[circuit.variables[symbolic_column]]
-    )
+    symbolic_variable = circuit.variables[symbolic_column]
+    conditioned_samples[:, symbolic_column] = symbolic_variable.domain.element_indices[
+        point[symbolic_variable]
+    ]
     np.testing.assert_allclose(
         folded.distribution.log_likelihood(events=conditioned_samples),
         conditioned.distribution.log_likelihood(events=conditioned_samples),

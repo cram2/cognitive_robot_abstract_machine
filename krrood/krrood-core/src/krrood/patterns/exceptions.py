@@ -7,29 +7,27 @@ from __future__ import annotations
 import inspect
 from dataclasses import dataclass
 
-from typing_extensions import Any, Callable
+from typing_extensions import Any, Callable, TypeVar
 
-from krrood.exceptions import DataclassException
+from krrood.exceptions import DataclassException, DomainModellingSkillIssue
 
 
 @dataclass(kw_only=True)
 class DelegatedFactoryMethodError(DataclassException):
     """
-    Raised when a role-taker factory method is invoked through a role.
-
-    A factory classmethod constructs an instance of the role taker, so delegating it
-    through a role would return a bare role taker and silently drop the role. The call
-    is refused to keep that mistake loud instead of quiet.
+    Raised when a factory method of an associated object is invoked through an
+    association that delegates to it, which would return a bare object of the associated
+    type and silently drop the association.
     """
 
-    role_type: type
+    association_type: type
     """
-    The role type the factory method was accessed through.
+    The association type the factory method was accessed through.
     """
 
-    taker_type: type
+    associated_type: type
     """
-    The role-taker type that declares the factory method.
+    The type of the associated object, which declares the factory method.
     """
 
     method_name: str
@@ -39,32 +37,31 @@ class DelegatedFactoryMethodError(DataclassException):
 
     def error_message(self) -> str:
         return (
-            f"{self.taker_type.__name__}.{self.method_name}() is a factory method; calling it "
-            f"through {self.role_type.__name__} would build a bare {self.taker_type.__name__} and "
-            f"drop the role."
+            f"{self.associated_type.__name__}.{self.method_name}() is a factory method; "
+            f"calling it through {self.association_type.__name__} would build a bare "
+            f"{self.associated_type.__name__} and drop the association."
         )
 
     def suggest_correction(self) -> str:
         return (
-            f"Either override {self.method_name}() on {self.role_type.__name__} to return a "
-            f"proper role, or call it on the role taker explicitly via .role_taker or "
-            f".root_persistent_entity."
+            f"Either override {self.method_name}() on {self.association_type.__name__} "
+            f"to return a proper association, or call it on the associated object."
         )
 
 
 @dataclass(kw_only=True)
-class RoleAttributeNotDeclaredError(DataclassException):
+class AssociationFieldNotDeclaredError(DataclassException):
     """
-    Raised when assigning a name that the role does not declare as one of its own
-    fields.
+    Raised when assigning a name that an association with delegation does not declare as
+    one of its own fields.
 
-    Assignments target the role itself and only its declared fields may be set, so a
-    write cannot silently shadow a role-taker attribute.
+    Assignments target the association itself and only its declared fields may be set,
+    so a write cannot silently shadow an attribute of the associated object.
     """
 
-    role_type: type
+    association_type: type
     """
-    The role class the assignment was attempted on.
+    The association class the assignment was attempted on.
     """
 
     attribute_name: str
@@ -74,14 +71,70 @@ class RoleAttributeNotDeclaredError(DataclassException):
 
     def error_message(self) -> str:
         return (
-            f"{self.role_type.__name__} declares no field named '{self.attribute_name}', and a "
-            f"role can only assign its own declared fields."
+            f"{self.association_type.__name__} declares no field named "
+            f"'{self.attribute_name}', and an association can only assign its own "
+            f"declared fields."
         )
 
     def suggest_correction(self) -> str:
         return (
-            f"Declare '{self.attribute_name}' as a field on {self.role_type.__name__}, or assign "
-            f"through .role_taker to change the underlying entity."
+            f"Declare '{self.attribute_name}' as a field on "
+            f"{self.association_type.__name__}, or assign it on the associated object."
+        )
+
+
+@dataclass(kw_only=True)
+class TypeVariableWithoutBound(DataclassException):
+    """
+    Raised when the type of an associated object is read from a class that leaves it a
+    type variable without a bound.
+    """
+
+    type_variable: TypeVar
+    """
+    The type variable the class leaves unbound.
+    """
+
+    def error_message(self) -> str:
+        return f"The type variable {self.type_variable} has no bound."
+
+    def suggest_correction(self) -> str:
+        return "Bind the type variable to a class, or give it a bound."
+
+
+@dataclass(kw_only=True)
+class SeveralClassesForOneDomainClass(DomainModellingSkillIssue):
+    """
+    Raised when two classes of a family that allows one class per domain class are bound
+    to the same domain class.
+    """
+
+    family: type
+    """
+    The family the classes belong to.
+    """
+
+    domain_class: type
+    """
+    The domain class both are bound to.
+    """
+
+    claimants: tuple[type, ...]
+    """
+    The classes bound to it.
+    """
+
+    def error_message(self) -> str:
+        names = ", ".join(claimant.__name__ for claimant in self.claimants)
+        return (
+            f"{names} are all {self.family.__name__} classes of "
+            f"{self.domain_class.__name__}, which may have only one."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            f"Keep one {self.family.__name__} class of {self.domain_class.__name__}, or "
+            f"bind the others to subclasses of it."
         )
 
 
@@ -283,4 +336,60 @@ class DerivedGenericParameterConflictError(DataclassException, TypeError):
         return (
             f"Leave {self.parameter} unbound on {self.clazz.__name__}'s other bases, or "
             f"bind it to {self.derived_type} or a base of it."
+        )
+
+
+@dataclass(kw_only=True)
+class MixedInDataclassMissingError(DataclassException, TypeError):
+    """
+    Raised when an enumeration of dataclass instances mixes in no dataclass.
+    """
+
+    enumeration: type
+    """
+    The enumeration that was defined.
+    """
+
+    def error_message(self) -> str:
+        return f"{self.enumeration.__name__} mixes in no dataclass whose instances its members could be."
+
+    def suggest_correction(self) -> str:
+        return (
+            f"Mix a dataclass in before the enumeration base, as in "
+            f"class {self.enumeration.__name__}(MyDataclass, DataclassInstanceEnum)."
+        )
+
+
+@dataclass(kw_only=True)
+class MemberValueNotAnInstanceError(DataclassException, TypeError):
+    """
+    Raised when a member of an enumeration of dataclass instances is written as
+    something other than an instance of the dataclass the enumeration mixes in.
+    """
+
+    enumeration: type
+    """
+    The enumeration that was defined.
+    """
+
+    member_value: Any
+    """
+    The value written for the member.
+    """
+
+    dataclass_type: type
+    """
+    The dataclass the enumeration mixes in.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"A member of {self.enumeration.__name__} is written as {self.member_value!r}, "
+            f"not as an instance of {self.dataclass_type.__name__}."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            f"Write the member as {self.dataclass_type.__name__}(...), passing its "
+            f"fields by keyword."
         )

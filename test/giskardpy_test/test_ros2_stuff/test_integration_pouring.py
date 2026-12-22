@@ -107,7 +107,7 @@ def tracy_in_pouring_pose(robot: TracyTester, tracy_world_copy: World) -> TracyT
     )
     pouring_setup.pre_tilt_left_wrist(world=local_world)
     start_configuration = {
-        robot.api.world.get_connection_by_name(
+        robot.api.context.world.get_connection_by_name(
             name=connection.name
         ): connection.position
         for connection in local_world.get_connections_by_type(
@@ -136,7 +136,7 @@ def test_a_cup_the_client_filled_pours_to_its_goal_on_the_server(
     """
     robot = tracy_in_pouring_pose
     pouring_setup = PouringSetup()
-    world = robot.api.world
+    world = robot.api.context.world
     left_tool_frame = world.get_body_by_name(name="l_gripper_tool_frame")
     cup = pouring_setup.grasp_cup(
         world=world, left_tool_frame=left_tool_frame, name="grasped_cup"
@@ -168,7 +168,7 @@ def test_a_transfer_the_client_coupled_fills_the_receiver_on_the_server(
     """
     robot = tracy_in_pouring_pose
     pouring_setup = PouringSetup()
-    world = robot.api.world
+    world = robot.api.context.world
     left_tool_frame = world.get_body_by_name(name="l_gripper_tool_frame")
     source_cup = pouring_setup.grasp_cup(
         world=world, left_tool_frame=left_tool_frame, name="source_cup"

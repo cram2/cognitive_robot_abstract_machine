@@ -81,7 +81,10 @@ def type_by_state(dirac_hidden_state_template) -> list:
         next(
             candidate
             for candidate in SceneObjectType
-            if subcircuit.distribution.probabilities[hash(candidate)] == 1.0
+            if subcircuit.distribution.probabilities[
+                subcircuit.distribution.variable.domain.element_indices[candidate]
+            ]
+            == 1.0
         )
         for subcircuit in root.subcircuits
     ]
@@ -106,9 +109,7 @@ def transition_probabilities() -> np.ndarray:
 def starting_distribution(state_domain, starting_probabilities) -> SymbolicDistribution:
     return SymbolicDistribution(
         variable=Symbolic(name="state", domain=state_domain),
-        probabilities=MissingDict(
-            float, {hash(state): p for state, p in enumerate(starting_probabilities)}
-        ),
+        probabilities=MissingDict(float, enumerate(starting_probabilities)),
     )
 
 
@@ -137,13 +138,13 @@ def markov_chain_template(
 def _scene_object_parts(count: int) -> list:
     """
     Resolve ``count`` independent ``SceneObject`` query parts, one per sequence
-    position, the same way :class:`ExchangeableDistributionTemplate` receives one query
+    position, the same way :class:`CollectionDistributionTemplate` receives one query
     part per exchangeable child.
     """
     room_query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(count)],
+        position=a(KRROODPosition),
+        orientation=a(KRROODOrientation),
+        objects=[a(SceneObject) for _ in range(count)],
     )
     room_query.resolve()
     return room_query._kwargs_["objects"]

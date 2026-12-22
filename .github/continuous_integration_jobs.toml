@@ -62,6 +62,15 @@ krrood = [
     "test/krrood_test/test_namespace_package.py",
 ]
 
+# coraplex, giskardpy and semantic_digital_twin run a test worker per logical processor of
+# the 4-vCPU runners instead of one per core: their tests mostly wait on ROS or simulators,
+# while tests that compute got slower with it.
+[test_environments.coraplex]
+PYTEST_XDIST_AUTO_NUM_WORKERS = "4"
+
+[test_environments.giskardpy]
+PYTEST_XDIST_AUTO_NUM_WORKERS = "4"
+
 [test_environments.krrood_probabilistic_models]
 # Qt draws the plots of the tests without a display.
 QT_QPA_PLATFORM = "offscreen"
@@ -70,3 +79,4 @@ QT_QPA_PLATFORM = "offscreen"
 # MuJoCo renders its video-recorder tests with EGL. Under xvfb it would pick its windowed
 # GLFW backend and fail to create a context; it locks the backend when imported.
 MUJOCO_GL = "egl"
+PYTEST_XDIST_AUTO_NUM_WORKERS = "4"

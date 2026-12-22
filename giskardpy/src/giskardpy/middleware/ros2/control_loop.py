@@ -1,22 +1,23 @@
+"""
+The control loop of Giskard, which runs a compiled motion statechart until it ends.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
 from cramph.executor import StatechartExecutor
-from giskardpy.middleware.ros2.action_server import ActionServerHandler
-from giskardpy.middleware.ros2.client_presence import ClientWatchdog
+from cramph.statechart_run import RunInterruption
 from giskardpy.middleware.ros2.command_publishing import CommandPublisher
-from giskardpy.middleware.ros2.exceptions import (
-    ClientDisconnectedError,
-    ExecutionCanceledException,
-    WorldModelModifiedDuringMotionError,
-)
-from giskardpy.middleware.ros2.feedback_publisher import ActionFeedbackPublisher
+from giskardpy.middleware.ros2.exceptions import WorldModelModifiedDuringMotionError
 from giskardpy.middleware.ros2.cycle_counter import CycleCounter
 from semantic_digital_twin.input_synchronization import WorldStateInputs
 from giskardpy.middleware.ros2.world_updates import IncomingWorldUpdates
 from giskardpy.motion_control import MotionControl
 from semantic_digital_twin.world import World
+
+
+# %% running a motion
 
 
 @dataclass(kw_only=True)
@@ -33,16 +34,6 @@ class ControlLoop:
     Computes the next command from the motion statechart.
     """
 
-    action_server: ActionServerHandler
-    """
-    The action server the running goal belongs to; polled for cancel requests.
-    """
-
-    feedback_publisher: ActionFeedbackPublisher
-    """
-    Reports the state of the motion statechart to the action client.
-    """
-
     inputs: WorldStateInputs
     """
     Writes the state of the robot into the world at the start of every cycle.
@@ -51,11 +42,6 @@ class ControlLoop:
     cycle_counter: CycleCounter
     """
     Ticked at the end of every cycle, shared with the idle loop of the motion server.
-    """
-
-    client_watchdog: ClientWatchdog
-    """
-    Watches the client of the running goal; polled for its disconnect.
     """
 
     world_updates: IncomingWorldUpdates
@@ -76,35 +62,31 @@ class ControlLoop:
     def world(self) -> World:
         return self.executor.context.world
 
-    def run(self) -> None:
+    def run(self, *, interruption: RunInterruption) -> None:
         """
         Run cycles until the motion statechart reaches an end motion.
 
-        :raises ExecutionCanceledException: If the goal was canceled.
-        :raises ClientDisconnectedError: If the client of the goal disconnected.
+        :raises Exception: What `interruption` raises, checked in every cycle.
         """
         while True:
-            self.run_cycle()
+            self.run_cycle(interruption=interruption)
             if self.executor.statechart.is_ended():
                 return
             self.executor.pacer.sleep()
 
-    def run_cycle(self) -> None:
+    def run_cycle(self, *, interruption: RunInterruption) -> None:
         """
         Synchronize the inputs, compute the next command and publish it.
 
-        :raises ExecutionCanceledException: If the goal was canceled.
-        :raises ClientDisconnectedError: If the client of the goal disconnected.
+        :raises Exception: What `interruption` raises.
         :raises WorldModelModifiedDuringMotionError: If another process modified the
             world model.
         """
         self.apply_world_updates()
         self.inputs.synchronize()
-        self.raise_if_canceled()
-        self.raise_if_client_disconnected()
+        interruption.raise_if_interrupted()
         self.executor.tick()
         self.publish_commands()
-        self.feedback_publisher.publish_if_changed()
         self.cycle_counter.tick()
 
     def apply_world_updates(self) -> None:
@@ -119,28 +101,6 @@ class ControlLoop:
         self.world_updates.apply_state_updates()
         if self.world_updates.has_pending_model_change:
             raise WorldModelModifiedDuringMotionError()
-
-    def raise_if_canceled(self) -> None:
-        """
-        :raises ExecutionCanceledException: If the client canceled the goal or a new
-            goal superseded it.
-        """
-        if not self.action_server.is_cancel_requested():
-            return
-        self.action_server.loginfo(message="canceled")
-        raise ExecutionCanceledException(
-            action_server_name=self.action_server.action_name,
-            goal_id=self.action_server.goal_id,
-        )
-
-    def raise_if_client_disconnected(self) -> None:
-        """
-        :raises ClientDisconnectedError: If the client that sent the goal is gone.
-        """
-        if not self.client_watchdog.is_client_gone():
-            return
-        self.action_server.loginfo(message="client disconnected")
-        raise ClientDisconnectedError(client=self.client_watchdog.client)
 
     def publish_commands(self) -> None:
         """

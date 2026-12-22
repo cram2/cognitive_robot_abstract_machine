@@ -54,11 +54,13 @@ from .dataset import (
     chained_exceptions,
     computed_contract_attributes,
     dataclass_field_descriptors,
+    derived_summaries,
     clashing_field_names,
     classes_with_generic,
     identity_hashed_values_created_on_access,
     interface_typed_fields,
     mixed_part_classes,
+    plan_steps,
     multiple_inheritance,
     ordered_collections,
     single_value_classes,
@@ -118,6 +120,7 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(krrood.symbol_graph.symbol_graph))
     all_classes |= set(classes_of_module(example_classes))
     all_classes |= set(classes_of_module(semantic_world_like_classes))
+    all_classes |= set(classes_of_module(derived_summaries))
     all_classes |= set(
         classes_of_module(university_ontology_like_classes_without_descriptors)
     )
@@ -137,6 +140,7 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(multiple_inheritance))
     all_classes |= set(classes_of_module(ordered_collections))
     all_classes |= set(classes_of_module(mixed_part_classes))
+    all_classes |= set(classes_of_module(plan_steps))
     all_classes |= set(classes_of_module(wrapped_fields))
     all_classes |= {Symbol, Role}
     all_classes |= set(dependencies.classes)

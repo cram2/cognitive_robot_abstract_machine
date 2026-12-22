@@ -79,6 +79,8 @@ class DAiSyTester(GiskardTester):
             ),
             robot_interface_config=StandAloneRobotInterfaceConfig(),
             server_config=GiskardServerConfig(),
+            publishes_visualization_markers=False,
+            existing_tf_waiting_time=0,
             qp_controller_config=QPControllerConfig.create_with_simulation_defaults(),
         )
 
@@ -110,7 +112,7 @@ def test_joints1(giskard: DAiSyTester) -> None:
                         "left_wrist_2_joint": 1.23,
                         "left_wrist_3_joint": 1.23,
                     },
-                    world=giskard.api.world,
+                    world=giskard.client_world,
                 )
             )
         ),

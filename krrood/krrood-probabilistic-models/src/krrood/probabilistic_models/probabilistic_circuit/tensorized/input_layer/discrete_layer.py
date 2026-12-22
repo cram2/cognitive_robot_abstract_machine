@@ -46,6 +46,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.exceptions imp
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     Layer,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+    EdgeMatrix,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.base import (
     UnivariateInputLayer,
 )
@@ -55,13 +58,11 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.pr
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
     QueryCache,
+    QueryCacheKey,
     memoized,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
     LayerWithLogProbabilities,
-)
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
-    SymbolicEncoding,
 )
 from krrood.probabilistic_models.utils import MissingDict
 
@@ -172,8 +173,8 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
 
         :param values: The values of the variables as the layers read them: the value
             itself for an integer variable and the position of the domain element for a
-            symbolic variable, see :class:`SymbolicEncoding`. One value for every node,
-            shape (#events,), or the value of every node, shape (#events, #nodes).
+            symbolic variable. One value for every node, shape (#events,), or the value
+            of every node, shape (#events, #nodes).
         :return: The index of every value, in the shape of ``values``, or ``-1`` for
             values that are not a state.
         """
@@ -194,19 +195,76 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         )
         return self.namespace.where(found, positions, -1)
 
+    def table_columns_of_variables(self, *, events: SampleArray) -> LeafStateIndices:
+        """
+        :param events: The events with shape (#events, #variables of the circuit).
+        :return: The column of the :attr:`table` that the value of every distinct
+            variable of the nodes reads, shape (#events, #distinct variables).
+        """
+        values = self.values_of_variables(events=events)
+        indices = self.state_indices_of(values=values)
+        floats = self.float_column(values=values)
+        if indices.ndim == 1:
+            floats = floats[:, 0]
+        columns = self.namespace.where(
+            self.namespace.isnan(floats),
+            self.table.unknown_value_column,
+            self.namespace.where(indices >= 0, indices, self.table.no_state_column),
+        )
+        return self.namespace.reshape(
+            columns, (-1, len(self.node_variable_groups.variables))
+        )
+
+    def log_likelihood_of_products(
+        self, *, products: EdgeMatrix, events: SampleArray, cache: QueryCache
+    ) -> SampleNodeValues | None:
+        """
+        :meth:`Layer.log_likelihood_of_products` as one matrix product of indicators of
+        the columns of the table that the values read, unless the table does not hold
+        every log-probability as one array or the pass reads or changes the log-
+        likelihoods of the nodes.
+        """
+        key = QueryCacheKey.from_query(
+            query=type(self).log_likelihood_of_nodes, layer=self
+        )
+        if cache.reads_known_rows or cache.changes_result(key=key):
+            return None
+        log_probabilities = self.table.log_probabilities_of_all_columns()
+        if log_probabilities is None:
+            return None
+        products_of_columns = products.products_of_table_columns(
+            node_positions=self.node_variable_groups.node_positions,
+            number_of_columns=log_probabilities.shape[1],
+        )
+        if products_of_columns is None:
+            return None
+        return products_of_columns.log_likelihoods(
+            columns=self.table_columns_of_variables(events=events),
+            log_probabilities=log_probabilities,
+        )
+
     @memoized
     def log_likelihood_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
-        column = self.column_of(events=events)
-        log_likelihoods = self.table.log_probabilities_of_states(
-            indices=self.state_indices_of(values=column)
-        )
-        unknown = self.namespace.isnan(self.float_column(values=column))
-        cache.record_known_rows(layer=self, known=~unknown)
-        return self.namespace.where(
-            unknown, self.namespace.zeros_like(log_likelihoods), log_likelihoods
-        )
+        """
+        :meth:`Layer.log_likelihood_of_nodes`, which looks every value up once per
+        variable rather than once per node.
+        """
+        groups = self.node_variable_groups
+        columns = self.table_columns_of_variables(events=events)
+        if cache.reads_known_rows:
+            cache.record_known_rows(
+                layer=self,
+                known=self.values_of_nodes(
+                    values=columns != self.table.unknown_value_column
+                ),
+            )
+        if groups.nodes_per_variable is None:
+            return self.table.log_probabilities_of_columns(
+                columns=self.values_of_nodes(values=columns)
+            )
+        return self.table.log_probabilities_of_groups(columns=columns)
 
     @memoized
     def cumulative_distribution_of_nodes(
@@ -485,39 +543,14 @@ class SymbolicLayer(DiscreteLayer):
     """
     A layer of categorical distributions over one symbolic variable.
 
-    The states are the positions of the domain elements, see :class:`SymbolicEncoding`.
+    The states are the positions of the domain elements.
     """
-
-    @classmethod
-    def probabilities_by_state_of(
-        cls, *, distribution: SymbolicDistribution
-    ) -> dict[int, float]:
-        """
-        See :meth:`DiscreteLayer.probabilities_by_state_of`.
-
-        The states are the indices of the variable's values in its encoding.
-        """
-        encoding = SymbolicEncoding(variable=distribution.variable)
-        return {
-            encoding.index_of_hash(hash_value=hash_value): probability
-            for hash_value, probability in distribution.probabilities.items()
-        }
 
     def node_distribution(
         self, *, index: int, variable: Variable
     ) -> SymbolicDistribution:
-        domain_elements = variable.domain.simple_sets
         return SymbolicDistribution(
-            variable=variable,
-            probabilities=MissingDict(
-                float,
-                {
-                    hash(domain_elements[state]): probability
-                    for state, probability in self.probabilities_of_node(
-                        node=index
-                    ).items()
-                },
-            ),
+            variable=variable, probabilities=self.probabilities_of_node(node=index)
         )
 
     def selected_states(self, *, assignment: Set, variable: Variable) -> StateMask:
@@ -525,14 +558,11 @@ class SymbolicLayer(DiscreteLayer):
         Like :meth:`DiscreteLayer.selected_states`; a state past the domain of the
         variable, which a layer over several variables pads, is never selected.
         """
-        assigned = np.array(
-            [hash(simple_set) for simple_set in assignment.simple_sets], dtype=float
-        )
-        domain = SymbolicEncoding(variable=variable).hashes
-        in_domain = self.states < len(domain)
-        selected = np.zeros(self.number_of_states, dtype=bool)
-        selected[in_domain] = np.isin(domain[self.states[in_domain]], assigned)
-        return selected
+        assigned = [
+            simple_set.element_index
+            for simple_set in variable.make_value(value=assignment).simple_sets
+        ]
+        return np.isin(self.states, assigned)
 
 
 @dataclass(eq=False, repr=False, kw_only=True)

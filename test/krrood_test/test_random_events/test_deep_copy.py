@@ -72,6 +72,12 @@ def test_a_deep_copy_of_a_set_element_is_an_equal_set_element(color: Symbolic):
     assert copied is not element
 
 
+def test_a_deep_copy_of_a_set_is_an_equal_set(color: Symbolic):
+    copied = copy.deepcopy(color.domain)
+    assert copied == color.domain
+    assert copied is not color.domain
+
+
 def test_a_deep_copy_of_an_event_is_an_equal_event(event: Event):
     copied = copy.deepcopy(event)
     assert copied == event

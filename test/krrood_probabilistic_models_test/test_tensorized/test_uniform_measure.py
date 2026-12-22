@@ -172,7 +172,8 @@ def test_the_uniform_measure_draws_every_allowed_symbol_equally_often() -> None:
     np.random.seed(0)
     samples = uniform_measure_of_event(event).sample(amount=2000)
 
-    assert set(samples[:, 0]) == {float(hash(Colour.RED)), float(hash(Colour.BLUE))}
-    assert np.mean(samples[:, 0] == float(hash(Colour.RED))) == pytest.approx(
-        0.5, abs=0.04
+    red, blue = (
+        colour.domain.element_indices[value] for value in (Colour.RED, Colour.BLUE)
     )
+    assert set(samples[:, 0]) == {red, blue}
+    assert np.mean(samples[:, 0] == red) == pytest.approx(0.5, abs=0.04)

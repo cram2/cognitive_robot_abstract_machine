@@ -88,6 +88,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.moment_query i
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
     QueryCache,
+    ReleasingQueryCache,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     EdgeMatrix,
@@ -101,9 +102,6 @@ from krrood.probabilistic_models.query_results import (
     LogConditioning,
     LogMode,
     LogTruncation,
-)
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.symbolic_encoding import (
-    SymbolicEncoding,
 )
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
     GroundableCircuit,
@@ -263,49 +261,6 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
 
     # %% symbolic values
 
-    @property
-    def symbolic_encodings(self) -> dict[int, SymbolicEncoding]:
-        """
-        :return: The encoding of every symbolic variable, keyed by its column.
-        """
-        return {
-            column: SymbolicEncoding(variable=variable)
-            for column, variable in enumerate(self.variables)
-            if isinstance(variable, Symbolic)
-        }
-
-    def encoded(self, *, events: SampleArray) -> SampleArray:
-        """
-        :param events: Events whose symbolic values are hashes of domain elements.
-        :return: The events with every symbolic value replaced by the position of its
-            element in the domain, which the symbolic layers read, as a numpy array.
-            Without symbolic variables, the events themselves, of their own backend.
-        """
-        encodings = self.symbolic_encodings
-        if not encodings:
-            return events
-        events = np.array(events, dtype=float)
-        for column, encoding in encodings.items():
-            events[:, column] = np.where(
-                np.isnan(events[:, column]),
-                np.nan,
-                encoding.indices_of_hashes(values=events[:, column]),
-            )
-        return events
-
-    def decoded(self, *, samples: SampleArray) -> SampleArray:
-        """
-        :param samples: Samples whose symbolic values are positions in the domain.
-        :return: The samples with every symbolic value replaced by the hash of its
-            domain element, in place.
-        """
-        for column, encoding in self.symbolic_encodings.items():
-            sampled = ~np.isnan(samples[:, column])
-            samples[sampled, column] = encoding.hashes_of_indices(
-                indices=samples[sampled, column]
-            )
-        return samples
-
     def encoded_point(self, *, point: PartialPointType) -> PartialPointType:
         """
         :param point: A partial point whose symbolic values are domain elements.
@@ -314,7 +269,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         """
         return {
             variable: (
-                SymbolicEncoding(variable=variable).index_of_element(element=value)
+                variable.domain.element_indices[value]
                 if isinstance(variable, Symbolic)
                 else value
             )
@@ -466,11 +421,11 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         Minimize a loss of the circuit on the data by gradient descent with jax, in
         place.
 
-        :param data: The data, whose symbolic values are hashes of domain elements.
+        :param data: The data, whose symbolic values are positions in the domain.
         :param epochs: The number of full batch steps.
         :param optimizer: The optimizer, Adam with a learning rate of 1e-3 if ``None``.
-        :param loss: The loss of the circuit on the encoded data, the average negative
-            log-likelihood if ``None``.
+        :param loss: The loss of the circuit on the data, the average negative log-
+            likelihood if ``None``.
         :return: This circuit.
         """
         # jax is optional, see the core boundary in pyproject.toml
@@ -482,7 +437,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             layer=self.root,
             loss=AverageNegativeLogLikelihood() if loss is None else loss,
             optimizer=optimizer,
-        ).minimize(self.encoded(events=data), epochs=epochs)
+        ).minimize(data, epochs=epochs)
         return self
 
     def store_edges_as(self, *, edge_matrix_type: type[EdgeMatrix]) -> Self:
@@ -502,17 +457,15 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
     # %% queries
 
     def log_likelihood(self, *, events: SampleArray) -> SampleValues:
-        return self.root.log_likelihood_of_nodes(events=self.encoded(events=events))[
-            :, 0
-        ]
+        return self.root.log_likelihood_of_nodes(
+            events=events, cache=ReleasingQueryCache.from_root(root=self.root)
+        )[:, 0]
 
     def cumulative_distribution_function(self, *, events: SampleArray) -> SampleValues:
         """
         :return: The cumulative distribution function of the circuit at every event.
         """
-        return self.root.cumulative_distribution_of_nodes(
-            events=self.encoded(events=events)
-        )[:, 0]
+        return self.root.cumulative_distribution_of_nodes(events=events)[:, 0]
 
     def probability_of_simple_event(self, *, event: SimpleEvent) -> float:
         return float(
@@ -536,8 +489,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         """
         :param amount: The number of samples.
         :return: The samples, an array of the backend, device and floating point type of
-            the parameters. Samples of a circuit with symbolic variables hold the hashes
-            of domain elements and are float64 numpy arrays.
+            the parameters.
         """
         host = self.copy_on_host()
         order = host.root.all_layers()
@@ -551,10 +503,8 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
             layer.sample_forward(
                 assignment=assignment, samples=samples, variables=self.variables
             )
-        samples = self.decoded(samples=samples)
-
         array_storage = self.array_storage
-        if array_storage is None or self.symbolic_encodings:
+        if array_storage is None:
             return samples
         return array_storage.stored_copy(array=samples)
 

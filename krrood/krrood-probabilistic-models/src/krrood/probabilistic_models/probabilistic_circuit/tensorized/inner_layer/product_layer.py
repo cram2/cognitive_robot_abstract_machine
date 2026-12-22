@@ -35,7 +35,10 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.ba
     Layer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+    ChildColumnSelection,
     EdgeMatrix,
+    MixtureOfCrossProducts,
+    ReadChildNodes,
     RowReduction,
     SparseEdgeMatrix,
 )
@@ -47,6 +50,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.moment_query i
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
     QueryCache,
+    QueryCacheKey,
     memoized,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
@@ -104,6 +108,17 @@ class ProductLayer(InnerLayer):
         return cls.from_edges(
             child_layers=child_layers, edges=edges, number_of_nodes=number_of_nodes
         )
+
+    @classmethod
+    def node_wise_product_or_only_child(cls, *, child_layers: list[Layer]) -> Layer:
+        """
+        :param child_layers: The child layers, all with the same number of nodes.
+        :return: The only child layer, else the node-wise product of
+            :meth:`node_wise_product_of`.
+        """
+        if len(child_layers) == 1:
+            return child_layers[0]
+        return cls.node_wise_product_of(child_layers=child_layers)
 
     @classmethod
     def cross_product(cls, *, child_layers: list[Layer]) -> Self:
@@ -261,6 +276,105 @@ class ProductLayer(InnerLayer):
 
     # %% queries
 
+    @property
+    def child_column_selection(self) -> ChildColumnSelection:
+        """
+        :return: The nodes of the child layers the edges read, and the edges over them.
+        """
+        return self.edges.child_column_selection(
+            child_layer_sizes=tuple(
+                child_layer.number_of_nodes for child_layer in self.child_layers
+            )
+        )
+
+    @memoized
+    def log_factors_of_nodes(
+        self, *, events: SampleArray, cache: QueryCache | None = None
+    ) -> SampleNodeValues:
+        """
+        :param events: The events, as :meth:`log_likelihood_of_nodes` takes them.
+        :param cache: The results of the pass.
+        :return: The log-likelihoods of the child nodes the edges read, in the order of
+            :attr:`child_column_selection`, in the last axis.
+        """
+        selection = self.child_column_selection
+        return selection.edges.joined_along_last_axis(
+            parts=[
+                child_layer.log_likelihood_of_read_nodes(
+                    read_nodes=read_nodes, events=events, cache=cache
+                )
+                for child_layer, read_nodes in zip(
+                    self.child_layers, selection.read_child_nodes
+                )
+            ]
+        )
+
+    def mixture_of_cross_products(
+        self, *, sums: EdgeMatrix, cache: QueryCache
+    ) -> MixtureOfCrossProducts | None:
+        """
+        :param sums: The edges from sums into the nodes of this layer, which are the
+            columns.
+        :param cache: The results of the pass.
+        :return: The sums as mixtures of cross products of the factors of this layer,
+            ``None`` if they are none or the pass changes the log-likelihoods of this
+            layer.
+        """
+        if cache.changes_result(
+            key=QueryCacheKey.from_query(
+                query=type(self).log_likelihood_of_nodes, layer=self
+            )
+        ):
+            return None
+        return sums.mixture_of_cross_products(
+            factor_edges=self.child_column_selection.edges
+        )
+
+    def log_likelihood_of_mixtures(
+        self,
+        *,
+        mixtures: EdgeMatrix,
+        log_weights: BackendArray,
+        events: SampleArray,
+        cache: QueryCache,
+    ) -> SampleNodeValues | None:
+        """
+        :meth:`Layer.log_likelihood_of_mixtures` from the factors of the products,
+        without computing the products, if the mixtures are
+        :meth:`mixture_of_cross_products`.
+        """
+        mixture = self.mixture_of_cross_products(sums=mixtures, cache=cache)
+        if mixture is None:
+            return None
+        return mixture.log_weighted_means(
+            log_factors=self.log_factors_of_nodes(events=events, cache=cache),
+            log_weights=log_weights,
+        )
+
+    def log_likelihood_of_read_nodes(
+        self, *, read_nodes: ReadChildNodes, events: SampleArray, cache: QueryCache
+    ) -> SampleNodeValues:
+        """
+        :meth:`Layer.log_likelihood_of_read_nodes`, which multiplies the factors of only
+        the read nodes unless the pass has or changes the likelihoods of all nodes.
+        """
+        edges = self.child_column_selection.edges
+        edges_of_read_nodes = read_nodes.edges_of_read_nodes(edges=edges)
+        key = QueryCacheKey.from_query(
+            query=type(self).log_likelihood_of_nodes, layer=self
+        )
+        if (
+            edges_of_read_nodes is edges
+            or key in cache.results
+            or cache.changes_result(key=key)
+        ):
+            return super().log_likelihood_of_read_nodes(
+                read_nodes=read_nodes, events=events, cache=cache
+            )
+        return self.sums_of_log_factors(
+            edges=edges_of_read_nodes, events=events, cache=cache
+        )
+
     def combine_factors(
         self, *, child_results: list[BackendArray], reduction: RowReduction
     ) -> BackendArray:
@@ -274,21 +388,43 @@ class ProductLayer(InnerLayer):
         :return: The combined result with the nodes of this layer last, an array of that
             backend.
         """
-        return self.edges.reduce_child_values_by_row(
-            values=array_namespace(*child_results).concat(child_results, axis=-1),
+        selection = self.child_column_selection
+        return selection.edges.reduce_child_values_by_row(
+            values=selection.read_child_values(child_values=child_results),
             reduction=reduction,
+        )
+
+    def sums_of_log_factors(
+        self, *, edges: EdgeMatrix, events: SampleArray, cache: QueryCache
+    ) -> SampleNodeValues:
+        """
+        :param edges: Edges of :attr:`child_column_selection`, some of its rows or all.
+        :param events: The events, as :meth:`log_likelihood_of_nodes` takes them.
+        :param cache: The results of the pass.
+        :return: The log-likelihood of every row of the edges, from the only child layer
+            where it computes them, from :meth:`log_factors_of_nodes` otherwise.
+        """
+        if (
+            len(self.child_layers) == 1
+            and edges.shape.number_of_columns == self.child_layers[0].number_of_nodes
+        ):
+            [child_layer] = self.child_layers
+            log_likelihoods = child_layer.log_likelihood_of_products(
+                products=edges, events=events, cache=cache
+            )
+            if log_likelihoods is not None:
+                return log_likelihoods
+        return edges.reduce_child_values_by_row(
+            values=self.log_factors_of_nodes(events=events, cache=cache),
+            reduction=RowReduction.SUM,
         )
 
     @memoized
     def log_likelihood_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
-        child_results = [
-            child_layer.log_likelihood_of_nodes(events=events, cache=cache)
-            for child_layer in self.child_layers
-        ]
-        return self.combine_factors(
-            child_results=child_results, reduction=RowReduction.SUM
+        return self.sums_of_log_factors(
+            edges=self.child_column_selection.edges, events=events, cache=cache
         )
 
     @memoized

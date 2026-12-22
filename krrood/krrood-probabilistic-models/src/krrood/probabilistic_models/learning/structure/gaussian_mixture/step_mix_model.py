@@ -158,13 +158,11 @@ class StepMixModel(GaussianMixtureLearningMethod):
             and the key of each code in a distribution of the variable.
         """
         if isinstance(variable, Symbolic):
-            elements = list(variable.domain.all_elements)
-            index_of = {element: index for index, element in enumerate(elements)}
-            codes = np.array([index_of[value] for value in values])
-            keys = [hash(element) for element in variable.domain.simple_sets]
-            return codes, keys
+            element_indices = variable.domain.element_indices
+            codes = np.array([element_indices[value] for value in values])
+            return codes, list(element_indices.values())
         unique, codes = np.unique(values.to_numpy(), return_inverse=True)
-        return codes, [hash(value) for value in unique]
+        return codes, [int(value) for value in unique]
 
     def _distribution(
         self,
