@@ -5,7 +5,7 @@
 {% block heading_prefix %}{% endblock %}{{ section.heading }}
 {% if section | list %}
 <!-- from {{ section.__qualname__ }} in {{ section.source_path }} -->
-{% for rule in section %}
+{% for rule in section if rule.qualified_name not in disabled_rule_names %}
 - {{ rule.statement }}{% if rule.checker %} (checked by `{{ check_command }}`){% endif %}
 
 {% for detail in rule.details %}

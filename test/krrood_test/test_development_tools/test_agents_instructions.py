@@ -38,6 +38,7 @@ from krrood.development_tools.command_line import (
     ExitStatus,
     Option,
 )
+from krrood.development_tools.exceptions import UnknownDisabledRules
 from krrood.development_tools.subcommand import Subcommand
 from krrood.exceptions import DataclassException
 from krrood.patterns import path_enumeration
@@ -192,6 +193,88 @@ def test_the_repository_instructions_have_the_checkers_of_all_their_rules(
         ).checkers
         == RuleModule(module=shipped_rules).checkers
     )
+
+
+# %% rules a repository disables
+
+
+def test_a_disabled_rule_contributes_no_checker(
+    repository_root: Path,
+    copy_into_temporary_directory: Callable[[DatasetFile, str], Path],
+) -> None:
+    copy_into_temporary_directory(
+        DatasetFile.SHORT_PROSE_DISABLING_PYPROJECT, "pyproject.toml"
+    )
+
+    checkers = AgentsInstructions.from_repository(
+        repository_root=repository_root
+    ).checkers
+
+    assert checkers == tuple(
+        checker
+        for checker in RuleModule(module=shipped_rules).checkers
+        if checker != DocumentationRules.SHORT_PROSE.checker
+    )
+
+
+def test_the_file_leaves_out_a_disabled_rule_alone(
+    repository_root: Path,
+    copy_into_temporary_directory: Callable[[DatasetFile, str], Path],
+) -> None:
+    """
+    The file differs from the one listing every rule by the disabled rule's line only.
+    """
+    complete_lines = AgentsInstructions.from_repository(
+        repository_root=repository_root
+    ).text.splitlines()
+    copy_into_temporary_directory(
+        DatasetFile.SHORT_PROSE_DISABLING_PYPROJECT, "pyproject.toml"
+    )
+
+    lines = AgentsInstructions.from_repository(
+        repository_root=repository_root
+    ).text.splitlines()
+
+    assert lines == [
+        line
+        for line in complete_lines
+        if DocumentationRules.SHORT_PROSE.statement not in line
+    ]
+    assert len(lines) == len(complete_lines) - 1
+
+
+def test_disabling_an_unknown_rule_fails(
+    repository_root: Path,
+    copy_into_temporary_directory: Callable[[DatasetFile, str], Path],
+) -> None:
+    """
+    Only the name that matches no rule is reported.
+    """
+    copy_into_temporary_directory(
+        DatasetFile.UNKNOWN_RULE_DISABLING_PYPROJECT, "pyproject.toml"
+    )
+
+    with pytest.raises(UnknownDisabledRules) as raised:
+        AgentsInstructions.from_repository(repository_root=repository_root)
+
+    assert raised.value.unknown_names == ("DocumentationRules.NO_SUCH_RULE",)
+
+
+def test_disabling_a_rule_without_a_checker_fails(
+    repository_root: Path,
+    copy_into_temporary_directory: Callable[[DatasetFile, str], Path],
+) -> None:
+    """
+    ``krrood check`` never checks such a rule, so there is nothing to disable.
+    """
+    copy_into_temporary_directory(
+        DatasetFile.UNCHECKED_RULE_DISABLING_PYPROJECT, "pyproject.toml"
+    )
+
+    with pytest.raises(UnknownDisabledRules) as raised:
+        AgentsInstructions.from_repository(repository_root=repository_root)
+
+    assert raised.value.unknown_names == (NamingRules.NEVER_ABBREVIATE.qualified_name,)
 
 
 # %% code named by rules

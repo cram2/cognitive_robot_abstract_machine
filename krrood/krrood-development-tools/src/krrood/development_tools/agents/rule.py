@@ -146,6 +146,14 @@ class Section(AgentRule, ClassNamedDeclaration, Enum):
     def name_suffix(cls) -> str:
         return "Rules"
 
+    @property
+    def qualified_name(self) -> str:
+        """
+        The rule's name after that of its section, such as
+        ``DocumentationRules.SHORT_PROSE``.
+        """
+        return f"{type(self).__qualname__}.{self.name}"
+
     @classproperty
     def parent(cls) -> type[Section] | None:
         """
@@ -177,16 +185,23 @@ class Section(AgentRule, ClassNamedDeclaration, Enum):
         ]
 
     @classproperty
-    def checkers(cls) -> tuple[CodeRuleChecker, ...]:
+    def checked_rules(cls) -> tuple[Section, ...]:
         """
-        The checker of every rule in this section and the sections nested under it.
+        Every rule in this section and the sections nested under it that has a checker.
         """
         return tuple(
-            rule.checker
+            rule
             for section in cls.descendants
             for rule in section
             if rule.checker is not None
         )
+
+    @classproperty
+    def checkers(cls) -> tuple[CodeRuleChecker, ...]:
+        """
+        The checker of every rule in this section and the sections nested under it.
+        """
+        return tuple(rule.checker for rule in cls.checked_rules)
 
     @classproperty
     def depth(cls) -> int:

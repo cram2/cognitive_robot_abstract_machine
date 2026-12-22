@@ -97,6 +97,11 @@ class PyprojectKey(StrEnum):
     The optional key in ``[tool.krrood.check]`` listing the files left unchecked.
     """
 
+    DISABLED_RULES = "disabled-rules"
+    """
+    The optional key in ``[tool.krrood.check]`` listing the rules not followed.
+    """
+
 
 # %% the boundary
 
