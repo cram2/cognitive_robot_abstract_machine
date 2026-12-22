@@ -52,6 +52,13 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+    BlockEdgeMatrix,
+    SparseEdgeMatrix,
+)
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.product_layer import (
+    ProductLayer,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.multivariate_gaussian.multivariate_gaussian_layer import (
     MultivariateGaussianLayer,
 )
@@ -409,6 +416,40 @@ def random_sum_product_network() -> LayeredProbabilisticCircuit:
         .create_random_region_graph()
         .to_probabilistic_circuit(input_units=10, sum_units=10)
     )
+
+
+def test_dropped_products_are_excluded_from_sums_of_cross_products(
+    random_sum_product_network: LayeredProbabilisticCircuit,
+) -> None:
+    """
+    Excluding products from the mixtures of a folded circuit, whose sums read the
+    factors of their products otherwise, gives the likelihood of the same circuit with
+    sparse edges, whose sums always read the products.
+    """
+    folded, sparse = (
+        random_sum_product_network.folded().store_edges_as(edge_matrix_type=edge_type)
+        for edge_type in (BlockEdgeMatrix, SparseEdgeMatrix)
+    )
+    generator = np.random.default_rng(0)
+    layers = folded.root.all_layers()
+    dropped_nodes = DroppedNodes(
+        sum_children_kept={
+            position: generator.uniform(size=(1, layer.number_of_nodes)) < 0.5
+            for position, layer in enumerate(layers)
+            if isinstance(layer, ProductLayer)
+        }
+    )
+    assert dropped_nodes.sum_children_kept
+
+    dropped, expected = (
+        dropout_log_likelihood(
+            circuit=circuit, events=np.zeros((1, 4)), dropped_nodes=dropped_nodes
+        )
+        for circuit in (folded, sparse)
+    )
+
+    assert dropped == pytest.approx(expected)
+    assert dropped < float(folded.log_likelihood(events=np.zeros((1, 4)))[0])
 
 
 @pytest.fixture

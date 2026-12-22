@@ -19,7 +19,9 @@ import numpy as np
 import numpy.typing as npt
 import optax
 import pandas as pd
-from typing_extensions import Self
+from typing_extensions import Generic, Self, TypeVar
+
+from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood_compute_resources.devices import Device
 from krrood_compute_resources.jax_memory import JaxDeviceMemory
 from krrood_compute_resources.memory import BudgetedMemory, DeviceMemory, HostMemory
@@ -110,7 +112,13 @@ from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
     MutualInformationEstimator,
 )
+from krrood.probabilistic_models.learning.structure.greedy_structure_search import (
+    GreedyStructureSearch,
+)
 from krrood.probabilistic_models.learning.structure.strudel.strudel import Strudel
+from krrood.probabilistic_models.learning.structure.learn_probabilistic_sentential_decision_diagram.learn_probabilistic_sentential_decision_diagram import (
+    LearnProbabilisticSententialDecisionDiagram,
+)
 from krrood.probabilistic_models.learning.structure.cutset_network.cutset_network import (
     CutsetNetworkLearning,
     MixtureOfCutsetNetworks,
@@ -194,6 +202,7 @@ class LearningMethod(StrEnum):
         "RAT-SPN, gradient descent with probabilistic dropout"
     )
     STRUDEL = "Strudel"
+    LEARN_PROBABILISTIC_SENTENTIAL_DECISION_DIAGRAM = "LearnPSDD"
     JOINT_PROBABILITY_TREE_BAGGING = f"{JOINT_PROBABILITY_TREE}, {EnsembleKind.BAGGING}"
     JOINT_PROBABILITY_TREE_BOOSTING = (
         f"{JOINT_PROBABILITY_TREE}, {EnsembleKind.BOOSTING}"
@@ -1529,24 +1538,26 @@ class PruningAndGrowingFromHiddenChowLiuTree(
         )
 
 
-# %% Strudel
+# %% greedy structure searches
+
+GreedyStructureSearchType = TypeVar(
+    "GreedyStructureSearchType", bound=GreedyStructureSearch
+)
 
 
 @dataclass(kw_only=True)
-class StrudelByValidation(BenchmarkMethod):
+class GreedyStructureSearchByValidation(
+    Generic[GreedyStructureSearchType], SubClassSafeGeneric, BenchmarkMethod, ABC
+):
     """
-    One deterministic circuit learned by Strudel :cite:`dang2020strudel`, the circuit
-    after the split with the best validation log-likelihood.
+    One deterministic circuit learned by a greedy structure search, the circuit after
+    the operation with the best validation log-likelihood.
     """
 
-    search: Strudel = field(default_factory=Strudel)
+    search: GreedyStructureSearchType
     """
     The search, whose time limit the training context sets.
     """
-
-    @property
-    def name(self) -> LearningMethod:
-        return LearningMethod.STRUDEL
 
     def settings(self) -> list[ComputationSetting]:
         return [ComputationSetting.host()]
@@ -1566,6 +1577,45 @@ class StrudelByValidation(BenchmarkMethod):
             validation_data=dataset.encoded(frame=dataset.validation),
         )
         return LearnedCircuit(circuit=setting.placed(circuit=run.circuit), history=None)
+
+
+@dataclass(kw_only=True)
+class StrudelByValidation(GreedyStructureSearchByValidation[Strudel]):
+    """
+    One deterministic circuit learned by Strudel :cite:`dang2020strudel`, the circuit
+    after the split with the best validation log-likelihood.
+    """
+
+    search: Strudel = field(default_factory=Strudel)
+    """
+    The search, whose time limit the training context sets.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.STRUDEL
+
+
+@dataclass(kw_only=True)
+class LearnProbabilisticSententialDecisionDiagramByValidation(
+    GreedyStructureSearchByValidation[LearnProbabilisticSententialDecisionDiagram]
+):
+    """
+    One probabilistic sentential decision diagram learned by LearnPSDD
+    :cite:`liang2017learning`, the circuit after the operation with the best validation
+    log-likelihood.
+    """
+
+    search: LearnProbabilisticSententialDecisionDiagram = field(
+        default_factory=LearnProbabilisticSententialDecisionDiagram
+    )
+    """
+    The search, whose time limit the training context sets.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.LEARN_PROBABILISTIC_SENTENTIAL_DECISION_DIAGRAM
 
 
 # %% cutset networks
@@ -2157,6 +2207,7 @@ class BenchmarkMethods:
             RegularizedHiddenChowLiuTree(),
             RandomTensorizedSumProductNetworkByProbabilisticDropout(),
             StrudelByValidation(),
+            LearnProbabilisticSententialDecisionDiagramByValidation(),
             CutsetNetworkByStoppedSplitting(),
             CutsetNetworkByReducedErrorPruning(),
             MixtureOfCutsetNetworksByExpectationMaximization(),
