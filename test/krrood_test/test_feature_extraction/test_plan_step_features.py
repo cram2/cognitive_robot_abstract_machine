@@ -37,7 +37,10 @@ from krrood.parametrization.feature_extraction.feature_extractor import (
 )
 from krrood.parametrization.feature_extraction.learned_fields import LearnedFields
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
-from krrood.parametrization.parameterizer import DomainObjectPoints, FeatureDensities
+from krrood.parametrization.pattern_variable_domains import (
+    DomainObjectPoints,
+    FeatureDensities,
+)
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution

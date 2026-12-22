@@ -16,7 +16,7 @@ from ..dataset.example_classes import (
     KRROODPositions,
 )
 from krrood.entity_query_language.query.match import Match
-from krrood.parametrization.parameterizer import RandomVariableGeneration
+from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 
 
 def marked_for_generation(pattern: Match) -> Match:

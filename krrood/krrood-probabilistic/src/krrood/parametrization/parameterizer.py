@@ -1,6 +1,6 @@
 """
-The parameters an entity query is translated to for a probabilistic model: its random
-variables and the events its conditions describe.
+The parameters a match is translated to for a probabilistic model: its random variables
+and the events its conditions describe.
 """
 
 from __future__ import annotations
@@ -8,34 +8,26 @@ from __future__ import annotations
 import copy
 import itertools
 import uuid
-from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import EnumType
 from functools import cached_property
-from types import UnionType, EllipsisType
+from types import EllipsisType
 
 import numpy as np
 from typing_extensions import (
     Any,
-    Collection,
     Hashable,
     Iterable,
     Iterator,
-    Self,
     TYPE_CHECKING,
-    get_args,
 )
 from krrood.parametrization.exceptions import (
     AmbiguousVariableName,
     AssignedValueOfIncompatibleType,
     AssignedValueHasNoRandomEventRepresentation,
-    AttributeNotParameterized,
-    NoDomainObjectHasSampledFeatures,
     EmptyVariableDomain,
     InvalidEllipsis,
-    JointQueryAcrossClassesNotSupported,
     ModelVariableNotBound,
-    ValueOutsideVariableDomain,
 )
 import krrood.random_events.variable
 from krrood.entity_query_language.core.base_expressions import (
@@ -49,20 +41,34 @@ from krrood.entity_query_language.operators.causal import (
     Confounder,
 )
 from krrood.entity_query_language.core.variable import Literal, Variable
-from krrood.entity_query_language.factories import and_, ConditionType
+from krrood.entity_query_language.factories import and_
 from krrood.entity_query_language.operators.core_logical_operators import (
     AND,
     flatten_operands,
 )
 from krrood.entity_query_language.query.match import Match, AttributeMatch
-from krrood.ormatic.data_access_objects.helper import get_alternative_mapping
 from krrood.entity_query_language.query.unstated_field_generation import (
     UnstatedFieldGeneration,
 )
-from krrood.class_diagrams.factory_parameter import FactoryParameter
+from krrood.parametrization.model_query_parameters import ModelQueryParameters
+from krrood.parametrization.pattern_variable_domains import (
+    DomainObjectFeature,
+    DomainObjectPoints,
+    FeatureDensities,
+    FeatureValuesOfObjects,
+    PatternVariableDomain,
+    ValueDomain,
+)
 from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )
+from krrood.parametrization.random_variable_generation import RandomVariableGeneration
+from krrood.parametrization.sample_bindings import (
+    DomainObjectChoice,
+    SampleBinding,
+    SampleColumn,
+)
+from krrood.parametrization.sampled_variable import SampledVariable
 from krrood.parametrization.feature_extraction.feature_definition import (
     FeatureDefinition,
 )
@@ -76,609 +82,10 @@ from krrood.random_events.variable import (
     is_class_type,
     is_variable_type,
     variable_from_name_and_type,
-    most_appropriate_variable_type,
 )
-
-from krrood.probabilistic_models.probabilistic_model import EventsOverVariables
 
 if TYPE_CHECKING:
     from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
-
-
-# %% parameters of queries
-
-
-class ModelQueryParameters(ABC):
-    """
-    Shared interface between EQL constructs and ``ProbabilisticModel``: whatever a
-    :class:`~krrood.parametrization.model_registries.ModelRegistry` needs to resolve a
-    model, regardless of which EQL construct is asking.
-
-    Three constructs each build their own parameters this way --
-    :class:`UnderspecifiedParameters` for a ``Match`` (``distribution_of(...)`` too,
-    which wraps one), :class:`SelectedAttributesParameters` for a bare attribute
-    selection (``average(...)``), and :class:`ConditionParameters` for a bare condition
-    (``probability_of(...)``) -- so a registry can type against this one interface
-    instead of a union of the three.
-    """
-
-    @property
-    @abstractmethod
-    def variables(self) -> dict[str, krrood.random_events.variable.Variable]:
-        """
-        :return: A dictionary that maps variable names to the random events variables
-            this query references.
-        """
-
-    def variable_of(
-        self, *, attribute: MappedVariable
-    ) -> krrood.random_events.variable.Variable:
-        """
-        :param attribute: An attribute of the query, such as
-            ``query.pose.position.x``.
-        :return: The random events variable that stands for the attribute.
-        :raises AttributeNotParameterized: If the query has no variable for the
-            attribute.
-        """
-        name = attribute._variable_rooted_._name_
-        if name not in self.variables:
-            raise AttributeNotParameterized(attribute=attribute)
-        return self.variables[name]
-
-    @property
-    @abstractmethod
-    def queried_class(self) -> type:
-        """
-        :return: The single class this query's model must be resolved for.
-        :raises JointQueryAcrossClassesNotSupported: If the query references
-            attributes reached from more than one owner class.
-        """
-
-    @staticmethod
-    def _single_owner_class(*, attributes: Iterable[Attribute]) -> type:
-        """
-        Shared ``queried_class`` implementation for the two subclasses
-        (:class:`SelectedAttributesParameters`, :class:`ConditionParameters`) that
-        resolve their class from a plain collection of attributes rather than a
-        ``Match``'s own selected variable.
-
-        :param attributes: The attributes a subclass's ``queried_class`` was given.
-        :return: The single class every attribute is reached from -- the class of each
-            attribute chain's root ``variable(...)``, not its immediate parent (so a
-            multi-hop chain like ``x.arm.battery`` resolves to ``x``'s class, matching
-            what every :class:`ModelRegistry
-            <krrood.parametrization.model_registries.ModelRegistry>` is keyed on, not
-            ``Arm``).
-        :raises JointQueryAcrossClassesNotSupported: If the attributes are reached from
-            more than one owner class -- every :class:`ModelRegistry
-            <krrood.parametrization.model_registries.ModelRegistry>` resolves a single
-            model per class, so a query joining several classes' models is not
-            supported.
-        """
-        owner_classes = {attribute._chain_root_._type_ for attribute in attributes}
-        if len(owner_classes) != 1:
-            raise JointQueryAcrossClassesNotSupported(owner_classes=owner_classes)
-        return owner_classes.pop()
-
-
-# %% domains of the variables of a pattern
-
-
-@dataclass(kw_only=True)
-class FeatureDensities:
-    """
-    The features of the values a pattern variable ranges over, as model samples, with
-    the log-likelihood a model gives each of them.
-    """
-
-    features: EventsOverVariables
-    """
-    The features of every value, one row per value.
-    """
-
-    log_likelihoods: np.ndarray
-    """
-    The log-likelihood the model gives every row of :attr:`features`.
-    """
-
-
-@dataclass(kw_only=True, eq=False)
-class PatternVariableDomain(ABC):
-    """
-    The values a variable of a pattern ranges over, which a probabilistic model is
-    truncated to.
-    """
-
-    @property
-    @abstractmethod
-    def event(self) -> Event:
-        """
-        The event of every value the variable ranges over.
-        """
-
-    def restricts(
-        self, *, modelled_variables: Collection[krrood.random_events.variable.Variable]
-    ) -> bool:
-        """
-        :param modelled_variables: The variables of a model.
-        :return: Whether the model is truncated to this domain.
-        """
-        return True
-
-    def features_to_score(
-        self, *, modelled_variables: Collection[krrood.random_events.variable.Variable]
-    ) -> EventsOverVariables | None:
-        """
-        :param modelled_variables: The variables of a model.
-        :return: The features of the values whose density under the model decides
-            which values the model is truncated to; ``None`` if no density decides.
-        """
-        return None
-
-    def truncation_event(self, *, densities: FeatureDensities | None) -> Event | None:
-        """
-        :param densities: The densities a model gives the :meth:`features_to_score`;
-            ``None`` if there are none.
-        :return: The event the model is truncated to; ``None`` if it leaves no value.
-        """
-        return self.event
-
-
-@dataclass(kw_only=True, eq=False)
-class ValueDomain(PatternVariableDomain):
-    """
-    The values a pattern variable over values of a type a random variable takes ranges
-    over.
-    """
-
-    values: Event
-    """
-    The event of the values.
-    """
-
-    @property
-    def event(self) -> Event:
-        return self.values
-
-
-@dataclass(kw_only=True, eq=False)
-class DomainObjectPoints(PatternVariableDomain):
-    """
-    The objects a pattern variable ranges over, each as the point of its identifier and
-    its features that a model is truncated to.
-    """
-
-    identifier: krrood.random_events.variable.Symbolic
-    """
-    The variable whose values, the hashes of the objects, tell the objects apart.
-    """
-
-    feature_values_by_object_hash: dict[
-        int, dict[krrood.random_events.variable.Variable, Any]
-    ]
-    """
-    The value of every feature of every object, keyed by the hash of the object.
-    """
-
-    @classmethod
-    def from_feature_values(
-        cls, *, feature_values: FeatureValuesOfObjects, access_path: str
-    ) -> Self:
-        """
-        :param feature_values: The objects' features and the values of them.
-        :param access_path: The name of the attribute the pattern variable is assigned
-            to, which names the identifier and prefixes the name of every feature.
-        :return: The points of the objects.
-        """
-        feature_variables = [
-            variable_from_name_and_type(
-                name=f"{access_path}.{feature.get_clean_name_from_mapped_variable()}",
-                type_=feature._type_,
-            )
-            for feature in feature_values.extractor.features
-        ]
-        return cls(
-            identifier=krrood.random_events.variable.Symbolic(
-                name=access_path,
-                domain=Set.from_iterable(iterable=feature_values.hashes),
-            ),
-            feature_values_by_object_hash={
-                object_hash: dict(zip(feature_variables, values))
-                for object_hash, values in zip(
-                    feature_values.hashes, feature_values.values
-                )
-            },
-        )
-
-    @cached_property
-    def feature_variables(self) -> list[krrood.random_events.variable.Variable]:
-        """
-        The variables of the features of the objects.
-        """
-        [first_values, *_] = self.feature_values_by_object_hash.values()
-        return list(first_values)
-
-    @property
-    def variables(self) -> list[krrood.random_events.variable.Variable]:
-        """
-        The variables of the features, followed by the identifier.
-        """
-        return [*self.feature_variables, self.identifier]
-
-    def domain_object_features(
-        self, *, assigned_variable: SymbolicExpression, domain_objects: list[Any]
-    ) -> list[DomainObjectFeature]:
-        """
-        :param assigned_variable: The pattern variable that ranges over the objects.
-        :param domain_objects: The objects, in the order the variable offers them.
-        :return: Every feature of the objects, with its value for every object.
-        """
-        return [
-            DomainObjectFeature(
-                assigned_variable=assigned_variable,
-                domain_objects=domain_objects,
-                variable=variable_,
-                values_by_object_hash={
-                    object_hash: values[variable_]
-                    for object_hash, values in self.feature_values_by_object_hash.items()
-                },
-            )
-            for variable_ in self.feature_variables
-        ]
-
-    def point_event(self, *, object_hash: int) -> SimpleEvent:
-        """
-        :param object_hash: The hash of one of the objects.
-        :return: The point of the object's identifier and features.
-        """
-        return SimpleEvent.from_data(
-            {
-                self.identifier: object_hash,
-                **self.feature_values_by_object_hash[object_hash],
-            }
-        )
-
-    @cached_property
-    def event(self) -> Event:
-        return Event.from_simple_sets(
-            *(
-                self.point_event(object_hash=object_hash)
-                for object_hash in self.feature_values_by_object_hash
-            )
-        )
-
-    def restricts(
-        self, *, modelled_variables: Collection[krrood.random_events.variable.Variable]
-    ) -> bool:
-        """
-        Unlike :meth:`PatternVariableDomain.restricts`, only a model over the identifier
-        or a feature is truncated to the points.
-        """
-        return not {self.identifier, *self.feature_variables}.isdisjoint(
-            modelled_variables
-        )
-
-    def features_to_score(
-        self, *, modelled_variables: Collection[krrood.random_events.variable.Variable]
-    ) -> EventsOverVariables | None:
-        """
-        Unlike :meth:`PatternVariableDomain.features_to_score`, the features of the
-        objects the model has a variable of are scored.
-        """
-        features = [
-            variable_
-            for variable_ in modelled_variables
-            if variable_ in self.feature_variables
-        ]
-        if not features:
-            return None
-        return EventsOverVariables(
-            variables=features,
-            events=np.array(
-                [
-                    [
-                        UnderspecifiedParameters._value_to_model_sample(
-                            variable_=variable_, value=values[variable_]
-                        )
-                        for variable_ in features
-                    ]
-                    for values in self.feature_values_by_object_hash.values()
-                ],
-                dtype=float,
-            ),
-        )
-
-    def truncation_event(self, *, densities: FeatureDensities | None) -> Event | None:
-        """
-        Unlike :meth:`PatternVariableDomain.truncation_event`, only the points of the
-        objects whose features have a positive density are kept, the first only of
-        objects whose features in the model are equal, as
-        :meth:`DomainObjectChoice.value_in` chooses.
-        """
-        if densities is None:
-            return self.event
-        kept = {}
-        for object_hash, sample, log_likelihood in zip(
-            self.feature_values_by_object_hash,
-            map(tuple, densities.features.events),
-            densities.log_likelihoods,
-        ):
-            if log_likelihood > -np.inf and sample not in kept:
-                kept[sample] = self.point_event(object_hash=object_hash)
-        if not kept:
-            return None
-        return Event.from_simple_sets(*kept.values())
-
-
-@dataclass(kw_only=True)
-class FeatureValuesOfObjects:
-    """
-    The features of the objects a pattern variable ranges over, with their values.
-    """
-
-    extractor: FeatureExtractor
-    """
-    What extracts the features of the objects.
-    """
-
-    values: list[list[Any]]
-    """
-    The value of every feature of :attr:`extractor` for every object, in their orders.
-    """
-
-    hashes: list[int]
-    """
-    The hash of every object, which tells the objects apart, in their order.
-    """
-
-    @classmethod
-    def from_domain_objects(cls, *, domain_objects: list[Any]) -> Self:
-        """
-        :param domain_objects: The objects a pattern variable ranges over.
-        :return: Their features and the values of them.
-        """
-        extractor = FeatureExtractor.from_instances(instances=domain_objects)
-        return cls(
-            extractor=extractor,
-            values=[
-                extractor.apply_mapping(instance=domain_object)
-                for domain_object in domain_objects
-            ],
-            hashes=[hash(domain_object) for domain_object in domain_objects],
-        )
-
-
-# %% features of the objects a variable ranges over
-
-
-@dataclass(kw_only=True)
-class DomainObjectFeature:
-    """
-    A feature of the objects a pattern variable ranges over, which a probabilistic model
-    represents as a variable of its own.
-    """
-
-    assigned_variable: SymbolicExpression
-    """
-    The pattern variable that ranges over the objects.
-    """
-
-    domain_objects: list[Any]
-    """
-    The objects the variable ranges over.
-    """
-
-    variable: krrood.random_events.variable.Variable
-    """
-    The variable of the model that represents the feature.
-    """
-
-    values_by_object_hash: dict[int, Any]
-    """
-    The value of the feature for every object in the domain, keyed by the object's hash.
-    """
-
-    def value_of(self, *, domain_object: Any) -> Any:
-        """
-        :param domain_object: An object in the domain of the assigned variable.
-        :return: The value of the feature for that object.
-        :raises ValueOutsideVariableDomain: If the object is not in the domain of the
-            assigned variable.
-        """
-        if hash(domain_object) not in self.values_by_object_hash:
-            raise ValueOutsideVariableDomain(
-                variable=self.variable, value=domain_object
-            )
-        return self.values_by_object_hash[hash(domain_object)]
-
-    def model_sample_of(self, *, domain_object: Any) -> Any:
-        """
-        :param domain_object: An object in the domain of the assigned variable.
-        :return: The value a sample of the model holds for the feature of that object.
-        """
-        return UnderspecifiedParameters._value_to_model_sample(
-            variable_=self.variable, value=self.value_of(domain_object=domain_object)
-        )
-
-
-# %% binding pattern variables to model samples
-
-
-@dataclass(kw_only=True)
-class SampleBinding(ABC):
-    """
-    How the samples of a probabilistic model bind a variable of a match's pattern.
-    """
-
-    assigned_variable: SymbolicExpression
-    """
-    The pattern variable the samples bind.
-    """
-
-    @abstractmethod
-    def value_in(self, *, sample: np.ndarray) -> Any:
-        """
-        :param sample: A sample of the model.
-        :return: The value the sample gives :attr:`assigned_variable`.
-        """
-
-
-@dataclass(kw_only=True)
-class DomainObjectChoice(SampleBinding):
-    """
-    How the samples of a probabilistic model that has no variable for the choice among
-    the objects a pattern variable ranges over bind it: to the first object whose
-    features the sample holds, so every reference to objects no feature tells apart
-    chooses the same one.
-    """
-
-    domain_objects: list[Any]
-    """
-    The objects the variable ranges over.
-    """
-
-    features_by_column: dict[int, DomainObjectFeature]
-    """
-    The features of the objects that columns of the samples hold, keyed by the index of
-    their column.
-    """
-
-    @classmethod
-    def from_features(
-        cls, *, features_by_column: dict[int, DomainObjectFeature]
-    ) -> Self:
-        """
-        :param features_by_column: Features of the objects one pattern variable ranges
-            over, keyed by the index of the column of the samples that holds them.
-        :return: How the samples bind that variable.
-        """
-        [feature, *_] = features_by_column.values()
-        return cls(
-            assigned_variable=feature.assigned_variable,
-            domain_objects=feature.domain_objects,
-            features_by_column=features_by_column,
-        )
-
-    def value_in(self, *, sample: np.ndarray) -> Any:
-        matching = np.flatnonzero(self.object_matches(sample=sample))
-        if matching.size == 0:
-            raise NoDomainObjectHasSampledFeatures(
-                assigned_variable=self.assigned_variable
-            )
-        return self.domain_objects[int(matching[0])]
-
-    def object_matches(self, *, sample: np.ndarray) -> np.ndarray:
-        """
-        :param sample: A sample of the model.
-        :return: Whether each object has the features the sample holds, one boolean
-            per object in the order of :attr:`domain_objects`.
-        """
-        return np.isclose(
-            self.feature_samples_of_objects,
-            np.asarray(sample[list(self.features_by_column)], dtype=float),
-        ).all(axis=1)
-
-    @cached_property
-    def feature_samples_of_objects(self) -> np.ndarray:
-        """
-        The features of every object as a model sample holds them, one row per object
-        and one column per entry of :attr:`features_by_column`.
-        """
-        return np.array(
-            [
-                [
-                    feature.model_sample_of(domain_object=domain_object)
-                    for feature in self.features_by_column.values()
-                ]
-                for domain_object in self.domain_objects
-            ],
-            dtype=float,
-        )
-
-
-@dataclass(kw_only=True)
-class SampleColumn(SampleBinding):
-    """
-    How one column of the samples of a probabilistic model binds the variable assigned
-    to an attribute of a match's pattern.
-    """
-
-    index: int
-    """
-    The index of the column.
-    """
-
-    values_by_sample_value: dict[int, Hashable] | None = None
-    """
-    The value of the attribute for every position a symbolic column holds, or ``None``
-    if the samples are the values themselves.
-    """
-
-    is_integer: bool = False
-    """
-    Whether the attribute holds whole numbers, which the samples store as floats.
-    """
-
-    def value_in(self, *, sample: np.ndarray) -> Any:
-        value = sample[self.index]
-        if self.values_by_sample_value is not None:
-            return self.values_by_sample_value[int(value)]
-        if self.is_integer:
-            return int(value)
-        return value.item()
-
-
-# %% generating unstated fields
-
-
-@dataclass(kw_only=True)
-class RandomVariableGeneration(UnstatedFieldGeneration):
-    """
-    Generating the unstated fields of a pattern as random variables of a model.
-    """
-
-    def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
-        """
-        A field of a type a random variable takes can be generated, a field declared to
-        hold a class, ``type[X]``, as one over the classes it allows.
-        """
-        declared_class_type = UnderspecifiedParameters._process_attribute_match_type(
-            type_=unstated_field.resolved_type
-        )
-        value_type = (
-            declared_class_type
-            if is_class_type(declared_class_type)
-            else UnderspecifiedParameters._process_attribute_match_type(
-                type_=unstated_field.type_endpoint
-            )
-        )
-        return not unstated_field.holds_collection and is_variable_type(value_type)
-
-    def chooses_instance(self, *, pattern: Match) -> bool:
-        """
-        Unlike :meth:`~UnstatedFieldGeneration.chooses_instance`, a pattern ranging over
-        a domain chooses one of its instances, by the features a model learned of them.
-        """
-        return pattern._domain_ is not None
-
-    def value_to_generate(self, *, unstated_field: FactoryParameter) -> Any:
-        """
-        Unlike :meth:`~UnstatedFieldGeneration.value_to_generate`, a field holding a
-        class stored through an alternative mapping is generated as a pattern of the
-        mapping, whose fields the model learned.
-        """
-        mapping = (
-            None
-            if unstated_field.dataclass_type is None
-            else get_alternative_mapping(unstated_field.dataclass_type)
-        )
-        if mapping is None:
-            return super().value_to_generate(unstated_field=unstated_field)
-        return Match(
-            _factory_=mapping,
-            _declared_type_=unstated_field.dataclass_type,
-            _value_conversion_=mapping.to_domain_object,
-        )()
 
 
 # %% parameters of a match
@@ -1176,7 +583,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :return: The resolved name, and the resolved type (``None`` if neither a
             field nor a matching aggregation statistic exists).
         """
-        type_ = self._process_attribute_match_type(
+        type_ = RandomVariableGeneration.type_without_union(
             type_=attribute_match.assigned_variable._type_
         )
         if type_ is not None:
@@ -1204,7 +611,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
         name = attribute_match.name_from_variable_access_path
         value = attribute_match.assigned_value
         krrood_variable = attribute_match.assigned_variable
-        type_ = self._process_attribute_match_type(type_=krrood_variable._type_)
+        type_ = RandomVariableGeneration.type_without_union(
+            type_=krrood_variable._type_
+        )
         self._validate_literal_value(type_=type_, value=value)
 
         if isinstance(value, EllipsisType):
@@ -1296,7 +705,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
             if element is None:
                 continue
 
-            type_ = self._process_attribute_match_type(type_=type(element))
+            type_ = RandomVariableGeneration.type_without_union(type_=type(element))
             if isinstance(element, EllipsisType) and not issubclass(
                 type_, compatible_types
             ):
@@ -1360,7 +769,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
             expression derived from one, assigned as its value.
         :return: A dictionary of extracted variables.
         """
-        type_ = self._process_attribute_match_type(
+        type_ = RandomVariableGeneration.type_without_union(
             type_=attribute_match.assigned_variable._type_
         )
         if attribute_match.assigned_value in self._symbolic_expression_event_cache:
@@ -1395,7 +804,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :return: A dictionary of extracted variables.
         """
         name = attribute_match.name_from_variable_access_path
-        type_ = self._process_attribute_match_type(
+        type_ = RandomVariableGeneration.type_without_union(
             type_=attribute_match.assigned_variable._type_
         )
         random_events_variable = variable_from_name_and_type(name=name, type_=type_)
@@ -1651,30 +1060,27 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :raises ValueOutsideVariableDomain: If a value the bindings give is outside the
             domain of the variable.
         """
+        sampled_variable = SampledVariable(variable=variable_)
         attribute_match = self._attribute_match_of(variable_=variable_)
         if (
             attribute_match is not None
             and attribute_match.assigned_variable._id_ in bindings
         ):
-            return self._value_to_model_sample(
-                variable_=variable_,
-                value=bindings[attribute_match.assigned_variable._id_],
-                attribute_match=attribute_match,
-            )
+            value = bindings[attribute_match.assigned_variable._id_]
+            if self._is_assigned_a_domain_variable(attribute_match=attribute_match):
+                return sampled_variable.domain_object_to_sample(domain_object=value)
+            return sampled_variable.value_to_sample(value=value)
         domain_object_feature = self._domain_object_features.get(variable_.name)
         if (
             domain_object_feature is not None
             and domain_object_feature.assigned_variable._id_ in bindings
         ):
-            domain_object = bindings[domain_object_feature.assigned_variable._id_]
-            return self._value_to_model_sample(
-                variable_=variable_,
-                value=domain_object_feature.value_of(domain_object=domain_object),
+            return domain_object_feature.model_sample_of(
+                domain_object=bindings[domain_object_feature.assigned_variable._id_]
             )
         if variable_ in self.conditioning_assignments_from_literal_values:
-            return self._value_to_model_sample(
-                variable_=variable_,
-                value=self.conditioning_assignments_from_literal_values[variable_],
+            return sampled_variable.value_to_sample(
+                value=self.conditioning_assignments_from_literal_values[variable_]
             )
         raise ModelVariableNotBound(variable=variable_)
 
@@ -1688,70 +1094,6 @@ class UnderspecifiedParameters(ModelQueryParameters):
         return isinstance(
             attribute_match.assigned_value, SymbolicExpression
         ) and not isinstance(attribute_match.assigned_value, Literal)
-
-    @classmethod
-    def _value_to_model_sample(
-        cls,
-        *,
-        variable_: krrood.random_events.variable.Variable,
-        value: Any,
-        attribute_match: AttributeMatch | None = None,
-    ) -> Any:
-        """
-        The inverse of :meth:`SampleColumn.value_in`.
-
-        :param variable_: A variable of a probabilistic model.
-        :param value: A value of the attribute the variable corresponds to.
-        :param attribute_match: The attribute match the variable corresponds to, if the
-            statement has one.
-        :return: The value the model samples for the variable to stand for the given
-            value.
-        :raises ValueOutsideVariableDomain: If the value is outside the domain of a
-            symbolic variable.
-        """
-        if attribute_match is not None and cls._is_assigned_a_domain_variable(
-            attribute_match=attribute_match
-        ):
-            return cls._single_sample_value(
-                variable_=variable_,
-                value=value,
-                sample_values=[
-                    index
-                    for element, index in variable_.domain.element_indices.items()
-                    if element == hash(value)
-                ],
-            )
-        if not variable_.is_numeric:
-            return cls._single_sample_value(
-                variable_=variable_,
-                value=value,
-                sample_values=[
-                    domain_value.element_index
-                    for domain_value in variable_.domain
-                    if domain_value.element == value
-                ],
-            )
-        return value
-
-    @staticmethod
-    def _single_sample_value(
-        *,
-        variable_: krrood.random_events.variable.Variable,
-        value: Any,
-        sample_values: list[Any],
-    ) -> Any:
-        """
-        :param variable_: A symbolic variable of a model.
-        :param value: A value of the attribute the variable corresponds to.
-        :param sample_values: The values a sample of the variable holds for the value.
-        :return: The one value a sample of the variable holds for the value.
-        :raises ValueOutsideVariableDomain: If a sample of the variable holds no value
-            for the value, as it is outside the variable's domain.
-        """
-        if not sample_values:
-            raise ValueOutsideVariableDomain(variable=variable_, value=value)
-        [sample_value] = sample_values
-        return sample_value
 
     def _values_by_sample_value(
         self,
@@ -1781,110 +1123,3 @@ class UnderspecifiedParameters(ModelQueryParameters):
         if not variable_.is_numeric:
             return dict(enumerate(variable_.domain.all_elements))
         return None
-
-    @staticmethod
-    def _process_attribute_match_type(*, type_: Any) -> Any:
-        """
-        Process the type of an attribute matches assigned variable such that there are
-        no unions: a union holding one ``type[X]``, such as ``type[X] | None``, is
-        ``type[X]``.
-
-        :param type_: The type to process
-        :return: The processed type.
-        """
-        if not isinstance(type_, UnionType):
-            return type_
-        types = get_args(type_)
-        class_types = [member for member in types if is_class_type(member)]
-        if len(class_types) == 1:
-            return class_types[0]
-        return most_appropriate_variable_type(types)
-
-
-# %% parameters of attributes and conditions
-
-
-@dataclass(kw_only=True)
-class SelectedAttributesParameters(ModelQueryParameters):
-    """
-    A class that extracts all necessary information from a bare selection of attributes
-    and binds it together.
-
-    This serves the same role as :class:`UnderspecifiedParameters` does for
-    :class:`~krrood.entity_query_language.query.match.Match` -- glue between
-    `ProbabilisticModel` and EQL -- but for constructs that select attributes directly
-    rather than a structural match, since there are no where conditions, literal
-    assignments or cause/confounder markers to extract. Used to resolve a bare
-    ``average(...)`` selection under
-    :class:`~krrood.parametrization.probabilistic_backend.ProbabilisticBackend`.
-    """
-
-    attributes: tuple[Attribute, ...]
-    """
-    The attributes to extract information from.
-    """
-
-    @cached_property
-    def queried_class(self) -> type:
-        """
-        :return: The single class every selected attribute is reached from.
-        :raises JointQueryAcrossClassesNotSupported: If the selected attributes are
-            reached from more than one owner class.
-        """
-        return self._single_owner_class(attributes=self.attributes)
-
-    @cached_property
-    def variables(self) -> dict[str, krrood.random_events.variable.Variable]:
-        """
-        :return: A dictionary that maps variable names to random events variables for
-            the selected attributes.
-        """
-        return {
-            attribute._name_: variable_from_name_and_type(
-                attribute._name_, attribute._type_
-            )
-            for attribute in self.attributes
-        }
-
-
-@dataclass(kw_only=True)
-class ConditionParameters(ModelQueryParameters):
-    """
-    The variables and event of a condition given to
-    :class:`~krrood.parametrization.probabilistic_queries.Probability`, translated as
-    a match's ``where`` conditions are, by
-    :class:`~krrood.parametrization.random_events_translator.WhereExpressionToRandomEventTranslator`.
-    """
-
-    condition: ConditionType
-    """
-    The condition to extract information from.
-    """
-
-    @cached_property
-    def _translator(self) -> WhereExpressionToRandomEventTranslator:
-        return WhereExpressionToRandomEventTranslator(conditions_root=self.condition)
-
-    @cached_property
-    def event(self) -> Event:
-        """
-        :return: The random event the condition translates to.
-        """
-        return self._translator.translate()
-
-    @cached_property
-    def variables(self) -> dict[str, krrood.random_events.variable.Variable]:
-        """
-        :return: A dictionary that maps variable names to random events variables that
-            appear in the condition.
-        """
-        return {v.name: v for v in self._translator.variables.values()}
-
-    @cached_property
-    def queried_class(self) -> type:
-        """
-        :return: The single class every variable in the condition is reached from.
-        :raises JointQueryAcrossClassesNotSupported: If the condition constrains
-            attributes reached from more than one owner class.
-        """
-        return self._single_owner_class(attributes=self._translator.variables.keys())

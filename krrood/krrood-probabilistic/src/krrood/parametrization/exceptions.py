@@ -294,9 +294,9 @@ class RelationalCircuitRegistryRequiresMatch(ProbabilisticModelException):
     :class:`~krrood.parametrization.parameterizer.UnderspecifiedParameters` (i.e. not a
     ``Match``, directly or wrapped by ``distribution_of(...)``) --
     ``probability_of(...)`` and a bare ``average(...)`` build the lighter
-    :class:`~krrood.parametrization.parameterizer.ConditionParameters`/
-    :class:`~krrood.parametrization.parameterizer.SelectedAttributesParameters` instead,
-    which carry no match statement to ground.
+    :class:`~krrood.parametrization.model_query_parameters.ConditionParameters`/
+    :class:`~krrood.parametrization.model_query_parameters.SelectedAttributesParameters`
+    instead, which carry no match statement to ground.
     """
 
     parameters: Any
