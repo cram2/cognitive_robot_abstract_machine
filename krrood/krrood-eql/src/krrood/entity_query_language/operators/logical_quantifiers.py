@@ -382,10 +382,7 @@ class Exists(QuantifiedConditional):
         for variable_result in self._evaluate_child_as_condition_(
             child=self.variable, sources=sources
         ):
-            if (
-                variable_result.is_false
-                or self.variable._id_ not in variable_result.bindings
-            ):
+            if self.variable._id_ not in variable_result.bindings:
                 continue
             variable_result = variable_result.update(other=sources.bindings)
             if not self._condition_holds_for_(variable_result=variable_result):
@@ -527,10 +524,7 @@ class ExistsDistinctElements(QuantifiedConditional):
         for position, element_result in enumerate(
             self._evaluate_child_as_condition_(child=element.variable, sources=sources)
         ):
-            if (
-                element_result.is_false
-                or element.variable._id_ not in element_result.bindings
-            ):
+            if element.variable._id_ not in element_result.bindings:
                 continue
             if element.condition is None or any(
                 condition_result.is_true
