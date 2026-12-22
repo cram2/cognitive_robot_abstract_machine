@@ -469,7 +469,7 @@ class KeepSourceRimAboveReceiverRim(
         clearance = (source_lip - receiver_rim) @ Vector3Dimensional.Z()
         artifacts.constraints.add_inequality_constraint(
             cruise_velocity=self.cruise_velocity,
-            velocity_scale=self.cruise_velocity,
+            velocity_scale=VelocityScale.TRANSLATION,
             lower_error=self.minimum_clearance - clearance,
             upper_error=self.maximum_clearance - clearance,
             quadratic_weight=self.weight,
