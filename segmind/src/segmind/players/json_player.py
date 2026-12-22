@@ -120,22 +120,23 @@ class JSONPlayer(FilePlayer):
                     f"Skipping object {obj_name}, it has no entry in obj_id_to_name."
                 )
                 continue
-            for det in obj_data:
-                R = det["R"]
-                t = det["t"]
-                r = np.array(R).reshape(3, 3)
-                R_mat = RotationMatrix(data=r)
-                orientation = R_mat.quaternion.to_np()  # [x, y, z, w]
+            for detection in obj_data:
+                position = detection["t"]
+                rotation_matrix = RotationMatrix(
+                    data=np.array(detection["R"]).reshape(3, 3)
+                )
+                orientation = rotation_matrix.quaternion.to_np()
                 obj_pose = Pose3Dimensional.from_xyz_quaternion(
-                    pos_x=t[0],
-                    pos_y=t[1],
-                    pos_z=t[2],
+                    pos_x=position[0],
+                    pos_y=position[1],
+                    pos_z=position[2],
                     quat_x=orientation[0],
                     quat_y=orientation[1],
                     quat_z=orientation[2],
                     quat_w=orientation[3],
+                    reference_frame=self.world.root,
                 )
-                obj_pose.timestamp = det["time"]
+                obj_pose.timestamp = detection["time"]
                 body = self.world.get_body_by_name(name=body_name)
                 objects_poses[body] = obj_pose
 
