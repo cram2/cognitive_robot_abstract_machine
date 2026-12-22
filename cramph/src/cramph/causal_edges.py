@@ -30,6 +30,9 @@ from semantic_digital_twin.world_description.world_entity import (
 class WorldAccessOfNodes:
     """
     What each node that ran does to the world, as it declares it.
+
+    .. note:: A copy of the statechart knows this only of the nodes it built, see
+        :attr:`~cramph.node.StatechartNode.is_built`.
     """
 
     runs: StatechartRuns
@@ -40,18 +43,19 @@ class WorldAccessOfNodes:
     @cached_property
     def world_access_of_each_node(self) -> dict[StatechartNode, WorldAccess]:
         """
-        :return: What each node that ran does to the world.
+        :return: What each node that ran and was built does to the world.
         """
         return {
             node: node.compute_world_access()
             for node, runs in self.runs.runs_by_node.items()
-            if runs
+            if runs and node.is_built
         }
 
     def __getitem__(self, node: StatechartNode) -> WorldAccess:
         """
         :param node: A node of the statechart.
-        :return: What it does to the world, nothing for a node that never ran.
+        :return: What it does to the world, nothing for a node that never ran or was
+            not built.
         """
         return self.world_access_of_each_node.get(node, WorldAccess())
 
@@ -233,6 +237,9 @@ class ObservationEdges(CausalEdgeFinder):
     Each run of a node is acted on by the runs of the other nodes whose state its
     observation reads, any part of it, except the nodes it holds or is held by: those
     that had started when it ended.
+
+    .. note:: Only the observations of built nodes are read, see
+        :attr:`~cramph.node.StatechartNode.is_built`.
     """
 
     def find_edges(
@@ -240,7 +247,7 @@ class ObservationEdges(CausalEdgeFinder):
     ) -> list[CausalEdge]:
         edges = []
         for node, node_runs in runs.runs_by_node.items():
-            if not node_runs or node.artifacts.observation is None:
+            if not node_runs or not node.is_built or node.artifacts.observation is None:
                 continue
             read_nodes = {
                 variable.statechart_node

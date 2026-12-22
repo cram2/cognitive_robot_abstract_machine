@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from krrood.ormatic.data_access_objects.helper import (
     get_data_access_object_class,
-    to_dao,
+    to_data_access_object,
 )
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
@@ -49,11 +49,11 @@ def loaded_circuit(
     The circuit after it was stored in the database and loaded back, without the
     session's cache.
     """
-    session.add(to_dao(circuit))
+    session.add(to_data_access_object(source_object=circuit))
     session.commit()
     session.expunge_all()
     circuit_table = get_data_access_object_class(ProbabilisticCircuit)
-    return session.scalars(select(circuit_table)).one().from_dao()
+    return session.scalars(select(circuit_table)).one().from_data_access_object()
 
 
 # %% round trip

@@ -2,8 +2,8 @@ from dataclasses import dataclass
 from enum import Enum, auto
 
 from krrood.entity_query_language.factories import a, an, cause, confounder, variable
-from krrood.parametrization.feature_extraction.aggregations import (
-    AggregationStatistic,
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
     aggregation_statistic,
 )
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
@@ -37,7 +37,7 @@ class Assembly:
 
 
 @dataclass(kw_only=True, eq=False)
-class AssemblyAggregations(AggregationStatistic[Assembly]):
+class AssemblyAggregations(FeatureDefinition[Assembly]):
     @aggregation_statistic(variable(Assembly).components)
     def component_count(self) -> int:
         """

@@ -24,25 +24,17 @@ from typing_extensions import Any, Callable, Self
 
 from krrood.class_diagrams.exceptions import FactoryMethodDecoratorError
 from krrood.class_diagrams.factory_method_registry import FactoryMethodRegistry
+from krrood.patterns.method_marker import MethodMarker
 
 
 @dataclass(kw_only=True)
-class FactoryMethodMarker:
+class FactoryMethodMarker(MethodMarker):
     """
-    Descriptor that marks the classmethod it wraps as a factory and registers it
-    eagerly.
+    Marks the classmethod it wraps as a factory, and stays callable as that classmethod.
 
-    Python calls :meth:`__set_name__` once, when the owning class body finishes executing, and
-    hands over both the owner class and the attribute name. The descriptor uses that single event
-    to record itself in :class:`FactoryMethodRegistry`, so no marker attribute is written onto the
-    wrapped function. Attribute access is forwarded transparently to the wrapped ``classmethod``,
-    preserving its original call semantics.
-
-    ..note::
-        The descriptor must be the **outermost** decorator (applied above ``@classmethod``):
-        ``classmethod`` does not forward ``__set_name__`` to the object it wraps, so wrapping the
-        descriptor inside ``classmethod`` would skip registration silently. :func:`factory_method`
-        enforces this by rejecting anything that is not a ``classmethod``.
+    .. note::
+        Apply it above ``@classmethod``: ``classmethod`` does not forward
+        ``__set_name__`` to what it wraps, so the method would not be registered.
     """
 
     wrapped: classmethod
@@ -50,14 +42,10 @@ class FactoryMethodMarker:
     The ``classmethod`` being marked as a factory.
     """
 
-    def __set_name__(self, owner: type, name: str) -> None:
-        """
-        Register the factory with :class:`FactoryMethodRegistry` once the owner is
-        known.
-        """
+    def register_marked_method(self, *, owner: type, name: str) -> None:
         FactoryMethodRegistry().register(owner=owner, name=name)
 
-    def __get__(self, instance: Any, owner: type = None) -> Any:
+    def __get__(self, instance: Any, owner: type | None = None) -> Any:
         """
         Bind the wrapped classmethod so the factory stays callable on the class and
         instances.

@@ -19,7 +19,9 @@ import numpy as np
 import numpy.typing as npt
 import optax
 import pandas as pd
-from typing_extensions import Self
+from typing_extensions import Generic, Self, TypeVar
+
+from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood_compute_resources.devices import Device
 from krrood_compute_resources.jax_memory import JaxDeviceMemory
 from krrood_compute_resources.memory import BudgetedMemory, DeviceMemory, HostMemory
@@ -76,6 +78,26 @@ from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabil
 from krrood.probabilistic_models.learning.structure.learn_sum_product_network.learn_sum_product_network import (
     HardIncrementalExpectationMaximization,
     LearnSumProductNetwork,
+    SumProductNetworkLearning,
+)
+from krrood.probabilistic_models.learning.structure.dependence_tests import (
+    GTest,
+    PearsonChiSquareTest,
+    RandomizedDependenceTest,
+)
+from krrood.probabilistic_models.learning.structure.training_rows import RowSample
+from krrood.probabilistic_models.learning.structure.mixed_sum_product_network.mixed_sum_product_network import (
+    MixedSumProductNetwork,
+    RandomFeatureKMeans,
+)
+from krrood.probabilistic_models.learning.structure.soft_learn_sum_product_network.soft_learn_sum_product_network import (
+    SoftLearnSumProductNetwork,
+    SoftRowClustering,
+    WeightedExpectationMaximization,
+    WeightedKMeans,
+)
+from krrood.probabilistic_models.learning.structure.discrete_leaf_fitting import (
+    DiscreteLeafFitting,
 )
 from krrood.probabilistic_models.learning.structure.latent_variable_distillation.latent_variable_distillation import (
     LatentVariableDistillation,
@@ -90,7 +112,13 @@ from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
     MutualInformationEstimator,
 )
+from krrood.probabilistic_models.learning.structure.greedy_structure_search import (
+    GreedyStructureSearch,
+)
 from krrood.probabilistic_models.learning.structure.strudel.strudel import Strudel
+from krrood.probabilistic_models.learning.structure.learn_probabilistic_sentential_decision_diagram.learn_probabilistic_sentential_decision_diagram import (
+    LearnProbabilisticSententialDecisionDiagram,
+)
 from krrood.probabilistic_models.learning.structure.cutset_network.cutset_network import (
     CutsetNetworkLearning,
     MixtureOfCutsetNetworks,
@@ -166,12 +194,15 @@ class LearningMethod(StrEnum):
     HIDDEN_CHOW_LIU_TREE = "hidden Chow-Liu tree"
     LATENT_VARIABLE_DISTILLATION = "latent variable distillation"
     LEARN_SUM_PRODUCT_NETWORK = "LearnSPN"
+    SOFT_LEARN_SUM_PRODUCT_NETWORK = "SoftLearn"
+    MIXED_SUM_PRODUCT_NETWORK = "MSPN"
     PRUNING_AND_GROWING = "pruning and growing"
     REGULARIZED_HIDDEN_CHOW_LIU_TREE = "regularized hidden Chow-Liu tree"
     RANDOM_TENSORIZED_SUM_PRODUCT_NETWORK_PROBABILISTIC_DROPOUT = (
         "RAT-SPN, gradient descent with probabilistic dropout"
     )
     STRUDEL = "Strudel"
+    LEARN_PROBABILISTIC_SENTENTIAL_DECISION_DIAGRAM = "LearnPSDD"
     JOINT_PROBABILITY_TREE_BAGGING = f"{JOINT_PROBABILITY_TREE}, {EnsembleKind.BAGGING}"
     JOINT_PROBABILITY_TREE_BOOSTING = (
         f"{JOINT_PROBABILITY_TREE}, {EnsembleKind.BOOSTING}"
@@ -1192,51 +1223,24 @@ class ValidationScore:
 
 
 @dataclass(kw_only=True)
-class LearnSumProductNetworkByValidation(BenchmarkMethod):
+class SumProductNetworkByValidation(BenchmarkMethod, ABC):
     """
-    The sum product network learning of :cite:`gens2013learning` with the cluster
-    penalty and the significance level of the G-test chosen from a grid by their
-    :class:`ValidationScore`.
+    A sum product network learned top down by every learner of a grid, of which the
+    circuit with the best :class:`ValidationScore` is kept.
     """
-
-    cluster_penalties: tuple[float, ...] = (0.2, 0.4)
-    """
-    The penalties per cluster and free parameter the grid search tries.
-    """
-
-    significance_levels: tuple[float, ...] = (0.0015,)
-    """
-    The p-values of the G-test the grid search tries.
-    """
-
-    most_rows_clustered: int | None = 10000
-    """
-    The most rows a clustering visits, see
-    :attr:`HardIncrementalExpectationMaximization.most_rows_clustered`.
-    """
-
-    @property
-    def name(self) -> LearningMethod:
-        return LearningMethod.LEARN_SUM_PRODUCT_NETWORK
 
     def settings(self) -> list[ComputationSetting]:
         return [ComputationSetting.host()]
 
-    def candidates(self, *, dataset: BenchmarkDataset) -> list[LearnSumProductNetwork]:
+    @abstractmethod
+    def candidates(
+        self, *, dataset: BenchmarkDataset
+    ) -> list[SumProductNetworkLearning]:
         """
         :param dataset: The dataset.
         :return: One learner per point of the grid.
         """
-        learners = a(LearnSumProductNetwork)(
-            variables=dataset.variables,
-            significance_level=variable_from(self.significance_levels),
-            clustering=a(HardIncrementalExpectationMaximization)(
-                cluster_penalty=variable_from(self.cluster_penalties),
-                most_rows_clustered=self.most_rows_clustered,
-            ),
-            seed_sequence=self.structure_seed_sequence,
-        )
-        return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
+        raise NotImplementedError
 
     def learn(
         self,
@@ -1260,6 +1264,132 @@ class LearnSumProductNetworkByValidation(BenchmarkMethod):
             ),
         )
         return LearnedCircuit(circuit=setting.placed(circuit=best), history=None)
+
+
+@dataclass(kw_only=True)
+class LearnSumProductNetworkByValidation(SumProductNetworkByValidation):
+    """
+    The sum product network learning of :cite:`gens2013learning` with the cluster
+    penalty and the significance level of the G-test chosen from a grid.
+    """
+
+    cluster_penalties: tuple[float, ...] = (0.2, 0.4)
+    """
+    The penalties per cluster and free parameter the grid search tries.
+    """
+
+    significance_levels: tuple[float, ...] = (0.0015,)
+    """
+    The p-values of the G-test the grid search tries.
+    """
+
+    row_sample: RowSample = field(default_factory=lambda: RowSample(most_rows=10000))
+    """
+    The rows a clustering visits.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.LEARN_SUM_PRODUCT_NETWORK
+
+    def candidates(self, *, dataset: BenchmarkDataset) -> list[LearnSumProductNetwork]:
+        learners = a(LearnSumProductNetwork)(
+            variables=dataset.variables,
+            dependence_test=a(GTest)(
+                significance_level=variable_from(self.significance_levels)
+            ),
+            clustering=a(HardIncrementalExpectationMaximization)(
+                cluster_penalty=variable_from(self.cluster_penalties),
+                row_sample=self.row_sample,
+            ),
+            seed_sequence=self.structure_seed_sequence,
+        )
+        return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
+
+
+@dataclass(kw_only=True)
+class SoftLearnSumProductNetworkByValidation(SumProductNetworkByValidation):
+    """
+    SoftLearn of :cite:`ghandi2024soft` with the soft clustering and the significance
+    level of the chi-square test chosen from a grid.
+    """
+
+    clusterings: tuple[SoftRowClustering, ...] = field(
+        default_factory=lambda: (WeightedExpectationMaximization(), WeightedKMeans())
+    )
+    """
+    The soft clusterings of rows the grid search tries.
+    """
+
+    significance_levels: tuple[float, ...] = (0.001,)
+    """
+    The p-values of the chi-square test the grid search tries.
+    """
+
+    pseudocount: float = 0.1
+    """
+    The count added to every state of a discrete leaf.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.SOFT_LEARN_SUM_PRODUCT_NETWORK
+
+    def candidates(
+        self, *, dataset: BenchmarkDataset
+    ) -> list[SoftLearnSumProductNetwork]:
+        learners = a(SoftLearnSumProductNetwork)(
+            variables=dataset.variables,
+            dependence_test=a(PearsonChiSquareTest)(
+                significance_level=variable_from(self.significance_levels)
+            ),
+            clustering=variable_from(self.clusterings),
+            discrete_leaf_fitting=DiscreteLeafFitting(pseudocount=self.pseudocount),
+            seed_sequence=self.structure_seed_sequence,
+        )
+        return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
+
+
+@dataclass(kw_only=True)
+class MixedSumProductNetworkByValidation(SumProductNetworkByValidation):
+    """
+    The mixed sum product network learning of :cite:`molina2018mixed` with the threshold
+    of the randomized dependence coefficient chosen from a grid.
+    """
+
+    dependence_thresholds: tuple[float, ...] = (0.1, 0.3)
+    """
+    The coefficients above which two variables count as dependent that the grid search
+    tries.
+    """
+
+    minimum_rows: int = 200
+    """
+    The fewest rows whose variables are split by dependence rather than fully
+    factorized.
+    """
+
+    row_sample: RowSample = field(default_factory=lambda: RowSample(most_rows=10000))
+    """
+    The rows the coefficient and the clustering are computed on.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.MIXED_SUM_PRODUCT_NETWORK
+
+    def candidates(self, *, dataset: BenchmarkDataset) -> list[MixedSumProductNetwork]:
+        learners = a(MixedSumProductNetwork)(
+            variables=dataset.variables,
+            dependence_test=a(RandomizedDependenceTest)(
+                threshold=variable_from(self.dependence_thresholds),
+                row_sample=self.row_sample,
+            ),
+            clustering=RandomFeatureKMeans(row_sample=self.row_sample),
+            minimum_rows=self.minimum_rows,
+            seed_sequence=self.structure_seed_sequence,
+        )
+        return list(learners.evaluate(backend=EntityQueryLanguageGenerativeBackend()))
 
 
 # %% pruning and growing
@@ -1408,24 +1538,26 @@ class PruningAndGrowingFromHiddenChowLiuTree(
         )
 
 
-# %% Strudel
+# %% greedy structure searches
+
+GreedyStructureSearchType = TypeVar(
+    "GreedyStructureSearchType", bound=GreedyStructureSearch
+)
 
 
 @dataclass(kw_only=True)
-class StrudelByValidation(BenchmarkMethod):
+class GreedyStructureSearchByValidation(
+    Generic[GreedyStructureSearchType], SubClassSafeGeneric, BenchmarkMethod, ABC
+):
     """
-    One deterministic circuit learned by Strudel :cite:`dang2020strudel`, the circuit
-    after the split with the best validation log-likelihood.
+    One deterministic circuit learned by a greedy structure search, the circuit after
+    the operation with the best validation log-likelihood.
     """
 
-    search: Strudel = field(default_factory=Strudel)
+    search: GreedyStructureSearchType
     """
     The search, whose time limit the training context sets.
     """
-
-    @property
-    def name(self) -> LearningMethod:
-        return LearningMethod.STRUDEL
 
     def settings(self) -> list[ComputationSetting]:
         return [ComputationSetting.host()]
@@ -1445,6 +1577,45 @@ class StrudelByValidation(BenchmarkMethod):
             validation_data=dataset.encoded(frame=dataset.validation),
         )
         return LearnedCircuit(circuit=setting.placed(circuit=run.circuit), history=None)
+
+
+@dataclass(kw_only=True)
+class StrudelByValidation(GreedyStructureSearchByValidation[Strudel]):
+    """
+    One deterministic circuit learned by Strudel :cite:`dang2020strudel`, the circuit
+    after the split with the best validation log-likelihood.
+    """
+
+    search: Strudel = field(default_factory=Strudel)
+    """
+    The search, whose time limit the training context sets.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.STRUDEL
+
+
+@dataclass(kw_only=True)
+class LearnProbabilisticSententialDecisionDiagramByValidation(
+    GreedyStructureSearchByValidation[LearnProbabilisticSententialDecisionDiagram]
+):
+    """
+    One probabilistic sentential decision diagram learned by LearnPSDD
+    :cite:`liang2017learning`, the circuit after the operation with the best validation
+    log-likelihood.
+    """
+
+    search: LearnProbabilisticSententialDecisionDiagram = field(
+        default_factory=LearnProbabilisticSententialDecisionDiagram
+    )
+    """
+    The search, whose time limit the training context sets.
+    """
+
+    @property
+    def name(self) -> LearningMethod:
+        return LearningMethod.LEARN_PROBABILISTIC_SENTENTIAL_DECISION_DIAGRAM
 
 
 # %% cutset networks
@@ -2030,10 +2201,13 @@ class BenchmarkMethods:
             HiddenChowLiuTreeByExpectationMaximization(),
             LatentVariableDistillationByExpectationMaximization(),
             LearnSumProductNetworkByValidation(),
+            SoftLearnSumProductNetworkByValidation(),
+            MixedSumProductNetworkByValidation(),
             PruningAndGrowingFromHiddenChowLiuTree(),
             RegularizedHiddenChowLiuTree(),
             RandomTensorizedSumProductNetworkByProbabilisticDropout(),
             StrudelByValidation(),
+            LearnProbabilisticSententialDecisionDiagramByValidation(),
             CutsetNetworkByStoppedSplitting(),
             CutsetNetworkByReducedErrorPruning(),
             MixtureOfCutsetNetworksByExpectationMaximization(),

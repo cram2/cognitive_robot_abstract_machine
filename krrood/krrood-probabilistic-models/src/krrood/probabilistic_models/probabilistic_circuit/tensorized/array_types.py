@@ -1,5 +1,5 @@
 """
-Names for the kinds of arrays that the layers of a layered circuit pass around.
+Names for the kinds of arrays that layered circuits and their learning pass around.
 
 They tell the reader what an array holds and which shape it has. The values numeric
 queries take and return may be arrays of any backend; structure, and the values of the
@@ -271,6 +271,47 @@ One flag per variable of a circuit, shape (#variables of the circuit,).
 VariableIndices: TypeAlias = npt.NDArray[np.int64]
 """
 Indices of variables of a circuit.
+"""
+
+VariablePairValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per pair of some variables of a circuit, shape (#variables, #variables).
+"""
+
+VariablePairMask: TypeAlias = npt.NDArray[np.bool_]
+"""
+One boolean per pair of variables, shape (#variables, #variables).
+"""
+
+SampleLevels: TypeAlias = npt.NDArray[np.int64]
+"""
+The level of the value of every one of some variables in a set of samples, counted from
+zero per variable as a discretization of the samples gives them, shape (#samples,
+#variables).
+"""
+
+LevelPairValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per pair of levels of some variables, the levels of all the variables one
+after another along both axes, shape (#levels of all variables, #levels of all
+variables).
+"""
+
+SampleClusterValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per sample and cluster of a clustering of the samples, shape (#samples,
+#clusters).
+"""
+
+ClusterLevelValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per cluster of a clustering of samples and level of some variables, the levels
+of all the variables one after another, shape (#clusters, #levels of all variables).
+"""
+
+SampleFeatureValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per sample and feature computed from the samples, shape (#samples, #features).
 """
 
 EdgeMask: TypeAlias = npt.NDArray[np.bool_]

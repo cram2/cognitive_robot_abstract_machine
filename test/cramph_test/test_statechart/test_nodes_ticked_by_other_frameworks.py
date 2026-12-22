@@ -313,7 +313,7 @@ def test_a_node_choosing_its_child_another_framework_ticks_is_read_as_a_stand_in
 ):
     """
     The chosen children of a node another framework ticks are not restored on its stand-
-    in, which chooses nothing.
+    in, which chooses nothing, and the chosen child is ticked where its parent is.
     """
     read = read_statechart(
         statechart=statechart_with_a_perception_node_that_chose_its_child(),
@@ -321,7 +321,7 @@ def test_a_node_choosing_its_child_another_framework_ticks_is_read_as_a_stand_in
     )
     assert [type(node) for node in read.nodes] == [
         StructureCopyCompositeNode,
-        ConstTrueNode,
+        StructureCopyNode,
     ]
 
 
@@ -338,7 +338,7 @@ def test_a_node_choosing_its_child_joins_through_a_change_block_as_a_stand_in() 
         )
     assert [type(node) for node in receiver.nodes] == [
         StructureCopyCompositeNode,
-        ConstTrueNode,
+        StructureCopyNode,
     ]
 
 

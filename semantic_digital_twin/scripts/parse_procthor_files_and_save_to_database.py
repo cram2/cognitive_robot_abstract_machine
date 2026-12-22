@@ -14,7 +14,7 @@ import tqdm
 from sqlalchemy.orm import Session
 
 from krrood.symbol_graph.symbol_graph import SymbolGraph
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.utils import drop_database, create_engine
 from krrood.utils import recursive_subclasses
 from semantic_digital_twin.world import World
@@ -133,7 +133,7 @@ def parse_fbx_file_to_world_mapping_daos(fbx_file_path: str) -> list[WorldMappin
                     semantic_annotation=resolved(root=world.root)
                 )
 
-    return [to_dao(world) for world in worlds]
+    return [to_data_access_object(source_object=world) for world in worlds]
 
 
 def parse_procthor_files_and_save_to_database(
