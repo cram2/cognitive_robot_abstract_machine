@@ -21,9 +21,11 @@ from krrood.patterns.dataclass_deep_copy import DataclassDeepcopyMixin
 from krrood.probabilistic_models.distributions.truncated_multivariate_gaussian import (
     TruncatedMultivariateGaussianDistribution,
 )
-from krrood.probabilistic_models.exceptions import (
+from krrood.probabilistic_models.distributions.exceptions import (
     EventIsNotABoxError,
     ProbabilisticCircuitRequiredError,
+)
+from krrood.probabilistic_models.exceptions import (
     ShapeMismatchError,
     VariableNotInDistributionError,
 )

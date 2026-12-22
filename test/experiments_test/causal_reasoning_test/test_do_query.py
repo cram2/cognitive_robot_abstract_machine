@@ -95,9 +95,9 @@ def test_the_atom_count_is_how_many_atoms_the_molecule_holds(
     molecule's own atom list.
     """
     for molecule in molecules:
-        assert MutagenesisMoleculeAggregations(role_taker=molecule).atom_count() == len(
-            molecule.atoms
-        )
+        assert MutagenesisMoleculeAggregations(
+            associated_object=molecule
+        ).atom_count() == len(molecule.atoms)
 
 
 # %% how a question describes itself
@@ -168,7 +168,9 @@ def test_one_region_per_value_the_molecules_take(
     off the same statistic the circuit was fitted on.
     """
     taken = {
-        MutagenesisMoleculeAggregations(role_taker=molecule).branching_atom_count()
+        MutagenesisMoleculeAggregations(
+            associated_object=molecule
+        ).branching_atom_count()
         for molecule in molecules
     }
 

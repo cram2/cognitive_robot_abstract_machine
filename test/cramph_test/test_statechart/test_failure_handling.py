@@ -13,7 +13,8 @@ import pytest
 import krrood.symbolic_math.symbolic_math as sm
 from cramph.compiler import RecompileCallback
 from cramph.composites import ControlStructureNode, Sequence
-from cramph.data_types import LifeCycleValue, ObservationStateValue
+from cramph.context import StatechartContext
+from cramph.data_types import Framework, LifeCycleValue, ObservationStateValue
 from cramph.exceptions import (
     ChildCannotFailError,
     ChildTransitionAlreadyWiredError,
@@ -42,6 +43,14 @@ from cramph.nodes_for_testing import (
     NodeSucceedingOnObservingTrue,
 )
 from cramph.statechart import Statechart
+from semantic_digital_twin.world import World
+
+from .test_statechart_stream import (
+    copy_from_document,
+    deliver,
+    synchronizer_of,
+    unstarted_ticked_synchronizer,
+)
 
 # %% mimics
 
@@ -699,3 +708,37 @@ def test_an_inserted_step_failing_fails_the_compiled_sequence(
 
     assert inserted.life_cycle_state == LifeCycleValue.FAILED
     assert sequence.life_cycle_state == LifeCycleValue.FAILED
+
+
+# %% a copy following a plan that recovers
+
+
+def test_a_copy_following_the_plan_holds_the_step_a_strategy_inserted(
+    empty_world: World,
+) -> None:
+    """
+    The strategy runs where the plan is ticked, such as on Giskard, and the copy of the
+    process the plan came from follows the change.
+    """
+    context = StatechartContext(world=empty_world, framework=Framework.GISKARDPY)
+    handled = HandledOnFailure(
+        name="handled",
+        handled_node=NodeFailingItsFirstRuns(failing_runs=1),
+        failure_handling_strategy=StrategyInsertingBeforeTheFailedStep(
+            inserted_step=_node_arriving_at_once("inserted")
+        ),
+    )
+    statechart = Statechart(context=context)
+    statechart.add_node(node=Sequence(name="plan", nodes=[handled]))
+    follower = synchronizer_of(
+        statechart=copy_from_document(statechart=statechart), node_name="client"
+    )
+    publisher = unstarted_ticked_synchronizer(node_name="giskard")
+    executor = StatechartExecutor(context=context, extensions=[publisher])
+    executor.compile(statechart=statechart)
+
+    _tick_times(executor, 2)
+    deliver(publisher=publisher, receiver=follower)
+
+    [plan] = [node for node in follower.statechart.nodes if node.name == "plan"]
+    assert [step.name for step in plan.nodes] == ["inserted", "handled"]

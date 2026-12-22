@@ -46,6 +46,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.exceptions imp
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.base import (
     Layer,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
+    EdgeMatrix,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.base import (
     UnivariateInputLayer,
 )
@@ -55,6 +58,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.pr
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
     QueryCache,
+    QueryCacheKey,
     memoized,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
@@ -191,19 +195,76 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
         )
         return self.namespace.where(found, positions, -1)
 
+    def table_columns_of_variables(self, *, events: SampleArray) -> LeafStateIndices:
+        """
+        :param events: The events with shape (#events, #variables of the circuit).
+        :return: The column of the :attr:`table` that the value of every distinct
+            variable of the nodes reads, shape (#events, #distinct variables).
+        """
+        values = self.values_of_variables(events=events)
+        indices = self.state_indices_of(values=values)
+        floats = self.float_column(values=values)
+        if indices.ndim == 1:
+            floats = floats[:, 0]
+        columns = self.namespace.where(
+            self.namespace.isnan(floats),
+            self.table.unknown_value_column,
+            self.namespace.where(indices >= 0, indices, self.table.no_state_column),
+        )
+        return self.namespace.reshape(
+            columns, (-1, len(self.node_variable_groups.variables))
+        )
+
+    def log_likelihood_of_products(
+        self, *, products: EdgeMatrix, events: SampleArray, cache: QueryCache
+    ) -> SampleNodeValues | None:
+        """
+        :meth:`Layer.log_likelihood_of_products` as one matrix product of indicators of
+        the columns of the table that the values read, unless the table does not hold
+        every log-probability as one array or the pass reads or changes the log-
+        likelihoods of the nodes.
+        """
+        key = QueryCacheKey.from_query(
+            query=type(self).log_likelihood_of_nodes, layer=self
+        )
+        if cache.reads_known_rows or cache.changes_result(key=key):
+            return None
+        log_probabilities = self.table.log_probabilities_of_all_columns()
+        if log_probabilities is None:
+            return None
+        products_of_columns = products.products_of_table_columns(
+            node_positions=self.node_variable_groups.node_positions,
+            number_of_columns=log_probabilities.shape[1],
+        )
+        if products_of_columns is None:
+            return None
+        return products_of_columns.log_likelihoods(
+            columns=self.table_columns_of_variables(events=events),
+            log_probabilities=log_probabilities,
+        )
+
     @memoized
     def log_likelihood_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
-        column = self.column_of(events=events)
-        log_likelihoods = self.table.log_probabilities_of_states(
-            indices=self.state_indices_of(values=column)
-        )
-        unknown = self.namespace.isnan(self.float_column(values=column))
-        cache.record_known_rows(layer=self, known=~unknown)
-        return self.namespace.where(
-            unknown, self.namespace.zeros_like(log_likelihoods), log_likelihoods
-        )
+        """
+        :meth:`Layer.log_likelihood_of_nodes`, which looks every value up once per
+        variable rather than once per node.
+        """
+        groups = self.node_variable_groups
+        columns = self.table_columns_of_variables(events=events)
+        if cache.reads_known_rows:
+            cache.record_known_rows(
+                layer=self,
+                known=self.values_of_nodes(
+                    values=columns != self.table.unknown_value_column
+                ),
+            )
+        if groups.nodes_per_variable is None:
+            return self.table.log_probabilities_of_columns(
+                columns=self.values_of_nodes(values=columns)
+            )
+        return self.table.log_probabilities_of_groups(columns=columns)
 
     @memoized
     def cumulative_distribution_of_nodes(

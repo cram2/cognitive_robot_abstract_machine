@@ -1,3 +1,8 @@
+"""
+Planning the verbalization of an inference rule: what its antecedent and its
+consequent state.
+"""
+
 from __future__ import annotations
 
 import operator
@@ -9,10 +14,6 @@ from enum import Enum, auto
 from krrood.entity_query_language.core.base_expressions import SymbolicExpression
 from krrood.entity_query_language.core.variable import InstantiatedVariable, Variable
 from krrood.entity_query_language.operators.comparator import Comparator
-from krrood.entity_query_language.operators.core_logical_operators import (
-    AND,
-    flatten_operands,
-)
 from krrood.entity_query_language.query.query import Entity
 from krrood.entity_query_language.verbalization import morphology
 from krrood.entity_query_language.core.expression_structure import chain_root
@@ -366,7 +367,7 @@ class InferencePlanner(Planner[Entity, RuleStructure]):
         0
         """
         where = self.node._where_expression_
-        return flatten_operands(where.condition, AND) if where is not None else []
+        return where.conjuncts if where is not None else []
 
     def _attribute_conditions(
         self,
@@ -457,7 +458,7 @@ class InferencePlanner(Planner[Entity, RuleStructure]):
             type_name = FallbackNouns.ENTITY.name_of(node=selected)
             conditions: list[SymbolicExpression] = []
             if root._where_expression_ is not None:
-                conditions = flatten_operands(root._where_expression_.condition, AND)
+                conditions = root._where_expression_.conjuncts
             return type_name, conditions
         if isinstance(root, Variable):
             return FallbackNouns.VARIABLE.name_of(node=root), []

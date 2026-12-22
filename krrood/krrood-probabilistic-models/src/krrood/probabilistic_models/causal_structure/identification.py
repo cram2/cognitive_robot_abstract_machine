@@ -31,10 +31,10 @@ from krrood.probabilistic_models.causal_structure.exceptions import (
     NoAdjustmentCriterionForGraph,
 )
 from krrood.probabilistic_models.causal_structure.graph import (
-    CausalGraph,
     EdgeMarkedGraph,
     GraphEdge,
     GraphNode,
+    GraphWithMembers,
     MarkedGraphType,
     MemberGraph,
 )
@@ -290,7 +290,12 @@ class UnidentifiedReason(StrEnum):
     NO_MEMBER_GRAPH = "no_member_graph"
     """
     No directed acyclic graph fits the graph: its undirected edges cannot be oriented
-    without a cycle or a collider it does not have.
+    without a cycle or a collider it does not have, or its directed edges form one.
+    """
+
+    TOO_MANY_MEMBER_GRAPHS = "too_many_member_graphs"
+    """
+    The graph stands for more directed acyclic graphs than are checked.
     """
 
     NOT_AMENABLE = "not_amenable"
@@ -451,9 +456,10 @@ class AdjustmentCriterion(Generic[MarkedGraphType], SubClassSafeGeneric, ABC):
 
 
 @dataclass(kw_only=True)
-class MemberGraphAdjustmentCriterion(AdjustmentCriterion[CausalGraph]):
+class MemberGraphAdjustmentCriterion(AdjustmentCriterion[GraphWithMembers]):
     """
-    The adjustment criterion in every directed acyclic graph a causal graph stands for.
+    The adjustment criterion in every directed acyclic graph a graph stands for, hidden
+    common causes included :cite:p:`shpitser2010validity`.
     """
 
     @cached_property
@@ -468,6 +474,8 @@ class MemberGraphAdjustmentCriterion(AdjustmentCriterion[CausalGraph]):
 
     @property
     def precondition_failure(self) -> UnidentifiedEffect | None:
+        if self.graph.has_too_many_member_graphs:
+            return UnidentifiedEffect(reason=UnidentifiedReason.TOO_MANY_MEMBER_GRAPHS)
         if not self.graph.has_member_graphs:
             return UnidentifiedEffect(reason=UnidentifiedReason.NO_MEMBER_GRAPH)
         return None
@@ -488,7 +496,8 @@ class MemberGraphAdjustmentCriterion(AdjustmentCriterion[CausalGraph]):
     ) -> Identification:
         """
         :return: One candidate per distinct parent set of the cause if the member
-            graphs disagree on it, else a refusal.
+            graphs disagree on it, else a refusal; also a refusal if a parent set holds
+            a node not eligible, such as a hidden common cause.
         """
         parent_sets = {
             frozenset(check.member_graph.predecessors(node=self.cause))
@@ -498,13 +507,10 @@ class MemberGraphAdjustmentCriterion(AdjustmentCriterion[CausalGraph]):
             return UnidentifiedEffect(
                 reason=UnidentifiedReason.NO_VALID_SET_AMONG_ELIGIBLE
             )
-        candidates = sorted(
-            AdjustmentSet(nodes=parents)
-            for parents in parent_sets
-            if self.effect not in parents
-        )
-        if not all(candidate.nodes <= eligible for candidate in candidates):
+        adjustable = [parents for parents in parent_sets if self.effect not in parents]
+        if not all(parents <= eligible for parents in adjustable):
             return UnidentifiedEffect(reason=UnidentifiedReason.PARENT_SET_NOT_ELIGIBLE)
+        candidates = sorted(AdjustmentSet(nodes=parents) for parents in adjustable)
         return PartiallyIdentifiedEffect(
             parent_sets=candidates,
             includes_member_without_causal_path=any(

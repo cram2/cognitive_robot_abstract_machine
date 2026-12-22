@@ -8,7 +8,11 @@ import numpy as np
 import pytest
 
 from krrood.entity_query_language.factories import a, an
-from krrood.parametrization.parameterizer import UnderspecifiedParameters
+from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
+from krrood.parametrization.parameterizer import (
+    RandomVariableGeneration,
+    UnderspecifiedParameters,
+)
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Cup, Pot
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.world_entity import Body
@@ -36,7 +40,12 @@ def test_underspecified_query_has_exactly_one_mass_variable():
     would catch the change first.
     """
     query = a(Cup)(root=a(Body)(inertial=an(Inertial)(mass=...)))
-    parameters = UnderspecifiedParameters(statement=query)
+    parameters = UnderspecifiedParameters(
+        statement=query,
+        field_generation=RandomVariableGeneration(
+            unstated_field_treatment=UnstatedFieldTreatment.KEEP_DEFAULTS
+        ),
+    )
     assert len(parameters.variables) == 1
 
 
