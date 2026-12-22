@@ -104,8 +104,10 @@ executor = KinematicallySimulatedPlanExecutor(
   never cut off for taking many ticks, only once it exceeds the simulated time limit.
 - {class}`~coraplex.plans.executors.PhysicallySimulatedPlanExecutor`: as the kinematically simulated one, but the physics advances one
   control period after every tick, and the robot is given time to come to a standstill once the plan ended.
-- {class}`~coraplex.plans.executors.RealRobotPlanExecutor`: the chart is sent to giskard via the `GiskardClientExecutor`, which
-  grounds underspecified actions while giskard runs it.
+- {class}`~coraplex.plans.executors.RealRobotPlanExecutor`: the chart is handed over to giskard, and both run it as
+  peers: giskard ticks the motion nodes, this executor ticks the nodes of coraplex, grounding underspecified actions
+  against the world as it is when they are reached, and each applies the other's states from the statechart topic. A
+  peer that stops announcing the chart ends the run on the other, and a run that ends early cancels giskard's goal.
 - {meth}`~coraplex.plans.executors.PlanExecutor.prepare` builds the chart without compiling or running it, for
   inspecting a plan as it would run.
 
@@ -140,7 +142,8 @@ action is expanded, and that applies only to its robot type. Every executor appl
 - {class}`~coraplex.robot_plans.robot_specific_plan_transformations.DriveWithTheDifferentialDrive` drives the base of
   every robot on a differential drive with a
   {class}`~giskardpy.motion_statechart.tasks.drive_tasks.DifferentialDriveBaseGoal`, which arrives within the
-  {attr}`~coraplex.robot_plans.actions.core.navigation.DrivesBase.threshold` of the action.
+  {attr}`~coraplex.robot_plans.actions.core.navigation.DrivesBase.position_threshold` and
+  {attr}`~coraplex.robot_plans.actions.core.navigation.DrivesBase.orientation_threshold` of the action.
 - {class}`~coraplex.robot_plans.robot_specific_plan_transformations.MoveStretchToolCenterPointInAStraightLine` moves
   the tool center point of a Stretch to each of its targets along a straight line.
 - {class}`~coraplex.robot_plans.robot_specific_plan_transformations.KeepStretchFromTurningWhileMovingItsTool` holds the

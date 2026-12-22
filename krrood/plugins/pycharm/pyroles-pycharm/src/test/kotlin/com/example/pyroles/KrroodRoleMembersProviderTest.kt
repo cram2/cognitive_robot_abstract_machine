@@ -20,7 +20,7 @@ class KrroodRoleMembersProviderTest : BasePlatformTestCase() {
      * Adds a faithful-but-minimal `krrood.patterns.role` package. Only PSI / type resolution
      * matters to the provider, so the runtime machinery (SymbolGraph, delegation bodies) is
      * omitted; what is reproduced is the qualified name, the `Symbol, Generic[T], SubClassSafeGeneric`
-     * bases, the `__getattr__` delegation signal, and the inherited keyword-only `role_taker`
+     * bases, the `__getattr__` delegation signal, and the inherited keyword-only `associated_object`
      * field that every role takes its taker through.
      */
     private fun addKrroodRoleModule() {
@@ -44,7 +44,7 @@ class KrroodRoleMembersProviderTest : BasePlatformTestCase() {
 
             @dataclass(eq=False)
             class Role(Symbol, Generic[T], SubClassSafeGeneric):
-                role_taker: T = field(kw_only=True)
+                associated_object: T = field(kw_only=True)
                 def __getattr__(self, item: str) -> Any: ...
             """.trimIndent(),
         )

@@ -20,6 +20,7 @@ from semantic_digital_twin.spatial_computations.exceptions import (
     InvalidRadiusLimits,
     InvalidSphereCount,
     InvalidSurfacePointCount,
+    MeshPartsOverlap,
     ShapeEnclosesNoVolume,
 )
 from semantic_digital_twin.spatial_computations.sphere_approximation import (
@@ -70,7 +71,7 @@ def qualities(
         focus: SphereApproximationQuality.from_sphere_set(
             mesh=flat_box.mesh,
             sphere_set=SphereApproximation(
-                shape=flat_box, sphere_count=8, loss_weights=focus.value
+                shape=flat_box, sphere_count=8, loss_weights=focus
             ).compute_sphere_set(),
         )
         for focus in SphereApproximationFocus
@@ -154,7 +155,7 @@ def test_smoothed_loss_approaches_the_exact_loss(
     """
     As the smoothing shrinks, the smoothed loss tends to the loss with its kinks kept.
     """
-    weights = SphereApproximationFocus.BALANCED.value
+    weights = SphereApproximationFocus.BALANCED
     exact, _ = SphereApproximationLoss(
         samples=single_point_samples, weights=weights, sphere_count=2
     ).evaluate(values=two_spheres.to_flat_array())
@@ -302,6 +303,17 @@ def test_loss_weights_are_blended_by_their_ratio(
     )
 
 
+def test_presets_blend_into_plain_loss_weights() -> None:
+    """
+    A preset is a set of loss weights itself, and blending it gives plain weights.
+    """
+    blended = SphereApproximationFocus.VOLUME.blend(
+        other=SphereApproximationFocus.SURFACE, other_share=0.0
+    )
+    assert type(blended) is SphereApproximationLossWeights
+    assert blended == SphereApproximationFocus.VOLUME
+
+
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_surface_focus_keeps_spheres_inside_a_thin_mesh(
     dumbbell: Mesh, seed: int
@@ -313,7 +325,7 @@ def test_surface_focus_keeps_spheres_inside_a_thin_mesh(
     approximation = SphereApproximation(
         shape=dumbbell,
         sphere_count=8,
-        loss_weights=SphereApproximationFocus.SURFACE.value,
+        loss_weights=SphereApproximationFocus.SURFACE,
         seed=seed,
     )
     quality = SphereApproximationQuality.from_sphere_set(
@@ -322,27 +334,69 @@ def test_surface_focus_keeps_spheres_inside_a_thin_mesh(
     assert quality.outside_volume_ratio < 0.02
 
 
+# %% Mesh size
+def test_a_larger_mesh_is_covered_as_well(flat_box: Box) -> None:
+    """
+    The same weights cover a mesh ten times as large as much, and let the spheres reach
+    out of it as far, relative to its volume.
+    """
+    larger_box = Box(
+        scale=Scale(
+            x=flat_box.scale.x * 10, y=flat_box.scale.y * 10, z=flat_box.scale.z * 10
+        )
+    )
+    original, larger = (
+        SphereApproximationQuality.from_sphere_set(
+            mesh=box.mesh,
+            sphere_set=SphereApproximation(
+                shape=box, sphere_count=8
+            ).compute_sphere_set(),
+        )
+        for box in (flat_box, larger_box)
+    )
+    assert larger.inside_volume_ratio == pytest.approx(
+        original.inside_volume_ratio, abs=0.01
+    )
+    assert larger.outside_volume_ratio == pytest.approx(
+        original.outside_volume_ratio, abs=0.01
+    )
+
+
 # %% Placement in the shape's frame
-def test_spheres_are_placed_relative_to_the_shape_origin() -> None:
+def test_spheres_move_and_turn_with_the_shape_origin() -> None:
     """
-    The spheres of a shape with an offset origin are the spheres in its own frame, moved
-    by that offset.
+    The spheres of a shape with a moved and turned origin are the spheres of the same
+    shape at the identity, moved and turned by that origin.
     """
-    offset = np.array([1.0, -2.0, 0.5])
-    shape = Box(
-        scale=Scale(x=0.2, y=0.1, z=0.1),
-        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x=offset[0], y=offset[1], z=offset[2]
-        ),
+    scale = Scale(x=0.2, y=0.1, z=0.1)
+    origin = HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+        x=1.0, y=-2.0, z=0.5, roll=0.3, pitch=-0.2, yaw=1.1
     )
-    approximation = SphereApproximation(shape=shape, sphere_count=4)
-    sphere_set = approximation.compute_sphere_set()
-    spheres = sphere_set.to_spheres(origin=shape.origin)
+    spheres = SphereApproximation(
+        shape=Box(scale=scale, origin=origin), sphere_count=4
+    ).compute_spheres()
+    spheres_at_identity = SphereApproximation(
+        shape=Box(scale=scale), sphere_count=4
+    ).compute_spheres()
     np.testing.assert_allclose(
-        [sphere.origin.to_np()[:3, 3] for sphere in spheres],
-        sphere_set.centers + offset,
+        [sphere.origin.to_np() for sphere in spheres],
+        [origin.to_np() @ sphere.origin.to_np() for sphere in spheres_at_identity],
     )
-    assert [sphere.radius for sphere in spheres] == sphere_set.radii.tolist()
+    assert [sphere.radius for sphere in spheres] == [
+        sphere.radius for sphere in spheres_at_identity
+    ]
+
+
+# %% Reproducibility
+def test_repeated_fits_give_the_same_spheres(flat_box: Box) -> None:
+    """
+    Fitting the same approximation twice draws the same random numbers both times.
+    """
+    approximation = SphereApproximation(shape=flat_box, sphere_count=4)
+    first_fit = approximation.compute_sphere_set()
+    second_fit = approximation.compute_sphere_set()
+    np.testing.assert_array_equal(first_fit.centers, second_fit.centers)
+    np.testing.assert_array_equal(first_fit.radii, second_fit.radii)
 
 
 # %% Moving misplaced spheres
@@ -555,3 +609,55 @@ def test_fit_without_surface_points_is_rejected(flat_box: Box) -> None:
     """
     with pytest.raises(InvalidSurfacePointCount):
         SphereApproximation(shape=flat_box, sphere_count=1, surface_point_count=0)
+
+
+# %% Meshes made of several closed parts
+def test_mesh_of_overlapping_parts_is_rejected() -> None:
+    """
+    Two crossing bars, each closed on its own, overlap where they cross; the mesh
+    reports that overlap as outside and counts its volume twice.
+    """
+    crossing_bars = Mesh.from_trimesh(
+        mesh=trimesh.util.concatenate(
+            [
+                trimesh.creation.box(extents=[0.3, 0.05, 0.05]),
+                trimesh.creation.box(extents=[0.05, 0.3, 0.05]),
+            ]
+        )
+    )
+    with pytest.raises(MeshPartsOverlap):
+        SphereApproximation(shape=crossing_bars, sphere_count=4)
+
+
+def test_mesh_of_separate_parts_has_no_part_overlap() -> None:
+    """
+    Two boxes apart from each other share no volume.
+    """
+    separate_boxes = Mesh.from_trimesh(
+        mesh=trimesh.util.concatenate(
+            [
+                trimesh.creation.box(extents=[0.1, 0.1, 0.1]),
+                trimesh.creation.box(extents=[0.1, 0.1, 0.1]).apply_translation(
+                    [0.3, 0.0, 0.0]
+                ),
+            ]
+        )
+    )
+    approximation = SphereApproximation(shape=separate_boxes, sphere_count=4)
+    assert approximation.part_overlap_volume == pytest.approx(0.0, abs=1e-12)
+
+
+def test_mesh_with_a_cavity_has_no_part_overlap() -> None:
+    """
+    The inward-facing surface of a cavity bounds no material of its own, so it does not
+    overlap the box around it.
+    """
+    cavity = trimesh.creation.box(extents=[0.1, 0.1, 0.1])
+    cavity.invert()
+    hollow_box = Mesh.from_trimesh(
+        mesh=trimesh.util.concatenate(
+            [trimesh.creation.box(extents=[0.3, 0.3, 0.3]), cavity]
+        )
+    )
+    approximation = SphereApproximation(shape=hollow_box, sphere_count=4)
+    assert approximation.part_overlap_volume == 0.0

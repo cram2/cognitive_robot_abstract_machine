@@ -9,8 +9,7 @@ from datetime import timedelta
 
 import numpy as np
 import pytest
-from krrood.random_events.set import Set
-from krrood.random_events.variable import Continuous, Integer, Symbolic
+from krrood.random_events.variable import Continuous, Integer
 from scipy.special import logsumexp
 from sortedcontainers import SortedSet
 
@@ -20,6 +19,7 @@ from krrood.probabilistic_models.adapters.circuit_representations import (
 from krrood.probabilistic_models.learning.structure.exceptions import (
     NoRowsToFitError,
     UnsupportedStructureVariableError,
+    ValueOutsideDomainError,
 )
 from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
     ChowLiuTree,
@@ -27,15 +27,14 @@ from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_
 from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
 )
-from krrood.probabilistic_models.learning.structure.strudel.exceptions import (
-    ValueOutsideDomainError,
-)
-from krrood.probabilistic_models.learning.structure.strudel.strudel import (
+from krrood.probabilistic_models.learning.structure.structured_deterministic_circuit import (
     DistinctStates,
-    IntervalStates,
-    Strudel,
     StructuredDeterministicCircuit,
     SumEdge,
+)
+from krrood.probabilistic_models.learning.structure.strudel.strudel import Strudel
+from krrood.probabilistic_models.learning.structure.variable_states import (
+    IntervalStates,
     SymbolicStates,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
@@ -543,31 +542,6 @@ def test_learning_without_validation_rows_is_refused(strudel, bits):
 
 
 # %% continuous variables
-
-
-@pytest.fixture
-def mixed_rows() -> np.ndarray:
-    """
-    Rows of a continuous variable whose half depends on a bit, and of the bit.
-    """
-    generator = np.random.default_rng(0)
-    bit = generator.integers(0, 2, 1000)
-    flipped = np.where(generator.random(1000) < 0.1, 1 - bit, bit)
-    continuous = generator.random(1000) + flipped
-    return np.stack([continuous, bit], axis=1)
-
-
-@pytest.fixture
-def mixed_variables() -> SortedSet:
-    """
-    A continuous variable and a bit, in that order.
-    """
-    return SortedSet(
-        [
-            Continuous(name="a"),
-            Symbolic(name="b", domain=Set.from_iterable(iterable=["0", "1"])),
-        ]
-    )
 
 
 def test_intervals_lie_between_the_quantiles_of_the_training_values():

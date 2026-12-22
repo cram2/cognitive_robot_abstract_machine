@@ -47,15 +47,16 @@ from semantic_digital_twin.collision_checking.collision_sphere_fitting import (
 from semantic_digital_twin.testing import StateChangeCounter
 from semantic_digital_twin.spatial_computations.raytracer import RayTracer
 from semantic_digital_twin.spatial_computations.sphere_approximation import (
-    LossTerm,
+    SphereApproximationLossTerm,
     MeshSamples,
-    NearestSphere,
+    NearestSphereDistances,
     SphereApproximation,
+    SphereApproximationFocus,
     SphereApproximationLoss,
     SphereApproximationLossWeights,
     SphereApproximationQuality,
     SphereSet,
-    ValuesAndSlopes,
+    ResidualPenalty,
 )
 from semantic_digital_twin.world import (
     ResetStateContextManager,
@@ -75,17 +76,16 @@ ignore_classes = {
     ForwardKinematicsManager,
     RayTracer,
     MeshFileStorage,
-    # The steps and results of fitting spheres to a mesh; a world stores the Sphere
-    # shapes the fit produces, not the fit.
-    LossTerm,
+    SphereApproximationLossTerm,
     MeshSamples,
-    NearestSphere,
+    NearestSphereDistances,
     SphereApproximation,
+    SphereApproximationFocus,
     SphereApproximationLoss,
     SphereApproximationLossWeights,
     SphereApproximationQuality,
     SphereSet,
-    ValuesAndSlopes,
+    ResidualPenalty,
     BodySphereFitter,
     BodySphereHistory,
     SphereEditor,
