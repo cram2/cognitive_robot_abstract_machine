@@ -48,6 +48,7 @@ from semantic_digital_twin.world_description.geometry import Cylinder
 from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
+from ..dataset.fake_perception import PerceivePose, RelayPerceivedPose
 from ..plan_running import robot_extensions, run_plan
 
 # %% a kitchen with a bowl and a cup in a drawer
@@ -345,6 +346,35 @@ def test_bowl_and_cup_picked_up_as_statements_are_moved_onto_the_kitchen_island(
     )
 
     assert_bowl_and_cup_stand_on_the_kitchen_island(kitchen)
+
+
+def test_poses_perceived_during_the_transport_reach_the_nodes_reading_them(
+    kitchen_with_filled_drawer: KitchenWithFilledDrawer,
+) -> None:
+    """
+    Both objects are perceived on every tick of the transport, and the nodes the poses
+    are passed on to end up knowing where the objects were set down.
+    """
+    kitchen = kitchen_with_filled_drawer
+    perceptions = [
+        PerceivePose(perceived_body=graspable.root)
+        for graspable in (kitchen.bowl, kitchen.cup)
+    ]
+    relays = [RelayPerceivedPose(perception=perception) for perception in perceptions]
+    transport = transport_plan(kitchen, pick_ups=pick_ups_from_above(kitchen))
+
+    run_plan(
+        Sequence(nodes=[Parallel(nodes=[transport, *perceptions, *relays])]),
+        kitchen.context_extensions,
+        collision_avoidance=True,
+    )
+
+    assert_bowl_and_cup_stand_on_the_kitchen_island(kitchen)
+    for relay in relays:
+        np.testing.assert_allclose(
+            relay.last_observation_data.world_T_body.to_np(),
+            relay.perception.perceived_body.global_pose.to_np(),
+        )
 
 
 def test_the_drawer_stays_open_while_its_contents_are_carried_away(
