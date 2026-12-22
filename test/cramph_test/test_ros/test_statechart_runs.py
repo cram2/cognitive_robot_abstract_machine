@@ -27,7 +27,7 @@ from cramph.ros.statechart_topic import (
     StatechartTopicName,
     TickedStatechartSynchronizerOnTopic,
 )
-from cramph.statechart_run import StatechartRunInitiator
+from cramph.statechart_run import StatechartRunEnd, StatechartRunInitiator
 from krrood_synchronization.messages import Sender
 from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
 from semantic_digital_twin.world import World
@@ -36,6 +36,8 @@ from ..dataset.statechart_run_mimics import (
     PresenceNamingDepartedPeers,
     TickingParticipantOfAnotherProcess,
 )
+from ...krrood_synchronization_test.test_topic_synchronizer import wait_until
+from .test_statechart_presence import BusyDefaultCallbackGroup
 from ..test_statechart.test_statechart_run import compile_steps
 
 # %% the processes of three frameworks on the topics
@@ -222,6 +224,46 @@ def test_three_frameworks_run_a_statechart_together_over_the_topics(
         for node in statechart.nodes
         if node.name in ("perception step", "segmentation step", "plan step")
     ] == [LifeCycleValue.SUCCEEDED] * 3
+
+
+# %% messages while the node is busy
+
+
+@pytest.fixture
+def busy_node(rclpy_node: Node) -> Iterator[Node]:
+    """
+    :return: The node of the test, whose default callback group is occupied.
+    """
+    busy = BusyDefaultCallbackGroup(node=rclpy_node)
+    assert wait_until(condition=busy.started.is_set)
+    yield rclpy_node
+    busy.release()
+
+
+def test_the_end_of_a_run_arrives_while_the_node_is_busy(busy_node: Node) -> None:
+    """
+    A peer stops announcing itself once its run ended, so the message saying so must not
+    wait behind the world updates the node applies.
+    """
+    topics = TopicsOfATest(node=busy_node)
+    plan = topics.start_process(framework=Framework.CORAPLEX, process_id=1)
+    peer = topics.start_process(framework=Framework.GISKARDPY, process_id=2)
+    statechart_id = uuid4()
+    mailbox = plan.run_topic.follow_run(
+        statechart_id=statechart_id, receiver=plan.sender
+    )
+    assert wait_until(
+        condition=lambda: peer.run_topic.publisher.get_subscription_count() == 2
+    )
+
+    peer.run_topic.send(
+        message=StatechartRunEnd(
+            statechart_id=statechart_id, sender=peer.sender, published_positions=[]
+        )
+    )
+
+    assert wait_until(condition=lambda: mailbox.ended_peers() == [peer.sender])
+    topics.close()
 
 
 # %% one namespace per robot

@@ -9,18 +9,17 @@ import json
 import time
 from dataclasses import dataclass, field
 from datetime import timedelta
-from threading import Lock, Thread
+from threading import Lock
 from uuid import UUID
 
-import rclpy
 import std_msgs.msg
-from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.publisher import Publisher
 from rclpy.subscription import Subscription
 from rclpy.timer import Timer
 from typing_extensions import Callable
 
+from cramph.ros.separately_spun_node import SeparatelySpunNode
 from cramph.ros.statechart_topic import StatechartTopicName
 from cramph.statechart_run import PeerPresence
 from krrood.adapters.json_serializer import from_json, to_json
@@ -31,64 +30,16 @@ from krrood_synchronization.messages import Sender
 
 
 @dataclass(kw_only=True)
-class HeartbeatNode:
+class HeartbeatNode(SeparatelySpunNode):
     """
-    A node that carries nothing but announcements and is spun by a thread of its own.
-
-    Announcements must keep flowing while the node they speak for is busy: its executor
-    can be out of free threads for seconds, and an announcement that waits behind its
-    other callbacks makes a present peer look gone.
+    A node that carries nothing but announcements: one that waited behind other
+    callbacks would make a present peer look gone.
     """
 
-    owner: Node
+    name_suffix: str = "heartbeat"
     """
-    The node the announcements speak for.
+    Marks the node as the one carrying the announcements.
     """
-
-    node: Node = field(init=False)
-    """
-    The node the announcements are sent and received on.
-    """
-
-    executor: SingleThreadedExecutor = field(init=False)
-    """
-    Executor that serves nothing but :attr:`node`.
-    """
-
-    thread: Thread = field(init=False)
-    """
-    Thread that spins :attr:`executor`.
-    """
-
-    def __post_init__(self) -> None:
-        """
-        Create :attr:`node` beside :attr:`owner` and start spinning it on
-        :attr:`thread`.
-        """
-        self.node = rclpy.create_node(
-            f"{self.owner.get_name()}_heartbeat",
-            context=self.owner.context,
-            namespace=self.owner.get_namespace(),
-            start_parameter_services=False,
-        )
-        self.executor = SingleThreadedExecutor(context=self.owner.context)
-        self.executor.add_node(self.node)
-        self.thread = Thread(
-            target=self.executor.spin,
-            daemon=True,
-            name=f"{self.node.get_name()} spin",
-        )
-        self.thread.start()
-
-    def stop(self) -> None:
-        """
-        Stop the thread and destroy the node with everything created on it.
-
-        Does nothing if already stopped.
-        """
-        self.executor.shutdown()
-        self.thread.join()
-        self.node.destroy_node()
 
 
 # %% what a peer announces

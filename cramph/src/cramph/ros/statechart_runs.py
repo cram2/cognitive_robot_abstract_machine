@@ -14,6 +14,7 @@ from rclpy.publisher import Publisher
 from rclpy.subscription import Subscription
 from typing_extensions import Self
 
+from cramph.ros.separately_spun_node import SeparatelySpunNode
 from cramph.ros.statechart_fetching import StatechartFetchServer
 from cramph.ros.statechart_presence import StatechartPresence
 from cramph.ros.statechart_topic import (
@@ -40,7 +41,7 @@ class StatechartRunTopic(StatechartRunChannel):
 
     node: Node
     """
-    The node the topic is published and subscribed on.
+    The node of the process, which names the namespace of the topic.
     """
 
     topic_name: str = StatechartTopicName.RUNS
@@ -51,6 +52,12 @@ class StatechartRunTopic(StatechartRunChannel):
     queue_size: int = 100
     """
     How many messages the topic keeps for a subscriber that has not taken them yet.
+    """
+
+    message_node: SeparatelySpunNode = field(init=False)
+    """
+    Sends and receives the messages, so none waits while :attr:`node` is busy: the end
+    of a run that arrives late makes its peer look gone.
     """
 
     publisher: Publisher | None = field(init=False, default=None)
@@ -65,12 +72,15 @@ class StatechartRunTopic(StatechartRunChannel):
 
     def __post_init__(self) -> None:
         """
-        Publish and subscribe the topic.
+        Publish and subscribe the topic on :attr:`message_node`.
         """
-        self.publisher = self.node.create_publisher(
+        self.message_node = SeparatelySpunNode(
+            owner=self.node, name_suffix="statechart_runs"
+        )
+        self.publisher = self.message_node.node.create_publisher(
             std_msgs.msg.String, self.topic_name, self.queue_size
         )
-        self.subscription = self.node.create_subscription(
+        self.subscription = self.message_node.node.create_subscription(
             std_msgs.msg.String,
             self.topic_name,
             self.receive_message,
@@ -91,13 +101,12 @@ class StatechartRunTopic(StatechartRunChannel):
     def close(self) -> None:
         """
         Stop publishing and subscribing the topic.
+
+        Does nothing if already closed.
         """
-        if self.subscription is not None:
-            self.node.destroy_subscription(self.subscription)
-            self.subscription = None
-        if self.publisher is not None:
-            self.node.destroy_publisher(self.publisher)
-            self.publisher = None
+        self.message_node.stop()
+        self.subscription = None
+        self.publisher = None
 
 
 # %% initiating runs
