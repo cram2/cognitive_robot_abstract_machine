@@ -42,7 +42,8 @@ from semantic_digital_twin.specifications.kinematic_structure_entities import (
     BodySpecification,
 )
 from semantic_digital_twin.world import World
-from semantic_digital_twin.world_description.geometry import Scale
+from semantic_digital_twin.world_description.geometry import Box, Scale
+from semantic_digital_twin.world_description.shape_collection import ShapeCollection
 from semantic_digital_twin.world_description.world_entity import Body
 
 from ..conftest import left_or_only_arm
@@ -472,6 +473,90 @@ def test_the_hand_may_touch_the_object_and_the_object_its_support(pr2_at_a_table
         allows(rules, body, low.root) for body in arm.end_effector.bodies_with_collision
     )
     assert allows(rules, low.root, table_of(world))
+
+
+def test_the_hand_may_touch_what_stands_around_the_object_during_a_grasp_at_its_support(
+    pr2_at_a_table,
+):
+    world, pr2, extensions = pr2_at_a_table
+    arm = left_or_only_arm(pr2)
+    low = bar(world, height=LOW_BAR)
+    wall = BodySpecification.box(
+        name="wall_next_to_the_bar",
+        scale=Scale(x=0.3, y=0.01, z=0.1),
+    ).spawn(
+        world=world,
+        parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=TABLE_FRONT_EDGE + 0.15, y=BAR_LENGTH, z=TABLE_HEIGHT + 0.05
+        ),
+    )
+
+    pick = pick_up_rewritten(
+        extensions, from_above(low, height=LOW_BAR), arm, GraspAtTheSupport()
+    )
+
+    for action in grasp_actions_in(pick):
+        rules = action.temporary_collision_rules
+        assert all(
+            allows(rules, body, wall) for body in arm.end_effector.bodies_with_collision
+        )
+        assert allows(rules, low.root, wall)
+
+
+def test_the_whole_hand_may_touch_a_support_enclosing_the_object(pr2_at_a_table):
+    world, pr2, extensions = pr2_at_a_table
+    arm = left_or_only_arm(pr2)
+    bottom_thickness, wall_height = 0.01, 0.1
+    bottom = TABLE_HEIGHT + bottom_thickness
+
+    def plate(*, x: float, y: float, z: float, scale: Scale) -> Box:
+        return Box(
+            scale=scale,
+            origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+                x=x, y=y, z=z
+            ),
+        )
+
+    drawer = BodySpecification(
+        name="drawer",
+        shapes=ShapeCollection(
+            shapes=[
+                plate(x=0, y=0, z=0, scale=Scale(x=0.3, y=0.3, z=bottom_thickness)),
+                plate(
+                    x=0,
+                    y=0.15,
+                    z=wall_height / 2,
+                    scale=Scale(x=0.3, y=0.01, z=wall_height),
+                ),
+                plate(
+                    x=0,
+                    y=-0.15,
+                    z=wall_height / 2,
+                    scale=Scale(x=0.3, y=0.01, z=wall_height),
+                ),
+            ]
+        ),
+        parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=TABLE_FRONT_EDGE + 0.15, z=TABLE_HEIGHT + bottom_thickness / 2
+        ),
+    ).spawn(world=world)
+    low = bar(world, height=LOW_BAR, floating=bottom_thickness)
+    fingers = finger_bodies_of(arm)
+    rest_of_the_hand = [
+        body for body in arm.end_effector.bodies_with_collision if body not in fingers
+    ]
+
+    pick = pick_up_rewritten(
+        extensions, from_above(low, height=LOW_BAR), arm, GraspAtTheSupport()
+    )
+
+    assert lowest_finger_point_at_the_grasp(arm, pick.grasp_candidate) == pytest.approx(
+        bottom + 0.0005, abs=DEPTH_TOLERANCE
+    )
+    for action in grasp_actions_in(pick):
+        assert action.support_the_fingers_touch is None
+        rules = action.temporary_collision_rules
+        assert all(allows(rules, body, drawer) for body in rest_of_the_hand)
 
 
 # %% where it runs

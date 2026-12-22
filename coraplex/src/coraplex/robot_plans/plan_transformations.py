@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from functools import cached_property
 
 import numpy as np
+import trimesh.intersections
 from typing_extensions import TYPE_CHECKING, Generic
 
 from coraplex.datastructures.enums import (
@@ -740,8 +741,10 @@ class GraspGeometry:
 class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]):
     """
     Stops a grasp from above whose fingers would reach into the body its object rests on
-    at that body's surface, and lets the fingers alone touch that body, instead of the
-    whole gripper touching anything.
+    at that body's surface.
+
+    Only the fingers may touch that body, unless it encloses the object like a drawer,
+    whose walls the whole gripper may touch to reach in.
     """
 
     fingertip_clearance: float = 0.0005
@@ -770,6 +773,14 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
         kept.
         """
         return 1e-4
+
+    @classproperty
+    def enclosure_tolerance(cls) -> float:
+        """
+        How far, in metres, a support may rise above the underside of the object on it
+        and still count as open, like a table, rather than enclosing it, like a drawer.
+        """
+        return 0.005
 
     def is_applicable(self, *, plan_node: TouchesTheSupportOfItsGrasp) -> bool:
         gripper = plan_node.arm.end_effector
@@ -801,9 +812,12 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
             )
             self.check_grip_depth(plan_node=plan_node, geometry=raised)
             plan_node.grasp_candidate = raised.grasp_candidate
-        plan_node.support_the_fingers_touch = self.support_body(
-            graspable=plan_node.grasp_candidate.graspable, gripper=geometry.gripper
-        )
+        graspable = plan_node.grasp_candidate.graspable
+        support = self.support_body(graspable=graspable, gripper=geometry.gripper)
+        if not self.encloses(
+            support=support, graspable=graspable, gripper=geometry.gripper
+        ):
+            plan_node.support_the_fingers_touch = support
 
     def check_grip_depth(
         self, *, plan_node: TouchesTheSupportOfItsGrasp, geometry: GraspGeometry
@@ -822,6 +836,56 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
                 grip_depth=geometry.grip_depth,
                 minimum_grip_depth=self.minimum_grip_depth,
             )
+
+    @staticmethod
+    def encloses(*, support: Body, graspable: IsGraspable, gripper: HasFingers) -> bool:
+        """
+        :return: Whether `support` rises above the underside of `graspable` within the
+            reach of `gripper` around it, like a drawer or a box around what lies in it,
+            whose walls the gripper may have to touch to reach in. A table does not, nor
+            does a part of the support out of the gripper's reach.
+        """
+        world = support._world
+        object_points = GraspGeometry.collision_vertices(
+            bodies=graspable.bodies_with_collision,
+            reference_frame=world.root,
+            world_T_reference=np.eye(4),
+        )
+        reach = np.linalg.norm(
+            GraspGeometry.collision_vertices(
+                bodies=gripper.bodies_with_collision,
+                reference_frame=gripper.tool_frame,
+                world_T_reference=np.eye(4),
+            ),
+            axis=1,
+        ).max()
+        lowest = object_points.min(axis=0)
+        highest = object_points.max(axis=0)
+        support_mesh = support.collision.combined_mesh.copy()
+        support_mesh.apply_transform(
+            world.compute_forward_kinematics_np(root=world.root, tip=support)
+        )
+        bounding_planes = [
+            (np.array([lowest[0] - reach, 0, 0]), np.array([1.0, 0, 0])),
+            (np.array([highest[0] + reach, 0, 0]), np.array([-1.0, 0, 0])),
+            (np.array([0, lowest[1] - reach, 0]), np.array([0, 1.0, 0])),
+            (np.array([0, highest[1] + reach, 0]), np.array([0, -1.0, 0])),
+            (
+                np.array([0, 0, lowest[2] + GraspAtTheSupport.enclosure_tolerance]),
+                np.array([0, 0, 1.0]),
+            ),
+        ]
+        vertices, faces = support_mesh.vertices, support_mesh.faces
+        for origin, normal in bounding_planes:
+            vertices, faces = trimesh.intersections.slice_faces_plane(
+                vertices=vertices,
+                faces=faces,
+                plane_normal=normal,
+                plane_origin=origin,
+            )[:2]
+            if len(faces) == 0:
+                return False
+        return True
 
     @staticmethod
     def support_body(*, graspable: IsGraspable, gripper: HasFingers) -> Body | None:

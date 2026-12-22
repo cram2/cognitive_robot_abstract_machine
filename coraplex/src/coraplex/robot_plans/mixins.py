@@ -660,22 +660,32 @@ class TouchesTheSupportOfItsGrasp(
 
     support_the_fingers_touch: Body | None = field(default=None, init=False)
     """
-    The body the grasped object rests on, which the fingers may touch while the action
-    runs, as set by the plan transformations configuring the action; ``None`` lets the
-    whole gripper touch anything.
+    The body the grasped object rests on, which only the fingers may touch while the
+    action runs, as set by the plan transformations configuring the action; ``None``
+    lets the whole gripper touch anything.
     """
 
     def create_hand_contact_rules(self) -> list[CollisionRule]:
         """
         :return: New rules allowing what the gripper and the grasped object may touch
-            while this action runs.
+            while this action runs: anything, except that only the fingers may touch
+            :attr:`support_the_fingers_touch`.
         """
         end_effector = self.arm.end_effector
         support = self.support_the_fingers_touch
         if support is None or not isinstance(end_effector, HasFingers):
             return [AllowCollisionForEndEffector(end_effector=end_effector)]
         object_bodies = self.grasp_candidate.graspable.bodies_with_collision
+        hand_and_object = [*end_effector.bodies_with_collision, *object_bodies]
         return [
+            AllowCollisionBetweenGroups(
+                body_group_a=hand_and_object,
+                body_group_b=[
+                    body
+                    for body in support._world.bodies_with_collision
+                    if body is not support and body not in hand_and_object
+                ],
+            ),
             AllowCollisionBetweenGroups(
                 body_group_a=[
                     body
