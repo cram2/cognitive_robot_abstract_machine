@@ -106,6 +106,19 @@ class StateHistoryItem:
             return ObservationStateValue.UNKNOWN
         return self.observation_state[node]
 
+    def holds_same_states_as(self, *, other: StateHistoryItem) -> bool:
+        """
+        :param other: The item to compare against.
+        :return: True if `other` has the same life cycle and observation state and was
+            ended by the same cancellation, if any.
+        """
+        return (
+            other.life_cycle_state == self.life_cycle_state
+            and other.observation_state == self.observation_state
+            and other.cancelled_by is self.cancelled_by
+            and other.cancellation_error is self.cancellation_error
+        )
+
     def __eq__(self, other: StateHistoryItem) -> bool:
         """
         :param other: The item to compare against.
@@ -115,11 +128,8 @@ class StateHistoryItem:
         .. note:: :attr:`tick_count` and :attr:`time` are not compared.
         """
         return (
-            other.life_cycle_state == self.life_cycle_state
-            and other.observation_state == self.observation_state
+            self.holds_same_states_as(other=other)
             and other.observation_data_changes == self.observation_data_changes
-            and other.cancelled_by is self.cancelled_by
-            and other.cancellation_error is self.cancellation_error
         )
 
     def __repr__(self) -> str:
@@ -283,14 +293,18 @@ class StateHistory:
 
     def append(self, *, next_item: StateHistoryItem) -> None:
         """
-        Appends `next_item` and notifies the observers, unless it is equal to the last
-        recorded item, in which case it is dropped to avoid storing consecutive
+        Appends `next_item` and notifies the observers, unless nothing changed since the
+        last recorded item, in which case it is dropped to avoid storing consecutive
         duplicates.
 
         :param next_item: The snapshot to append.
         """
         latest_item = self.latest_item
-        if latest_item is not None and next_item == latest_item:
+        if (
+            latest_item is not None
+            and not next_item.observation_data_changes
+            and next_item.holds_same_states_as(other=latest_item)
+        ):
             return
         self.items.append(next_item)
         for node, observation in next_item.observation_data_changes.items():

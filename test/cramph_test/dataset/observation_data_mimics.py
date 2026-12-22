@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 
 from cramph.data_types import Observation, ObservationStateValue
 from cramph.node import EndedByOwner, SucceedsOnObservingTrue, StatechartNode
+from krrood_spatial_math.spatial_types import Pose3Dimensional
 
 # %% observations carrying data
 
@@ -40,6 +41,18 @@ class SearchedPlaces(Observation):
     @property
     def truth_value(self) -> ObservationStateValue:
         return ObservationStateValue.FALSE
+
+
+@dataclass(kw_only=True)
+class SeenPose(Observation):
+    """
+    Where something was seen, an observation whose value is a spatial type.
+    """
+
+    pose: Pose3Dimensional
+    """
+    The pose it was seen at.
+    """
 
 
 # %% nodes observing them
