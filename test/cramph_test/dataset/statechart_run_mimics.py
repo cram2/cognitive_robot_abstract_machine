@@ -7,7 +7,11 @@ statechart with several frameworks is tested without ROS.
 from __future__ import annotations
 
 import json
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 from typing_extensions import Any
@@ -18,6 +22,7 @@ from cramph.statechart_run import (
     PeerPresence,
     RunInterruption,
     StatechartRunChannel,
+    StatechartRunMessage,
     StatechartRunOffer,
     TickingParticipant,
 )
@@ -89,11 +94,45 @@ class ChannelOnBus(StatechartRunChannel):
     Connects the processes.
     """
 
+    has_stopped_receiving: bool = False
+    """
+    Set by a test to act as if handling a message had failed.
+    """
+
     def __post_init__(self) -> None:
         self.bus.channels.append(self)
 
     def _transmit(self, *, content: JSONData) -> None:
         self.bus.deliver(content=content)
+
+
+@dataclass(kw_only=True)
+class ChannelFailingAfterAMessage(ChannelOnBus):
+    """
+    Stops receiving a while after it sent a message of a given type, as a process does
+    that fails to handle a message while it waits for another one.
+    """
+
+    last_message_type: type[StatechartRunMessage]
+    """
+    The type of the message after which the channel fails.
+    """
+
+    delay: timedelta = timedelta(seconds=0.2)
+    """
+    How long after that message the channel fails.
+    """
+
+    def send(self, *, message: StatechartRunMessage) -> None:
+        super().send(message=message)
+        if isinstance(message, self.last_message_type):
+            threading.Timer(self.delay.total_seconds(), self._stop_receiving).start()
+
+    def _stop_receiving(self) -> None:
+        """
+        Act as if handling a message had failed now.
+        """
+        self.has_stopped_receiving = True
 
 
 # %% carrying the updates of the copies
@@ -137,6 +176,36 @@ class TickedSynchronizerOnBus(TickedStatechartSynchronizer):
             received = ReceivedMessage.from_json(content=content)
             synchronizer.record_received(position=received.position)
             synchronizer.receive(received=received)
+
+
+@dataclass(kw_only=True)
+class TickedSynchronizerReceivingLate(TickedSynchronizerOnBus):
+    """
+    Receives every update later than the messages of the run, as a process does whose
+    node is busy.
+    """
+
+    delay: timedelta = timedelta(seconds=0.1)
+    """
+    How long each update waits after the one before it.
+    """
+
+    _receiving_thread: ThreadPoolExecutor = field(
+        init=False, default_factory=lambda: ThreadPoolExecutor(max_workers=1)
+    )
+    """
+    Receives the updates in the order they were published.
+    """
+
+    def receive(self, *, received: ReceivedMessage) -> None:
+        self._receiving_thread.submit(self._receive_late, received=received)
+
+    def _receive_late(self, *, received: ReceivedMessage) -> None:
+        """
+        Receive `received` once :attr:`delay` passed.
+        """
+        time.sleep(self.delay.total_seconds())
+        super().receive(received=received)
 
 
 # %% the presence of the peers
@@ -391,3 +460,36 @@ class ParticipantPublishingBeyondWhatArrives(TickingParticipantOfAnotherProcess)
                 sequence_number=10**6,
             )
         ]
+
+
+@dataclass(kw_only=True)
+class ParticipantFailingAfterItsStepSucceeded(TickingParticipantOfAnotherProcess):
+    """
+    Fails its run once the step it ticks succeeded and its state was published.
+    """
+
+    step_name: str = "perception step"
+    """
+    The step that succeeds before the run fails.
+    """
+
+    def run(self, *, interruption: RunInterruption) -> None:
+        [step] = [
+            node for node in self._statechart.nodes if node.name == self.step_name
+        ]
+        while step.life_cycle_state != LifeCycleValue.SUCCEEDED:
+            self.executor.tick()
+            self.executor.pacer.sleep()
+        raise RunFailure(node_name=step.name)
+
+
+@dataclass(kw_only=True)
+class ParticipantFailingAndPublishingBeyondWhatArrives(
+    ParticipantPublishingBeyondWhatArrives
+):
+    """
+    Fails its run right away, after changes that no other peer ever receives.
+    """
+
+    def run(self, *, interruption: RunInterruption) -> None:
+        raise RunFailure(node_name="perception step")
