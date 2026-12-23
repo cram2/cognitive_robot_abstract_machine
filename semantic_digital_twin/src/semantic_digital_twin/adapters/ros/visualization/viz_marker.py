@@ -15,7 +15,7 @@ from krrood.patterns.classproperty import classproperty
 from rclpy.publisher import Publisher
 from rclpy.qos import QoSProfile, DurabilityPolicy
 from typing_extensions import TYPE_CHECKING
-from visualization_msgs.msg import MarkerArray
+from visualization_msgs.msg import Marker, MarkerArray
 
 from semantic_digital_twin.adapters.ros.msg_converter import SemDTToRos2Converter
 from semantic_digital_twin.adapters.ros.ros2_node import HasROS2Node
@@ -247,7 +247,31 @@ class VizMarkerPublisher(ModelChangeCallback, HasROS2Node):
             self._collision_publisher.stop()
         if self._started_tf_publisher is not None:
             self._started_tf_publisher.stop()
+        self.node.destroy_publisher(self.publisher)
         super().stop()
+
+    def delete_markers(self) -> None:
+        """
+        Remove every marker this publisher has published from RViz, which keeps showing
+        them after the publisher stops.
+        """
+        self.publisher.publish(
+            MarkerArray(markers=self._deletions(markers=self.markers.markers))
+        )
+        self.markers = MarkerArray()
+
+    @staticmethod
+    def _deletions(*, markers: list[Marker]) -> list[Marker]:
+        """
+        :param markers: Published markers.
+        :return: The markers that remove them from RViz.
+        """
+        return [
+            Marker(
+                header=marker.header, ns=marker.ns, id=marker.id, action=Marker.DELETE
+            )
+            for marker in markers
+        ]
 
     def with_collision_visualization(self, **kwargs):
         """

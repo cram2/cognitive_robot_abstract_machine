@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing_extensions import Any
 
-from visualization_msgs.msg import Marker, MarkerArray
+from visualization_msgs.msg import MarkerArray
 
 from semantic_digital_twin.adapters.ros.visualization.viz_marker import (
     VizMarkerPublisher,
@@ -61,11 +61,11 @@ class ShapeOverlayPublisher(VizMarkerPublisher):
                 frame_names=frame_names,
             )
         current_ids = {(marker.ns, marker.id) for marker in self.markers.markers}
-        deletions = [
-            Marker(
-                header=marker.header, ns=marker.ns, id=marker.id, action=Marker.DELETE
-            )
-            for marker in previous_markers
-            if (marker.ns, marker.id) not in current_ids
-        ]
+        deletions = self._deletions(
+            markers=[
+                marker
+                for marker in previous_markers
+                if (marker.ns, marker.id) not in current_ids
+            ]
+        )
         self.publisher.publish(MarkerArray(markers=deletions + self.markers.markers))

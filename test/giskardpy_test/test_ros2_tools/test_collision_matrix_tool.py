@@ -25,6 +25,9 @@ from semantic_digital_twin.adapters.srdf import (
     SRDFAttribute,
     SRDFElement,
 )
+from semantic_digital_twin.adapters.ros.visualization.viz_marker import (
+    VizMarkerPublisher,
+)
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionCheck
 from semantic_digital_twin.collision_checking.collision_rules import (
@@ -237,6 +240,39 @@ def test_loading_another_robot_forgets_the_spheres(interface):
     assert spheres_of_robot(interface) == {}
 
 
+def test_another_robot_is_published_under_the_names_of_its_links(interface):
+    """
+    RViz shows the markers of the new robot only if its tf tree joins the fixed frame,
+    which is the plain name of the world root.
+    """
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+
+    frame_names = interface.sphere_publisher.tf_publisher.tf_model_callback.frame_names
+    entities = interface.world.kinematic_structure_entities
+    assert [frame_names.assign(entity=entity) for entity in entities] == [
+        str(entity.name) for entity in entities
+    ]
+
+
+def test_loading_another_robot_deletes_the_markers_of_the_previous_one(interface):
+    interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+    previous_publishers = [interface.mesh_publisher, interface.sphere_publisher]
+
+    with ExitStack() as stack:
+        deletions = [
+            stack.enter_context(patch.object(publisher, "delete_markers"))
+            for publisher in previous_publishers
+        ]
+        interface.load_urdf(urdf_path=PR2.get_ros_file_path())
+
+    assert [deletion.call_count for deletion in deletions] == [1, 1]
+    assert VizMarkerPublisher.all_callbacks_of_this_type_from_world(
+        world=interface.world
+    ) == [interface.mesh_publisher, interface.sphere_publisher]
+
+
 def test_spheres_of_disabled_links_are_not_saved(interface, tmp_path):
     saved_file = tmp_path / "saved.srdf"
     interface.load_urdf(urdf_path=PR2.get_ros_file_path())
@@ -343,8 +379,8 @@ def test_only_the_selected_links_can_be_shown(interface_with_spheres):
 
 def test_the_bodies_of_a_clicked_cell_are_highlighted_in_rviz(interface_with_spheres):
     """
-    A color change modifies nothing in the world, so the mesh publisher must be told
-    of it, or RViz keeps the old colors.
+    A color change modifies nothing in the world, so the mesh publisher must be told of
+    it, or RViz keeps the old colors.
     """
     highlighted_bodies = (
         interface_with_spheres.world.get_body_by_name(name="r_forearm_link"),

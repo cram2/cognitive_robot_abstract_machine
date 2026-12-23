@@ -189,8 +189,7 @@ class SelfCollisionMatrixInterface:
         self.robot_name = robot_world.name
         self.self_collision_matrix_rule = SelfCollisionMatrixRule()
         self._replace_reasons(reasons={})
-        if self.sphere_publisher is not None:
-            self.sphere_publisher.show_shapes(shapes_of_bodies={})
+        self._stop_publishers()
         with self.world.modify_world():
             self.world.clear()
             self.world.add_body(body=(map_body := Body(name=PrefixedName(name="map"))))
@@ -202,8 +201,6 @@ class SelfCollisionMatrixInterface:
             )
         self.robot = MinimalRobot.from_world(world=self.world)
         self.sphere_editor = SphereEditor.from_bodies(bodies=self.bodies)
-        if self.mesh_publisher is not None:
-            return
         self.mesh_publisher = VizMarkerPublisher(
             _world=self.world,
             node=background_node.get_node(),
@@ -212,6 +209,17 @@ class SelfCollisionMatrixInterface:
         self.sphere_publisher = ShapeOverlayPublisher(
             _world=self.world, node=background_node.get_node()
         )
+
+    def _stop_publishers(self) -> None:
+        """
+        Remove the robot from RViz and stop publishing it, so the next robot is published
+        under fresh tf frame names instead of ones that avoid those of the previous robot.
+        """
+        for publisher in (self.sphere_publisher, self.mesh_publisher):
+            if publisher is None:
+                continue
+            publisher.delete_markers()
+            publisher.stop()
 
     def show_spheres(self, *, selected_bodies: list[Body], view: SphereView) -> None:
         """
@@ -1009,7 +1017,7 @@ class SphereColumn(StrEnum):
     The number of spheres.
     """
 
-    UNCOVERED_DEPTH = "Uncovered [mm]"
+    UNCOVERED_DEPTH = "Uncovered depth [mm]"
     """
     :attr:`SphereFitAccuracy.uncovered_depth`.
     """
@@ -1239,7 +1247,7 @@ class SphereFitOptionsBox(QWidget):
         layout.addLayout(
             self._create_row(
                 parts=[
-                    "Targets (can be missed): uncovered",
+                    "Targets (can be missed): uncovered depth",
                     self.uncovered_depth,
                     "sticking out",
                     self.protrusion,
