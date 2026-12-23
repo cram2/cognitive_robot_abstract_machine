@@ -998,6 +998,17 @@ def test_conditioning_on_a_continuous_variable(
     )
 
 
+def test_conditioning_on_no_value_leaves_the_circuit_as_it_is(overlapping_mixture):
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=overlapping_mixture
+    )
+    root = layered.root
+    conditioning = layered.log_conditional_in_place(point={})
+    assert conditioning.log_likelihood == 0.0
+    assert conditioning.distribution is layered
+    assert layered.root is root
+
+
 def test_the_conditional_density_integrates_to_one(uniform_circuit, x):
     grid = np.linspace(-1, 5, 60001)
     conditional = (

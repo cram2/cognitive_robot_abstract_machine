@@ -6,9 +6,11 @@ declaring it.
 
 from __future__ import annotations
 
+import collections.abc
+import itertools
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, is_dataclass
-from enum import StrEnum
+from enum import Enum, StrEnum
 
 from typing_extensions import Any
 
@@ -29,6 +31,8 @@ from krrood.ormatic.data_access_objects.helper import (
 from krrood.parametrization.feature_extraction.feature_definition import (
     FeatureDefinition,
 )
+from krrood.random_events.set import Set
+from krrood.random_events.variable import Symbolic
 
 # %% the names of the variables of a relation
 
@@ -41,7 +45,23 @@ class RelationVariableNamePart(StrEnum):
 
     COUNT = "_count"
     """
-    Ends the name of a count of parts.
+    Ends the name of a count of parts or of successions of parts.
+    """
+
+    FOLLOWED_BY = "_followed_by_"
+    """
+    Joins the two part classes in the name of a count of successions.
+    """
+
+
+class EmptyPosition(Enum):
+    """
+    What a position of a relation holds when the relation has fewer parts.
+    """
+
+    PAST_THE_LAST_PART = "past the last part"
+    """
+    The position comes after the last part of the relation.
     """
 
 
@@ -74,6 +94,16 @@ class CollectionAssociation(Association):
         return not self.wrapped_field.holds_collection
 
     @property
+    def is_ordered(self) -> bool:
+        """
+        Whether the order of the parts carries meaning: it does for every collection but
+        a set, so a list or a tuple is ordered and a set is not, and for one part.
+        """
+        return self.holds_one_part or not issubclass(
+            self.wrapped_field.container_type, collections.abc.Set
+        )
+
+    @property
     def counted_part_classes(self) -> tuple[type, ...]:
         """
         The part classes whose number of parts is modelled: every one, unless the parts
@@ -102,6 +132,163 @@ class CollectionAssociation(Association):
         return (
             f"{self.source.name}.{self.wrapped_field.name}."
             f"{part_class.__name__}{RelationVariableNamePart.COUNT}"
+        )
+
+    @property
+    def counted_transitions(self) -> list[tuple[type, type]]:
+        """
+        The pairs of part classes whose number of direct successions is modelled, which
+        tell the orders of the parts apart: every pair of the
+        :attr:`counted_part_classes` of an ordered relation of several of them.
+        """
+        if not self.is_ordered or len(self.counted_part_classes) < 2:
+            return []
+        return list(itertools.product(self.counted_part_classes, repeat=2))
+
+    def transition_count_name(
+        self, *, predecessor_class: type, successor_class: type
+    ) -> str:
+        """
+        :param predecessor_class: The class of a part.
+        :param successor_class: The class of the part directly after it.
+        :return: The name of the column and the variable that hold how often a part of
+            the successor class directly follows one of the predecessor class.
+        """
+        return (
+            f"{self.source.name}.{self.wrapped_field.name}."
+            f"{predecessor_class.__name__}{RelationVariableNamePart.FOLLOWED_BY}"
+            f"{successor_class.__name__}{RelationVariableNamePart.COUNT}"
+        )
+
+    @property
+    def transition_count_names(self) -> list[str]:
+        """
+        The names of the counts of the :attr:`counted_transitions`, in their order.
+        """
+        return [
+            self.transition_count_name(
+                predecessor_class=predecessor_class, successor_class=successor_class
+            )
+            for predecessor_class, successor_class in self.counted_transitions
+        ]
+
+    def transition_counts_of_part_classes(
+        self, *, part_classes: Sequence[type]
+    ) -> dict[str, int]:
+        """
+        :param part_classes: The concrete class of every part of the relation, in order.
+        :return: How often each of the :attr:`counted_transitions` occurs among them,
+            keyed by the name of its count.
+        """
+        successions = list(zip(part_classes, part_classes[1:]))
+        return {
+            self.transition_count_name(
+                predecessor_class=predecessor_class, successor_class=successor_class
+            ): successions.count((predecessor_class, successor_class))
+            for predecessor_class, successor_class in self.counted_transitions
+        }
+
+    def transition_counts_in(self, *, instance: Any) -> dict[str, int]:
+        """
+        :param instance: An object of the owner class.
+        :return: How often each of the :attr:`counted_transitions` occurs in the
+            relation of the object, keyed by the name of its count.
+        """
+        return self.transition_counts_of_part_classes(
+            part_classes=self.part_classes_in(instance=instance)
+        )
+
+    def position_variables(self, *, number_of_positions: int) -> list[Symbolic]:
+        """
+        :param number_of_positions: How many positions to give a variable.
+        :return: The variable of the class of the part at every position, in order,
+            whose value past the last part is :attr:`EmptyPosition.PAST_THE_LAST_PART`.
+        """
+        domain = Set.from_iterable(
+            iterable=(*self.part_classes, EmptyPosition.PAST_THE_LAST_PART)
+        )
+        return [
+            Symbolic(name=self.position_name(index=position), domain=domain)
+            for position in range(number_of_positions)
+        ]
+
+    def position_name(self, *, index: int) -> str:
+        """
+        :param index: The index of a position, negative for one counted from the end.
+        :return: The name of the part at the position, which begins the name of every
+            variable of the part.
+        """
+        return f"{self.source.name}.{self.wrapped_field.name}[{index}]"
+
+    def positions_in(self, *, instances: Sequence[Any]) -> list[Symbolic]:
+        """
+        :param instances: Objects of the owner class.
+        :return: The variable of every position of the relation, one more than the most
+            parts any of the objects holds in it, so the last position is always empty.
+        """
+        return self.position_variables(
+            number_of_positions=max(
+                (len(self.parts_in(instance=instance)) for instance in instances),
+                default=0,
+            )
+            + 1
+        )
+
+    def position_columns_in(
+        self, *, instance: Any, positions: Sequence[Symbolic]
+    ) -> dict[str, type | EmptyPosition]:
+        """
+        :param instance: An object of the owner class.
+        :param positions: The variable of every position, in order.
+        :return: The class of the part at every position in the relation of the object,
+            as :meth:`positions_of_part_classes` gives it, keyed by the name of the
+            variable of the position.
+        """
+        return {
+            variable.name: value
+            for variable, value in self.position_values(
+                part_classes=self.part_classes_in(instance=instance),
+                positions=positions,
+            ).items()
+        }
+
+    def positions_of_part_classes(
+        self, *, part_classes: Sequence[type], number_of_positions: int
+    ) -> list[type | EmptyPosition]:
+        """
+        :param part_classes: The concrete class of every part of the relation, in order;
+            at most as many as there are positions.
+        :param number_of_positions: How many positions to fill.
+        :return: The class at every position, followed by
+            :attr:`EmptyPosition.PAST_THE_LAST_PART`; the classes of an unordered
+            relation come in the order of :attr:`part_classes`, since its order carries
+            no meaning.
+        """
+        if not self.is_ordered:
+            part_classes = sorted(part_classes, key=self.part_classes.index)
+        return [
+            *part_classes,
+            *[EmptyPosition.PAST_THE_LAST_PART]
+            * (number_of_positions - len(part_classes)),
+        ]
+
+    def position_values(
+        self, *, part_classes: Sequence[type], positions: Sequence[Symbolic]
+    ) -> dict[Symbolic, type | EmptyPosition]:
+        """
+        :param part_classes: The concrete class of every part of the relation, in order;
+            at most as many as there are positions.
+        :param positions: The variable of every position, in order.
+        :return: The value of every position variable, as
+            :meth:`positions_of_part_classes` gives it.
+        """
+        return dict(
+            zip(
+                positions,
+                self.positions_of_part_classes(
+                    part_classes=part_classes, number_of_positions=len(positions)
+                ),
+            )
         )
 
     @property
@@ -139,6 +326,14 @@ class CollectionAssociation(Association):
             if type(part) is part_class
         ]
 
+    def part_classes_in(self, *, instance: Any) -> list[type]:
+        """
+        :param instance: An object of the owner class.
+        :return: The concrete class of every part the relation of the object holds, in
+            their order in it.
+        """
+        return [type(part) for part in self.parts_in(instance=instance)]
+
     def stated_parts_in(self, *, query: Match) -> Any:
         """
         :param query: A query of the owner class that states the relation.
@@ -167,7 +362,7 @@ class CollectionAssociation(Association):
             relation of the object, keyed by the name of the count.
         """
         return self.counts_of_part_classes(
-            part_classes=[type(part) for part in self.parts_in(instance=instance)]
+            part_classes=self.part_classes_in(instance=instance)
         )
 
     def counts_of_part_classes(self, *, part_classes: Sequence[type]) -> dict[str, int]:

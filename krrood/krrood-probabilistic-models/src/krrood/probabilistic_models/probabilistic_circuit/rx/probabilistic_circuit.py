@@ -523,13 +523,12 @@ class LeafUnit(Unit):
 
     def log_conditional_in_place(self, *, point: dict[Variable, Any]) -> None:
         """
-        Condition the distribution on the point, keeping the log-likelihood as the
-        result of the current query. A leaf over none of the variables is unchanged,
-        with result zero.
+        Condition the distribution of the leaf on the values the point gives its
+        variables; a leaf over none of them gives the point a log-likelihood of 0.
 
-        :param point: The value of every variable to condition on.
+        :param point: The value to condition each of the given variables on.
         """
-        if any(variable for variable in self.variables if variable in point):
+        if any(variable in point for variable in self.distribution.variables):
             self.adopt_conditioning(
                 conditioning=self.distribution.log_conditional(point=point)
             )
@@ -1822,8 +1821,10 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             erasing which branch a unit belonged to. Keeps that structure, at the cost
             of leaving the conditioned variables' point leaves in place.
         :return: The conditioned circuit, or ``None`` if the point has no probability,
-            and the point's log-likelihood.
+            and the point's log-likelihood; an empty point leaves the circuit as it is.
         """
+        if not point:
+            return LogConditioning(distribution=self, log_likelihood=0.0)
         root = self._condition_leaves_in_place(point=point)
         if root is None:
             return LogConditioning.impossible()
@@ -1862,22 +1863,81 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         result = copy.deepcopy(self)
         return result.log_conditional_in_place(point=point)
 
+    def marginal_log_likelihood(self, *, point: PartialPointType) -> float:
+        return self._marginal_log_likelihoods_of_units(point=point)[self.root.index]
+
+    def _marginal_log_likelihoods_of_units(
+        self, *, point: dict[Variable, Any]
+    ) -> dict[int, float]:
+        """
+        :param point: A value for some of the variables of the circuit.
+        :return: The log-likelihood of the point under the subcircuit of every unit,
+            keyed by the index of the unit; the circuit is left unchanged.
+        """
+        for layer in reversed(self.layers):
+            for unit in layer:
+                if not unit.is_leaf:
+                    unit.log_forward()
+                    continue
+                leaf_point = {
+                    variable: point[variable]
+                    for variable in unit.distribution.variables
+                    if variable in point
+                }
+                unit.result_of_current_query = (
+                    unit.distribution.log_conditional(point=leaf_point).log_likelihood
+                    if leaf_point
+                    else 0.0
+                )
+        return {
+            unit.index: float(unit.result_of_current_query) for unit in self.nodes()
+        }
+
+    def restricted_conditional(
+        self, *, point: dict[Variable, Any], variables: Iterable[Variable]
+    ) -> Self | None:
+        """
+        :param point: A value for some of the variables of the circuit.
+        :param variables: The variables to keep.
+        :return: A copy of the circuit conditioned on the point, keeping the structure
+            of its mixtures, and restricted to the variables; ``None`` if the point
+            has no probability or the circuit models none of the variables. The
+            circuit is left unchanged.
+        """
+        modelled = self.variables
+        point = {
+            variable: value for variable, value in point.items() if variable in modelled
+        }
+        log_likelihoods = self._marginal_log_likelihoods_of_units(point=point)
+        if log_likelihoods[self.root.index] == -np.inf:
+            return None
+        indices_of_possible_units = {self.root.index}
+        for layer in self.layers:
+            for unit in layer:
+                if unit.index not in indices_of_possible_units:
+                    continue
+                indices_of_possible_units.update(
+                    subcircuit.index
+                    for subcircuit in unit.subcircuits
+                    if log_likelihoods[subcircuit.index] > -np.inf
+                )
+        result = self.empty_copy()
+        result.add_from_subgraph(
+            subgraph=self.graph.subgraph(list(indices_of_possible_units))
+        )
+        result.condition_on_point_in_place(point=point)
+        return result.restrict_to_variables_in_place(variables=variables)
+
     # %% operations on nodes
 
     def condition_on_point_in_place(self, *, point: PartialPointType) -> bool:
+        modelled = self.variables
         point = {
-            variable: value
-            for variable, value in point.items()
-            if variable in self.variables
+            variable: value for variable, value in point.items() if variable in modelled
         }
         if not point:
             return True
-        conditioned = (
-            self.marginal(variables=point)
-            .log_conditional_in_place(point=point)
-            .distribution
-        )
-        if conditioned is None:
+        if self.marginal_log_likelihood(point=point) == -np.inf:
             return False
         self.log_conditional_in_place(point=point, preserve_structure=True)
         return True
@@ -1951,10 +2011,15 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         :return: The root of the product, mounted into this circuit.
         """
         root = ProductUnit(probabilistic_circuit=self)
+        point = products.points[index]
         for copies in products.conditioned_copies:
-            conditioned = copy.deepcopy(copies.circuit)
-            conditioned.condition_on_point_in_place(point=products.points[index])
-            conditioned.restrict_to_variables_in_place(variables=copies.variables)
+            conditioned = copies.circuit.restricted_conditional(
+                point=point, variables=copies.variables
+            )
+            if conditioned is None:
+                conditioned = copies.circuit.restrict_to_variables(
+                    variables=copies.variables
+                )
             conditioned.update_variables(new_variables=copies.renaming)
             root.add_subcircuit(
                 subcircuit=self.mount(other=conditioned.root)[conditioned.root.index]
@@ -2661,12 +2726,32 @@ class ShallowProbabilisticCircuit(ProbabilisticCircuit):
 @dataclass(kw_only=True)
 class UnivariateLeaf(LeafUnit):
     """
-    A leaf whose distribution is over a single variable.
+    A leaf of a distribution over one variable.
     """
 
     @property
     def variable(self) -> Variable:
+        """
+        The one variable of the leaf's distribution.
+        """
         return self.distribution.variables[0]
+
+    def log_truncated_of_simple_event_in_place(
+        self, *, event: SimpleEvent, singleton_allowed: bool = False
+    ) -> None:
+        """
+        Like :meth:`LeafUnit.log_truncated_of_simple_event_in_place`, but truncates by
+        the event's set of the leaf's variable alone, however many variables the event
+        constrains.
+        """
+        self.adopt_truncation(
+            truncation=self.distribution.log_truncated(
+                event=SimpleEvent.from_data(
+                    {self.variable: event[self.variable]}
+                ).as_composite_set(),
+                singleton_allowed=singleton_allowed,
+            )
+        )
 
 
 @dataclass(kw_only=True)

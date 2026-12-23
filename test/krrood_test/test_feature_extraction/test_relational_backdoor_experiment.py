@@ -112,7 +112,7 @@ def test_grounding_a_fully_observed_query_yields_one_connected_circuit(
         "PickingRobot.skill",
         "PickingRobotAggregations.success_count()",
         "PickingRobotAggregations.total_count()",
-    }
+    } | {position.name for position in confounded_model.position_variables}
 
 
 # %% grounding a scalar confounder alongside an underspecified exchangeable relation
@@ -142,4 +142,4 @@ def test_grounding_an_underspecified_query_yields_one_connected_circuit(
         "PickingRobot.skill",
         "PickingRobotAggregations.total_count()",
         "PickingRobotAggregations.success_count()",
-    }
+    } | {position.name for position in confounded_model.position_variables}

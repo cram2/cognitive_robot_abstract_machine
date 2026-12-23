@@ -615,7 +615,8 @@ class RelationalGrounding:
         :param query: An underspecified, resolved query whose structure determines which
             parts are grounded and how many child objects every exchangeable relation
             contains; its unstated fields are left to :attr:`field_generation`.
-        :return: The grounded circuit over all variables implied by the query.
+        :return: The grounded circuit over all variables implied by the query, given
+            its structure.
         :raises CircuitNotFittedError: If the relational circuit is not fitted.
         """
         relational_circuit = self.relational_circuit
@@ -625,6 +626,9 @@ class RelationalGrounding:
         circuit = copy.deepcopy(relational_circuit.class_probabilistic_circuit)
         if not relational_circuit.collection_distribution_templates:
             return circuit
+        circuit.condition_on_point_in_place(
+            point=self.stated_structure_of_query(circuit=circuit, query=query)
+        )
         for template in relational_circuit.collection_distribution_templates.values():
             self.part_grounder(
                 circuit=circuit,
@@ -632,6 +636,42 @@ class RelationalGrounding:
                 query=query,
             ).ground(grounding_mode=self.grounding_mode)
         return circuit
+
+    def stated_structure_of_query(
+        self, *, circuit: GroundableCircuit, query: Match
+    ) -> PartialPointType:
+        """
+        :param circuit: The working class circuit.
+        :param query: A query that states every part of every relation.
+        :return: How often each counted succession of part classes occurs in every
+            relation of the query, and the class of the part at every position of a
+            relation whose parts the positions can hold, keyed by their variables.
+        """
+        templates = self.relational_circuit.collection_distribution_templates
+        part_classes_by_relation = {
+            relation_name: template.relation.part_classes_stated_in(query=query)
+            for relation_name, template in templates.items()
+        }
+        variables_by_name = {variable.name: variable for variable in circuit.variables}
+        transition_counts = {
+            variables_by_name[name]: count
+            for relation_name, part_classes in part_classes_by_relation.items()
+            for name, count in templates[relation_name]
+            .relation.transition_counts_of_part_classes(part_classes=part_classes)
+            .items()
+        }
+        positions = {
+            variable: value
+            for relation_name, part_classes in part_classes_by_relation.items()
+            if len(part_classes) < len(templates[relation_name].positions)
+            and set(part_classes) <= set(templates[relation_name].relation.part_classes)
+            for variable, value in templates[relation_name]
+            .relation.position_values(
+                part_classes=part_classes, positions=templates[relation_name].positions
+            )
+            .items()
+        }
+        return {**transition_counts, **positions}
 
     def part_grounder(
         self,

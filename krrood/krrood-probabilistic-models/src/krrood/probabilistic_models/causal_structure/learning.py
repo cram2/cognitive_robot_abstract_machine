@@ -2262,12 +2262,15 @@ class RelationalCausalStructureLearner:
         :return: The structure learned from the circuit's training tables.
         """
         domain_knowledge = domain_knowledge or DomainCausalKnowledge()
-        tables = circuit.training_tables(instances=instances)
+        tables = circuit.training_tables(instances=instances).without_positions(
+            circuit=circuit
+        )
         statistic_names = {
             variable.name
             for template in circuit.collection_distribution_templates.values()
             for variable in template.latent_variables
         }
+        positions = set(circuit.position_variables)
         example_nodes = [
             GraphNode(
                 variable=variable,
@@ -2278,6 +2281,7 @@ class RelationalCausalStructureLearner:
                 ),
             )
             for variable in circuit.class_probabilistic_circuit.variables
+            if variable not in positions
         ]
         if not self.learner.graph_class.is_closed_under_union:
             return self.learn_per_scope(
@@ -2500,10 +2504,13 @@ class RelationalCausalStructureLearner:
         """
         :param circuit: A fitted relational circuit.
         :param part: One of its exchangeable parts.
-        :return: One template node per attribute of the part.
+        :return: One template node per attribute of the part, the classes at the
+            positions of its relations left out.
         """
         template = circuit.collection_distribution_templates[part]
         statistic_names = {variable.name for variable in template.latent_variables}
+        part_circuit = template.template_distribution
+        positions = set(part_circuit.position_variables)
         return [
             GraphNode(
                 variable=replace(
@@ -2513,8 +2520,8 @@ class RelationalCausalStructureLearner:
                 level=NodeLevel.PART_ATTRIBUTE,
                 collection=part,
             )
-            for variable in template.template_distribution.class_probabilistic_circuit.variables
-            if variable.name not in statistic_names
+            for variable in part_circuit.class_probabilistic_circuit.variables
+            if variable.name not in statistic_names and variable not in positions
         ]
 
     @staticmethod

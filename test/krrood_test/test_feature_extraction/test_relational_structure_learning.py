@@ -351,9 +351,11 @@ def room_type_dependence(relational_probabilistic_circuit) -> ExampleToPartDepen
     :return: A dependence of the rooms' first attribute on their objects' type.
     """
     return ExampleToPartDependence(
-        example_attribute=relational_probabilistic_circuit.class_probabilistic_circuit.variables[
-            0
-        ].name,
+        example_attribute=next(
+            variable.name
+            for variable in relational_probabilistic_circuit.class_probabilistic_circuit.variables
+            if variable not in relational_probabilistic_circuit.position_variables
+        ),
         part_attribute="type",
         part_collection="objects",
         probability=0.0,

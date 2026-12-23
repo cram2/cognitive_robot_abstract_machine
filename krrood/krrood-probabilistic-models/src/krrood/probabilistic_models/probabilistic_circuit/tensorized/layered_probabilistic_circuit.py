@@ -759,6 +759,15 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         result = copy.deepcopy(self)
         return result.log_conditional_in_place(point=point)
 
+    def marginal_log_likelihood(self, *, point: PartialPointType) -> float:
+        with self.parameters_moved_to_host():
+            conditioned = self.root.log_conditional_of_point(
+                point=self.encoded_point(point=point),
+                query=StructuralQuery(self.variables),
+                cache=QueryCache(),
+            )
+        return float(conditioned.log_probabilities[0])
+
     def log_conditional_in_place(
         self, *, point: PartialPointType
     ) -> LogConditioning[Self]:
@@ -769,8 +778,11 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         reattached as Dirac layers under a new product root.
 
         :param point: The partial point.
-        :return: This circuit and the log-density at the point.
+        :return: This circuit and the log-density at the point; an empty point leaves
+            the circuit as it is.
         """
+        if not point:
+            return LogConditioning(distribution=self, log_likelihood=0.0)
         with self.parameters_moved_to_host():
             query = StructuralQuery(variables=self.variables)
             conditioned = self.root.log_conditional_of_point(
