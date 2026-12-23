@@ -97,8 +97,9 @@ class CollectionAssociation(Association):
     @property
     def is_ordered(self) -> bool:
         """
-        Whether the order of the parts carries meaning: it does for every collection but
-        a set, so a list or a tuple is ordered and a set is not, and for one part.
+        Whether the order of the parts is modelled. The declared type of the field
+        decides this. A set is unordered. Every other collection is ordered, also a list
+        whose order means nothing. A single part counts as ordered.
         """
         return self.holds_one_part or not issubclass(
             self.wrapped_field.container_type, collections.abc.Set

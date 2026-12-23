@@ -7,6 +7,7 @@ of the part at every position.
 from __future__ import annotations
 
 import json
+import logging
 
 import numpy as np
 import pytest
@@ -21,6 +22,9 @@ from krrood.parametrization.feature_extraction.collection_association import (
 )
 from krrood.probabilistic_models.causal_structure.learning import (
     RelationalCausalStructureLearner,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational import (
+    exchangeable_grounding,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     CollectionDistributionTemplate,
@@ -256,6 +260,38 @@ def test_an_unseen_order_in_one_relation_keeps_the_others_conditioned(kitchen):
     assert grounded.probability(
         event=starter_first.fill_missing_variables_pure(variables=grounded.variables)
     ) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize(
+    "courses",
+    [[MainCourse, Starter], [Starter, Starter, MainCourse, Dessert]],
+    ids=["unseen order", "more parts than seen"],
+)
+def test_grounding_warns_about_a_structure_the_circuit_rules_out(
+    menu_circuit, courses_template, courses, caplog
+):
+    query = a(Menu)(courses=[a(part_class)() for part_class in courses])
+    query.resolve()
+    with caplog.at_level(logging.WARNING, logger=exchangeable_grounding.__name__):
+        menu_circuit.ground(query=query)
+    [record] = [
+        record
+        for record in caplog.records
+        if record.name == exchangeable_grounding.__name__
+    ]
+    assert courses_template.relation.qualified_field_name in record.getMessage()
+
+
+def test_grounding_does_not_warn_about_a_structure_seen_in_training(
+    menu_circuit, caplog
+):
+    query = a(Menu)(courses=[a(Starter)(), a(MainCourse)()])
+    query.resolve()
+    with caplog.at_level(logging.WARNING, logger=exchangeable_grounding.__name__):
+        menu_circuit.ground(query=query)
+    assert exchangeable_grounding.__name__ not in {
+        record.name for record in caplog.records
+    }
 
 
 def test_a_nested_ordered_relation_grounds_with_its_successions(kitchen):

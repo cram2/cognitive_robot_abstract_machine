@@ -7,6 +7,7 @@ from __future__ import annotations
 import copy
 import enum
 import itertools
+import logging
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -46,6 +47,7 @@ if TYPE_CHECKING:
         RelationalProbabilisticCircuit,
     )
 
+logger = logging.getLogger(__name__)
 
 CircuitType = TypeVar("CircuitType", bound=GroundableCircuit)
 """
@@ -616,7 +618,8 @@ class RelationalGrounding:
             parts are grounded and how many child objects every exchangeable relation
             contains; its unstated fields are left to :attr:`field_generation`.
         :return: The grounded circuit over all variables implied by the query, given the
-            structure of each of its relations the circuit does not rule out.
+            structure of each of its relations. A relation whose structure the circuit
+            rules out is left unconditioned, with a warning.
         :raises CircuitNotFittedError: If the relational circuit is not fitted.
         """
         relational_circuit = self.relational_circuit
@@ -627,11 +630,23 @@ class RelationalGrounding:
         if not relational_circuit.collection_distribution_templates:
             return circuit
         for template in relational_circuit.collection_distribution_templates.values():
-            circuit.condition_on_point_in_place(
+            is_possible = circuit.condition_on_point_in_place(
                 point=self.stated_structure_of_relation(
                     circuit=circuit, template=template, query=query
                 )
             )
+            if not is_possible:
+                logger.warning(
+                    "The circuit gives the parts [%s] of %s no probability, so the "
+                    "grounded circuit is not conditioned on them.",
+                    ", ".join(
+                        part_class.__name__
+                        for part_class in template.relation.part_classes_stated_in(
+                            query=query
+                        )
+                    ),
+                    template.relation.qualified_field_name,
+                )
         for template in relational_circuit.collection_distribution_templates.values():
             self.part_grounder(
                 circuit=circuit,
