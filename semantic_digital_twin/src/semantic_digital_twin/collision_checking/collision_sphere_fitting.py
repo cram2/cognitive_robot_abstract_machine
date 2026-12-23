@@ -127,7 +127,7 @@ class SphereFitOptions:
     The largest radius a sphere may have, in meters.
     """
 
-    goal: SphereFitAccuracy = SphereFitAccuracy(uncovered_depth=0.015, protrusion=0.04)
+    goal: SphereFitAccuracy = SphereFitAccuracy(uncovered_depth=0.015, protrusion=0.01)
     """
     The accuracy to reach, at which no more spheres are added. Fits that miss it are
     compared by :meth:`SphereFitAccuracy.largest_goal_ratio`.
