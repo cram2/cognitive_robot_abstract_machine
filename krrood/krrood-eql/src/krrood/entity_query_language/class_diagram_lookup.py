@@ -48,7 +48,8 @@ def get_field_type_endpoint(owner_class: type, field_name: str) -> type | None:
     """
     :param owner_class: The class of that owns the field.
     :param field_name: The name of the field.
-    :return: The type of the field from the class diagram.
+    :return: The type of the field from the class diagram; ``type[X]`` for a field
+        holding a class.
     """
     if owner_class is None:
         return None
@@ -81,6 +82,8 @@ def get_field_type_endpoint(owner_class: type, field_name: str) -> type | None:
         ):
             return float
         return return_type
+    if wrapped_field.is_type_type:
+        return wrapped_field.resolved_type
     try:
         return wrapped_field.type_endpoint
     except (AttributeError, RuntimeError):

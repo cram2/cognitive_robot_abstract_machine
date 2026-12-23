@@ -233,7 +233,7 @@ answered from a model instead of only ever a table.
 - {py:class}`~krrood.entity_query_language.operators.aggregators.Average`
 - {py:meth}`~krrood.parametrization.probabilistic_backend.ProbabilisticBackend._resolve_average`
 - {py:meth}`~krrood.parametrization.parameterizer.UnderspecifiedParameters.resolve_conditioned_and_truncated_model`
-- {py:class}`~krrood.parametrization.parameterizer.ModelQueryParameters`
+- {py:class}`~krrood.parametrization.model_query_parameters.ModelQueryParameters`
 - {py:class}`~krrood.entity_query_language.exceptions.BackendCannotEvaluateProbabilisticQuery`
 - {py:class}`~krrood.entity_query_language.exceptions.EvidenceHasZeroProbability`
 - {py:class}`~krrood.parametrization.exceptions.JointQueryAcrossClassesNotSupported`
