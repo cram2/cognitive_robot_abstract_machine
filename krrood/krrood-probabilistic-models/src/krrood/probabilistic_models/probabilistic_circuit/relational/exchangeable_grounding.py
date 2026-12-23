@@ -13,7 +13,7 @@ import numpy as np
 from krrood.entity_query_language.query.unstated_field_generation import (
     UnstatedFieldGeneration,
 )
-from krrood.parametrization.parameterizer import RandomVariableGeneration
+from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 from krrood.random_events.product_algebra import Event
 from sortedcontainers import SortedSet
 from typing_extensions import TYPE_CHECKING, Any, Generic, TypeVar

@@ -18,7 +18,7 @@ from typing_extensions import Any, get_args
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a, an, variable
-from krrood.parametrization.parameterizer import RandomVariableGeneration
+from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.probabilistic_models.distributions.distributions import IntegerDistribution
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution

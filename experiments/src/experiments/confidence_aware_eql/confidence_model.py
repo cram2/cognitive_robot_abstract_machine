@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
-from krrood.parametrization.parameterizer import RandomVariableGeneration
+from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 from krrood.entity_query_language.factories import a
 from krrood.entity_query_language.query.match import Match
 from krrood.exceptions import DataclassException
