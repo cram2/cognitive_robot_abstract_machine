@@ -13,6 +13,27 @@ from robokudo.datastructures.ros_image_encoding import ROSImageEncoding
 from robokudo.exceptions import InvalidCameraObservation, RoboKudoError
 from robokudo.types.image import ImageRotation
 
+# %% Video capture
+
+
+@dataclass(kw_only=True)
+class VideoCaptureOpenError(RoboKudoError, OSError):
+    """
+    The configured capture backend could not open the video source.
+    """
+
+    device: int | str
+    """
+    Camera index or video source requested from OpenCV.
+    """
+
+    def error_message(self) -> str:
+        return f"Could not open video stream/file:<{self.device}>."
+
+    def suggest_correction(self) -> str:
+        return "Check the device or file and the selected OpenCV capture backend."
+
+
 # %% Compressed depth
 
 

@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 from py_trees.common import Status
 from rclpy.node import Node
+from rclpy.qos import ReliabilityPolicy
 from rclpy.time import Time
 from robokudo.annotators.image_preprocessor import ImagePreprocessorAnnotator
 from robokudo.cas import CAS, CASViews
@@ -178,6 +179,33 @@ def test_rectified_depth_records_configured_static_pose(
 
 
 # %% Synchronization and delayed consumption
+
+
+def test_rectified_depth_preserves_stream_qos(*, node: Node) -> None:
+    """
+    Each subscription retains its configured reliability and shared history depth.
+    """
+    configuration = StereoCameraConfig(
+        lookup_viewpoint=False,
+        depth_reliability=ReliabilityPolicy.BEST_EFFORT,
+    )
+    camera = RectifiedDepthCameraInterface(
+        camera_configuration=configuration, node=node
+    )
+    try:
+        profiles = {
+            subscription.topic_name: subscription.qos_profile
+            for subscription in node.subscriptions
+        }
+        for topic, reliability in (
+            (configuration.topic_color, configuration.color_reliability),
+            (configuration.topic_depth, configuration.depth_reliability),
+            (configuration.topic_camera_info, configuration.calibration_reliability),
+        ):
+            assert profiles[topic].reliability == reliability
+            assert profiles[topic].depth == configuration.history_depth
+    finally:
+        camera.close()
 
 
 def test_rectified_depth_matches_delayed_depth_exactly(

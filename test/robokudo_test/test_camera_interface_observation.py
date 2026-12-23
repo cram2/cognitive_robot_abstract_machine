@@ -842,6 +842,29 @@ def test_opencv_reader_stores_camera_observation(
 # %% OpenCV capture configuration
 
 
+def test_opencv_close_releases_capture_once(
+    *, opencv_configuration: OpenCVCameraConfig, opencv_capture_factory: Mock
+) -> None:
+    """Repeated shutdown releases the camera device exactly once."""
+    camera = OpenCVCameraWithoutDepthInterface(
+        camera_configuration=opencv_configuration
+    )
+    camera.close()
+    camera.close()
+    opencv_capture_factory.return_value.release.assert_called_once_with()
+
+
+def test_opencv_failed_startup_releases_capture(
+    *, opencv_configuration: OpenCVCameraConfig, opencv_capture_factory: Mock
+) -> None:
+    """A device that fails to open still releases its capture handle."""
+    capture = opencv_capture_factory.return_value
+    capture.isOpened.return_value = False
+    with pytest.raises(OSError):
+        OpenCVCameraWithoutDepthInterface(camera_configuration=opencv_configuration)
+    capture.release.assert_called_once_with()
+
+
 def test_opencv_reader_uses_configured_capture_backend(
     opencv_configuration: OpenCVCameraConfig, opencv_capture_factory: Mock
 ) -> None:

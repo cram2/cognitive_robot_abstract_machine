@@ -35,6 +35,48 @@ Things to note:
   symlink-install installations are recommended if you want to develop extra RoboKudo ROS2 packages and want to change
   code (e.g. Analysis Engines, World Descriptors) without rebuilding.
 
+### Native perception statecharts
+
+With the ROS workspace sourced, launch the RGB-D demo with:
+
+```bash
+python -m robokudo.scripts.statechart_main
+```
+
+The demo listens to the same Kinect topics as `demo.py`. A `PerceptionExecutor`
+runs its pipeline on every new frame until you stop it with Escape or Ctrl+C.
+
+| Option                            | Effect                                                                     |
+|-----------------------------------|----------------------------------------------------------------------------|
+| `_manual`                         | Process one frame, then press Space for each new pass                     |
+| `_once`                           | Process one frame and exit, with exit code 0 if the pipeline succeeded     |
+| `_headless`                       | Disable OpenCV and Open3D windows while keeping ROS image topics active     |
+| `_no_ros_images`                  | Disable ROS image publication independently of desktop windows             |
+| `_no3d`                           | Open no Open3D window                                                      |
+| `_tickrate <Hz>`                  | Tick the statechart this many times per second (default 5)                 |
+| `_ae <module>`, `_ros_pkg <name>` | Select the analysis engine and the ROS package it is in                    |
+| `_graph`                          | Show the statechart's graph before it runs                                 |
+
+In the OpenCV window, use Left and Right (or `p`/`n`, `j`/`k`) to choose between the
+annotators. Other keys go to the annotator on screen: `1` and `2` switch the image
+preprocessor between its color and depth image.
+
+For remote viewing, run `python -m robokudo.scripts.statechart_main _headless`.
+The topic `<pipeline>/output_image` shows the selected image with its label.
+Without desktop input, the first available annotator is selected. Each
+`<pipeline>/<annotator>/output_image` topic carries the original image.
+
+To keep the previous headless behavior, use `_headless _no_ros_images`.
+This skips visualization snapshots. Python callers can set `include_gui=False`
+and `publish_ros_images=False` on `StatechartRoboKudo` for the same behavior.
+
+If no world server answers within `_world_discovery_timeout` seconds (default 2),
+RoboKudo creates its own world and shows it in RViz under the `robokudo/` frame prefix
+once the world has a root. Otherwise it joins the served world.
+
+Native engines expose an `AnalysisEngine` subclass of `StatechartAnalysisEngine`
+in their package's `descriptors/analysis_engines` directory.
+
 ### Optional requirements
 
 Annotators built on large machine learning libraries need extra packages that a plain `robokudo` install leaves out,

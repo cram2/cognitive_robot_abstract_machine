@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from types import ModuleType
 
     from robokudo.analysis_engine import AnalysisEngineInterface
+    from robokudo.statechart.analysis_engine import StatechartAnalysisEngine
     from robokudo.world_descriptor import BaseWorldDescriptor
 
 
@@ -170,6 +171,22 @@ class ModuleLoader:
         # e.g. the module should define: class AnalysisEngine: ...
         loaded_ae = loaded_module.AnalysisEngine()
         return loaded_ae
+
+    def load_statechart_engine(
+        self, *, ros_package_name: str, module_name: str
+    ) -> StatechartAnalysisEngine:
+        """
+        Load a native engine descriptor from the package's analysis engines.
+
+        :param ros_package_name: ROS package providing the analysis engine descriptor.
+        :param module_name: Descriptor module within the package’s analysis engines.
+        """
+        descriptor = self._load_module(
+            ros_package_name=ros_package_name,
+            module_type=RobokudoModuleType.AnalysisEngine,
+            module_name=module_name,
+        )
+        return descriptor.AnalysisEngine()
 
     def load_annotator(self, *, ros_package_name: str, module_name: str) -> ModuleType:
         """
