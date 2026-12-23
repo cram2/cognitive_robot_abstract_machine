@@ -211,26 +211,6 @@ class Kitchen:
             for index in range(count)
         ]
 
-    def menus_of_starters(
-        self, *, largest_number_of_starters: int, seed: int
-    ) -> list[Menu]:
-        """
-        :param largest_number_of_starters: The most starters a menu serves.
-        :param seed: The seed of the random draws.
-        :return: Three menus of every number of starters up to the largest, each
-            followed by a main course and no dessert.
-        """
-        generator = np.random.default_rng(seed)
-        return [
-            self.menu(
-                number_of_starters=number_of_starters,
-                serves_dessert=False,
-                generator=generator,
-            )
-            for number_of_starters in range(largest_number_of_starters + 1)
-            for _ in range(3)
-        ]
-
     def menu(
         self,
         *,

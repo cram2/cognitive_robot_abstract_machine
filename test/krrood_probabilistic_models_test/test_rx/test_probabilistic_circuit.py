@@ -286,39 +286,7 @@ def test_probability_of_a_point_that_only_one_component_supports(
     )
 
 
-# %% likelihood of a partial point
-
-
-@pytest.mark.parametrize("point_value", [0.5, 1.5, 2.5])
-def test_marginal_log_likelihood_is_the_likelihood_conditioning_reports(
-    mixture_of_nested_squares, x, point_value
-):
-    assert mixture_of_nested_squares.marginal_log_likelihood(
-        point={x: point_value}
-    ) == pytest.approx(
-        mixture_of_nested_squares.log_conditional(point={x: point_value}).log_likelihood
-    )
-
-
-def test_marginal_log_likelihood_of_a_full_point_is_its_log_likelihood(
-    mixture_of_nested_squares, x, y
-):
-    assert mixture_of_nested_squares.marginal_log_likelihood(
-        point={x: 0.5, y: 1.5}
-    ) == pytest.approx(
-        mixture_of_nested_squares.log_likelihood(events=np.array([[0.5, 1.5]]))[0]
-    )
-
-
-def test_marginal_log_likelihood_leaves_the_circuit_unchanged(
-    mixture_of_nested_squares, x
-):
-    nodes_before = len(mixture_of_nested_squares.nodes())
-    mixture_of_nested_squares.marginal_log_likelihood(point={x: 1.5})
-    assert len(mixture_of_nested_squares.nodes()) == nodes_before
-    assert mixture_of_nested_squares.log_conditional(
-        point={x: 0.5}
-    ).log_likelihood == pytest.approx(np.log(0.5 * 1 + 0.5 * 0.5))
+# %% conditioning on a partial point
 
 
 def test_conditioning_on_an_impossible_point_in_place_keeps_the_circuit(

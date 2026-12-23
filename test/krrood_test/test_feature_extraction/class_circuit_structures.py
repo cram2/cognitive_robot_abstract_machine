@@ -1,27 +1,24 @@
 """
-The probabilities the class circuit of a relational circuit gives structures, the
-expectation of every distribution over structures grounded from it.
+The events of structures over the variables of the class circuit of a relational
+circuit.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-import numpy as np
-import numpy.typing as npt
-
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
 from krrood.random_events.product_algebra import Event, SimpleEvent
 
-# %% the probabilities of structures
+# %% the events of structures
 
 
 @dataclass(kw_only=True)
 class ClassCircuitStructures:
     """
-    Reads the probabilities of structures off the class circuit of a relational circuit.
+    States structures as events over the class circuit of a relational circuit.
     """
 
     circuit: RelationalProbabilisticCircuit
@@ -57,28 +54,3 @@ class ClassCircuitStructures:
             .as_composite_set()
             .fill_missing_variables_pure(variables=variables)
         )
-
-    def probabilities(
-        self,
-        *,
-        structures: list[dict[str, list[type]]],
-        condition: Event | None = None,
-    ) -> npt.NDArray[np.float64]:
-        """
-        :param structures: Structures, as :meth:`structure_event` takes them.
-        :param condition: A condition on the variables of the class circuit.
-        :return: The probability of every structure given that one of them holds and
-            the condition does.
-        """
-        variables = list(self.circuit.class_probabilistic_circuit.variables)
-        events = [self.structure_event(structure=structure) for structure in structures]
-        if condition is not None:
-            condition = condition.fill_missing_variables_pure(variables=variables)
-            events = [event & condition for event in events]
-        result = np.array(
-            [
-                self.circuit.class_probabilistic_circuit.probability(event=event)
-                for event in events
-            ]
-        )
-        return result / result.sum()

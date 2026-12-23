@@ -422,7 +422,13 @@ class LeafUnit(Unit):
         """
         self.adopt_truncation(
             truncation=self.distribution.log_truncated(
-                event=event.as_composite_set(), singleton_allowed=singleton_allowed
+                event=SimpleEvent.from_data(
+                    {
+                        variable: event[variable]
+                        for variable in self.distribution.variables
+                    }
+                ).as_composite_set(),
+                singleton_allowed=singleton_allowed,
             )
         )
 
@@ -523,12 +529,13 @@ class LeafUnit(Unit):
 
     def log_conditional_in_place(self, *, point: dict[Variable, Any]) -> None:
         """
-        Condition the distribution of the leaf on the values the point gives its
-        variables; a leaf over none of them gives the point a log-likelihood of 0.
+        Condition the distribution on the point, keeping the log-likelihood as the
+        result of the current query. A leaf over none of the variables is unchanged,
+        with result zero.
 
-        :param point: The value to condition each of the given variables on.
+        :param point: The value of every variable to condition on.
         """
-        if any(variable in point for variable in self.distribution.variables):
+        if any(variable for variable in self.variables if variable in point):
             self.adopt_conditioning(
                 conditioning=self.distribution.log_conditional(point=point)
             )
@@ -1863,9 +1870,6 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         result = copy.deepcopy(self)
         return result.log_conditional_in_place(point=point)
 
-    def marginal_log_likelihood(self, *, point: PartialPointType) -> float:
-        return self._marginal_log_likelihoods_of_units(point=point)[self.root.index]
-
     def _marginal_log_likelihoods_of_units(
         self, *, point: dict[Variable, Any]
     ) -> dict[int, float]:
@@ -1937,7 +1941,8 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         }
         if not point:
             return True
-        if self.marginal_log_likelihood(point=point) == -np.inf:
+        log_likelihoods = self._marginal_log_likelihoods_of_units(point=point)
+        if log_likelihoods[self.root.index] == -np.inf:
             return False
         self.log_conditional_in_place(point=point, preserve_structure=True)
         return True
@@ -2726,32 +2731,12 @@ class ShallowProbabilisticCircuit(ProbabilisticCircuit):
 @dataclass(kw_only=True)
 class UnivariateLeaf(LeafUnit):
     """
-    A leaf of a distribution over one variable.
+    A leaf whose distribution is over a single variable.
     """
 
     @property
     def variable(self) -> Variable:
-        """
-        The one variable of the leaf's distribution.
-        """
         return self.distribution.variables[0]
-
-    def log_truncated_of_simple_event_in_place(
-        self, *, event: SimpleEvent, singleton_allowed: bool = False
-    ) -> None:
-        """
-        Like :meth:`LeafUnit.log_truncated_of_simple_event_in_place`, but truncates by
-        the event's set of the leaf's variable alone, however many variables the event
-        constrains.
-        """
-        self.adopt_truncation(
-            truncation=self.distribution.log_truncated(
-                event=SimpleEvent.from_data(
-                    {self.variable: event[self.variable]}
-                ).as_composite_set(),
-                singleton_allowed=singleton_allowed,
-            )
-        )
 
 
 @dataclass(kw_only=True)

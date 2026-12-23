@@ -447,19 +447,13 @@ class RelationalProbabilisticCircuit:
             positions = relation.positions_in(instances=instances)
             structure = pd.DataFrame(
                 [
-                    {
-                        **relation.counts_in(instance=instance),
-                        **relation.transition_counts_in(instance=instance),
-                        **relation.position_columns_in(
-                            instance=instance, positions=positions
-                        ),
-                    }
+                    relation.structure_columns_in(
+                        instance=instance, positions=positions
+                    )
                     for instance in instances
                 ],
                 index=dataframe.index,
-                columns=relation.count_names
-                + relation.transition_count_names
-                + [position.name for position in positions],
+                columns=relation.structure_column_names(positions=positions),
             )
             dataframe = pd.concat([dataframe, structure], axis=1)
         return dataframe.sort_index(axis=1)
@@ -515,21 +509,15 @@ class RelationalProbabilisticCircuit:
                 instance=instance, part_class=part_class
             ):
                 child_features = child_feature_extractor.apply_mapping(instance=child)
-                child_counts = [
-                    count
+                child_structure = [
+                    value
                     for child_relation in child_relations
-                    for count in (
-                        *child_relation.counts_in(instance=child).values(),
-                        *child_relation.transition_counts_in(instance=child).values(),
-                        *child_relation.position_columns_in(
-                            instance=child,
-                            positions=child_positions[
-                                child_relation.wrapped_field.name
-                            ],
-                        ).values(),
-                    )
+                    for value in child_relation.structure_columns_in(
+                        instance=child,
+                        positions=child_positions[child_relation.wrapped_field.name],
+                    ).values()
                 ]
-                rows.append(aggregation_row + child_features + child_counts)
+                rows.append(aggregation_row + child_features + child_structure)
         child_aggregation_features = child_feature_extractor.aggregation_features
         child_column_names = [
             (
@@ -541,12 +529,9 @@ class RelationalProbabilisticCircuit:
         ] + [
             name
             for child_relation in child_relations
-            for name in child_relation.count_names
-            + child_relation.transition_count_names
-            + [
-                position.name
-                for position in child_positions[child_relation.wrapped_field.name]
-            ]
+            for name in child_relation.structure_column_names(
+                positions=child_positions[child_relation.wrapped_field.name]
+            )
         ]
         dataframe = pd.DataFrame(
             columns=aggregation_names + child_column_names, data=rows

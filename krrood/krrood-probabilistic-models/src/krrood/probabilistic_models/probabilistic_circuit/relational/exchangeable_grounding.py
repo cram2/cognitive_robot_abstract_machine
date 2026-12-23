@@ -615,8 +615,8 @@ class RelationalGrounding:
         :param query: An underspecified, resolved query whose structure determines which
             parts are grounded and how many child objects every exchangeable relation
             contains; its unstated fields are left to :attr:`field_generation`.
-        :return: The grounded circuit over all variables implied by the query, given
-            its structure.
+        :return: The grounded circuit over all variables implied by the query, given the
+            structure of each of its relations the circuit does not rule out.
         :raises CircuitNotFittedError: If the relational circuit is not fitted.
         """
         relational_circuit = self.relational_circuit
@@ -627,8 +627,6 @@ class RelationalGrounding:
         if not relational_circuit.collection_distribution_templates:
             return circuit
         for template in relational_circuit.collection_distribution_templates.values():
-            # one relation at a time, so a structure the circuit rules out in one
-            # relation does not keep the others from being conditioned
             circuit.condition_on_point_in_place(
                 point=self.stated_structure_of_relation(
                     circuit=circuit, template=template, query=query

@@ -10,7 +10,7 @@ import collections.abc
 import itertools
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, is_dataclass
-from enum import Enum, StrEnum
+from enum import StrEnum
 
 from typing_extensions import Any
 
@@ -33,6 +33,7 @@ from krrood.parametrization.feature_extraction.feature_definition import (
 )
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Symbolic
+from krrood.utils import get_class_and_attribute_name
 
 # %% the names of the variables of a relation
 
@@ -54,7 +55,7 @@ class RelationVariableNamePart(StrEnum):
     """
 
 
-class EmptyPosition(Enum):
+class EmptyPosition(StrEnum):
     """
     What a position of a relation holds when the relation has fewer parts.
     """
@@ -104,6 +105,16 @@ class CollectionAssociation(Association):
         )
 
     @property
+    def qualified_field_name(self) -> str:
+        """
+        The name of the relation with that of its owner class, which begins the name of
+        every variable of the relation.
+        """
+        return get_class_and_attribute_name(
+            class_name=self.source.name, attribute_name=self.wrapped_field.name
+        )
+
+    @property
     def counted_part_classes(self) -> tuple[type, ...]:
         """
         The part classes whose number of parts is modelled: every one, unless the parts
@@ -130,7 +141,7 @@ class CollectionAssociation(Association):
             of exactly that class.
         """
         return (
-            f"{self.source.name}.{self.wrapped_field.name}."
+            f"{self.qualified_field_name}."
             f"{part_class.__name__}{RelationVariableNamePart.COUNT}"
         )
 
@@ -155,7 +166,7 @@ class CollectionAssociation(Association):
             the successor class directly follows one of the predecessor class.
         """
         return (
-            f"{self.source.name}.{self.wrapped_field.name}."
+            f"{self.qualified_field_name}."
             f"{predecessor_class.__name__}{RelationVariableNamePart.FOLLOWED_BY}"
             f"{successor_class.__name__}{RelationVariableNamePart.COUNT}"
         )
@@ -180,7 +191,7 @@ class CollectionAssociation(Association):
         :return: How often each of the :attr:`counted_transitions` occurs among them,
             keyed by the name of its count.
         """
-        successions = list(zip(part_classes, part_classes[1:]))
+        successions = list(itertools.pairwise(part_classes))
         return {
             self.transition_count_name(
                 predecessor_class=predecessor_class, successor_class=successor_class
@@ -218,7 +229,7 @@ class CollectionAssociation(Association):
         :return: The name of the part at the position, which begins the name of every
             variable of the part.
         """
-        return f"{self.source.name}.{self.wrapped_field.name}[{index}]"
+        return f"{self.qualified_field_name}[{index}]"
 
     def positions_in(self, *, instances: Sequence[Any]) -> list[Symbolic]:
         """
@@ -250,6 +261,34 @@ class CollectionAssociation(Association):
                 part_classes=self.part_classes_in(instance=instance),
                 positions=positions,
             ).items()
+        }
+
+    def structure_column_names(self, *, positions: Sequence[Symbolic]) -> list[str]:
+        """
+        :param positions: The variable of every position, in order.
+        :return: The names of the columns :meth:`structure_columns_in` gives, in their
+            order.
+        """
+        return [
+            *self.count_names,
+            *self.transition_count_names,
+            *[position.name for position in positions],
+        ]
+
+    def structure_columns_in(
+        self, *, instance: Any, positions: Sequence[Symbolic]
+    ) -> dict[str, int | type | EmptyPosition]:
+        """
+        :param instance: An object of the owner class.
+        :param positions: The variable of every position, in order.
+        :return: The counts of the part classes and of their successions in the relation
+            of the object, and the class of the part at every position, keyed by the
+            names of their variables.
+        """
+        return {
+            **self.counts_in(instance=instance),
+            **self.transition_counts_in(instance=instance),
+            **self.position_columns_in(instance=instance, positions=positions),
         }
 
     def positions_of_part_classes(
