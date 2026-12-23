@@ -20,6 +20,10 @@ import semantic_digital_twin
 import semantic_digital_twin.orm.model
 
 import semantic_digital_twin.adapters.procthor.procthor_resolver
+from semantic_digital_twin.collision_checking.pybullet_collision_detector import (
+    CheckedGeometry,
+    PlacedGeometry,
+)
 from semantic_digital_twin.adapters.usd.parser import (
     USDComponent,
     USDJointedLinks,
@@ -71,6 +75,8 @@ ignore_classes = {
     ForwardKinematicsManager,
     RayTracer,
     TracedShape,
+    CheckedGeometry,
+    PlacedGeometry,
     MeshFileStorage,
     SphereApproximationLossTerm,
     MeshSamples,
