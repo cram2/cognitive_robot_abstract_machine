@@ -240,6 +240,40 @@ class SphereSet:
         ]
 
 
+# %% Parts of a mesh
+@dataclass(kw_only=True)
+class OutwardMeshParts:
+    """
+    The closed parts of a mesh that face outward.
+
+    A cavity faces inward, so it is no such part.
+    """
+
+    mesh: trimesh.Trimesh
+    """
+    The mesh the parts belong to.
+    """
+
+    @cached_property
+    def parts(self) -> list[trimesh.Trimesh]:
+        """
+        The parts, each as a mesh of its own.
+        """
+        return [
+            part for part in self.mesh.split(only_watertight=False) if part.volume > 0
+        ]
+
+    @cached_property
+    def overlap_volume(self) -> float:
+        """
+        The volume that the parts count more than once; zero for a single part.
+        """
+        if len(self.parts) < 2:
+            return 0.0
+        union = trimesh.boolean.union(self.parts, engine="manifold")
+        return sum(part.volume for part in self.parts) - union.volume
+
+
 # %% Mesh samples
 @dataclass(kw_only=True)
 class MeshSamples:
@@ -851,15 +885,9 @@ class SphereApproximation:
     def part_overlap_volume(self) -> float:
         """
         The volume that the outward-facing closed parts of the mesh count more than
-        once; zero for a mesh of one part. A cavity faces inward, so it is no such part.
+        once; zero for a mesh of one part.
         """
-        parts = [
-            part for part in self.mesh.split(only_watertight=False) if part.volume > 0
-        ]
-        if len(parts) < 2:
-            return 0.0
-        union = trimesh.boolean.union(parts, engine="manifold")
-        return sum(part.volume for part in parts) - union.volume
+        return OutwardMeshParts(mesh=self.mesh).overlap_volume
 
     def random_generator(self, *, draw: RandomDraw) -> np.random.Generator:
         """
