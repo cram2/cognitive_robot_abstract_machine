@@ -111,6 +111,17 @@ class ImpliedDomain:
             return False
         return value in self.values
 
+    def excludes(self, *, value: Any) -> bool:
+        """
+        :param value: What a pattern states for the field.
+        :return: Whether it is a single value outside this domain.
+        """
+        if StatedValue.is_left_open(value=value) or isinstance(
+            value, SymbolicExpression
+        ):
+            return False
+        return value not in self.values
+
 
 # %% domains of the fields of patterns
 
@@ -162,6 +173,18 @@ class ImpliedDomainOfPatterns:
             unstated_field.name == self.domain.field_name
             and not unstated_field.holds_collection
             and any(described is pattern for described in self.described_patterns)
+        )
+
+    def is_violated_by_stated_values(self) -> bool:
+        """
+        :return: Whether a described pattern states a single value outside the domain
+            for the field, so that the condition holds for no instance.
+        """
+        return any(
+            self.domain.excludes(
+                value=described._kwargs_.get(self.domain.field_name, ...)
+            )
+            for described in self.described_patterns
         )
 
     def is_satisfied_by_stated_values(self) -> bool:
