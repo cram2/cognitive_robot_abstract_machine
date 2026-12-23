@@ -120,6 +120,96 @@ def test_a_flat_shape_cannot_be_fitted():
     assert not fitter.can_fit_spheres
 
 
+def mesh_of_two_parts(
+    part: trimesh.Trimesh, angle: float, offset: tuple[float, float, float]
+) -> Mesh:
+    """
+    :param part: A closed part around the origin.
+    :param angle: How far the second part is turned, in radians.
+    :param offset: Where the second part is moved to.
+    :return: One mesh of the part and a second one like it.
+    """
+    second_part = part.copy()
+    second_part.apply_transform(
+        trimesh.transformations.rotation_matrix(angle, (1, 1, 0))
+    )
+    second_part.apply_translation(offset)
+    return Mesh.from_trimesh(mesh=trimesh.util.concatenate([part, second_part]))
+
+
+@pytest.mark.parametrize(
+    "angle, offset",
+    [
+        pytest.param(0, (0.05, 0, 0), id="aligned"),
+        pytest.param(0.5, (0.05, 0, 0), id="sharing_an_edge_point"),
+    ],
+)
+def test_overlapping_parts_of_one_mesh_are_fitted_as_their_union(
+    angle: float, offset: tuple[float, float, float]
+) -> None:
+    """
+    Parts of one mesh that overlap count the overlap once, and the result can be fitted.
+    """
+    part = trimesh.creation.box((0.1, 0.1, 0.1))
+    shape = mesh_of_two_parts(part=part, angle=angle, offset=offset)
+    fitter = BodySphereFitter(body=body_with_shapes([shape]))
+    overlap = trimesh.boolean.intersection(shape.mesh.split())
+
+    fit = fitter.fit_spheres(
+        options=SphereFitOptions(fewest_spheres=2, most_spheres=2, attempts=1),
+        first_seed=0,
+    )
+
+    assert len(fit.spheres) == 2
+    assert not fitter.has_open_union
+    assert fitter.collision_mesh.volume == pytest.approx(
+        2 * part.volume - overlap.volume
+    )
+
+
+def test_shapes_whose_union_is_open_are_fitted_by_its_convex_hull() -> None:
+    """
+    The union of two boxes that only share an edge is not a closed surface at that edge,
+    so it can only be fitted by its convex hull.
+    """
+    size = 0.1
+    diagonal_box = Box(
+        origin=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(x=size, y=size),
+        scale=Scale(x=size, y=size, z=size),
+    )
+    fitter = BodySphereFitter(
+        body=body_with_shapes([box_at(x=0, size=size), diagonal_box])
+    )
+
+    fit = fitter.fit_spheres(
+        options=SphereFitOptions(fewest_spheres=2, most_spheres=2, attempts=1),
+        first_seed=0,
+    )
+
+    assert len(fit.spheres) == 2
+    assert fitter.has_open_union
+    assert fitter.collision_mesh.volume == pytest.approx(3 * size**3)
+
+
+def test_a_cavity_is_kept_if_no_parts_overlap() -> None:
+    """
+    A cavity faces inward and overlaps nothing, so the mesh is fitted as it is.
+    """
+    box = trimesh.creation.box((0.3, 0.3, 0.3))
+    cavity = trimesh.creation.box((0.1, 0.1, 0.1))
+    inverted_cavity = cavity.copy()
+    inverted_cavity.invert()
+    hollow_box = Mesh.from_trimesh(
+        mesh=trimesh.util.concatenate([box, inverted_cavity])
+    )
+
+    collision_mesh = BodySphereFitter(
+        body=body_with_shapes([hollow_box])
+    ).collision_mesh
+
+    assert collision_mesh.volume == pytest.approx(box.volume - cavity.volume)
+
+
 def test_the_convex_hull_fills_the_gap_between_two_shapes():
     fitter = BodySphereFitter(
         body=body_with_shapes([box_at(x=0, size=1), box_at(x=2, size=1)])

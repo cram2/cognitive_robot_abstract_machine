@@ -1128,7 +1128,7 @@ class SphereTable(QTableWidget):
             distance=fit.accuracy.protrusion, target=goal.protrusion
         )
         texts[SphereColumn.TARGET] = str(fit.options.target)
-        if history.fitter.has_open_shape:
+        if history.fitter.has_open_shape or history.fitter.has_open_union:
             texts[SphereColumn.TARGET] = f"{SphereFitTarget.CONVEX_HULL} (open mesh)"
         if fit.options.focus is None:
             texts[SphereColumn.FOCUS] = f"automatic ({fit.surface_share:.1%} surface)"
@@ -1213,7 +1213,8 @@ class SphereFitOptionsBox(QWidget):
         for target in SphereFitTarget:
             self.target.addItem(str(target), target)
         self.target.setToolTip(
-            "The convex hull fills hollows. It is always used for open meshes."
+            "The convex hull fills hollows. It is always used for open meshes, and "
+            "for overlapping parts whose union is open."
         )
         self.focus = QComboBox()
         self.focus.addItem("automatic", None)

@@ -25,6 +25,7 @@ from semantic_digital_twin.collision_checking.pybullet_collision_detector import
     trimesh_quantized_hash,
 )
 from semantic_digital_twin.spatial_computations.sphere_approximation import (
+    OutwardMeshParts,
     SphereApproximation,
     SphereApproximationFocus,
     SphereApproximationLossWeights,
@@ -207,7 +208,8 @@ class BodySphereFitter:
     Fits spheres to the collision shapes of one body.
 
     .. note:: A shape that encloses no volume is replaced by its convex hull, since
-        spheres can only be fitted to a volume.
+        spheres can only be fitted to a volume. So is a union of shapes or of
+        overlapping parts that is not closed.
     """
 
     body: Body
@@ -243,20 +245,79 @@ class BodySphereFitter:
         return any(not shape.mesh.is_volume for shape in self.body.collision.shapes)
 
     @cached_property
-    def collision_mesh(self) -> trimesh.Trimesh:
+    def shape_volumes(self) -> list[trimesh.Trimesh]:
         """
-        The volume of all collision shapes together, in the frame of the body.
+        The volumes the collision shapes enclose, in the frame of the body. Overlapping
+        parts of one shape are volumes of their own.
         """
         volumes = []
         for shape in self.body.collision.shapes:
             mesh = shape.mesh if shape.mesh.is_volume else shape.mesh.convex_hull
             if mesh.is_volume:
-                volumes.append(mesh.copy().apply_transform(shape.origin.to_np()))
-        if len(volumes) == 1:
-            return volumes[0]
-        if not volumes:
+                volume = mesh.copy().apply_transform(shape.origin.to_np())
+                volumes.extend(self._separate_overlapping_parts(mesh=volume))
+        return volumes
+
+    @cached_property
+    def united_shapes(self) -> trimesh.Trimesh:
+        """
+        The union of :attr:`shape_volumes`, or the collision shapes as they are if they
+        enclose none.
+        """
+        if not self.shape_volumes:
             return self.body.collision.combined_mesh
-        return trimesh.boolean.union(volumes)
+        if len(self.shape_volumes) == 1:
+            return self.shape_volumes[0]
+        return self._merge_coincident_vertices(
+            mesh=trimesh.boolean.union(self.shape_volumes)
+        )
+
+    @staticmethod
+    def _separate_overlapping_parts(*, mesh: trimesh.Trimesh) -> list[trimesh.Trimesh]:
+        """
+        :param mesh: A mesh that encloses a volume.
+        :return: The outward-facing parts of the mesh if :class:`SphereApproximation`
+            rejects it because they overlap, or else only the mesh itself.
+        """
+        outward_parts = OutwardMeshParts(mesh=mesh)
+        tolerated_volume = SphereApproximation.part_overlap_tolerance * mesh.volume
+        if outward_parts.overlap_volume <= tolerated_volume:
+            return [mesh]
+        return outward_parts.parts
+
+    @staticmethod
+    def _merge_coincident_vertices(*, mesh: trimesh.Trimesh) -> trimesh.Trimesh:
+        """
+        :param mesh: A union, whose slivers would tear it open when it is stored.
+        :return: The mesh without the faces that collapse when vertices closer together
+            than the rounding of a stored mesh are merged.
+        """
+        merged_mesh = mesh.copy()
+        merged_mesh.merge_vertices()
+        sorted_faces = np.sort(merged_mesh.faces, axis=1)
+        merged_mesh.update_faces(np.diff(sorted_faces, axis=1).all(axis=1))
+        merged_mesh.remove_unreferenced_vertices()
+        return merged_mesh
+
+    @cached_property
+    def has_open_union(self) -> bool:
+        """
+        Whether :attr:`united_shapes` is not closed when it is stored as a shape, though
+        there are :attr:`shape_volumes`.
+        """
+        return (
+            len(self.shape_volumes) > 0
+            and not Mesh.from_trimesh(mesh=self.united_shapes).mesh.is_volume
+        )
+
+    @cached_property
+    def collision_mesh(self) -> trimesh.Trimesh:
+        """
+        The volume of all collision shapes together, in the frame of the body.
+        """
+        if self.has_open_union:
+            return self.united_shapes.convex_hull
+        return self.united_shapes
 
     @property
     def can_fit_spheres(self) -> bool:
