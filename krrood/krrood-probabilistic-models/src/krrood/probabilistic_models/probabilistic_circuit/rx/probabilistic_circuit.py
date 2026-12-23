@@ -527,7 +527,7 @@ class LeafUnit(Unit):
         distribution = from_json(data["distribution"])
         return cls(distribution=distribution)
 
-    def log_conditional_in_place(self, *, point: dict[Variable, Any]) -> None:
+    def log_conditional_in_place(self, *, point: PartialPointType) -> None:
         """
         Condition the distribution on the point, keeping the log-likelihood as the
         result of the current query. A leaf over none of the variables is unchanged,
@@ -1779,7 +1779,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         self.remove_unreachable_nodes(root=result)
         return self
 
-    def _condition_leaves_in_place(self, *, point: dict[Variable, Any]) -> Unit | None:
+    def _condition_leaves_in_place(self, *, point: PartialPointType) -> Unit | None:
         """
         Push ``point`` into every leaf and sum unit's own forward pass, in place, and
         drop whatever that leaves with zero probability. Every unit that survives stays
@@ -1816,7 +1816,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         return root
 
     def log_conditional_in_place(
-        self, *, point: dict[Variable, Any], preserve_structure: bool = False
+        self, *, point: PartialPointType, preserve_structure: bool = False
     ) -> LogConditioning[Self]:
         """
         Condition the circuit on a point, in place.
@@ -1866,12 +1866,12 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
 
         return LogConditioning(distribution=self, log_likelihood=log_probability)
 
-    def log_conditional(self, *, point: dict[Variable, Any]) -> LogConditioning[Self]:
+    def log_conditional(self, *, point: PartialPointType) -> LogConditioning[Self]:
         result = copy.deepcopy(self)
         return result.log_conditional_in_place(point=point)
 
     def _marginal_log_likelihoods_of_units(
-        self, *, point: dict[Variable, Any]
+        self, *, point: PartialPointType
     ) -> dict[int, float]:
         """
         :param point: A value for some of the variables of the circuit.
@@ -1898,7 +1898,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         }
 
     def restricted_conditional(
-        self, *, point: dict[Variable, Any], variables: Iterable[Variable]
+        self, *, point: PartialPointType, variables: Iterable[Variable]
     ) -> Self | None:
         """
         :param point: A value for some of the variables of the circuit.
@@ -2879,7 +2879,7 @@ class MultivariateLeaf(LeafUnit):
     event of several boxes becomes a mixture of one truncation per box.
     """
 
-    def log_conditional_in_place(self, *, point: dict[Variable, Any]) -> None:
+    def log_conditional_in_place(self, *, point: PartialPointType) -> None:
         """
         See :meth:`LeafUnit.log_conditional_in_place`.
 
@@ -2928,7 +2928,7 @@ class MultivariateLeaf(LeafUnit):
                 result[variable_to_index_map[variable]] = moment[variable]
         self.result_of_current_query = result
 
-    def replace_by_dirac_product(self, *, point: dict[Variable, Any]) -> ProductUnit:
+    def replace_by_dirac_product(self, *, point: PartialPointType) -> ProductUnit:
         """
         Replace this leaf by the product of one Dirac leaf per variable.
 
