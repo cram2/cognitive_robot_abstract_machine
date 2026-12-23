@@ -7,8 +7,9 @@ from __future__ import annotations
 import ast
 import types
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from typing_extensions import TYPE_CHECKING, Any
+from dataclasses import dataclass, field, fields
+from functools import partial
+from typing_extensions import TYPE_CHECKING, Any, Callable
 
 from krrood.patterns.dataclass_field_descriptor import (
     DataclassFieldDescriptor,
@@ -120,6 +121,23 @@ class DataclassException(
         # Stdlib mixins like KeyError override __str__ to repr their args; always render the
         # plain message that __post_init__ baked into the args.
         return Exception.__str__(self)
+
+    def __reduce__(self) -> tuple[Callable[[], DataclassException], tuple[()]]:
+        """
+        Pickle as a call of the class with the value of every field it is constructed
+        from; the traceback is not kept.
+        """
+        return (
+            partial(
+                type(self),
+                **{
+                    dataclass_field.name: getattr(self, dataclass_field.name)
+                    for dataclass_field in fields(self)
+                    if dataclass_field.init
+                },
+            ),
+            (),
+        )
 
 
 DataclassException.raised_from = CauseLink()

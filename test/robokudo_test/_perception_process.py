@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from ._perception_world import place_camera_of as place_camera_of
 
+import logging
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -130,3 +131,20 @@ def put_pass_into_world(
     pipeline.cas = cas
     world_updating.tick_once()
     return world_updating.status
+
+
+@dataclass(kw_only=True)
+class EngineLoggingWhileBuilt(EngineRunningABehaviour):
+    """
+    An analysis engine that logs :attr:`build_line` while it builds its pipeline, as
+    annotators log the topics they subscribe to.
+    """
+
+    build_line: str = "subscribed to a topic only this test has"
+    """
+    The line logged while the pipeline is built.
+    """
+
+    def implementation(self) -> Pipeline:
+        logging.getLogger(type(self).__name__).warning(self.build_line)
+        return super().implementation()

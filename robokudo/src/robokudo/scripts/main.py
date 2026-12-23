@@ -110,6 +110,27 @@ def main() -> None:
         help="Seconds the process serving a shared world may take to send it.",
     )
     parser.add_argument(
+        "_failure_reports",
+        action="store_true",
+        help=(
+            "If set, keeps the recent camera frames, log lines and failures, and writes "
+            "a failure report to send to the developers the first time each failure "
+            "happens, when the key r is pressed in a pipeline window, and when the "
+            "service ~/create_failure_report is called."
+        ),
+    )
+    parser.set_defaults(failure_reports=False)
+    parser.add_argument(
+        "_failure_report_database",
+        dest="failure_report_database",
+        default=None,
+        help=(
+            "The SQLAlchemy URL of a database to add every failure report to, such as "
+            "sqlite:///failure_reports.sqlite, so that failures can be searched by "
+            "exception, file or commit; only with _failure_reports."
+        ),
+    )
+    parser.add_argument(
         "_debugmode",
         action="store_true",
         help="If set, the rcply root logger will be set to DEBUG log level which will yield many ROS-related debug messages.",
@@ -187,6 +208,8 @@ def main() -> None:
         world_discovery_timeout=timedelta(seconds=args.world_discovery_timeout),
         world_fetch_timeout=timedelta(seconds=args.world_fetch_timeout),
         publishes_own_world=True,
+        reports_failures=args.failure_reports,
+        failure_report_database_address=args.failure_report_database,
     )
 
     # 9. Build the Behavior Tree of the loaded AE

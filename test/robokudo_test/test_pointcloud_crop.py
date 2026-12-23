@@ -10,6 +10,7 @@ anything even when the camera-to-world transform was available.
 """
 
 # %% Imports
+import logging
 from dataclasses import replace
 
 import numpy as np
@@ -165,3 +166,23 @@ def test_world_relative_crop_fails_without_a_camera_to_world_transform(
     status = crop_annotator_in_pipeline.update()
 
     assert status == Status.FAILURE
+
+
+def test_crop_with_a_minimum_above_its_maximum_warns_naming_the_bounds(
+    crop_annotator_in_pipeline: PointcloudCropAnnotator,
+    caplog: pytest.LogCaptureFixture,
+):
+    parameters = crop_annotator_in_pipeline.descriptor.parameters
+    parameters.minimum_x, parameters.maximum_x = (
+        parameters.maximum_x,
+        parameters.minimum_x,
+    )
+
+    with caplog.at_level(logging.WARNING):
+        crop_annotator_in_pipeline.update()
+
+    assert [
+        record
+        for record in caplog.records
+        if "minimum_x" in record.getMessage() and "maximum_x" in record.getMessage()
+    ]

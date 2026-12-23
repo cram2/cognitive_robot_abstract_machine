@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from ._perception_world import camera_pose as camera_pose
 
+import logging
 from collections.abc import Iterator
 from datetime import timedelta
 from threading import Thread, Timer
@@ -18,6 +19,7 @@ from rclpy.node import Node
 from robokudo.cas import CAS
 from robokudo.descriptors.camera_configs.config_kinect_robot import KinectCameraConfig
 from robokudo.exceptions import CameraDataMissing, UnknownWorldFrameError
+from robokudo.io import camera_interface as camera_interface_module
 from robokudo.io.camera_interface import KinectCameraInterface
 from robokudo.utils.cv_bridge_workaround import CVBridgeWorkaround
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -247,6 +249,46 @@ class TestCameraPoseAtAcquisitionTime:
         receive_a_frame(turning_camera_interface, Time(sec=2))
 
         assert not turning_camera_interface.has_new_data()
+
+    def test_first_frame_dropped_without_a_camera_pose_is_logged_as_a_warning(
+        self,
+        *,
+        turning_camera_interface: KinectCameraInterface,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        turning_camera_interface.camera_configuration.camera_pose_timeout = timedelta()
+        locate_camera(turning_camera_interface, Time(sec=1), x=1.0)
+
+        with caplog.at_level(logging.WARNING, logger=camera_interface_module.__name__):
+            for acquisition_second in (2, 3):
+                receive_a_frame(turning_camera_interface, Time(sec=acquisition_second))
+                turning_camera_interface.has_new_data()
+
+        assert [
+            record.levelno
+            for record in caplog.records
+            if record.name == camera_interface_module.__name__
+        ] == [logging.WARNING]
+
+    def test_frame_dropped_without_a_camera_pose_after_a_read_one_is_logged_again(
+        self,
+        *,
+        turning_camera_interface: KinectCameraInterface,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        turning_camera_interface.camera_configuration.camera_pose_timeout = timedelta()
+        locate_camera(turning_camera_interface, Time(sec=2), x=2.0)
+
+        with caplog.at_level(logging.WARNING, logger=camera_interface_module.__name__):
+            for acquisition_second in (1, 2, 3):
+                receive_a_frame(turning_camera_interface, Time(sec=acquisition_second))
+                turning_camera_interface.has_new_data()
+
+        assert [
+            record.levelno
+            for record in caplog.records
+            if record.name == camera_interface_module.__name__
+        ] == [logging.WARNING, logging.WARNING]
 
     def test_frame_replacing_a_checked_frame_is_placed_at_its_own_pose(
         self, *, turning_camera_interface: KinectCameraInterface

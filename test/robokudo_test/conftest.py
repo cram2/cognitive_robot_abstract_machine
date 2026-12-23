@@ -4,6 +4,18 @@ Provide isolated RoboKudo state, recorded frames, and storage preservation check
 
 from __future__ import annotations
 
+# %% ORM interfaces
+
+# Built before the imports below, so the failure report tests can read the tables of
+# robokudo's interface. The build runs once per process and never on an xdist worker.
+from cognitive_robot_abstract_machine.orm_interfaces import (
+    ObjectRelationalMappingPackage,
+)
+
+from ..orm_interface_build import regenerate_orm_interfaces
+
+regenerate_orm_interfaces(ObjectRelationalMappingPackage.ROBOKUDO)
+
 from ._perception_world import world_with_a_head_camera as world_with_a_head_camera
 
 from ._perception_world import SharedWorld as SharedWorld

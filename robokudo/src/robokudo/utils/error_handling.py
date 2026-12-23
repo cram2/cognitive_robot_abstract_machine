@@ -18,11 +18,13 @@ from typing_extensions import Any, Callable
 from robokudo.identifier import BBIdentifier
 
 
-def raise_to_blackboard(exception: Exception | None) -> None:
+def raise_to_blackboard(exception: Exception) -> None:
     """
-    Store exception in blackboard.
+    Store exception in blackboard, and record it with the
+    :class:`~robokudo.failure_report.reporter.FailureReporter` on the blackboard, if
+    there is one.
 
-    :param exception: Exception to store or None to clear
+    :param exception: Exception to store
 
     :Example:
 
@@ -34,7 +36,12 @@ def raise_to_blackboard(exception: Exception | None) -> None:
         except Exception as e:
             raise_to_blackboard(e)
     """
-    Blackboard().set(BBIdentifier.BLACKBOARD_EXCEPTION_NAME, exception)
+    blackboard = Blackboard()
+    if blackboard.exists(BBIdentifier.FAILURE_REPORTER):
+        blackboard.get(BBIdentifier.FAILURE_REPORTER).record_failure(
+            exception=exception
+        )
+    blackboard.set(BBIdentifier.BLACKBOARD_EXCEPTION_NAME, exception)
 
 
 def has_blackboard_exception() -> bool:
@@ -86,7 +93,7 @@ def clear_blackboard_exception() -> None:
         clear_blackboard_exception()
         assert not has_blackboard_exception()
     """
-    raise_to_blackboard(None)
+    Blackboard().set(BBIdentifier.BLACKBOARD_EXCEPTION_NAME, None)
 
 
 def catch_and_raise_to_blackboard(

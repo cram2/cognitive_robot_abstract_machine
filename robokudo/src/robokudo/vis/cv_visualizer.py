@@ -13,8 +13,10 @@ It handles:
 
 from __future__ import annotations
 
+import logging
 import subprocess
 import sys
+from enum import IntEnum
 
 import cv2
 import numpy as np
@@ -23,7 +25,63 @@ from py_trees.blackboard import Blackboard
 from typing_extensions import Any
 
 from robokudo.annotators.core import BaseAnnotator
+from robokudo.defs import LOGGING_IDENTIFIER_MAIN_EXECUTABLE
+from robokudo.identifier import BBIdentifier
 from robokudo.vis.visualizer import Visualizer
+
+# %% Keys
+
+
+class CVKey(IntEnum):
+    """
+    The keys a pipeline window reacts to, by the code :func:`cv2.waitKey` returns for
+    them.
+    """
+
+    ESCAPE = 27
+    """
+    Stops RoboKudo.
+    """
+
+    SPACE = 32
+    """
+    Triggers the pipeline.
+    """
+
+    LEFT_ARROW = 81
+    """
+    Shows the previous annotator.
+    """
+
+    RIGHT_ARROW = 83
+    """
+    Shows the next annotator.
+    """
+
+    J = ord("j")
+    """
+    Shows the previous annotator.
+    """
+
+    K = ord("k")
+    """
+    Shows the next annotator.
+    """
+
+    N = ord("n")
+    """
+    Shows the next annotator.
+    """
+
+    P = ord("p")
+    """
+    Shows the previous annotator.
+    """
+
+    R = ord("r")
+    """
+    Writes a failure report, if RoboKudo reports failures.
+    """
 
 
 class CVVisualizer(Visualizer, Visualizer.Observer):
@@ -218,19 +276,32 @@ class CVVisualizer(Visualizer, Visualizer.Observer):
         """
         Handle a key-press that happened in the corresponding GUI of this GUIHandler.
 
-        :param key: An ASCII char
+        The keys :class:`CVKey` lists are handled here; every other key goes to the
+        shown annotator.
+
+        :param key: The key code :func:`cv2.waitKey` returned.
         :return: false if GUI reports abort (right now this only happens when ESC is
             pressed)
         """
-        # print(f"Key pressed: {key}")
         vis_state: Visualizer.SharedState = self.shared_visualizer_state
         active_annotator_instance: BaseAnnotator = vis_state.active_annotator
         annotator_list = self.pipeline.get_annotators()
 
-        if key == 27:  # ESC
+        if key == CVKey.ESCAPE:
             return False
 
-        if key == 81 or key == 112 or key == 106:
+        if key == CVKey.R:
+            blackboard = Blackboard()
+            if blackboard.exists(BBIdentifier.FAILURE_REPORTER):
+                blackboard.get(BBIdentifier.FAILURE_REPORTER).write_report()
+            else:
+                logging.getLogger(LOGGING_IDENTIFIER_MAIN_EXECUTABLE).warning(
+                    "No failure report written: RoboKudo was started without "
+                    "_failure_reports."
+                )
+            return True
+
+        if key in (CVKey.LEFT_ARROW, CVKey.P, CVKey.J):
             vis_state.active_annotator_i = (
                 len(annotator_list) - 1
                 if vis_state.active_annotator_i == 0
@@ -247,10 +318,9 @@ class CVVisualizer(Visualizer, Visualizer.Observer):
             else:
                 vis_state.active_annotator_i = len(annotator_list) - 1
             self.shared_visualizer_state.notify_observers()
-            # print(f"Left arrow key pressed. Active annotator: {vis_state.active_annotator.name}")
             return True
 
-        if key == 83 or key == 110 or key == 107:  # right arrow
+        if key in (CVKey.RIGHT_ARROW, CVKey.N, CVKey.K):
             vis_state.active_annotator_i = (
                 0
                 if vis_state.active_annotator_i == len(annotator_list) - 1
@@ -258,10 +328,9 @@ class CVVisualizer(Visualizer, Visualizer.Observer):
             )
             vis_state.active_annotator = annotator_list[vis_state.active_annotator_i]
             self.shared_visualizer_state.notify_observers()
-            # print(f"Right arrow key pressed. Active annotator: {vis_state.active_annotator.name}")
             return True
 
-        if key == 32:  # space
+        if key == CVKey.SPACE:
             blackboard = Blackboard()
             blackboard.set("pipeline_trigger", True)
 

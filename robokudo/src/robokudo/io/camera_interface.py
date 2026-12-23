@@ -518,6 +518,11 @@ class ROSCameraInterface(CameraInterface):
         """
         Guards the latest frame against being replaced while it is read.
         """
+        self.drops_frames_without_camera_pose: bool = False
+        """
+        Whether the latest frame checked was dropped since TF has no camera pose for the
+        time it was taken.
+        """
         if self.lookup_viewpoint:
             self.tf_wrapper: TFWrapper = TFWrapper(node=self.node)
             """
@@ -529,13 +534,21 @@ class ROSCameraInterface(CameraInterface):
         Check :meth:`CameraInterface.has_new_data`, dropping a new frame for which TF
         provides no camera pose at its acquisition time as :meth:`lookup_transform`
         waits for it.
+
+        The first frame dropped after one that was not is logged as a warning.
         """
         with self.lock:
             if not self._has_new_data:
                 return False
-            self._has_new_data = self.lookup_transform(
-                timestamp=Time.from_msg(self.latest_frame.timestamp)
-            )
+            acquisition_time = Time.from_msg(self.latest_frame.timestamp)
+            self._has_new_data = self.lookup_transform(timestamp=acquisition_time)
+            if not self._has_new_data and not self.drops_frames_without_camera_pose:
+                logger.warning(
+                    f"Dropping the frames TF has no transform from '{self.tf_from}' to "
+                    f"'{self.tf_to}' for, beginning with the frame taken at "
+                    f"{acquisition_time.nanoseconds} ns."
+                )
+            self.drops_frames_without_camera_pose = not self._has_new_data
             return self._has_new_data
 
     def store_frame(self, *, frame: CameraFrame) -> None:

@@ -26,7 +26,11 @@ from pathlib import Path
 
 import ament_index_python.packages
 import cv2
+import numpy as np
 from krrood.adapters.json_serializer import from_json
+from krrood_spatial_math.spatial_types import (
+    HomogeneousTransformationMatrix3Dimensional,
+)
 from semantic_digital_twin.datastructures.camera_model import CameraModality
 from semantic_digital_twin.world import World
 from typing_extensions import Any
@@ -34,6 +38,7 @@ from typing_extensions import Any
 from robokudo.cas import CAS, CASViews
 from robokudo.io.camera_interface import CameraInterface
 from robokudo.io.exceptions import InvalidFileSource
+from robokudo.io.frame_files import CameraObservationFileKey
 
 # %% Recording timestamps
 
@@ -195,9 +200,24 @@ class FileReaderInterface(CameraInterface):
                 case CASViews.CAMERA_OBSERVATION:
                     with open(str(file_path)) as fp:
                         camera_observation_data = json.load(fp)
-                        camera_observation_data["effective_camera_model"] = from_json(
-                            camera_observation_data["effective_camera_model"]
+                        camera_observation_data[
+                            CameraObservationFileKey.EFFECTIVE_CAMERA_MODEL
+                        ] = from_json(
+                            camera_observation_data[
+                                CameraObservationFileKey.EFFECTIVE_CAMERA_MODEL
+                            ]
                         )
+                        if (
+                            CameraObservationFileKey.COLOR_TO_DEPTH_RATIO
+                            in camera_observation_data
+                        ):
+                            camera_observation_data[
+                                CameraObservationFileKey.COLOR_TO_DEPTH_RATIO
+                            ] = from_json(
+                                camera_observation_data[
+                                    CameraObservationFileKey.COLOR_TO_DEPTH_RATIO
+                                ]
+                            )
                         self.loaded_data[matched_timestamp][matched_data_type] = (
                             camera_observation_data
                         )
@@ -244,8 +264,10 @@ class RGBDFileReaderInterface(FileReaderInterface):
     def set_data(self, *, cas: CAS, world: World) -> None:
         """
         Put the next recorded color and depth images, camera frame, camera model and
-        timestamp into the CAS, applying the configured static camera transform if
-        enabled.
+        timestamp into the CAS, with the configured static camera transform if enabled,
+        else the recorded camera pose if there is one.
+
+        A recorded color-to-depth ratio is used in place of the configured one.
 
         :param cas: Common Analysis Structure to update
         :param world: The world perception perceives into
@@ -260,18 +282,41 @@ class RGBDFileReaderInterface(FileReaderInterface):
         recorded_observation = data[CASViews.CAMERA_OBSERVATION]
         cas.set(
             view_name=CASViews.COLOR_TO_DEPTH_RATIO,
-            value=self.camera_configuration.color_to_depth_ratio,
+            value=recorded_observation.get(
+                CameraObservationFileKey.COLOR_TO_DEPTH_RATIO,
+                self.camera_configuration.color_to_depth_ratio,
+            ),
         )
-        camera_frame = recorded_observation["camera_frame"]
+        camera_frame = recorded_observation[CameraObservationFileKey.CAMERA_FRAME]
         world_T_camera = self.static_world_T_camera_if_configured(
             world=world, camera_frame=camera_frame
         )
+        if (
+            world_T_camera is None
+            and CameraObservationFileKey.WORLD_T_CAMERA in recorded_observation
+        ):
+            world_T_camera = self.bind_world_T_camera(
+                world=world,
+                reference_frame=recorded_observation[
+                    CameraObservationFileKey.WORLD_FRAME
+                ],
+                camera_frame=camera_frame,
+                world_T_camera=HomogeneousTransformationMatrix3Dimensional(
+                    data=np.array(
+                        recorded_observation[CameraObservationFileKey.WORLD_T_CAMERA]
+                    )
+                ),
+            )
         self.store_camera_observation(
             cas=cas,
             world=world,
-            camera_model=recorded_observation["effective_camera_model"],
+            camera_model=recorded_observation[
+                CameraObservationFileKey.EFFECTIVE_CAMERA_MODEL
+            ],
             camera_frame=camera_frame,
-            timestamp_nanoseconds=recorded_observation["timestamp_nanoseconds"],
+            timestamp_nanoseconds=recorded_observation[
+                CameraObservationFileKey.TIMESTAMP_NANOSECONDS
+            ],
             modalities=(CameraModality.COLOR, CameraModality.DEPTH),
             world_T_camera=world_T_camera,
         )

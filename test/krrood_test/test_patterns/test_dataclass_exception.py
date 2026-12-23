@@ -1,3 +1,5 @@
+import pickle
+
 import pytest
 from krrood.exceptions import DataclassException, InputError
 from dataclasses import dataclass
@@ -64,3 +66,45 @@ def test_construction_keeps_context_in_traceback():
         except ValueError:
             raise MockException()
     assert not exception_info.value.__suppress_context__
+
+
+# %% pickling
+
+
+@dataclass(kw_only=True)
+class ExceptionWithAField(DataclassException):
+    """
+    An exception whose message depends on a field of its own.
+    """
+
+    value: int
+    """
+    The value the message names.
+    """
+
+    def error_message(self) -> str:
+        return f"The value {self.value} is not allowed."
+
+    def suggest_correction(self) -> str:
+        return "use another value."
+
+
+def test_pickled_exception_keeps_its_type_fields_and_message() -> None:
+    exception = ExceptionWithAField(value=3)
+
+    restored = pickle.loads(pickle.dumps(exception))
+
+    assert type(restored) is ExceptionWithAField
+    assert restored.value == exception.value
+    assert str(restored) == str(exception)
+
+
+def test_pickled_exception_keeps_its_cause() -> None:
+    cause = ValueError("the cause")
+
+    restored = pickle.loads(
+        pickle.dumps(ExceptionWithAField(value=3, raised_from=cause))
+    )
+
+    assert type(restored.raised_from) is ValueError
+    assert restored.raised_from.args == cause.args

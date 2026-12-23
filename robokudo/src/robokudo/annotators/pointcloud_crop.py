@@ -119,6 +119,7 @@ class PointcloudCropAnnotator(BaseAnnotator[PointcloudCropDescriptor]):
 
         if self.descriptor.parameters.relative_to_world:
             cloud = transform_cloud_from_camera_to_world(self.get_cas(), cloud)
+        self.warn_about_inverted_bounds()
 
         bounding_box = open3d.geometry.AxisAlignedBoundingBox(
             [
@@ -157,3 +158,21 @@ class PointcloudCropAnnotator(BaseAnnotator[PointcloudCropDescriptor]):
         end_timer = default_timer()
         self.feedback_message = f"Processing took {(end_timer - start_timer):.4f}s"
         return Status.SUCCESS
+
+    def warn_about_inverted_bounds(self) -> None:
+        """
+        Warn about every axis whose minimum exceeds its maximum, which leaves the crop
+        box without volume.
+        """
+        parameters = self.descriptor.parameters
+        bounds_by_axis = {
+            "x": (parameters.minimum_x, parameters.maximum_x),
+            "y": (parameters.minimum_y, parameters.maximum_y),
+            "z": (parameters.minimum_z, parameters.maximum_z),
+        }
+        for axis, (minimum, maximum) in bounds_by_axis.items():
+            if minimum > maximum:
+                logger.warning(
+                    f"The crop box has no volume: minimum_{axis} {minimum} exceeds "
+                    f"maximum_{axis} {maximum}."
+                )

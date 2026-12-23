@@ -617,6 +617,11 @@ class ObjectRelationalMappingPackage(StrEnum):
     Its interface builds on :attr:`CORAPLEX`'s.
     """
 
+    ROBOKUDO = "robokudo"
+    """
+    Its interface builds on no other one.
+    """
+
 
 WORKSPACE_ORM_INTERFACES = WorkspaceObjectRelationalMappingInterfaces(
     interfaces=(
@@ -650,6 +655,10 @@ WORKSPACE_ORM_INTERFACES = WorkspaceObjectRelationalMappingInterfaces(
         ),
         ObjectRelationalMappingInterface(
             package_name=ObjectRelationalMappingPackage.EXPERIMENTS,
+            repository_root=REPOSITORY_ROOT,
+        ),
+        ObjectRelationalMappingInterface(
+            package_name=ObjectRelationalMappingPackage.ROBOKUDO,
             repository_root=REPOSITORY_ROOT,
         ),
     )

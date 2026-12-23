@@ -43,3 +43,6 @@ class BBIdentifier(object):
 
     ROBOKUDO: str = "robokudo"
     """The :class:`~robokudo.process.RoboKudo` running in this process"""
+
+    FAILURE_REPORTER: str = "failure_reporter"
+    """The :class:`~robokudo.failure_report.reporter.FailureReporter` of the running analysis engine, if it reports failures"""
