@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from krrood.development_tools.agents.check_configuration import CheckConfiguration
+from krrood.development_tools.pyproject import CheckConfiguration
 
 # %% the exclusions a repository declares
 
@@ -25,9 +25,9 @@ class ExcludedFiles:
     The directory holding the repository's ``pyproject.toml``.
     """
 
-    patterns: tuple[str, ...]
+    patterns: tuple[re.Pattern[str], ...]
     """
-    Regular expressions, each searched for in a file's path relative to
+    The patterns, each searched for in a file's path relative to
     :attr:`repository_root`, written with forward slashes.
     """
 
@@ -42,7 +42,7 @@ class ExcludedFiles:
         )
         return cls(
             repository_root=repository_root,
-            patterns=configuration.excluded_path_patterns,
+            patterns=configuration.excluded_paths,
         )
 
     def excludes(self, *, path: Path) -> bool:
@@ -57,5 +57,5 @@ class ExcludedFiles:
             return False
         relative_path = absolute_path.relative_to(repository_root)
         return any(
-            re.search(pattern, relative_path.as_posix()) for pattern in self.patterns
+            pattern.search(relative_path.as_posix()) for pattern in self.patterns
         )

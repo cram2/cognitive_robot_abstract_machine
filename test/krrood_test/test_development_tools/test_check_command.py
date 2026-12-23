@@ -145,21 +145,21 @@ def test_a_rule_the_repository_disables_is_not_checked(
     copy_into_temporary_directory: Callable[[DatasetFile, str], Path],
 ) -> None:
     """
-    An overlong docstring passes once the repository disables the rule against it.
+    An overlong docstring fails the check, and passes once the repository disables the
+    rule against it.
     """
+    command_line = [
+        Subcommand.CHECK,
+        Option.ALL_LINES,
+        str(ProseSnippet.OVERLONG_MODULE_DOCSTRING),
+    ]
+    assert CommandLine.main(command_line=command_line) == ExitStatus.FAILURE
+
     copy_into_temporary_directory(
         DatasetFile.SHORT_PROSE_DISABLING_PYPROJECT, "pyproject.toml"
     )
 
-    exit_status = CommandLine.main(
-        command_line=[
-            Subcommand.CHECK,
-            Option.ALL_LINES,
-            str(ProseSnippet.OVERLONG_MODULE_DOCSTRING),
-        ]
-    )
-
-    assert exit_status == ExitStatus.SUCCESS
+    assert CommandLine.main(command_line=command_line) == ExitStatus.SUCCESS
 
 
 def test_the_other_rules_are_checked_when_one_is_disabled(

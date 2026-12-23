@@ -9,7 +9,7 @@ that month. The krrood distributions are released on their own, at the version i
 Each package section lists the changes since that package's previous release on PyPI.
 Packages that are not published to PyPI are summarised since the 26.07.0 release.
 
-## [26.12.1] - 2026-12-22
+## [26.12.1] - 2026-12-23
 
 Only the krrood distributions are released, at 26.12.1. Every other package stays at
 26.11.0, and the packages of this repository now require the krrood distributions at
@@ -24,6 +24,19 @@ request.
   `ExchangeableDistributionTemplate` becomes `CollectionDistributionTemplate`, and
   `AggregationStatistic` becomes `FeatureDefinition`, each with its module and the
   attributes named after it. A domain class has at most one feature definition ([#1278](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1278)).
+- **Underspecified queries**: the parameter classes leave
+  `krrood.parametrization.parameterizer`: `ModelQueryParameters`,
+  `SelectedAttributesParameters` and `ConditionParameters` move to
+  `krrood.parametrization.model_query_parameters`, and `RandomVariableGeneration` to
+  `krrood.parametrization.random_variable_generation`. A pattern whose stated value
+  violates its where condition raises `NoSolutionFound` instead of
+  `WhereExpressionHasNoRandomEventRepresentation` ([#1241](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1241)).
+- **Development tools**: `Section.checkers` and `RuleModule.checkers` are removed; read
+  `AgentsInstructions.checkers`, or `Section.checked_rules` for the rules of one section.
+  `PyprojectKey` moves from `krrood.development_tools.agents.core_boundary` to
+  `krrood.development_tools.pyproject`, and `ExcludedFiles.patterns` holds compiled
+  patterns. A text instead of a list in `exclude` of `[tool.krrood.check]` is now an
+  error ([#1292](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1292)).
 - **Strudel**: the classes it shares with LearnPSDD move to
   `learning.structure.structured_deterministic_circuit`, `StrudelRun` becomes
   `StructureSearchRun`, and `Flows` takes the `states` it flows ([#1280](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1280)).
@@ -43,6 +56,9 @@ request.
 - `FeatureDefinition` states what a model learns of the objects of a class besides its
   fields, and the feature extractor reads the fields of mixins, of classes stored through
   an alternative mapping and of type-valued fields ([#1278](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1278)).
+- A field left to a probabilistic backend can choose among objects of the world, given a
+  variable or a nested pattern with a domain, and unstated `type[X]` fields and fields of
+  classes stored through an alternative mapping are generated ([#1241](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1241)).
 
 ### probabilistic_model
 

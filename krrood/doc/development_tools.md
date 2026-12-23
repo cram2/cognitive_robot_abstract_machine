@@ -121,9 +121,10 @@ disabled-rules = [
 ]
 ```
 
-`krrood check` then no longer reports violations of it, and `krrood agents-md` leaves it
-out of `AGENTS.md`, so run `krrood agents-md` after changing the list. The repository's
-own checked rules can be disabled the same way. A name that belongs to no checked rule is
+`krrood check` then no longer reports violations of it, and `krrood agents-md` and
+`krrood skills` leave it out of `AGENTS.md` and every `SKILL.md`, so run both after
+changing the list. A section with no rule left is left out too. The repository's own
+checked rules can be disabled the same way. A name that belongs to no checked rule is
 an error, which lists the name of every rule that can be disabled. In `AGENTS.md`, the
 comment above a section's rules names the section and the module declaring its members.
 

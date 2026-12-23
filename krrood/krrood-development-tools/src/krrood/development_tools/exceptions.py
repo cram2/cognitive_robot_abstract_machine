@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from krrood.exceptions import DataclassException
+from typing_extensions import Any
 
 
 @dataclass(kw_only=True)
@@ -104,6 +105,33 @@ class UnknownContinuousIntegrationLibraryError(DataclassException, ValueError):
 
     def suggest_correction(self) -> str:
         return f"Name only libraries with tests: {', '.join(self.known_library_names)}."
+
+
+@dataclass(kw_only=True)
+class CheckSettingIsNoListOfTexts(DataclassException, TypeError):
+    """
+    Raised when a setting in ``[tool.krrood.check]`` holds anything but a list of texts,
+    such as a single text.
+    """
+
+    setting: str
+    """
+    The key of the setting.
+    """
+
+    value: Any
+    """
+    What it holds.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"`{self.setting}` in `[tool.krrood.check]` is no list of strings: "
+            f"{self.value!r}."
+        )
+
+    def suggest_correction(self) -> str:
+        return f'Write a list, even for one entry: `{self.setting} = ["..."]`.'
 
 
 @dataclass(kw_only=True)

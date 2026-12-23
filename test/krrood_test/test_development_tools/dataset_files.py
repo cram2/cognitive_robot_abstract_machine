@@ -138,6 +138,36 @@ class DatasetFile(PathEnumeration):
     A ``pyproject.toml`` disabling a rule no checker enforces.
     """
 
+    TEXT_DISABLING_PYPROJECT = (
+        Path(__file__).parent
+        / "dataset"
+        / "check_disabled_rules"
+        / "text_instead_of_list.toml"
+    )
+    """
+    A ``pyproject.toml`` naming the disabled rule in a text instead of a list.
+    """
+
+    NUMBER_DISABLING_PYPROJECT = (
+        Path(__file__).parent
+        / "dataset"
+        / "check_disabled_rules"
+        / "number_in_list.toml"
+    )
+    """
+    A ``pyproject.toml`` listing a number among the disabled rules.
+    """
+
+    TEXT_EXCLUDING_PYPROJECT = (
+        Path(__file__).parent
+        / "dataset"
+        / "check_exclusion"
+        / "text_instead_of_list.toml"
+    )
+    """
+    A ``pyproject.toml`` giving the excluded files in a text instead of a list.
+    """
+
     PROJECT_ISSUE_FORMS_MODULE = (
         Path(__file__).parent / "dataset" / "project_issue_forms_module.py"
     )

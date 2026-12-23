@@ -38,7 +38,11 @@ from krrood.development_tools.command_line import (
     ExitStatus,
     Option,
 )
-from krrood.development_tools.exceptions import UnknownDisabledRules
+from krrood.development_tools.exceptions import (
+    CheckSettingIsNoListOfTexts,
+    UnknownDisabledRules,
+)
+from krrood.development_tools.pyproject import CheckConfiguration, Pyproject
 from krrood.development_tools.subcommand import Subcommand
 from krrood.exceptions import DataclassException
 from krrood.patterns import path_enumeration
@@ -129,32 +133,37 @@ def test_shipped_rules_name_no_cram_package(
 # %% checkers
 
 
-def test_the_checkers_of_a_module_are_those_of_the_checked_rules_in_its_sections() -> (
-    None
-):
+def test_the_checkers_are_those_of_the_checked_rules_in_the_sections(
+    repository_root: Path,
+) -> None:
     """
     Only rules carrying a checker contribute one.
     """
-    assert RuleModule(module=rule_sections).checkers == (
-        AssertionsRules.KEEP_ASSERTIONS_SHORT.checker,
+    instructions = AgentsInstructions(
+        repository_root=repository_root,
+        sections=RuleModule(module=rule_sections).sections,
     )
+
+    assert instructions.checkers == (AssertionsRules.KEEP_ASSERTIONS_SHORT.checker,)
 
 
 def test_a_rule_without_a_checker_has_none() -> None:
     assert AssertionsRules.ASSERT_EXACTLY.checker is None
 
 
-def test_the_checkers_of_a_section_include_those_of_its_subsections() -> None:
-    assert VerificationRules.checkers == (
-        AssertionsRules.KEEP_ASSERTIONS_SHORT.checker,
-    )
+def test_the_checked_rules_of_a_section_include_those_of_its_subsections() -> None:
+    assert VerificationRules.checked_rules == (AssertionsRules.KEEP_ASSERTIONS_SHORT,)
 
 
-def test_every_checker_krrood_ships_is_that_of_a_shipped_rule() -> None:
+def test_every_checker_krrood_ships_is_that_of_a_shipped_rule(
+    repository_root: Path, shipped_sections: list[type[Section]]
+) -> None:
     """
     The checkers come in the order of the sections and rules declaring them.
     """
-    assert RuleModule(module=shipped_rules).checkers == (
+    assert AgentsInstructions(
+        repository_root=repository_root, sections=shipped_sections
+    ).checkers == (
         CodeStyleRules.NO_MUTABLE_DEFAULT_ARGUMENTS.checker,
         CodeStyleRules.KEYWORD_ONLY_DATACLASS_FIELDS.checker,
         CodeStyleRules.KEYWORD_ONLY_METHOD_PARAMETERS.checker,
@@ -182,7 +191,7 @@ def test_every_checker_krrood_ships_is_that_of_a_shipped_rule() -> None:
 
 
 def test_the_repository_instructions_have_the_checkers_of_all_their_rules(
-    project_rules_repository: Path,
+    project_rules_repository: Path, shipped_sections: list[type[Section]]
 ) -> None:
     """
     A repository's own rules add no checker when none of them carries one.
@@ -191,7 +200,9 @@ def test_the_repository_instructions_have_the_checkers_of_all_their_rules(
         AgentsInstructions.from_repository(
             repository_root=project_rules_repository
         ).checkers
-        == RuleModule(module=shipped_rules).checkers
+        == AgentsInstructions(
+            repository_root=project_rules_repository, sections=shipped_sections
+        ).checkers
     )
 
 
@@ -200,6 +211,7 @@ def test_the_repository_instructions_have_the_checkers_of_all_their_rules(
 
 def test_a_disabled_rule_contributes_no_checker(
     repository_root: Path,
+    shipped_sections: list[type[Section]],
     copy_into_temporary_directory: Callable[[DatasetFile, str], Path],
 ) -> None:
     copy_into_temporary_directory(
@@ -212,7 +224,9 @@ def test_a_disabled_rule_contributes_no_checker(
 
     assert checkers == tuple(
         checker
-        for checker in RuleModule(module=shipped_rules).checkers
+        for checker in AgentsInstructions(
+            repository_root=repository_root, sections=shipped_sections
+        ).checkers
         if checker != DocumentationRules.SHORT_PROSE.checker
     )
 
@@ -241,6 +255,68 @@ def test_the_file_leaves_out_a_disabled_rule_alone(
         if DocumentationRules.SHORT_PROSE.statement not in line
     ]
     assert len(lines) == len(complete_lines) - 1
+
+
+def test_a_section_with_only_disabled_rules_keeps_its_heading_above_its_subsections(
+    repository_root: Path,
+) -> None:
+    """
+    The comment naming where the section's rules come from goes with the rules.
+    """
+    sections = [DesignPrinciplesRules]
+    complete_lines = AgentsInstructions(
+        repository_root=repository_root, sections=sections
+    ).text.splitlines()
+
+    lines = AgentsInstructions(
+        repository_root=repository_root,
+        sections=sections,
+        disabled_rules=(DesignPrinciplesRules.KEEP_DESIGNS_SIMPLE,),
+    ).text.splitlines()
+
+    heading_line = complete_lines.index(DesignPrinciplesRules.heading)
+    assert (
+        lines == complete_lines[: heading_line + 1] + complete_lines[heading_line + 3 :]
+    )
+
+
+def test_a_section_without_an_enabled_rule_in_it_or_below_is_left_out(
+    repository_root: Path,
+) -> None:
+    instructions = AgentsInstructions(
+        repository_root=repository_root,
+        sections=[DesignPrinciplesRules, VerificationRules],
+        disabled_rules=tuple(AssertionsRules),
+    )
+
+    assert (
+        instructions.text
+        == AgentsInstructions(
+            repository_root=repository_root, sections=[DesignPrinciplesRules]
+        ).text
+    )
+
+
+@pytest.mark.parametrize(
+    "pyproject",
+    [
+        DatasetFile.TEXT_DISABLING_PYPROJECT,
+        DatasetFile.NUMBER_DISABLING_PYPROJECT,
+        DatasetFile.TEXT_EXCLUDING_PYPROJECT,
+    ],
+)
+def test_a_setting_that_is_no_list_of_texts_fails(
+    pyproject: DatasetFile,
+    repository_root: Path,
+    copy_into_temporary_directory: Callable[[DatasetFile, str], Path],
+) -> None:
+    """
+    A text is refused instead of being read as the list of its characters.
+    """
+    copy_into_temporary_directory(pyproject, Pyproject.file_name)
+
+    with pytest.raises(CheckSettingIsNoListOfTexts):
+        CheckConfiguration.from_repository(repository_root=repository_root)
 
 
 def test_disabling_an_unknown_rule_fails(
