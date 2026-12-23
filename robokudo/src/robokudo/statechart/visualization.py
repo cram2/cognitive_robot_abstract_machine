@@ -47,7 +47,12 @@ class AnnotatorVisualizationSnapshot:
 
     @classmethod
     def capture(
-        cls, *, annotator_view_name: str, name: str, output: AnnotatorOutputStruct
+        cls,
+        *,
+        annotator_view_name: str,
+        name: str,
+        output: AnnotatorOutputStruct,
+        capture_geometries: bool = True,
     ) -> AnnotatorVisualizationSnapshot:
         """
         Capture an annotator's image and geometry for publication.
@@ -55,10 +60,11 @@ class AnnotatorVisualizationSnapshot:
         :param annotator_view_name: Stable selection name within the pipeline.
         :param name: Display label of the source annotator.
         :param output: Completed drawing to detach from the running pipeline.
+        :param capture_geometries: Include detached 3D drawings alongside the image.
         """
         pixels = output.image.copy()
         pixels.setflags(write=False)
-        geometries = output.geometries
+        geometries = output.geometries if capture_geometries else []
         if not isinstance(geometries, list):
             geometries = [geometries]
         return cls(
@@ -198,11 +204,12 @@ class PipelineOutput:
         self.buffers.clear()
         self.redraw_requested = False
 
-    def publish(self, *, failed: bool = False) -> None:
+    def publish(self, *, failed: bool = False, capture_geometries: bool = True) -> None:
         """
         Publish the current output or an empty snapshot for a failed run.
 
         :param failed: Whether to clear previous results and display the failure notice.
+        :param capture_geometries: Include 3D drawings in each annotator snapshot.
         """
         self.snapshot = PipelineSnapshot(
             pipeline_view_name=self.pipeline_view_name,
@@ -215,6 +222,7 @@ class PipelineOutput:
                     annotator_view_name=self.annotator_view_names[annotator],
                     name=annotator.name,
                     output=output,
+                    capture_geometries=capture_geometries,
                 )
                 for annotator, output in self.buffers.items()
             ),

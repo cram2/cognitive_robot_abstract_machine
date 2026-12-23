@@ -91,7 +91,12 @@ class StatechartRoboKudo:
 
     include_gui: bool = True
     """
-    Whether to show desktop viewers and publish annotator images.
+    Whether to show desktop viewers and handle local input.
+    """
+
+    publish_ros_images: bool = True
+    """
+    Publish selected and per-annotator images even when desktop viewers are disabled.
     """
 
     enable_open3d: bool = True
@@ -226,7 +231,8 @@ class StatechartRoboKudo:
         cleanup.callback(perception.close_cameras)
         context.add_extension(extension=perception)
         visualization = PerceptionVisualizationContext(
-            publishes_snapshots=self.include_gui
+            publishes_snapshots=self.include_gui or self.publish_ros_images,
+            capture_geometries=self.include_gui,
         )
         context.add_extension(extension=visualization)
         return context
@@ -252,10 +258,13 @@ class StatechartRoboKudo:
             extension_type=PerceptionVisualizationContext
         )
         manual = not self.once and not self.continuous
-        if self.include_gui:
+        if visualization.publishes_snapshots:
             viewer.view_manager = PipelineViewManager(
                 visualization=visualization,
-                ros_images=RosImageOutputs(node=self.node),
+                ros_images=RosImageOutputs(node=self.node)
+                if self.publish_ros_images
+                else None,
+                include_gui=self.include_gui,
                 enable_open3d=self.enable_open3d,
                 manual=manual,
             )

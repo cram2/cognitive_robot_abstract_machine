@@ -145,7 +145,12 @@ class PerceptionVisualizationContext(ContextExtension):
 
     publishes_snapshots: bool = True
     """
-    Whether to capture images and geometry at redraw boundaries.
+    Whether to capture visualization snapshots at redraw boundaries.
+    """
+
+    capture_geometries: bool = True
+    """
+    Skip copying point clouds and meshes when only ROS images are needed.
     """
 
     _pipeline_view_names: set[str] = field(default_factory=set, init=False)
@@ -324,7 +329,10 @@ class PerceptionVisualizationContext(ContextExtension):
             ):
                 output.redraw_requested = False
                 continue
-            output.publish(failed=outcome == LifeCycleValue.FAILED)
+            output.publish(
+                failed=outcome == LifeCycleValue.FAILED,
+                capture_geometries=self.capture_geometries,
+            )
 
     def queue_input(
         self,

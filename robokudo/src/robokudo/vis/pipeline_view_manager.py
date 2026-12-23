@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class PipelineView:
     """
-    Keeps the current publication and annotator selection for one desktop view.
+    Keep the current publication and annotator selection for desktop and ROS output.
 
     The view exists while its pipeline is waiting for its first publication.
     """
@@ -183,6 +183,43 @@ class RosImageOutputs:
             self._publishers[topic] = self.node.create_publisher(Image, topic, 10)
         self._publishers[topic].publish(self._bridge.cv2_to_imgmsg(cv_image=pixels))
 
+    def publish_annotator_images(self, *, snapshot: PipelineSnapshot) -> None:
+        """
+        Publish each annotator's original image once per pipeline snapshot.
+
+        :param snapshot: Newly committed images for one pipeline.
+        """
+        for annotator_visualization in snapshot.visualizations:
+            self.publish(
+                topic=self.resolve_image_topic(
+                    pipeline_view_name=snapshot.pipeline_view_name,
+                    annotator_view_name=annotator_visualization.annotator_view_name,
+                ),
+                pixels=annotator_visualization.image,
+            )
+
+    def retain_pipeline_images(
+        self, *, snapshots: Mapping[str, PipelineSnapshot | None]
+    ) -> None:
+        """
+        Keep publishers for the selected image and every current annotator image.
+
+        Waiting and failed pipelines have no images to publish.
+        """
+        topics: set[str] = set()
+        for name, snapshot in snapshots.items():
+            if snapshot is None or not snapshot.visualizations:
+                continue
+            topics.add(self.resolve_image_topic(pipeline_view_name=name))
+            topics.update(
+                self.resolve_image_topic(
+                    pipeline_view_name=name,
+                    annotator_view_name=drawing.annotator_view_name,
+                )
+                for drawing in snapshot.visualizations
+            )
+        self.retain_topics(topics=topics)
+
     def retain_topics(self, *, topics: set[str]) -> None:
         """
         Release publishers whose topics are absent from the current view.
@@ -235,9 +272,14 @@ class PipelineViewManager:
     Source of committed snapshots and destination for queued input.
     """
 
-    ros_images: RosImageOutputs
+    ros_images: RosImageOutputs | None
     """
-    Publisher of the selected image and each annotator's original image.
+    Publisher of selected and original images, or None for desktop-only rendering.
+    """
+
+    include_gui: bool = True
+    """
+    Open desktop windows and process local input when enabled.
     """
 
     enable_open3d: bool = True
@@ -298,36 +340,21 @@ class PipelineViewManager:
         snapshots = self.visualization.viewer_outputs
         for name in self._views.keys() - snapshots.keys():
             self._close_pipeline_view(name=name)
-        active_topics: set[str] = set()
         for name, snapshot in snapshots.items():
-            selection = self._refresh_view(name=name, snapshot=snapshot)
-            if snapshot is not None:
-                active_topics.update(
-                    self.ros_images.resolve_image_topic(
-                        pipeline_view_name=name,
-                        annotator_view_name=annotator_visualization.annotator_view_name,
-                    )
-                    for annotator_visualization in snapshot.visualizations
-                )
-            if selection is not None:
-                active_topics.add(
-                    self.ros_images.resolve_image_topic(pipeline_view_name=name)
-                )
-        self.ros_images.retain_topics(topics=active_topics)
+            self._refresh_view(name=name, snapshot=snapshot)
+        if self.ros_images is not None:
+            self.ros_images.retain_pipeline_images(snapshots=snapshots)
         if self._geometry_viewers and not Application.instance.run_one_tick():
             self.stop_requested = True
         if self._windows:
             self._poll_keyboard()
 
-    def _refresh_view(
-        self, *, name: str, snapshot: PipelineSnapshot | None
-    ) -> AnnotatorVisualizationSnapshot | None:
+    def _refresh_view(self, *, name: str, snapshot: PipelineSnapshot | None) -> None:
         """
         Publish new images and redraw when the selection or failure status changes.
 
         :param name: Stable name of the pipeline view.
         :param snapshot: Latest publication, or None while waiting for the first one.
-        :return: The displayed selection, or None for the waiting screen.
         """
         if name not in self._views:
             self._views[name] = PipelineView(snapshot=None, pipeline_view_name=name)
@@ -335,7 +362,8 @@ class PipelineViewManager:
         previously_failed = view.last_run_failed
         if snapshot is not None and view.snapshot is not snapshot:
             view.update_snapshot(snapshot=snapshot)
-            self._publish_annotator_images(snapshot=snapshot)
+            if self.ros_images is not None:
+                self.ros_images.publish_annotator_images(snapshot=snapshot)
         selection = view.selected_visualization
         if (
             name not in self._selection_drawn
@@ -343,22 +371,6 @@ class PipelineViewManager:
             or previously_failed != view.last_run_failed
         ):
             self._draw_selection(view=view, annotator_visualization=selection)
-        return selection
-
-    def _publish_annotator_images(self, *, snapshot: PipelineSnapshot) -> None:
-        """
-        Publish each annotator's original image once per pipeline snapshot.
-
-        :param snapshot: Newly committed images for one pipeline.
-        """
-        for annotator_visualization in snapshot.visualizations:
-            self.ros_images.publish(
-                topic=self.ros_images.resolve_image_topic(
-                    pipeline_view_name=snapshot.pipeline_view_name,
-                    annotator_view_name=annotator_visualization.annotator_view_name,
-                ),
-                pixels=annotator_visualization.image,
-            )
 
     def _draw_selection(
         self,
@@ -372,6 +384,10 @@ class PipelineViewManager:
         :param view: Pipeline view that owns the windows.
         :param annotator_visualization: Selected drawing, or None to clear the view.
         """
+        name = view.pipeline_view_name
+        if annotator_visualization is None and not self.include_gui:
+            self._selection_drawn[name] = None
+            return
         if annotator_visualization is None:
             image = np.zeros((96, 360, 3), dtype=np.uint8)
             cv2.putText(
@@ -407,22 +423,22 @@ class PipelineViewManager:
                 color,
                 2,
             )
-        title = view.window_title
-        name = view.pipeline_view_name
-        if title not in self._windows:
-            cv2.namedWindow(title)
-            self._windows.add(title)
-            cv2.setMouseCallback(title, partial(self._mouse_callback, name))
-        cv2.imshow(title, image)
-        if annotator_visualization is not None:
+        if annotator_visualization is not None and self.ros_images is not None:
             self.ros_images.publish(
                 topic=self.ros_images.resolve_image_topic(pipeline_view_name=name),
                 pixels=image,
             )
-        if self.enable_open3d:
-            self._show_geometries(
-                view=view, annotator_visualization=annotator_visualization
-            )
+        if self.include_gui:
+            title = view.window_title
+            if title not in self._windows:
+                cv2.namedWindow(title)
+                self._windows.add(title)
+                cv2.setMouseCallback(title, partial(self._mouse_callback, name))
+            cv2.imshow(title, image)
+            if self.enable_open3d:
+                self._show_geometries(
+                    view=view, annotator_visualization=annotator_visualization
+                )
         self._selection_drawn[name] = annotator_visualization
 
     def _show_geometries(
@@ -618,4 +634,5 @@ class PipelineViewManager:
             self._close_pipeline_view(name=name)
         if had_open3d_windows:
             Application.instance.run_one_tick()
-        self.ros_images.retain_topics(topics=set())
+        if self.ros_images is not None:
+            self.ros_images.retain_topics(topics=set())

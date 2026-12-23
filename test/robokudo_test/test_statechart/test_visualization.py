@@ -16,13 +16,15 @@ import pytest
 from cramph.data_types import LifeCycleValue, ObservationStateValue
 from typing_extensions import TYPE_CHECKING, Callable
 
+from sensor_msgs.msg import Image
 from open3d.geometry import PointCloud, TriangleMesh
 from open3d.utility import Vector3dVector
 from open3d.visualization.rendering import MaterialRecord
 from robokudo.annotators.outputs import AnnotatorOutputStruct
 from robokudo.cas import CAS, CASViews
-from robokudo.io.camera_interface import CameraInterface
 from robokudo.scripts.statechart_main import MainOption, parse_options
+from robokudo.statechart.analysis_engine import StatechartAnalysisEngine
+from robokudo.statechart.process import StatechartRoboKudo
 from robokudo.statechart.executor import PerceptionExecutor
 from robokudo.statechart.executor_extensions import (
     ViewerExecutorExtension,
@@ -35,7 +37,10 @@ from robokudo.statechart.nodes import (
     ThreadedAnnotatorNode,
 )
 from robokudo.statechart.visual_nodes import RequestRedraw
-from robokudo.statechart.perception_context import PerceptionVisualizationContext
+from robokudo.statechart.perception_context import (
+    PerceptionContext,
+    PerceptionVisualizationContext,
+)
 from robokudo.statechart.visualization import (
     AnnotatorVisualizationSnapshot,
     KeyInput,
@@ -51,7 +56,7 @@ from robokudo.vis.pipeline_view_manager import (
 from semantic_digital_twin.world import World
 
 from ...cramph_test.dataset.thread_mimics import ThreadsHeldByTheTest
-from ..dataset.camera_mimics import CameraName
+from ..dataset.camera_mimics import CameraDeliveringFramesOfTheTest, CameraName
 from ._annotator_mimics import (
     AnnotatorRecordingItsCAS,
     SwitchSetByTheTest,
@@ -62,14 +67,15 @@ from ._annotator_mimics import (
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from cramph.context import StatechartContext
     from cramph.executor import StatechartExecutor
     from rclpy.node import Node
 
 # %% Native chart fixture
 
 
-@dataclass(kw_only=True)
-class CameraProvidingAnImage(CameraInterface):
+@dataclass(eq=False, kw_only=True)
+class CameraProvidingAnImage(CameraDeliveringFramesOfTheTest):
     """
     Provide one reproducible image on each camera read.
     """
@@ -184,17 +190,31 @@ def compile_chart(
 
 
 @pytest.fixture
+def windows(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Record desktop calls while leaving image processing available."""
+    desktop = Mock()
+    desktop.waitKeyEx.return_value = -1
+    monkeypatch.setattr(pipeline_view_manager.cv2, "namedWindow", desktop.namedWindow)
+    monkeypatch.setattr(
+        pipeline_view_manager.cv2, "setMouseCallback", desktop.setMouseCallback
+    )
+    monkeypatch.setattr(pipeline_view_manager.cv2, "imshow", desktop.imshow)
+    monkeypatch.setattr(
+        pipeline_view_manager.cv2, "destroyWindow", desktop.destroyWindow
+    )
+    monkeypatch.setattr(pipeline_view_manager.cv2, "waitKeyEx", desktop.waitKeyEx)
+    return desktop
+
+
+@pytest.fixture
 def view_manager(
     visualization: PerceptionVisualizationContext,
     node: Node,
-    monkeypatch: pytest.MonkeyPatch,
+    windows: Mock,
 ) -> Iterator[PipelineViewManager]:
     """
     Run the real viewer service and ROS publishers with mocked OpenCV windows.
     """
-    for operation in ("namedWindow", "setMouseCallback", "imshow", "destroyWindow"):
-        monkeypatch.setattr(pipeline_view_manager.cv2, operation, lambda *args: None)
-    monkeypatch.setattr(pipeline_view_manager.cv2, "waitKeyEx", lambda duration: -1)
     view_manager = PipelineViewManager(
         visualization=visualization,
         ros_images=RosImageOutputs(node=node),
@@ -593,6 +613,91 @@ def test_delayed_worker_keeps_its_original_cas_and_output(
 
 
 # %% Viewer selection and ROS images
+
+
+@dataclass(kw_only=True)
+class EngineProvidingImages(StatechartAnalysisEngine):
+    """Provide two distinct annotator outputs in one successful pass."""
+
+    def build(self, *, context: StatechartContext) -> PerceptionPipeline:
+        context.require_extension(extension_type=PerceptionContext).register_camera(
+            camera_name=CameraName.CAMERA_OF_THE_TEST, camera=CameraProvidingAnImage()
+        )
+        return create_visualization_pipeline()
+
+
+@pytest.mark.parametrize(
+    ("arguments", "desktop", "geometry", "publish"),
+    [
+        ([], True, True, True),
+        ([MainOption.NO_OPEN3D], True, False, True),
+        ([MainOption.HEADLESS], False, False, True),
+        ([MainOption.NO_ROS_IMAGES], True, True, False),
+        ([MainOption.HEADLESS, MainOption.NO_ROS_IMAGES], False, False, False),
+    ],
+)
+def test_desktop_and_ros_images_are_independent(
+    *,
+    node: Node,
+    windows: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+    arguments: list[str],
+    desktop: bool,
+    geometry: bool,
+    publish: bool,
+) -> None:
+    """Only enabled outputs receive the pass, and closing releases every image topic."""
+    geometry_window = Mock()
+    monkeypatch.setattr(pipeline_view_manager, "Viewer3D", geometry_window)
+    monkeypatch.setattr(pipeline_view_manager, "Application", Mock())
+    options = parse_options(arguments=arguments)
+    process = StatechartRoboKudo(
+        node=node,
+        analysis_engine=EngineProvidingImages(),
+        include_gui=not options.headless,
+        enable_open3d=not options.no3d,
+        publish_ros_images=not options.no_ros_images,
+        once=True,
+        tick_rate=30,
+        world_discovery_timeout=0,
+    )
+    initial_publishers = tuple(
+        publisher for publisher in node.publishers if publisher.msg_type is Image
+    )
+    try:
+        chart = process.start()
+        assert process.run() == LifeCycleValue.SUCCEEDED
+        assert windows.namedWindow.called == desktop
+        assert windows.imshow.called == desktop
+        assert windows.waitKeyEx.called == desktop
+        assert geometry_window.called == geometry
+        visualization = chart.context.require_extension(
+            extension_type=PerceptionVisualizationContext
+        )
+        assert len(visualization.snapshots) == int(desktop or publish)
+        expected_topics = set()
+        if publish:
+            (snapshot,) = visualization.snapshots
+            assert len(snapshot.visualizations) == 2
+            if not desktop:
+                assert all(
+                    drawing.geometries == () for drawing in snapshot.visualizations
+                )
+            expected_topics = {f"/{snapshot.pipeline_view_name}/output_image"} | {
+                f"/{snapshot.pipeline_view_name}/{drawing.annotator_view_name}/output_image"
+                for drawing in snapshot.visualizations
+            }
+        assert {
+            publisher.topic_name
+            for publisher in node.publishers
+            if publisher.msg_type is Image
+        } == expected_topics
+    finally:
+        process.close()
+    assert (
+        tuple(publisher for publisher in node.publishers if publisher.msg_type is Image)
+        == initial_publishers
+    )
 
 
 def test_desktop_viewers_open_before_a_camera_delivers_its_first_frame(

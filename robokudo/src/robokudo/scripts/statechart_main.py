@@ -40,6 +40,7 @@ class MainOption(StrEnum):
     ENGINE = "_ae"
     PACKAGE = "_ros_pkg"
     HEADLESS = "_headless"
+    NO_ROS_IMAGES = "_no_ros_images"
     NO_OPEN3D = "_no3d"
     NODE_SUFFIX = "_nodesuffix"
     TICK_RATE = "_tickrate"
@@ -61,7 +62,16 @@ def parse_options(*, arguments: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prefix_chars="_", description=__doc__)
     parser.add_argument(MainOption.ENGINE, default="statechart_rgbd_demo")
     parser.add_argument(MainOption.PACKAGE, default=PACKAGE_NAME)
-    parser.add_argument(MainOption.HEADLESS, action="store_true")
+    parser.add_argument(
+        MainOption.HEADLESS,
+        action="store_true",
+        help="Disable OpenCV and Open3D windows. ROS image publication stays enabled.",
+    )
+    parser.add_argument(
+        MainOption.NO_ROS_IMAGES,
+        action="store_true",
+        help="Disable the selected and per-annotator ROS image topics.",
+    )
     parser.add_argument(MainOption.NO_OPEN3D, action="store_true")
     parser.add_argument(MainOption.NODE_SUFFIX, default="")
     parser.add_argument(MainOption.TICK_RATE, type=float, default=5.0)
@@ -169,6 +179,7 @@ def main() -> int:
             world_fetch_timeout=options.world_fetch_timeout,
             tick_rate=options.tickrate,
             include_gui=not options.headless,
+            publish_ros_images=not options.no_ros_images,
             enable_open3d=not options.no3d,
             continuous=options.continuous,
             once=options.once,
