@@ -18,15 +18,23 @@ from krrood.development_tools.agents.repository_files import (
     RepositoryInstructionsFile,
 )
 from krrood.development_tools.agents.rule_module import RuleModule
+from krrood.development_tools.agents.shipped_rules.documentation import (
+    DocumentationRules,
+)
 from krrood.development_tools.command_line import (
     CommandLine,
     ExitStatus,
     Option,
 )
+from krrood.development_tools.pyproject import Pyproject
 from krrood.development_tools.subcommand import Subcommand
 
 from .dataset import project_skills_module
-from .dataset.project_skills_module import AuditingSkill, DeployingTheServiceSkill
+from .dataset.project_skills_module import (
+    AuditingSkill,
+    DeployingTheServiceSkill,
+    SetupRules,
+)
 from .dataset_files import DatasetFile
 
 # %% skills
@@ -84,6 +92,23 @@ def test_the_file_lists_the_introduction_then_the_sections_in_the_order_given(
     )
 
 
+def test_the_file_leaves_out_a_disabled_rule_and_the_section_it_emptied(
+    repository_root: Path,
+) -> None:
+    complete = SkillInstructions(
+        repository_root=repository_root, skill=DeployingTheServiceSkill
+    )
+
+    instructions = SkillInstructions(
+        repository_root=repository_root,
+        skill=DeployingTheServiceSkill,
+        disabled_rules=(SetupRules.START_FIRST,),
+    )
+
+    text_before_setup, _, _ = complete.text.partition(f"\n#{SetupRules.heading}\n")
+    assert instructions.text == text_before_setup
+
+
 # %% project skills
 
 
@@ -135,6 +160,23 @@ def test_a_repository_has_a_file_for_every_skill_it_declares(
         AuditingSkill.name,
         DeployingTheServiceSkill.name,
     ]
+
+
+def test_the_files_leave_out_the_rules_the_repository_disables(
+    project_skills_repository: Path,
+    copy_into_temporary_directory: Callable[[DatasetFile, str], Path],
+) -> None:
+    copy_into_temporary_directory(
+        DatasetFile.SHORT_PROSE_DISABLING_PYPROJECT, Pyproject.file_name
+    )
+
+    instructions = RepositorySkills(
+        repository_root=project_skills_repository
+    ).instructions
+
+    assert [file.disabled_rules for file in instructions] == [
+        (DocumentationRules.SHORT_PROSE,)
+    ] * len(RuleModule(module=project_skills_module).skills)
 
 
 # %% command line
