@@ -236,6 +236,10 @@ class JaxCircuitParameterTraining(CircuitParameterTraining[LayerType], ABC):
     def __post_init__(self) -> None:
         """
         Start from the state before training, copied to every training device.
+
+        .. note::
+            The state is placed on the parameter device at once, as jax compiles a step
+            again if an array it reads is bound to a device only later.
         """
         self.state = self.learning.initial_state()
         self.batch_split_devices = BatchSplitDevices.from_devices(
@@ -243,6 +247,8 @@ class JaxCircuitParameterTraining(CircuitParameterTraining[LayerType], ABC):
         )
         if self.batch_split_devices is not None:
             self.state = self.batch_split_devices.replicated(state=self.state)
+            return
+        self.state = jax.device_put(self.state, self.learning.parameter_device)
 
     def take_compiled_step(
         self, *, step: CompiledStep, batch: tuple[jax.Array, ...]

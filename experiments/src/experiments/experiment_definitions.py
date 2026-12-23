@@ -478,7 +478,7 @@ class TypstRenderer:
         :param caption: Caption text describing what the table shows.
         :return: Typst markup for a captioned figure.
         """
-        return f"#figure(\n{self.render_table()},\n  caption: [{caption}]\n)"
+        return f"#figure(\n[{self.render_table()}],\n  caption: [{caption}]\n)"
 
 
 @dataclass(kw_only=True)

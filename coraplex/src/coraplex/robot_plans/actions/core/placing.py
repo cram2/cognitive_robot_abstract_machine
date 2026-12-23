@@ -134,6 +134,13 @@ class PlaceAction(
 
     @property
     def variable_poses(self) -> list[Pose3Dimensional]:
+        """
+        Differs from
+        :attr:`~coraplex.robot_plans.mixins.HasVariablePoses.variable_poses` in holding
+        no pose before this place expanded.
+        """
+        if self._tool_goals is None:
+            return []
         return self._tool_goals.poses
 
     def compute_world_access(self) -> WorldAccess:

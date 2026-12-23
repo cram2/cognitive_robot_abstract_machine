@@ -133,6 +133,21 @@ def test_mesh_color_survives_serialization(tmp_path):
     assert (restored.mesh.visual.vertex_colors[:, :3] == [200, 50, 50]).all()
 
 
+def test_mesh_shape_color_survives_serialization(tmp_path):
+    """
+    The color a mesh shape is given, beside the colors of its vertices, is read back
+    from its json.
+    """
+    mesh = Mesh.from_trimesh(
+        mesh=trimesh.creation.box(extents=(1.0, 1.0, 1.0)), directory=tmp_path
+    )
+    mesh.color = Color.from_red_green_blue(red=0.9, green=0.1, blue=0.2)
+
+    restored = Mesh.from_json(data=mesh.to_json())
+
+    assert restored.color == mesh.color
+
+
 def test_mesh_color_is_lost_without_color_preserving_format(tmp_path):
     """
     A format that cannot store per-vertex color (STL) drops it on export.

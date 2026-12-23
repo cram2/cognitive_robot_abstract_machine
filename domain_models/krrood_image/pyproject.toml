@@ -18,7 +18,7 @@ keywords = ["robotics", "image"]
 license = "BSD-3-Clause"
 dynamic = ["version"]
 dependencies = [
-    "krrood-core>=26.11.0",
+    "krrood-core>=26.12.0",
     "krrood_spatial_math>=26.11.0",
     "numpy",
     "opencv-python>=4.11.0.86",

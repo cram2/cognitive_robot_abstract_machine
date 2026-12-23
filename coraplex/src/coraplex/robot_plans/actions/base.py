@@ -19,6 +19,7 @@ from krrood.patterns.classproperty import classproperty
 from cramph.node import SucceedsOnObservingTrue, FailsOnObservingFalse
 from cramph.composites import ControlStructureNode, Parallel, Sequence, TryAll
 from cramph.context import ContextExtension
+from cramph.data_types import Framework
 from cramph.node import (
     CompositeNode,
     NodeArtifacts,
@@ -72,7 +73,8 @@ class Action(CoraplexTickedNode, CompositeNode, ABC):
 
     They belong to the action rather than to a node beside each of its steps, so they
     also hold between two steps. Sent along with the action, because a receiver does not
-    expand it again.
+    expand it again; Giskard ticks an action that has any, so that they hold in the
+    world its motions are planned in.
     """
 
     @classproperty
@@ -178,12 +180,20 @@ class Action(CoraplexTickedNode, CompositeNode, ABC):
         """
         Creates what this action does below it, once the
         :class:`~coraplex.plans.plan_transformation.PlanRewriting` of :attr:`context`,
-        if any, configured this action.
+        if any, configured this action, and hands an action with temporary collision
+        rules to Giskard to tick, see :attr:`temporary_collision_rules`.
+
+        .. note::
+            Giskard then reads such an action, and the nodes below it that name no
+            framework, as their own classes, so its process has to import the modules
+            that define them, coraplex's included.
         """
         rewriting = self.context.get_extension(extension_type=PlanRewriting)
         if rewriting is not None:
             rewriting.configure(node=self)
         self.temporary_collision_rules = self.create_temporary_collision_rules()
+        if self.temporary_collision_rules:
+            self.ticking_framework = Framework.GISKARDPY
         self._create_children()
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
