@@ -222,6 +222,9 @@ class TestCameraPoseAtAcquisitionTime:
     def test_frame_waits_for_the_camera_pose_of_its_acquisition_time(
         self, *, turning_camera_interface: KinectCameraInterface
     ) -> None:
+        turning_camera_interface.camera_configuration.camera_pose_timeout = timedelta(
+            seconds=5
+        )
         locate_camera(turning_camera_interface, Time(sec=1), x=1.0)
         receive_a_frame(turning_camera_interface, Time(sec=2))
         late_pose = Timer(

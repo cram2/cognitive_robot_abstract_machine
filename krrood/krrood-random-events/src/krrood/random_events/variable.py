@@ -276,6 +276,14 @@ class Integer(Variable):
         return Continuous.make_value(self, value=value)
 
 
+def is_class_type(type_: Any) -> bool:
+    """
+    :param type_: A type hint.
+    :return: Whether it is ``type[X]``, the type of the class ``X`` and its subclasses.
+    """
+    return get_origin(type_) is type
+
+
 def is_variable_type(type_: Any) -> bool:
     """
     :param type_: A type hint.
@@ -283,7 +291,7 @@ def is_variable_type(type_: Any) -> bool:
         values of the type: one of :data:`compatible_types`, or ``type[X]`` of a class
         ``X``.
     """
-    if get_origin(type_) is type:
+    if is_class_type(type_):
         return all(isinstance(argument, type) for argument in get_args(type_))
     return isinstance(type_, type) and issubclass(type_, compatible_types)
 
@@ -298,7 +306,7 @@ def variable_from_name_and_type(name: str, type_: type) -> Variable:
     :param type_: The type of the variable
     :return: The created variable
     """
-    if get_origin(type_) is type:
+    if is_class_type(type_):
         [base] = get_args(type_)
         result = Symbolic(
             name=name,

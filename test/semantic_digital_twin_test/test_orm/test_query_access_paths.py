@@ -26,7 +26,7 @@ from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.eql_interface import eql_to_sql
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.parametrization.model_registries import DictRegistry
-from krrood.parametrization.parameterizer import ConditionParameters
+from krrood.parametrization.model_query_parameters import ConditionParameters
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood_spatial_math.spatial_types import (
     AxisAngle,

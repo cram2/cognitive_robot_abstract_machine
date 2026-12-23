@@ -52,11 +52,9 @@ from krrood.parametrization.model_registries import (
     ModelRegistry,
     FullyFactorizedRegistry,
 )
-from krrood.parametrization.parameterizer import (
-    RandomVariableGeneration,
-    UnderspecifiedParameters,
-    SelectedAttributesParameters,
-)
+from krrood.parametrization.model_query_parameters import SelectedAttributesParameters
+from krrood.parametrization.parameterizer import UnderspecifiedParameters
+from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 from krrood.probabilistic_models.causal_structure.graph import (
     EdgeMarkedGraph,

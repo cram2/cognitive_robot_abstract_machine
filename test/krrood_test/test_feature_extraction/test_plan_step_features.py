@@ -1,7 +1,8 @@
 """
 Learning the steps of plans whose parameters come from parameter mixins, that look for a
 class of item, refer to grippers described by a feature definition, and hold a grip
-stored through an alternative mapping.
+stored through an alternative mapping; and choosing a gripper of the current world for a
+drawn step.
 """
 
 from __future__ import annotations
@@ -14,9 +15,16 @@ import pytest
 
 from krrood.entity_query_language.factories import (
     a,
+    distribution_of,
+    for_all,
+    implies,
+    in_,
     variable,
+    variable_from,
 )
+from krrood.entity_query_language.predicate import HasType
 from krrood.ormatic.exceptions import NoDAOFoundForTypeError
+from krrood.entity_query_language.exceptions import NoSolutionFound
 from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
 )
@@ -29,12 +37,26 @@ from krrood.parametrization.feature_extraction.feature_extractor import (
 )
 from krrood.parametrization.feature_extraction.learned_fields import LearnedFields
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
+from krrood.parametrization.pattern_variable_domains import (
+    DomainObjectPoints,
+    FeatureDensities,
+)
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
+from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
+from krrood.probabilistic_models.distributions.uniform import UniformDistribution
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
+    ProbabilisticCircuit,
+    leaf,
+)
+from krrood.random_events.interval import closed
+from krrood.random_events.product_algebra import Event
+from krrood.random_events.set import Set
+from krrood.random_events.variable import Continuous, Symbolic
 
-from ..dataset.plan_step_grippers import GripperRack
+from ..dataset.plan_step_grippers import GripperRack, TwinGripperRack
 from ..dataset.plan_steps import (
     RecheckStep,
     Bowl,
@@ -43,11 +65,13 @@ from ..dataset.plan_steps import (
     InspectionRound,
     Search,
     TurnPlanWriter,
+    TurnStep,
     DriveStep,
     GraspStep,
     GripPlanWriter,
     Gripper,
     GripperFeatures,
+    Heading,
     InspectStep,
     ParkPlanWriter,
     ParkStep,
@@ -71,6 +95,15 @@ def grasps(plans) -> list[GraspStep]:
     return [
         step for plan in plans for step in plan.steps if isinstance(step, GraspStep)
     ]
+
+
+@pytest.fixture
+def grasp_registry(grasps) -> RelationalCircuitRegistry:
+    return RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
+            instances=grasps
+        )
+    )
 
 
 def feature_names(instances: list) -> set[str]:
@@ -252,6 +285,34 @@ def test_an_optional_field_holding_a_class_ranges_over_the_classes_it_allows():
     assert feature._type_ == type[InspectedItem]
 
 
+def test_a_generated_optional_field_holding_a_class_holds_a_learned_class():
+    rechecks = [RecheckStep(looked_for=Cup), RecheckStep(looked_for=Bowl)] * 5
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
+            instances=rechecks
+        )
+    )
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=registry)
+    drawn = list(a(RecheckStep)(looked_for=...).limit(n=10).evaluate(backend=backend))
+    assert {recheck.looked_for for recheck in drawn} <= {Cup, Bowl}
+    assert len(drawn) == 10
+
+
+def test_an_unstated_field_holding_a_class_is_generated():
+    inspections = [InspectStep(looked_for=Cup), InspectStep(looked_for=Bowl)] * 5
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
+            instances=inspections
+        )
+    )
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=registry)
+    drawn = list(a(InspectStep)().limit(n=10).evaluate(backend=backend))
+    assert len(drawn) == 10
+    assert all(inspection.looked_for in (Cup, Bowl) for inspection in drawn)
+
+
 def test_a_column_of_classes_of_a_mapping_ranges_over_the_classes_its_hint_allows():
     searches = [Search(target=Cup()), Search(target=Bowl())]
     (feature,) = FeatureExtractor.from_instances(instances=searches).features
@@ -263,6 +324,162 @@ def test_a_class_stored_through_a_mapping_is_learned_by_the_fields_of_the_mappin
     names = feature_names(grips)
     assert "preset" in names
     assert not any(name.startswith("targets") for name in names)
+
+
+def test_an_unstated_field_of_a_class_stored_through_a_mapping_is_drawn_through_it():
+    turns = [plan.steps[0] for plan in TurnPlanWriter().plans(count=20, seed=0)]
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
+            instances=turns
+        )
+    )
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=registry)
+    drawn = list(a(TurnStep)().limit(n=5).evaluate(backend=backend))
+    assert len(drawn) == 5
+    assert all(isinstance(turn.heading, Heading) for turn in drawn)
+    assert all(2.0 <= turn.heading.components[0] <= 3.0 for turn in drawn)
+    assert all(-1.0 <= turn.heading.components[1] <= -0.5 for turn in drawn)
+
+
+# %% choosing an object of the current world
+
+
+def test_a_generated_step_chooses_an_object_of_the_domain(grasp_registry):
+    rack = GripperRack()
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=grasp_registry)
+    grasp_with_a_gripper_of_the_rack = a(GraspStep)(
+        gripper=a(Gripper).from_(domain=rack.grippers)
+    )
+    drawn = list(grasp_with_a_gripper_of_the_rack.limit(n=20).evaluate(backend=backend))
+    assert len(drawn) == 20
+    assert all(
+        any(grasp.gripper is gripper for gripper in rack.grippers) for grasp in drawn
+    )
+
+
+def test_a_step_of_a_plan_chooses_the_object_whose_features_fit(plans):
+    rack = GripperRack()
+    backend = ProbabilisticBackend(
+        model_registry=RelationalCircuitRegistry(
+            relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
+                instances=plans
+            )
+        )
+    )
+    np.random.seed(0)
+    plan = a(StepPlan)(steps=[a(GraspStep)(), a(DriveStep)()])
+    step = variable_from(plan.steps)
+    plan.where(
+        for_all(
+            step,
+            implies(
+                HasType(variable=step, types_=GraspStep),
+                in_(step.gripper, rack.grippers),
+            ),
+        )
+    )
+    drawn = list(plan.limit(n=5).evaluate(backend=backend))
+    assert len(drawn) == 5
+    assert all(plan.steps[0].gripper is rack.high_gripper for plan in drawn)
+
+
+def test_an_implied_domain_that_a_stated_value_violates_leaves_no_solution(
+    grasp_registry,
+):
+    rack = GripperRack()
+    grasp = a(GraspStep)(gripper=rack.low_gripper)
+    grasp.where(
+        implies(
+            HasType(variable=grasp, types_=GraspStep),
+            in_(grasp.gripper, [rack.high_gripper]),
+        )
+    )
+    with pytest.raises(NoSolutionFound):
+        list(
+            grasp.limit(n=1).evaluate(
+                backend=ProbabilisticBackend(model_registry=grasp_registry)
+            )
+        )
+
+
+def test_objects_their_features_cannot_tell_apart_resolve_to_the_first(
+    grasp_registry,
+):
+    rack = TwinGripperRack()
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=grasp_registry)
+    grasp_with_a_gripper_of_the_rack = a(GraspStep)(
+        gripper=a(Gripper).from_(domain=rack.grippers)
+    )
+    drawn = list(grasp_with_a_gripper_of_the_rack.limit(n=5).evaluate(backend=backend))
+    assert all(grasp.gripper is rack.first_gripper for grasp in drawn)
+
+
+def test_a_distribution_reads_a_stated_object_by_its_learned_features(
+    grasp_registry,
+):
+    rack = GripperRack()
+    backend = ProbabilisticBackend(model_registry=grasp_registry)
+    distribution = distribution_of(a(GraspStep)(gripper=rack.high_gripper)).first(
+        backend=backend
+    )
+    assert {variable.name for variable in distribution.variables} == {
+        variable.name
+        for variable in grasp_registry.relational_probabilistic_circuit.class_probabilistic_circuit.variables
+    }
+
+
+# %% candidates the model gives no density
+
+
+def test_a_candidate_the_model_gives_no_density_is_left_out_of_the_truncation():
+    mount_height = Continuous(name="mount_height")
+    identifier = Symbolic(name="gripper", domain=Set.from_iterable(iterable=[1, 2]))
+    circuit = ProbabilisticCircuit()
+    leaf(
+        UniformDistribution(
+            variable=mount_height, interval=closed(1.4, 1.6).simple_sets[0]
+        ),
+        circuit,
+    )
+    domain_object_points = DomainObjectPoints(
+        identifier=identifier,
+        feature_values_by_object_hash={1: {mount_height: 0.5}, 2: {mount_height: 1.5}},
+    )
+    features = domain_object_points.features_to_score(
+        modelled_variables=circuit.variables
+    )
+    [log_likelihoods] = circuit.marginal_log_likelihoods(event_groups=[features])
+    event = domain_object_points.truncation_event(
+        densities=FeatureDensities(features=features, log_likelihoods=log_likelihoods)
+    )
+    assert event == Event.from_simple_sets(
+        domain_object_points.point_event(object_hash=2)
+    )
+
+
+def test_a_candidate_whose_density_underflows_is_kept_in_the_truncation():
+    mount_height = Continuous(name="mount_height")
+    identifier = Symbolic(name="gripper", domain=Set.from_iterable(iterable=[1]))
+    circuit = ProbabilisticCircuit()
+    leaf(GaussianDistribution(variable=mount_height, location=0.0, scale=1.0), circuit)
+    domain_object_points = DomainObjectPoints(
+        identifier=identifier, feature_values_by_object_hash={1: {mount_height: 40.0}}
+    )
+    features = domain_object_points.features_to_score(
+        modelled_variables=circuit.variables
+    )
+    [log_likelihoods] = circuit.marginal_log_likelihoods(event_groups=[features])
+    assert (
+        domain_object_points.truncation_event(
+            densities=FeatureDensities(
+                features=features, log_likelihoods=log_likelihoods
+            )
+        )
+        == domain_object_points.event
+    )
 
 
 # %% the learned fields of a class
