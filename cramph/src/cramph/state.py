@@ -22,6 +22,7 @@ from krrood.adapters.json_serializer import SubclassJSONSerializer
 from krrood.patterns.classproperty import classproperty
 from cramph.data_types import (
     LifeCycleValue,
+    Observation,
     ObservationStateValue,
 )
 from cramph.node import (
@@ -275,3 +276,70 @@ class LastObservationState(State):
             :class:`ObservationStateValue` member.
         """
         return ObservationStateValue(super().__getitem__(node))
+
+
+# %% the data every node of a statechart observed
+
+
+@dataclass(kw_only=True, repr=False, eq=False)
+class ObservationData:
+    """
+    The :class:`~cramph.data_types.Observation` every node of a statechart holds, None
+    for a node whose observation carries no data.
+
+    It sits beside an :class:`ObservationState` and agrees with its truth values; only
+    the truth values take part in the compiled tick.
+    """
+
+    statechart: Statechart
+    """
+    The statechart whose nodes the observations belong to.
+    """
+
+    data: list[Observation | None] = field(default_factory=list)
+    """
+    One entry per node, ordered by :attr:`~StatechartNode.index`.
+    """
+
+    def __getitem__(self, node: StatechartNode) -> Observation | None:
+        """
+        :param node: The node to look up.
+        :return: The observation `node` holds, None if it holds none.
+        """
+        return self.data[node.index]
+
+    def __setitem__(
+        self, node: StatechartNode, observation: Observation | None
+    ) -> None:
+        """
+        :param node: The node to write the observation for.
+        :param observation: The observation `node` holds from now on.
+        """
+        self.data[node.index] = observation
+
+    def indices_holding_data(self) -> list[int]:
+        """
+        .. warning:: This method is called inside a control loop, make sure it is fast.
+
+        :return: The indices of the nodes that hold an observation.
+        """
+        if self.data.count(None) == len(self.data):
+            return []
+        return [
+            index
+            for index, observation in enumerate(self.data)
+            if observation is not None
+        ]
+
+    def append_default_value(self) -> None:
+        """
+        Appends no observation, keeping :attr:`data` in sync with a newly added node.
+        """
+        self.data.append(None)
+
+    def keep_only(self, *, indices: list[int]) -> None:
+        """
+        :param indices: The indices of the nodes whose observations stay, in their new
+            order.
+        """
+        self.data = [self.data[index] for index in indices]

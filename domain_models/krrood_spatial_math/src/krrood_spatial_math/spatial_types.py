@@ -3621,7 +3621,27 @@ class Pose3Dimensional(
     ) -> Pose3Dimensional:
         return change.pose
 
-    def __hash__(self):
+    def __eq__(self, other: object) -> bool:
+        """
+        :return: Whether ``other`` is a constant pose with the same entries in the same
+            reference frame; a symbolic pose is equal only to itself.
+        """
+        if not isinstance(other, Pose3Dimensional):
+            return NotImplemented
+        if self is other:
+            return True
+        return (
+            self.is_constant()
+            and other.is_constant()
+            and self.reference_frame == other.reference_frame
+            and ca.is_equal(self.casadi_sx, other.casadi_sx)
+        )
+
+    def __hash__(self) -> int:
+        """
+        :return: The hash of the coordinates and frame of a constant pose; a symbolic one
+            hashes as its expression does.
+        """
         if self.is_constant():
             return hash(
                 (

@@ -24,6 +24,11 @@ from cramph.nodes_for_testing import (
 from cramph.statechart import Statechart
 from cramph.visualization import RvizVisualization
 
+from ..dataset.observation_data_mimics import (
+    FoundItems,
+    NodeSucceedingWithTheGivenResult,
+)
+
 # %% fixtures
 
 
@@ -232,6 +237,42 @@ class TestStatechartSurvivesRoundTrip:
             type(original.node),
             original.node.name,
         )
+
+
+# %% observation data
+
+
+def test_observation_data_is_read_back_with_the_tick_it_changed_at(
+    session, statechart_executor: StatechartExecutor
+) -> None:
+    found = FoundItems(item_names=["cup"])
+    finder = NodeSucceedingWithTheGivenResult(name="finder", tick_result=found)
+    statechart = Statechart(context=statechart_executor.context)
+    statechart.add_node(node=finder)
+    statechart.add_node(node=EndStatechart.when_true(node=finder))
+    statechart_executor.compile(statechart=statechart)
+    statechart_executor.tick_until_end(timeout=100)
+
+    read_back = store_and_read_back(session, statechart)
+
+    def changes(chart: Statechart) -> list[tuple[int, dict[int, object]]]:
+        return [
+            (
+                item.tick_count,
+                {
+                    node.index: observation
+                    for node, observation in item.observation_data_changes.items()
+                },
+            )
+            for item in chart.state_history.items
+        ]
+
+    assert found in [
+        observation
+        for _, changes_at_tick in changes(statechart)
+        for observation in changes_at_tick.values()
+    ]
+    assert changes(read_back) == changes(statechart)
 
 
 # %% classes the schema leaves out
