@@ -6,6 +6,7 @@ Open-vocabulary object detection with optional Segment Anything masks.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
 from timeit import default_timer
@@ -16,6 +17,7 @@ import py_trees
 import torch
 from krrood_image.color import Color, NamedColor
 from transformers import Owlv2ForObjectDetection, Owlv2Processor
+from transformers.models.owlv2.modeling_owlv2 import Owlv2ObjectDetectionOutput
 from typing_extensions import TYPE_CHECKING
 from ultralytics import SAM as SegmentAnythingModel
 
@@ -97,6 +99,60 @@ def get_box_text(object_hypothesis: ObjectHypothesis) -> str:
         return f"{object_hypothesis.id}: {best_classification.classname}, {best_classification.confidence:.2f}"
 
 
+# %% Detection of a fixed set of classes
+
+
+class FixedClassOwlv2(Owlv2ForObjectDetection):
+    """
+    An OWLv2 detector that always looks for the same classes, whose text it encodes only
+    once.
+    """
+
+    class_embeddings: torch.Tensor
+    """
+    The normalized text embedding of each class, one class per row.
+    """
+
+    def set_classes(
+        self, *, input_ids: torch.Tensor, attention_mask: torch.Tensor
+    ) -> None:
+        """
+        Encode the classes to look for.
+
+        :param input_ids: The tokens of the text of each class, one class per row.
+        :param attention_mask: Which of the tokens are no padding.
+        """
+        with torch.no_grad():
+            embeddings = self.owlv2.get_text_features(
+                input_ids=input_ids, attention_mask=attention_mask
+            ).pooler_output
+        self.class_embeddings = embeddings / embeddings.norm(dim=-1, keepdim=True)
+
+    def forward(self, *, pixel_values: torch.Tensor) -> Owlv2ObjectDetectionOutput:
+        """
+        :param pixel_values: The preprocessed images.
+        :return: The box each image patch predicts and how well it matches each class.
+        """
+        feature_map = self.image_embedder(pixel_values=pixel_values)[0]
+        image_count, rows, columns, feature_size = feature_map.shape
+        image_features = feature_map.reshape(image_count, rows * columns, feature_size)
+        logits, _ = self.class_predictor(
+            image_features,
+            self.class_embeddings.expand(image_count, -1, -1),
+            torch.ones(
+                image_count,
+                len(self.class_embeddings),
+                dtype=torch.bool,
+                device=pixel_values.device,
+            ),
+        )
+        return Owlv2ObjectDetectionOutput(
+            # the postprocessor compares and scales in full precision
+            logits=logits.float(),
+            pred_boxes=self.box_predictor(image_features, feature_map).float(),
+        )
+
+
 # %% OpenVocabularyObjectDetection parameters
 
 
@@ -157,7 +213,7 @@ class OpenVocabularyObjectDetectionAnnotator(
     Text labels supplied to the detection processor.
     """
 
-    model: Owlv2ForObjectDetection = field(init=False, repr=False)
+    model: FixedClassOwlv2 = field(init=False, repr=False)
     """
     Loaded OWLv2 object detection model.
     """
@@ -180,16 +236,50 @@ class OpenVocabularyObjectDetectionAnnotator(
         """
         super().__post_init__()
         self.classes = self.descriptor.parameters.classes
-        self.model = Owlv2ForObjectDetection.from_pretrained(
+        self.model = FixedClassOwlv2.from_pretrained(
             self.descriptor.parameters.detection_model
         )
+        self.model.to(self.device)
         self.processor = Owlv2Processor.from_pretrained(
             self.descriptor.parameters.detection_processor
+        )
+        self.model.set_classes(
+            **self.tensors_on_device(
+                tensors=self.processor(
+                    text=self.classes, return_tensors="pt", padding=True
+                )
+            )
         )
         if self.descriptor.parameters.precision_mode:
             self.segment_anything_model = SegmentAnythingModel(
                 self.descriptor.parameters.segment_anything_model_path
             )
+
+    @property
+    def device(self) -> torch.device:
+        """
+        The device the models run on, a GPU if there is one.
+        """
+        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    def tensors_on_device(
+        self, *, tensors: Mapping[str, torch.Tensor]
+    ) -> dict[str, torch.Tensor]:
+        """
+        :param tensors: Named inputs of the detection model.
+        :return: The same inputs on :attr:`device`.
+        """
+        return {name: tensor.to(self.device) for name, tensor in tensors.items()}
+
+    def warm_up(self) -> None:
+        """
+        Detect objects, and the mask of one, in a blank image.
+        """
+        height, width = 480, 640
+        blank_image = numpy.zeros((height, width, 3), dtype=numpy.uint8)
+        self.detect_objects(image=blank_image)
+        if self.descriptor.parameters.precision_mode:
+            self.predict_masks(image=blank_image, boxes=[[0, 0, width, height]])
 
     @catch_and_raise_to_blackboard
     def compute(self) -> py_trees.common.Status:
@@ -219,13 +309,17 @@ class OpenVocabularyObjectDetectionAnnotator(
         :return: Classified hypotheses with bounding boxes and optional masks.
         """
         inputs = self.processor(
-            text=self.classes,
-            images=cv2.cvtColor(image, cv2.COLOR_BGR2RGB),
-            return_tensors="pt",
-            padding=True,
+            images=cv2.cvtColor(image, cv2.COLOR_BGR2RGB), return_tensors="pt"
         )
-        with torch.no_grad():
-            outputs = self.model(**inputs)
+        with (
+            torch.inference_mode(),
+            torch.autocast(
+                device_type=self.device.type,
+                dtype=torch.float16,
+                enabled=self.device.type == "cuda",
+            ),
+        ):
+            outputs = self.model(**self.tensors_on_device(tensors=inputs))
 
         results = self.processor.post_process_grounded_object_detection(
             outputs=outputs,
@@ -236,15 +330,24 @@ class OpenVocabularyObjectDetectionAnnotator(
         object_hypotheses = []
         bounding_box_decimal_places = 2
         confidence_decimal_places = 3
-        for box, score, label in zip(
-            result[DetectionResultField.BOXES],
+        boxes = [
+            [
+                round(coordinate, bounding_box_decimal_places)
+                for coordinate in detected_box.tolist()
+            ]
+            for detected_box in result[DetectionResultField.BOXES]
+        ]
+        masks = (
+            self.predict_masks(image=image, boxes=boxes)
+            if self.descriptor.parameters.precision_mode and boxes
+            else [None] * len(boxes)
+        )
+        for box, mask, score, label in zip(
+            boxes,
+            masks,
             result[DetectionResultField.SCORES],
             result[DetectionResultField.LABELS],
         ):
-            box = [
-                round(coordinate, bounding_box_decimal_places)
-                for coordinate in box.tolist()
-            ]
             confidence = round(score.item(), confidence_decimal_places)
             logger.info(
                 f"Detected {self.classes[label]} with confidence {confidence} at location {box}"
@@ -256,7 +359,7 @@ class OpenVocabularyObjectDetectionAnnotator(
             object_hypothesis.roi.roi.width = int(right - left)
             object_hypothesis.roi.roi.height = int(bottom - top)
             if self.descriptor.parameters.precision_mode:
-                object_hypothesis.roi.mask = self.predict_mask(image=image, box=box)
+                object_hypothesis.roi.mask = mask
                 if self.descriptor.parameters.refine_bounding_boxes:
                     self.refine_bounding_box(object_hypothesis=object_hypothesis)
                 object_hypothesis.roi.mask = robokudo.utils.cv_helper.crop_image_roi(
@@ -282,11 +385,30 @@ class OpenVocabularyObjectDetectionAnnotator(
         :param box: Bounding box as ``[left, top, right, bottom]`` in image pixels.
         :return: Mask with foreground pixels set to 255 and background pixels to 0.
         """
+        return self.predict_masks(image=image, boxes=[box])[0]
+
+    def predict_masks(
+        self, *, image: numpy_typing.NDArray[numpy.uint8], boxes: list[list[float]]
+    ) -> numpy_typing.NDArray[numpy.uint8]:
+        """
+        Predict the mask of the object in each box at the original color-image
+        resolution.
+
+        :param image: Color image in BGR channel order.
+        :param boxes: Bounding boxes as ``[left, top, right, bottom]`` in image pixels.
+        :return: One mask per box, its foreground pixels set to 255 and its background
+            pixels to 0.
+        """
+        half_precision_bits = 16
         result = self.segment_anything_model.predict(
-            image, bboxes=[box], labels=[SegmentPromptLabel.FOREGROUND]
+            image,
+            bboxes=boxes,
+            labels=[SegmentPromptLabel.FOREGROUND] * len(boxes),
+            quantize=half_precision_bits if self.device.type == "cuda" else None,
+            verbose=False,
         )[0]
-        mask = result.masks.data.cpu().numpy()[0].astype(numpy.uint8)
-        return mask * numpy.iinfo(numpy.uint8).max
+        masks = result.masks.data.cpu().numpy().astype(numpy.uint8)
+        return masks * numpy.iinfo(numpy.uint8).max
 
     def refine_bounding_box(self, *, object_hypothesis: ObjectHypothesis) -> None:
         """

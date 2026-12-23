@@ -23,7 +23,7 @@ import logging
 import threading
 import time
 from collections import defaultdict
-from concurrent.futures import Future
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from krrood.patterns.called_positionally import called_positionally
@@ -430,6 +430,7 @@ class Worker(object):
         self.future: Future = Future()
         self._function: Callable = function
         self._arguments: tuple = arguments
+        self._callback: Callable | None = None
 
     def start(self, *, callback: Callable | None = None) -> threading.Thread:
         """
@@ -473,10 +474,38 @@ class ThreadedAnnotator(BaseAnnotator[DescriptorType]):
     compute_worker_started: bool = field(default=False, init=False, repr=False)
     """Whether the current computation has been started."""
 
-    compute_worker_thread: threading.Thread | None = field(
+    compute_worker_thread: ThreadPoolExecutor | None = field(
         default=None, init=False, repr=False
     )
-    """Thread running the current computation."""
+    """
+    The one thread every computation of this annotator runs in, as the GPU libraries
+    prepare a network anew for each thread; ``None`` until it is first needed.
+    """
+
+    def setup(self, **kwargs: Any) -> bool:
+        """
+        Set the annotator up as :meth:`BaseAnnotator.setup` does, and warm it up.
+        """
+        is_set_up = super().setup(**kwargs)
+        self.submit_to_compute_thread(function=self.warm_up).result()
+        return is_set_up
+
+    def warm_up(self) -> None:
+        """
+        Run once, in the thread of the computations, what only the first computation
+        would otherwise take longer for.
+        """
+
+    def submit_to_compute_thread(self, *, function: Callable[[], Any]) -> Future:
+        """
+        :param function: What to run in the thread of the computations.
+        :return: What the function returns, once it ran.
+        """
+        if self.compute_worker_thread is None:
+            self.compute_worker_thread = ThreadPoolExecutor(
+                max_workers=1, thread_name_prefix=self.name
+            )
+        return self.compute_worker_thread.submit(function)
 
     def initialise(self) -> None:
         """
@@ -501,13 +530,13 @@ class ThreadedAnnotator(BaseAnnotator[DescriptorType]):
         logger.debug("%s.update()" % self.__class__.__name__)
         if self.compute_worker.future.running():
             return Status.RUNNING
-        elif not self.compute_worker_started:
+        if not self.compute_worker_started:
             self.compute_worker = Worker(self.compute)
-            self.compute_worker_thread = self.compute_worker.start()
+            self.compute_worker.future.set_running_or_notify_cancel()
+            self.submit_to_compute_thread(function=self.compute_worker.run)
             self.compute_worker_started = True
             return Status.RUNNING
 
-        self.compute_worker_thread.join()
         self.compute_worker_started = False
         # exc = self.compute_worker.future.exception()
         result = self.compute_worker.future.result()
