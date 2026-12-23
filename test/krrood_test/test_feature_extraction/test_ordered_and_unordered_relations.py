@@ -13,10 +13,14 @@ import pytest
 from sqlalchemy import select
 
 from krrood.adapters.json_serializer import from_json, to_json
+from krrood.class_diagrams.class_diagram import ClassDiagram
 from krrood.entity_query_language.factories import a
 from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.parametrization.feature_extraction.collection_association import (
     EmptyPosition,
+)
+from krrood.probabilistic_models.causal_structure.learning import (
+    RelationalCausalStructureLearner,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     CollectionDistributionTemplate,
@@ -26,9 +30,12 @@ from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.random_events.product_algebra import SimpleEvent
 
 from .class_circuit_structures import ClassCircuitStructures
+from .test_relational_structure_learning import EveryPairJoinedLearner
 
 from ..dataset.ordered_and_unordered_parts import (
+    Banquet,
     Dessert,
+    Dish,
     Flower,
     Herb,
     Kitchen,
@@ -230,6 +237,27 @@ def test_grounding_conditions_on_the_positions_of_the_query(menu_circuit):
     ) == pytest.approx(expected)
 
 
+def test_an_unseen_order_in_one_relation_keeps_the_others_conditioned(kitchen):
+    circuit = RelationalProbabilisticCircuit().fit(
+        instances=kitchen.banquets(count=40, seed=0)
+    )
+    query = a(Banquet)(
+        lunch_courses=[a(Starter)(), a(MainCourse)()],
+        dinner_courses=[a(MainCourse)(), a(Starter)()],
+    )
+    query.resolve()
+    grounded = circuit.ground(query=query)
+    first_course = circuit.collection_distribution_templates["lunch_courses"].positions[
+        0
+    ]
+    starter_first = SimpleEvent.from_data(
+        {first_course: first_course.make_value(value=[Starter])}
+    ).as_composite_set()
+    assert grounded.probability(
+        event=starter_first.fill_missing_variables_pure(variables=grounded.variables)
+    ) == pytest.approx(1.0)
+
+
 def test_a_nested_ordered_relation_grounds_with_its_successions(kitchen):
     circuit = RelationalProbabilisticCircuit().fit(
         instances=kitchen.restaurants(count=30, seed=0)
@@ -259,6 +287,34 @@ def test_a_nested_ordered_relation_grounds_with_its_successions(kitchen):
         f"Restaurant.menus[0].{name}"
         for name in courses_relation.transition_count_names
     } <= names
+
+
+# %% learning the causal structure
+
+
+def test_the_successions_of_a_nested_relation_are_ends_of_causal_relations(kitchen):
+    restaurants = kitchen.restaurants(count=30, seed=0)
+    circuit = RelationalProbabilisticCircuit().fit(instances=restaurants)
+    courses_relation = (
+        circuit.collection_distribution_templates["menus"]
+        .template_of_part_class(part_class=Menu)
+        .collection_distribution_templates["courses"]
+        .relation
+    )
+    structure = RelationalCausalStructureLearner(
+        class_diagram=ClassDiagram(
+            classes=[Restaurant, Menu, Dish, Starter, MainCourse, Dessert]
+        ),
+        learner=EveryPairJoinedLearner(),
+    ).learn(circuit=circuit, instances=restaurants)
+    endpoint_names = {
+        endpoint.name
+        for relation in structure.relations.relations
+        for endpoint in (relation.first, relation.second)
+    }
+    assert {
+        f"Restaurant.menus.{name}" for name in courses_relation.transition_count_names
+    } <= endpoint_names
 
 
 # %% serialization and storage

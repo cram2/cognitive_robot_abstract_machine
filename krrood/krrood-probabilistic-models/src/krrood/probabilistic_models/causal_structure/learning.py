@@ -76,6 +76,7 @@ from krrood.parametrization.causal_relation import (
     CausalRelationsOfClass,
     PartClassCountEndpoint,
     StatisticEndpoint,
+    SuccessionCountEndpoint,
 )
 from krrood.class_diagrams.class_diagram import ClassDiagram
 from krrood.class_diagrams.wrapped_field import WrappedField
@@ -2481,6 +2482,16 @@ class RelationalCausalStructureLearner:
             )
             for relation in relations
             for part_class in relation.counted_part_classes
+        ]
+        count_endpoints += [
+            SuccessionCountEndpoint(
+                relation=relation,
+                predecessor_class=predecessor_class,
+                successor_class=successor_class,
+                collection=collection,
+            )
+            for relation in relations
+            for predecessor_class, successor_class in relation.counted_transitions
         ]
         return count_endpoints + [
             (

@@ -626,9 +626,14 @@ class RelationalGrounding:
         circuit = copy.deepcopy(relational_circuit.class_probabilistic_circuit)
         if not relational_circuit.collection_distribution_templates:
             return circuit
-        circuit.condition_on_point_in_place(
-            point=self.stated_structure_of_query(circuit=circuit, query=query)
-        )
+        for template in relational_circuit.collection_distribution_templates.values():
+            # one relation at a time, so a structure the circuit rules out in one
+            # relation does not keep the others from being conditioned
+            circuit.condition_on_point_in_place(
+                point=self.stated_structure_of_relation(
+                    circuit=circuit, template=template, query=query
+                )
+            )
         for template in relational_circuit.collection_distribution_templates.values():
             self.part_grounder(
                 circuit=circuit,
@@ -637,41 +642,39 @@ class RelationalGrounding:
             ).ground(grounding_mode=self.grounding_mode)
         return circuit
 
-    def stated_structure_of_query(
-        self, *, circuit: GroundableCircuit, query: Match
+    @staticmethod
+    def stated_structure_of_relation(
+        *,
+        circuit: GroundableCircuit,
+        template: CollectionDistributionTemplate,
+        query: Match,
     ) -> PartialPointType:
         """
         :param circuit: The working class circuit.
-        :param query: A query that states every part of every relation.
-        :return: How often each counted succession of part classes occurs in every
-            relation of the query, and the class of the part at every position of a
-            relation whose parts the positions can hold, keyed by their variables.
+        :param template: The fitted template of the relation.
+        :param query: A query that states every part of the relation.
+        :return: How often each counted succession of part classes occurs in the
+            relation of the query, and, if the positions can hold its parts, the class
+            of the part at every position, keyed by their variables.
         """
-        templates = self.relational_circuit.collection_distribution_templates
-        part_classes_by_relation = {
-            relation_name: template.relation.part_classes_stated_in(query=query)
-            for relation_name, template in templates.items()
-        }
+        relation = template.relation
+        part_classes = relation.part_classes_stated_in(query=query)
         variables_by_name = {variable.name: variable for variable in circuit.variables}
         transition_counts = {
             variables_by_name[name]: count
-            for relation_name, part_classes in part_classes_by_relation.items()
-            for name, count in templates[relation_name]
-            .relation.transition_counts_of_part_classes(part_classes=part_classes)
-            .items()
+            for name, count in relation.transition_counts_of_part_classes(
+                part_classes=part_classes
+            ).items()
         }
-        positions = {
-            variable: value
-            for relation_name, part_classes in part_classes_by_relation.items()
-            if len(part_classes) < len(templates[relation_name].positions)
-            and set(part_classes) <= set(templates[relation_name].relation.part_classes)
-            for variable, value in templates[relation_name]
-            .relation.position_values(
-                part_classes=part_classes, positions=templates[relation_name].positions
-            )
-            .items()
+        positions = template.positions
+        if len(part_classes) >= len(positions) or not set(part_classes) <= set(
+            relation.part_classes
+        ):
+            return transition_counts
+        return {
+            **transition_counts,
+            **relation.position_values(part_classes=part_classes, positions=positions),
         }
-        return {**transition_counts, **positions}
 
     def part_grounder(
         self,

@@ -144,6 +144,31 @@ class Restaurant:
     """
 
 
+# %% the two services of a banquet, each with its courses in order
+
+
+@dataclass(kw_only=True)
+class Banquet:
+    """
+    A banquet that serves courses twice, so it has two ordered relations.
+    """
+
+    guests: float
+    """
+    The number of guests.
+    """
+
+    lunch_courses: list[Dish]
+    """
+    The courses at lunch, in the order they are served.
+    """
+
+    dinner_courses: list[Dish]
+    """
+    The courses at dinner, in the order they are served.
+    """
+
+
 # %% making menus, plates and restaurants
 
 
@@ -292,3 +317,30 @@ class Kitchen:
                 )
             )
         return restaurants
+
+    def banquets(self, *, count: int, seed: int) -> list[Banquet]:
+        """
+        :param count: The number of banquets.
+        :param seed: The seed of the random draws.
+        :return: Banquets of a starter and a main course at lunch and at dinner, where
+            every second lunch serves the main course first and no dinner does.
+        """
+        generator = np.random.default_rng(seed)
+        banquets = []
+        for index in range(count):
+            lunch, dinner = (
+                self.menu(
+                    number_of_starters=1, serves_dessert=False, generator=generator
+                )
+                for _ in range(2)
+            )
+            if index % 2:
+                lunch.courses.reverse()
+            banquets.append(
+                Banquet(
+                    guests=float(generator.uniform(20.0, 100.0)),
+                    lunch_courses=lunch.courses,
+                    dinner_courses=dinner.courses,
+                )
+            )
+        return banquets
