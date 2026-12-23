@@ -11,10 +11,8 @@ from krrood.parametrization.exceptions import (
     RelationalCircuitRegistryRequiresMatch,
     UnboundedParameterError,
 )
-from krrood.parametrization.parameterizer import (
-    ModelQueryParameters,
-    UnderspecifiedParameters,
-)
+from krrood.parametrization.model_query_parameters import ModelQueryParameters
+from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.utils import get_class_and_attribute_name
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
