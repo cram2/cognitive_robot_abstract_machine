@@ -5,9 +5,12 @@ observation states, transition kinds and predicates.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from enum import IntEnum, Enum, StrEnum, auto
 from functools import cache
+
+import numpy as np
+from typing_extensions import Any
 
 from cramph.exceptions import TransitionHasNoOutcomeError
 from krrood.patterns.float_enumeration import FloatEnum
@@ -159,6 +162,61 @@ class Observation:
     Subclasses are dataclasses whose fields serialize to JSON, so the observation
     survives a statechart's history, its database record and its report to a client.
     """
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """
+        Keeps the equality `cls` defines or inherits, which :func:`dataclass` would
+        otherwise replace with one that raises for fields holding arrays.
+        """
+        super().__init_subclass__(**kwargs)
+        cls.__eq__ = cls.__eq__
+
+    def __eq__(self, other: object) -> bool:
+        """
+        .. note:: Arrays are compared by value, on their own and in lists, tuples and
+            dictionaries; any other object holding arrays has to compare them itself.
+
+        :param other: The object to compare against.
+        :return: Whether `other` is of the same class and all its fields are equal.
+        """
+        if self is other:
+            return True
+        if type(other) is not type(self):
+            return NotImplemented
+        return all(
+            self._are_equal(
+                first=getattr(self, field_.name), second=getattr(other, field_.name)
+            )
+            for field_ in fields(self)
+            if field_.compare
+        )
+
+    @classmethod
+    def _are_equal(cls, *, first: Any, second: Any) -> bool:
+        """
+        :param first: A value a field holds, or one inside a collection it holds.
+        :param second: The value to compare it against.
+        :return: Whether both are equal, comparing arrays by value.
+        """
+        if first is second:
+            return True
+        if isinstance(first, np.ndarray) or isinstance(second, np.ndarray):
+            return type(first) is type(second) and np.array_equal(first, second)
+        if type(first) is not type(second) or not isinstance(
+            first, (list, tuple, dict)
+        ):
+            return bool(first == second)
+        if len(first) != len(second):
+            return False
+        if isinstance(first, dict):
+            return all(
+                key in second and cls._are_equal(first=value, second=second[key])
+                for key, value in first.items()
+            )
+        return all(
+            cls._are_equal(first=own, second=others)
+            for own, others in zip(first, second)
+        )
 
     @property
     def truth_value(self) -> ObservationStateValue:

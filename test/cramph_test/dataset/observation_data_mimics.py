@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import numpy as np
+
 from cramph.data_types import Observation, ObservationStateValue
 from cramph.node import EndedByOwner, SucceedsOnObservingTrue, StatechartNode
 from krrood_spatial_math.spatial_types import Pose3Dimensional
@@ -53,6 +55,43 @@ class SeenPose(Observation):
     """
     The pose it was seen at.
     """
+
+
+@dataclass(kw_only=True)
+class SeenImages(Observation):
+    """
+    What cameras saw, an observation whose values are arrays.
+    """
+
+    image: np.ndarray
+    """
+    The pixels the main camera saw.
+    """
+
+    images_by_camera: dict[str, list[np.ndarray]] = field(default_factory=dict)
+    """
+    The pixels every other camera saw one after another, by the name of the camera.
+    """
+
+
+@dataclass(kw_only=True)
+class RoundedMeasurement(Observation):
+    """
+    A measured value, an observation that says itself which others it equals.
+    """
+
+    measured_value: float
+    """
+    The value measured.
+    """
+
+    def __eq__(self, other: object) -> bool:
+        """
+        Whether `other` is a measurement that rounds to the same integer.
+        """
+        if not isinstance(other, RoundedMeasurement):
+            return NotImplemented
+        return round(self.measured_value) == round(other.measured_value)
 
 
 # %% nodes observing them

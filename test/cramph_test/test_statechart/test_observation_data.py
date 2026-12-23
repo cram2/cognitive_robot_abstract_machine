@@ -6,9 +6,12 @@ from __future__ import annotations
 
 import json
 
+import numpy as np
+import pytest
+
 from cramph.composites import Sequence
 from cramph.context import StatechartContext
-from cramph.data_types import LifeCycleValue, ObservationStateValue
+from cramph.data_types import LifeCycleValue, Observation, ObservationStateValue
 from cramph.executor import StatechartExecutor
 from cramph.reported_statechart import ReportedNodeStates
 from cramph.statechart import Statechart
@@ -22,7 +25,9 @@ from ..dataset.observation_data_mimics import (
     NodeObservingTheGivenResult,
     NodeRecordingWhatItsPredecessorObserved,
     NodeSucceedingWithTheGivenResult,
+    RoundedMeasurement,
     SearchedPlaces,
+    SeenImages,
     SeenPose,
 )
 
@@ -89,6 +94,49 @@ def test_a_truth_value_alone_clears_the_data_observed_before() -> None:
 
     assert node.observation_state == ObservationStateValue.TRUE
     assert node.observation_data is None
+
+
+# %% comparing observation data
+
+
+def _seen_images(brightness: float) -> SeenImages:
+    """
+    :param brightness: The value of every pixel.
+    :return: Newly created images that all have this brightness.
+    """
+    return SeenImages(
+        image=np.full((2, 3), brightness),
+        images_by_camera={"wrist": [np.full((2, 2), brightness)]},
+    )
+
+
+def test_data_holding_equal_arrays_is_equal() -> None:
+    assert _seen_images(1.0) == _seen_images(1.0)
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        SeenImages(
+            image=np.zeros((2, 3)), images_by_camera={"wrist": [np.ones((2, 2))]}
+        ),
+        SeenImages(
+            image=np.ones((2, 3)), images_by_camera={"wrist": [np.zeros((2, 2))]}
+        ),
+        SeenImages(image=np.ones((2, 3)), images_by_camera={"head": [np.ones((2, 2))]}),
+        SeenImages(image=np.ones((2, 3)), images_by_camera={"wrist": []}),
+        FoundItems(item_names=[]),
+        None,
+    ],
+)
+def test_data_differing_from_other_data_in_one_place_is_not_equal(other) -> None:
+    assert _seen_images(1.0) != other
+
+
+def test_data_defining_its_own_equality_keeps_it() -> None:
+    assert RoundedMeasurement(measured_value=1.1) == RoundedMeasurement(
+        measured_value=0.9
+    )
 
 
 # %% passing observation data on
@@ -164,6 +212,22 @@ def test_ticks_that_change_nothing_after_data_was_observed_are_not_recorded() ->
         executor.tick()
 
     assert len(node.statechart.state_history.items) == recorded
+
+
+def test_the_history_records_an_array_only_on_the_tick_it_changes() -> None:
+    first, unchanged, changed = _seen_images(1.0), _seen_images(1.0), _seen_images(2.0)
+    node = NodeObservingTheGivenResult(tick_result=first)
+    executor = _statechart_observing(node)
+    for seen in (unchanged, changed):
+        node.tick_result = seen
+        executor.tick()
+
+    recorded = [
+        item.observation_data_changes[node]
+        for item in executor.statechart.state_history.items
+        if node in item.observation_data_changes
+    ]
+    assert recorded == [first, changed]
 
 
 def test_the_history_records_when_data_is_cleared() -> None:
@@ -273,13 +337,18 @@ def test_a_copy_takes_over_the_data_an_ended_node_observed_last() -> None:
     assert copied_finder.last_observation_data == finder.last_observation_data
 
 
-def test_equal_poses_received_again_are_recorded_once() -> None:
+@pytest.mark.parametrize(
+    "seen",
+    [
+        SeenPose(pose=Pose3Dimensional.from_xyz_rpy(x=1.0, yaw=0.5)),
+        _seen_images(1.0),
+    ],
+)
+def test_equal_data_received_again_is_recorded_once(seen: Observation) -> None:
     """
-    Every report builds the pose anew, so only its value tells that it did not change.
+    Every report builds the data anew, so only its value tells that it did not change.
     """
-    node = NodeObservingTheGivenResult(
-        tick_result=SeenPose(pose=Pose3Dimensional.from_xyz_rpy(x=1.0, yaw=0.5))
-    )
+    node = NodeObservingTheGivenResult(tick_result=seen)
     server = Statechart(context=StatechartContext(world=World()))
     server.add_node(node=node)
     copy = Statechart.from_json(
@@ -288,10 +357,12 @@ def test_equal_poses_received_again_are_recorded_once() -> None:
     )
     executor = _run(server)
     executor.tick()
-    serialized_report = json.dumps(to_json(_report_of(executor)))
+    report = _report_of(executor)
+    serialized_report = json.dumps(to_json(report))
 
     from_json(json.loads(serialized_report)).apply(statechart=copy)
     recorded = len(copy.state_history.items)
     from_json(json.loads(serialized_report)).apply(statechart=copy)
 
     assert len(copy.state_history.items) == recorded
+    assert from_json(json.loads(serialized_report)).reports_same_states_as(other=report)
