@@ -823,8 +823,9 @@ the topic `StatechartTopicName.RUNS` relative to the namespace of the node
 5. Every participant reports its end (`StatechartRunEnd`), with the last change it published
    of each stream and the error its run failed with. The initiator waits for every end and
    for its copy to catch up with those changes, then ticks once more. If a peer failed, it
-   cancels the run right away, waits at most `end_timeout` for the changes of that peer and
-   raises its error, rebuilt against its world. A failure of the initiator cancels the run too.
+   cancels the run right away and raises the error of that peer, rebuilt against its world. A
+   failure of the initiator cancels the run too. A cancelled run also waits for the ends of the
+   peers and their last changes, at most `end_timeout`, before the error is raised.
 
 A process that fails to handle a message, such as one from a peer of another version, receives
 no further ones and could miss a cancellation. It therefore fails its run and takes no more

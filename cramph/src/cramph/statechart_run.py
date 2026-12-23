@@ -666,6 +666,12 @@ class StatechartRunInitiator:
     whose connection was not yet discovered when it was first offered still gets it.
     """
 
+    channel_check_period: timedelta = timedelta(seconds=0.1)
+    """
+    How long to wait for the end of a run before checking again that :attr:`channel`
+    still receives messages.
+    """
+
     _mailbox: StatechartRunMailbox | None = field(init=False, default=None)
     """
     The messages received about the current run; ``None`` between runs.
@@ -674,6 +680,12 @@ class StatechartRunInitiator:
     _participants: list[Sender] = field(init=False, default_factory=list)
     """
     The peers that took part in the current run.
+    """
+
+    _has_awaited_final_changes: bool = field(init=False, default=False)
+    """
+    Whether the current run waited for the final changes of its peers, so that those
+    that never arrive are not waited for again.
     """
 
     _cancel_requested: threading.Event = field(
@@ -727,6 +739,7 @@ class StatechartRunInitiator:
         :raises Exception: The error a peer refused the offer or failed its run with.
         """
         self._cancel_requested.clear()
+        self._has_awaited_final_changes = False
         self._mailbox = self.channel.follow_run(
             statechart_id=self.statechart.statechart_id, receiver=self.sender
         )
@@ -756,7 +769,7 @@ class StatechartRunInitiator:
             executor.tick()
             has_finished = True
         finally:
-            if not has_finished:
+            if not has_finished and not self._has_awaited_final_changes:
                 self._cancel()
             self.presence.stop_announcing(statechart_id=self.statechart.statechart_id)
             self.channel.stop_following_run(mailbox=self._mailbox)
@@ -889,19 +902,15 @@ class StatechartRunInitiator:
 
     def _raise_if_a_peer_failed(self) -> None:
         """
-        If the run of a peer failed, tell the others to stop and wait for the final
-        changes of that peer, at most :attr:`end_timeout`, before raising its error.
+        If the run of a peer failed, cancel the run before raising the error of that
+        peer, see :meth:`_cancel`.
 
         :raises Exception: The error the run of the first peer taking part that failed
             failed with.
         """
         for end in self._mailbox.received(message_type=StatechartRunEnd):
             if end.error is not None and end.sender in self._participants:
-                self._send_cancellation()
-                # Changes that never arrive must not hide the error of the peer.
-                self.synchronizer.wait_until_caught_up(
-                    positions=end.published_positions, timeout=self.end_timeout
-                )
+                self._cancel()
                 raise end.error.to_exception(
                     statechart_id=self.statechart.statechart_id,
                     peer=end.sender,
@@ -921,68 +930,89 @@ class StatechartRunInitiator:
             not arrive in time.
         """
         deadline = time.monotonic() + self.end_timeout.total_seconds()
+        missing_peers = self._wait_for_ends(deadline=deadline)
+        if missing_peers:
+            self.channel.raise_if_stopped_receiving()
+            raise StatechartRunEndsMissingError(
+                statechart_id=self.statechart.statechart_id,
+                peers=missing_peers,
+                timeout=self.end_timeout,
+            )
+        self._raise_if_a_peer_failed()
+        if not self._wait_for_final_changes(deadline=deadline):
+            raise RequiredChangesNotReceivedError(
+                statechart_id=self.statechart.statechart_id,
+                positions=self._final_positions(),
+                timeout=self.end_timeout,
+            )
+
+    def _wait_for_ends(self, *, deadline: float) -> list[Sender]:
+        """
+        Wait until every peer that took part reported the end of its run, at most until
+        `deadline` and only while the messages of the peers arrive.
+
+        :param deadline: The :func:`time.monotonic` time to stop waiting at.
+        :return: The peers that took part and reported no end.
+        """
         while True:
             seen_messages = self._mailbox.message_count
             ended_peers = self._mailbox.ended_peers()
             missing_peers = [
                 peer for peer in self._participants if peer not in ended_peers
             ]
-            if not missing_peers:
-                break
-            self.channel.raise_if_stopped_receiving()
-            if time.monotonic() >= deadline:
-                raise StatechartRunEndsMissingError(
-                    statechart_id=self.statechart.statechart_id,
-                    peers=missing_peers,
-                    timeout=self.end_timeout,
-                )
+            remaining_time = timedelta(seconds=deadline - time.monotonic())
+            if (
+                not missing_peers
+                or self.channel.has_stopped_receiving
+                or remaining_time <= timedelta(0)
+            ):
+                return missing_peers
             self._mailbox.wait_for_message(
                 seen_messages=seen_messages,
-                timeout=timedelta(seconds=deadline - time.monotonic()),
+                timeout=min(remaining_time, self.channel_check_period),
             )
-        self._raise_if_a_peer_failed()
-        published_positions = [
+
+    def _final_positions(self) -> list[StreamPosition]:
+        """
+        :return: The last changes the peers published that reported the end of their
+            run.
+        """
+        return [
             position
             for end in self._mailbox.received(message_type=StatechartRunEnd)
             for position in end.published_positions
         ]
-        if not self.synchronizer.wait_until_caught_up(
-            positions=published_positions,
-            timeout=timedelta(seconds=max(deadline - time.monotonic(), 0)),
-        ):
-            raise RequiredChangesNotReceivedError(
-                statechart_id=self.statechart.statechart_id,
-                positions=published_positions,
-                timeout=self.end_timeout,
-            )
 
-    def _send_cancellation(self) -> None:
+    def _wait_for_final_changes(self, *, deadline: float) -> bool:
         """
-        Tell every peer to stop running the statechart.
+        Wait until this process holds the changes at :meth:`_final_positions`, at most
+        until `deadline`.
+
+        :param deadline: The :func:`time.monotonic` time to stop waiting at.
+        :return: Whether this process holds them.
+        """
+        has_caught_up = self.synchronizer.wait_until_caught_up(
+            positions=self._final_positions(),
+            timeout=timedelta(seconds=max(deadline - time.monotonic(), 0)),
+        )
+        self._has_awaited_final_changes = True
+        return has_caught_up
+
+    def _cancel(self) -> None:
+        """
+        Tell every peer to stop running the statechart, and wait until those that took
+        part said they stopped and this process holds their final changes, at most
+        :attr:`end_timeout`. Ends and changes that never arrive raise nothing, so that
+        they do not hide why the run is cancelled.
         """
         self.channel.send(
             message=StatechartRunCancellation(
                 statechart_id=self.statechart.statechart_id, sender=self.sender
             )
         )
-
-    def _cancel(self) -> None:
-        """
-        Tell every peer to stop running the statechart, and wait until those that took
-        part said they stopped, at most :attr:`end_timeout` and only while their
-        messages arrive.
-        """
-        self._send_cancellation()
         deadline = time.monotonic() + self.end_timeout.total_seconds()
-        while time.monotonic() < deadline and not self.channel.has_stopped_receiving:
-            seen_messages = self._mailbox.message_count
-            ended_peers = self._mailbox.ended_peers()
-            if all(peer in ended_peers for peer in self._participants):
-                return
-            self._mailbox.wait_for_message(
-                seen_messages=seen_messages,
-                timeout=timedelta(seconds=deadline - time.monotonic()),
-            )
+        self._wait_for_ends(deadline=deadline)
+        self._wait_for_final_changes(deadline=deadline)
 
 
 # %% an executor running its statecharts with its peers

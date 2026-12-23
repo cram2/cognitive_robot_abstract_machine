@@ -7,6 +7,7 @@ and all of them start, end, fail and cancel together.
 from __future__ import annotations
 
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -45,12 +46,14 @@ from cramph.statechart_run import (
     StatechartRunMailbox,
     StatechartRunParticipant,
     StatechartRunRefusal,
+    StatechartRunStart,
 )
 from krrood.utils import get_full_class_name
 from krrood_synchronization.messages import Sender
 from semantic_digital_twin.world import World
 
 from ..dataset.statechart_run_mimics import (
+    ChannelFailingAfterAMessage,
     ChannelOnBus,
     FailureHoldingAnUnserializableObject,
     FailureNeedingTwoArguments,
@@ -519,6 +522,32 @@ def test_a_failed_run_whose_final_changes_never_arrive_raises_the_error_of_the_p
         )
 
 
+@pytest.mark.parametrize(
+    "participant_type, error_type",
+    [
+        (ParticipantFailingAndPublishingBeyondWhatArrives, RunFailure),
+        (ParticipantPublishingBeyondWhatArrives, RequiredChangesNotReceivedError),
+    ],
+)
+def test_changes_that_never_arrive_are_waited_for_only_once(
+    processes: Processes,
+    participant_type: type[TickingParticipantOfAnotherProcess],
+    error_type: type[Exception],
+) -> None:
+    processes.serve(
+        framework=Framework.ROBOKUDO, process_id=2, participant_type=participant_type
+    )
+    plan = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    compile_steps(executor=plan.executor, steps=[perception_step()])
+    initiator = initiator_of(process=plan, end_timeout=timedelta(seconds=2))
+
+    started_at = time.monotonic()
+    with pytest.raises(error_type):
+        initiator.run(executor=plan.executor)
+
+    assert time.monotonic() - started_at < 2 * initiator.end_timeout.total_seconds()
+
+
 def test_a_failed_run_is_cancelled_for_every_other_peer(processes: Processes) -> None:
     processes.serve(framework=Framework.ROBOKUDO, process_id=2)
     _, segmentation = processes.serve(framework=Framework.SEGMIND, process_id=3)
@@ -576,6 +605,57 @@ def test_an_initiator_that_no_longer_receives_messages_fails_its_run(
         initiator_of(process=plan).run(executor=plan.executor)
 
     assert wait_until(condition=lambda: not perception.is_busy)
+
+
+def test_a_channel_failing_while_the_ends_are_awaited_fails_the_run_at_once(
+    processes: Processes,
+) -> None:
+    processes.serve(
+        framework=Framework.ROBOKUDO,
+        process_id=2,
+        participant_type=ParticipantNotSayingItsRunEnded,
+    )
+    plan = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    compile_steps(executor=plan.executor, steps=[perception_step()])
+    plan.channel = ChannelFailingAfterAMessage(
+        bus=processes.run_bus,
+        last_message_type=StatechartRunStart,
+        delay=timedelta(seconds=1),
+    )
+    initiator = initiator_of(process=plan, end_timeout=timedelta(seconds=5))
+
+    started_at = time.monotonic()
+    with pytest.raises(StatechartRunChannelFailedError):
+        initiator.run(executor=plan.executor)
+
+    assert plan.statechart.is_ended()
+    assert time.monotonic() - started_at < initiator.end_timeout.total_seconds()
+
+
+def test_a_channel_failing_while_a_run_is_cancelled_ends_the_cancellation_at_once(
+    processes: Processes,
+) -> None:
+    _, perception = processes.serve(
+        framework=Framework.ROBOKUDO,
+        process_id=2,
+        participant_type=ParticipantNotSayingItsRunEnded,
+    )
+    plan = processes.start_process(framework=Framework.CORAPLEX, process_id=1)
+    compile_steps(executor=plan.executor, steps=[endless_perception_step()])
+    plan.channel = ChannelFailingAfterAMessage(
+        bus=processes.run_bus, last_message_type=StatechartRunCancellation
+    )
+    initiator = initiator_of(process=plan, end_timeout=timedelta(seconds=5))
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        run = pool.submit(initiator.run, executor=plan.executor)
+        assert wait_until(condition=lambda: perception.is_busy)
+
+        cancelled_at = time.monotonic()
+        initiator.cancel()
+        with pytest.raises(StatechartRunCancelledError):
+            run.result(timeout=10)
+
+    assert time.monotonic() - cancelled_at < initiator.end_timeout.total_seconds()
 
 
 def test_a_participant_that_no_longer_receives_messages_fails_its_run(
@@ -762,6 +842,32 @@ def test_the_run_options_of_a_framework_reach_its_peer(processes: Processes) -> 
 
 
 # %% cancelling a run
+
+
+def test_a_cancelled_run_raises_once_the_final_changes_of_the_peers_arrived(
+    processes: Processes,
+) -> None:
+    perception, participant = processes.serve(
+        framework=Framework.ROBOKUDO, process_id=2
+    )
+    plan = processes.start_process(
+        framework=Framework.CORAPLEX,
+        process_id=1,
+        synchronizer_type=TickedSynchronizerReceivingLate,
+    )
+    compile_steps(executor=plan.executor, steps=[endless_perception_step()])
+    initiator = initiator_of(process=plan, end_timeout=timedelta(seconds=10))
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        run = pool.submit(initiator.run, executor=plan.executor)
+        assert wait_until(condition=lambda: participant.is_busy)
+
+        initiator.cancel()
+        with pytest.raises(StatechartRunCancelledError):
+            run.result(timeout=20)
+
+    assert plan.synchronizer.has_caught_up_with(
+        position=perception.synchronizer.latest_published_position
+    )
 
 
 def test_cancelling_a_run_stops_it_on_every_peer(processes: Processes) -> None:
@@ -1016,6 +1122,17 @@ def test_a_statechart_a_busy_peer_refused_runs_when_offered_again(
 
 
 # %% helpers
+
+
+def perception_step() -> NodeSucceedingOnObservingTrue:
+    """
+    :return: A step of RoboKudo that succeeds at once.
+    """
+    return NodeSucceedingOnObservingTrue(
+        name="perception step",
+        observation=ObservationStateValue.TRUE,
+        ticking_framework=Framework.ROBOKUDO,
+    )
 
 
 def endless_perception_step() -> NodeSucceedingOnObservingTrue:

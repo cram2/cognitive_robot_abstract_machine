@@ -7,6 +7,7 @@ statechart with several frameworks is tested without ROS.
 from __future__ import annotations
 
 import json
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -21,6 +22,7 @@ from cramph.statechart_run import (
     PeerPresence,
     RunInterruption,
     StatechartRunChannel,
+    StatechartRunMessage,
     StatechartRunOffer,
     TickingParticipant,
 )
@@ -102,6 +104,35 @@ class ChannelOnBus(StatechartRunChannel):
 
     def _transmit(self, *, content: JSONData) -> None:
         self.bus.deliver(content=content)
+
+
+@dataclass(kw_only=True)
+class ChannelFailingAfterAMessage(ChannelOnBus):
+    """
+    Stops receiving a while after it sent a message of a given type, as a process does
+    that fails to handle a message while it waits for another one.
+    """
+
+    last_message_type: type[StatechartRunMessage]
+    """
+    The type of the message after which the channel fails.
+    """
+
+    delay: timedelta = timedelta(seconds=0.2)
+    """
+    How long after that message the channel fails.
+    """
+
+    def send(self, *, message: StatechartRunMessage) -> None:
+        super().send(message=message)
+        if isinstance(message, self.last_message_type):
+            threading.Timer(self.delay.total_seconds(), self._stop_receiving).start()
+
+    def _stop_receiving(self) -> None:
+        """
+        Act as if handling a message had failed now.
+        """
+        self.has_stopped_receiving = True
 
 
 # %% carrying the updates of the copies
