@@ -18,7 +18,7 @@ from causallearn.graph.ArrowConfusion import ArrowConfusion
 from causallearn.graph.SHD import SHD
 from krrood.entity_query_language.factories import probability_of, variable
 from krrood.parametrization.model_registries import DictRegistry
-from krrood.parametrization.parameterizer import ConditionParameters
+from krrood.parametrization.model_query_parameters import ConditionParameters
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.random_events.variable import Variable
 

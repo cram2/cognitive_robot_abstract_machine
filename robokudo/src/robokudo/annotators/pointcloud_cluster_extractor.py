@@ -252,12 +252,12 @@ class PointCloudClustering:
                 actual_type=type(plane_obb),
             )
 
-        # Orient the plane normal toward the camera before placing the search box.
-        plane_normal = np.matmul(np.array([0, 0, 1]), plane_obb.R)
+        # The camera is the origin, so the normal of the side it looks at points against
+        # the direction from the camera to the plane.
+        plane_normal = plane_obb.R[:, 2]
         if np.dot(plane_obb.center, plane_normal) > 0:
-            rotation = R.from_euler("x", np.radians(180)).as_matrix()
-            new_obb_rotation = np.matmul(plane_obb.R, rotation)
-            plane_obb.R = new_obb_rotation
+            half_turn = R.from_euler("x", 180, degrees=True).as_matrix()
+            plane_obb.R = plane_obb.R @ half_turn
 
         above_plane_obb = open3d.geometry.OrientedBoundingBox()
         above_plane_obb.extent = np.array(

@@ -37,7 +37,7 @@ from krrood.patterns.called_positionally import called_positionally
 from krrood_spatial_math.spatial_types import Pose3Dimensional
 from semantic_digital_twin.world import World
 
-from .test_client_presence import wait_until
+from ...krrood_synchronization_test.dataset.waiting import wait_until
 
 # %% goal-holding stand-in
 
@@ -458,7 +458,7 @@ def test_ending_the_statechart_cancels_the_goal_of_a_running_task(
     )
 
     scenario.run_until(condition=lambda: holding_server.received_goal_count >= 1)
-    wait_until(lambda: holding_server.cancel_request_count >= 1)
+    wait_until(condition=lambda: holding_server.cancel_request_count >= 1)
 
     assert holding_server.cancel_request_count == 1
 

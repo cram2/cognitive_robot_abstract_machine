@@ -18,7 +18,7 @@ dependencies = [
   "giskardpy>=26.11.0",
   "cramph>=26.11.0",
   "semantic_digital_twin>=26.11.0",
-  "krrood>=26.12.0",
+  "krrood>=26.12.1",
   "robokudo>=26.11.0",
   "physics_simulators>=26.11.0",
   "experiments>=26.11.0",
@@ -44,8 +44,8 @@ dev = [
     "treon",
     "bokeh",
     "mypy>=1.8",
-    "krrood-development-tools>=26.12.0",
-    "krrood-probabilistic-models[gui]>=26.12.0",
+    "krrood-development-tools>=26.12.1",
+    "krrood-probabilistic-models[gui]>=26.12.1",
 ]
 
 ros = [

@@ -95,6 +95,20 @@ if TYPE_CHECKING:
     )
     from krrood.entity_query_language.query.query import Entity, Query
 
+# %% the value a built object stands for
+
+
+def keep_unchanged(value: T) -> T:
+    """
+    :param value: The object a pattern's factory built.
+    :return: The object itself, for a pattern whose built object is the value it stands
+        for.
+    """
+    return value
+
+
+# %% patterns
+
 
 @dataclass(kw_only=True, eq=False)
 class Match(
@@ -179,6 +193,13 @@ class Match(
 
     ``None`` constructs from scratch (an underspecified, generative request); a domain
     makes it a search over those existing instances.
+    """
+
+    _value_conversion_: Callable[[Any], T] = field(default=keep_unchanged, kw_only=True)
+    """
+    What turns the object the factory builds into the value the pattern stands for, such
+    as a stored form of an object into the object; :func:`keep_unchanged` when the built
+    object is that value.
     """
 
     def __post_init__(self):
@@ -305,6 +326,8 @@ class Match(
                 generation=generation, built_types=built_types, domains=domains
             )
         for nested_pattern in self._nested_patterns_:
+            if generation.chooses_instance(pattern=nested_pattern):
+                continue
             nested_pattern._state_fields_to_generate_(
                 generation=generation,
                 enclosing_treatment=self._unstated_field_treatment_,
@@ -422,16 +445,21 @@ class Match(
     def _where_conditions_beyond_stated_values_(self) -> list[ConditionType]:
         """
         The :meth:`where` conditions, without those that the values the pattern states
-        for an implied domain already satisfy.
+        for an implied domain already satisfy, and with a false literal for those that a
+        value the pattern states violates.
         """
         remaining = []
         for conjunct in Where.split_conjunctions(conditions=self._where_conditions_):
             domain = ImpliedDomain.from_condition(condition=conjunct)
-            if domain is None or not (
-                ImpliedDomainOfPatterns.from_pattern(
-                    pattern=self, domain=domain
-                ).is_satisfied_by_stated_values()
-            ):
+            if domain is None:
+                remaining.append(conjunct)
+                continue
+            domain_of_patterns = ImpliedDomainOfPatterns.from_pattern(
+                pattern=self, domain=domain
+            )
+            if domain_of_patterns.is_violated_by_stated_values():
+                remaining.append(Literal(_value_=False))
+            elif not domain_of_patterns.is_satisfied_by_stated_values():
                 remaining.append(conjunct)
         return remaining
 
@@ -612,6 +640,13 @@ class Match(
 
         self._parent_ = parent
 
+    @property
+    def _domain_instances_(self) -> list[T]:
+        """
+        The instances of the matched type in the domain :meth:`from_` gave the match.
+        """
+        return list(_resolve_domain(self._type_, self._domain_))
+
     def _create_or_update_variable_(self):
         """
         Create the subject variable from this match's current type and domain, or, once
@@ -696,7 +731,7 @@ class Match(
             states no value of its own.
         """
         self.resolve()
-        return self._factory_(
+        built = self._factory_(
             **{
                 keyword: self._construct_argument_from_bindings_(
                     keyword=keyword, bindings=bindings
@@ -704,6 +739,7 @@ class Match(
                 for keyword in self._factory_keyword_arguments_
             }
         )
+        return self._value_conversion_(built)
 
     def _construct_argument_from_bindings_(
         self, *, keyword: str, bindings: Bindings
@@ -1091,13 +1127,18 @@ class AttributeMatch(AbstractMatchExpression[T]):
             of the variable assigned to each attribute.
         :return: The value this attribute takes under the bindings: the
             :attr:`~FactoryParameter.unset_value` of a generated field that they do not bind, in no
-            field of its pattern either; else an instance constructed from them for a
-            nested match, otherwise the value of the assigned variable evaluated under
-            them.
+            field of its pattern either; else, for a nested match, the instance of its
+            domain they bind its variable to, or one constructed from them; otherwise
+            the value of the assigned variable evaluated under them.
         :raises UnboundPatternVariable: If the bindings do not bind the assigned
             variable and it states no value of its own.
         """
         if isinstance(self.assigned_value, Match):
+            if (
+                self.assigned_value._domain_ is not None
+                and self.assigned_variable._id_ in bindings
+            ):
+                return bindings[self.assigned_variable._id_]
             if self._is_generated_field_the_bindings_leave_unbound(
                 bound=any(
                     match.assigned_variable._id_ in bindings

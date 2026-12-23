@@ -4,13 +4,16 @@ The parts of a ``pyproject.toml`` the development tools read.
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from krrood.development_tools.exceptions import CheckSettingIsNoListOfTexts
 from krrood.patterns.classproperty import classproperty
 from packaging.utils import canonicalize_name
+from typing_extensions import Any
 
 # %% keys of a pyproject.toml
 
@@ -40,6 +43,21 @@ class PyprojectKey(StrEnum):
     ROOT_PACKAGE = ""
     """The ``package-dir`` entry every package not mapped by name falls
     under."""
+    KRROOD = "krrood"
+    """The table in ``[tool]`` holding krrood's configuration."""
+    CORE_BOUNDARY = "core-boundary"
+    """The table in ``[tool.krrood]`` declaring the core boundary."""
+    CORE = "core"
+    """The key in ``[tool.krrood.core-boundary]`` listing the packages and modules
+    of core."""
+    CHECK = "check"
+    """The table in ``[tool.krrood]`` configuring ``krrood check``."""
+    EXCLUDE = "exclude"
+    """The optional key in ``[tool.krrood.check]`` listing the files left
+    unchecked."""
+    DISABLED_RULES = "disabled-rules"
+    """The optional key in ``[tool.krrood.check]`` listing the rules not
+    followed."""
 
 
 # %% the pyproject.toml model
@@ -132,3 +150,67 @@ class Pyproject:
         :return: What the tools read of that file.
         """
         return cls.from_text(text=(directory / Pyproject.file_name).read_text())
+
+
+# %% the configuration of krrood check
+
+
+@dataclass(kw_only=True, frozen=True)
+class CheckConfiguration:
+    """
+    The ``[tool.krrood.check]`` table of the ``pyproject.toml`` at a repository's root,
+    which need not declare a ``[project]`` as :class:`Pyproject` does.
+    """
+
+    excluded_paths: tuple[re.Pattern[str], ...] = ()
+    """
+    The patterns found in the paths of the files left unchecked.
+    """
+
+    disabled_rule_names: tuple[str, ...] = ()
+    """
+    The rules not followed, as the table spells them: each qualified with its section,
+    such as ``DocumentationRules.SHORT_PROSE``.
+    """
+
+    @classmethod
+    def from_repository(cls, *, repository_root: Path) -> CheckConfiguration:
+        """
+        :param repository_root: The repository's root directory.
+        :return: What it configures; nothing when it has no such table.
+        :raises CheckSettingIsNoListOfTexts: If a setting holds anything but a list of
+            texts.
+        """
+        path = repository_root / Pyproject.file_name
+        if not path.is_file():
+            return cls()
+        table = (
+            tomllib.loads(path.read_text())
+            .get(PyprojectKey.TOOL, {})
+            .get(PyprojectKey.KRROOD, {})
+            .get(PyprojectKey.CHECK, {})
+        )
+        return cls(
+            excluded_paths=tuple(
+                re.compile(pattern)
+                for pattern in cls.read_texts(table=table, key=PyprojectKey.EXCLUDE)
+            ),
+            disabled_rule_names=cls.read_texts(
+                table=table, key=PyprojectKey.DISABLED_RULES
+            ),
+        )
+
+    @staticmethod
+    def read_texts(*, table: dict[str, Any], key: PyprojectKey) -> tuple[str, ...]:
+        """
+        :param table: The ``[tool.krrood.check]`` table.
+        :param key: An optional setting in it.
+        :return: The texts the setting lists; none when the table lacks it.
+        :raises CheckSettingIsNoListOfTexts: If it holds anything else.
+        """
+        value = table.get(key, [])
+        if not isinstance(value, list) or not all(
+            isinstance(text, str) for text in value
+        ):
+            raise CheckSettingIsNoListOfTexts(setting=key, value=value)
+        return tuple(value)
