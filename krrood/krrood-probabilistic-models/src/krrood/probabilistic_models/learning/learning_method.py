@@ -10,8 +10,10 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import pandas as pd
+from krrood.random_events.variable import Variable
 from typing_extensions import Iterable, Sequence
 
+from krrood.probabilistic_models.learning.exceptions import UnknownValuesError
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     AnnotatedVariable,
     infer_variables_from_dataframe,
@@ -26,9 +28,37 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
     ProbabilisticCircuit,
     SumUnit,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    SampleArray,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
+
+
+@dataclass(kw_only=True)
+class LearnsFromKnownValues:
+    """
+    A learner that needs the value of every variable in every row.
+    """
+
+    def check_for_unknown_values(
+        self, *, data: SampleArray, variables: Iterable[Variable]
+    ) -> None:
+        """
+        :param data: The rows to learn from, one column per variable.
+        :param variables: The variables, in the order of the columns.
+        :raises UnknownValuesError: If the value of a variable is unknown in a row.
+        """
+        unknown_variables = [
+            variable
+            for variable, is_unknown in zip(
+                variables, pd.isna(data).any(axis=0), strict=True
+            )
+            if is_unknown
+        ]
+        if unknown_variables:
+            raise UnknownValuesError(variables=unknown_variables)
 
 
 @dataclass(kw_only=True)
