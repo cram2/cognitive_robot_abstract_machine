@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from typing_extensions import Any, Callable, TypeVar
 
-from krrood.exceptions import DataclassException
+from krrood.exceptions import DataclassException, DomainModellingSkillIssue
 
 
 @dataclass(kw_only=True)
@@ -103,7 +103,7 @@ class TypeVariableWithoutBound(DataclassException):
 
 
 @dataclass(kw_only=True)
-class SeveralClassesForOneDomainClass(DataclassException):
+class SeveralClassesForOneDomainClass(DomainModellingSkillIssue):
     """
     Raised when two classes of a family that allows one class per domain class are bound
     to the same domain class.

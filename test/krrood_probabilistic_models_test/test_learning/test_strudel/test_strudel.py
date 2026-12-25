@@ -27,12 +27,12 @@ from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_
 from krrood.probabilistic_models.learning.structure.mutual_information import (
     BinnedMutualInformation,
 )
-from krrood.probabilistic_models.learning.structure.strudel.strudel import (
+from krrood.probabilistic_models.learning.structure.structured_deterministic_circuit import (
     DistinctStates,
-    Strudel,
     StructuredDeterministicCircuit,
     SumEdge,
 )
+from krrood.probabilistic_models.learning.structure.strudel.strudel import Strudel
 from krrood.probabilistic_models.learning.structure.variable_states import (
     IntervalStates,
     SymbolicStates,

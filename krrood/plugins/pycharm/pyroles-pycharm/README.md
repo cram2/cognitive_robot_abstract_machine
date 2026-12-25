@@ -8,7 +8,7 @@ work on delegated attributes.
 @dataclass(kw_only=True)
 class Role(Generic[RoleTakerT]):
     def __getattr__(self, name: str) -> Any:
-        return getattr(self.role_taker, name)
+        return getattr(self.associated_object, name)
 
 @dataclass(kw_only=True)
 class Person:
@@ -19,7 +19,7 @@ class Person:
 class Teacher(Role[Person]):                  # the taker type is the generic argument
     courses: list[str] = field(default_factory=list)
 
-teacher = Teacher(role_taker=Person(name="Ahmed", age=20))
+teacher = Teacher(associated_object=Person(name="Ahmed", age=20))
 teacher.name   # ← autocompletes, infers `str`, and Ctrl/Cmd+Click jumps to Person.name
 ```
 
@@ -127,7 +127,7 @@ const val GETATTR: String = "__getattr__"
 to a *structural* check — any base class that defines a `__getattr__` method is treated as a
 role. That fallback is what lets the bundled `sample/roles_demo.py` work without
 configuration. The taker type is read from the `Role[…]` generic argument — the inherited
-`role_taker` field carries the taker at runtime, so a role must declare `Role[Taker]` for the
+`associated_object` field carries the taker at runtime, so a role must declare `Role[Taker]` for the
 plugin to resolve its members. A `Role[T]` parameterised by a bounded `TypeVar`
 (`T = TypeVar("T", bound=Person)`) resolves to the bound.
 

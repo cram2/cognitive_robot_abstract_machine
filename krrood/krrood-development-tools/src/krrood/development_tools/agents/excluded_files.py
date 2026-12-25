@@ -5,14 +5,10 @@ The files a repository keeps out of ``krrood check``.
 from __future__ import annotations
 
 import re
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from krrood.development_tools.agents.core_boundary import (
-    DeclarationFile,
-    PyprojectKey,
-)
+from krrood.development_tools.pyproject import CheckConfiguration
 
 # %% the exclusions a repository declares
 
@@ -29,9 +25,9 @@ class ExcludedFiles:
     The directory holding the repository's ``pyproject.toml``.
     """
 
-    patterns: tuple[str, ...]
+    patterns: tuple[re.Pattern[str], ...]
     """
-    Regular expressions, each searched for in a file's path relative to
+    The patterns, each searched for in a file's path relative to
     :attr:`repository_root`, written with forward slashes.
     """
 
@@ -41,18 +37,12 @@ class ExcludedFiles:
         :param repository_root: The repository's root directory.
         :return: The files it excludes; none when it declares no exclusions.
         """
-        pyproject_path = repository_root / DeclarationFile.PYPROJECT
-        if not pyproject_path.is_file():
-            return cls(repository_root=repository_root, patterns=())
-        pyproject = tomllib.loads(pyproject_path.read_text())
-        check = (
-            pyproject.get(PyprojectKey.TOOL, {})
-            .get(PyprojectKey.KRROOD, {})
-            .get(PyprojectKey.CHECK, {})
+        configuration = CheckConfiguration.from_repository(
+            repository_root=repository_root
         )
         return cls(
             repository_root=repository_root,
-            patterns=tuple(check.get(PyprojectKey.EXCLUDE, ())),
+            patterns=configuration.excluded_paths,
         )
 
     def excludes(self, *, path: Path) -> bool:
@@ -67,5 +57,5 @@ class ExcludedFiles:
             return False
         relative_path = absolute_path.relative_to(repository_root)
         return any(
-            re.search(pattern, relative_path.as_posix()) for pattern in self.patterns
+            pattern.search(relative_path.as_posix()) for pattern in self.patterns
         )

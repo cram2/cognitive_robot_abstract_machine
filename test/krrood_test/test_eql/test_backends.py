@@ -741,7 +741,7 @@ def test_a_sampled_row_is_a_role_of_the_operation_result_of_its_bindings(
 ):
     query = a(Rectangle)
     row = next(rectangle_backend.sample_bindings(expression=query))
-    assert isinstance(row.role_taker, OperationResult)
+    assert isinstance(row.associated_object, OperationResult)
     assert Role.roles_for(
-        role_taker=row.role_taker, role_type=ProbabilisticOperationResult
+        role_taker=row.associated_object, role_type=ProbabilisticOperationResult
     ) == [row]

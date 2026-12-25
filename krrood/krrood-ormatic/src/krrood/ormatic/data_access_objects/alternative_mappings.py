@@ -14,7 +14,6 @@ from types import FunctionType
 
 from typing_extensions import (
     Any,
-    Generic,
     Optional,
     Self,
     List,
@@ -27,7 +26,6 @@ from krrood.class_diagrams.class_diagram import WrappedClass
 from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.patterns.exceptions import NoGenericError
 from krrood.patterns.one_class_per_domain_class import OneClassPerDomainClass
-from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.ormatic.exceptions import UncallableFunction
 
 if TYPE_CHECKING:
@@ -37,9 +35,7 @@ T = TypeVar("T")
 
 
 @dataclass(kw_only=True)
-class AlternativeMapping(
-    Generic[T], SubClassSafeGeneric, OneClassPerDomainClass, abc.ABC
-):
+class AlternativeMapping(OneClassPerDomainClass[T], abc.ABC):
     """
     Base class for alternative mapping implementations.
 
@@ -61,12 +57,6 @@ class AlternativeMapping(
     @classmethod
     def family_root(cls) -> type[OneClassPerDomainClass]:
         return AlternativeMapping
-
-    @classmethod
-    def bound_domain_class(cls) -> type | None:
-        if not cls.binds_generic_parameter(parameter=T):
-            return None
-        return cls.get_type_of_generic_parameter(parameter=T)
 
     @classmethod
     @lru_cache(maxsize=None)

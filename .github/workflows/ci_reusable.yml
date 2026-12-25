@@ -77,8 +77,10 @@ jobs:
           git fetch --quiet --deepen=1 origin "$GITHUB_REF"
           krrood check --since HEAD^1
 
+      # The steps from here on run even when the rule check failed, so a pull request
+      # breaking a rule still learns what its tests say; only a cancelled run stops them.
       - name: Install SuperDex for the cable simulation
-        if: ${{ contains(fromJSON(inputs.libraries), 'semantic_digital_twin') || contains(fromJSON(inputs.libraries), 'experiments') }}
+        if: ${{ !cancelled() && (contains(fromJSON(inputs.libraries), 'semantic_digital_twin') || contains(fromJSON(inputs.libraries), 'experiments')) }}
         env:
           UV_CACHE_DIR: /opt/ros/.uv_cache
         run: |
@@ -87,7 +89,7 @@ jobs:
           uv pip install -r semantic_digital_twin/pyproject.toml --extra superdex --no-sources
 
       - name: Install usd-core
-        if: ${{ contains(fromJSON(inputs.libraries), 'semantic_digital_twin') }}
+        if: ${{ !cancelled() && contains(fromJSON(inputs.libraries), 'semantic_digital_twin') }}
         env:
           UV_CACHE_DIR: /opt/ros/.uv_cache
         run: |
@@ -97,6 +99,7 @@ jobs:
           uv pip install usd-core
 
       - name: Restore cache
+        if: ${{ !cancelled() }}
         uses: actions/cache/restore@v4
         with:
           path: /github/home/.cache/semantic_digital_twin
@@ -108,7 +111,7 @@ jobs:
             ${{ runner.os }}-cache-${{ inputs.name }}-
 
       - name: Run CPP tests
-        if: ${{ contains(fromJSON(inputs.libraries), 'krrood-random-events') }}
+        if: ${{ !cancelled() && contains(fromJSON(inputs.libraries), 'krrood-random-events') }}
         run: |
           cd cognitive_robot_abstract_machine/krrood/krrood-random-events/src/random_events_lib
           sudo apt-get install -y g++ unzip zip
@@ -125,7 +128,7 @@ jobs:
       - name: Check the generated rules in AGENTS.md
         # AGENTS.md is generated from the rules krrood ships and agent_rules.py; a hand
         # edit or a forgotten regeneration fails here.
-        if: ${{ contains(fromJSON(inputs.libraries), 'krrood') }}
+        if: ${{ !cancelled() && contains(fromJSON(inputs.libraries), 'krrood') }}
         run: |
           source /opt/ros/cram-env/bin/activate
           cd cognitive_robot_abstract_machine
@@ -134,13 +137,14 @@ jobs:
       - name: Check the generated skills
         # Every SKILL.md of a skill declared in agent_skills.py is generated; a hand edit
         # or a forgotten regeneration fails here.
-        if: ${{ contains(fromJSON(inputs.libraries), 'krrood') }}
+        if: ${{ !cancelled() && contains(fromJSON(inputs.libraries), 'krrood') }}
         run: |
           source /opt/ros/cram-env/bin/activate
           cd cognitive_robot_abstract_machine
           krrood skills --check
 
       - name: Run tests
+        if: ${{ !cancelled() }}
         env:
           TEST_PATHS: ${{ inputs.test_paths }}
         run: |

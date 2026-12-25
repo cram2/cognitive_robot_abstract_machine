@@ -27,6 +27,7 @@ from krrood.entity_query_language.factories import (
     variable,
     variable_from,
 )
+from krrood.entity_query_language.core.variable import Literal
 from krrood.entity_query_language.operators.core_logical_operators import Implies
 from krrood.entity_query_language.predicate import HasType
 from krrood.entity_query_language.query.implied_domain import ImpliedDomain
@@ -37,11 +38,7 @@ from krrood.entity_query_language.source_emission import (
 )
 from krrood.entity_query_language.verbalization.pipeline import verbalize_expression
 
-from krrood.parametrization.exceptions import (
-    WhereExpressionHasNoRandomEventRepresentation,
-)
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
-from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 
 from ..dataset.workshop_steps import (
     DrillStep,
@@ -327,10 +324,11 @@ def test_an_implied_domain_truncates_the_model_like_a_stated_one():
     )
 
 
-def test_a_domain_that_a_stated_value_violates_is_not_dropped(tools):
+def test_a_domain_that_a_stated_value_violates_is_a_false_condition(tools):
     drill = a(DrillStep)(tool=tools[0], depth=1.0)
     drill.where(
         implies(HasType(variable=drill, types_=DrillStep), in_(drill.depth, [2.0, 3.0]))
     )
-    with pytest.raises(WhereExpressionHasNoRandomEventRepresentation):
-        list(drill.limit(n=1).evaluate(backend=ProbabilisticBackend()))
+    [condition] = drill._where_conditions_beyond_stated_values_
+    assert isinstance(condition, Literal)
+    assert condition._value_ is False

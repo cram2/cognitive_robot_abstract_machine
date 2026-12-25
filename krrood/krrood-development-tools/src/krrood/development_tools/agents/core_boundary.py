@@ -10,7 +10,6 @@ import importlib.metadata
 import sys
 import tomllib
 from dataclasses import dataclass
-from enum import StrEnum
 from functools import cached_property
 from pathlib import Path
 
@@ -19,10 +18,11 @@ from packaging.utils import canonicalize_name
 from typing_extensions import Any, Iterator, override
 
 from krrood.development_tools.agents.checker import CodeRuleChecker, CodeRuleViolation
+from krrood.development_tools.pyproject import PyprojectKey
 from krrood.patterns.path_enumeration import PathEnumeration
 from krrood.source_analysis.import_graph import ModuleGraph
 
-# %% file and key names
+# %% file names
 
 
 class DeclarationFile(PathEnumeration):
@@ -39,62 +39,6 @@ class DeclarationFile(PathEnumeration):
     SOURCE_DIRECTORY = Path("src")
     """
     The directory of a src layout, which holds the distribution's packages.
-    """
-
-
-class PyprojectKey(StrEnum):
-    """
-    The keys read from a ``pyproject.toml``.
-    """
-
-    PROJECT = "project"
-    """
-    The table declaring the distribution's metadata.
-    """
-
-    NAME = "name"
-    """
-    The key in ``[project]`` holding the distribution's name.
-    """
-
-    OPTIONAL_DEPENDENCIES = "optional-dependencies"
-    """
-    The table in ``[project]`` listing the requirements of each extra.
-    """
-
-    TOOL = "tool"
-    """
-    The table holding the configuration of each tool.
-    """
-
-    KRROOD = "krrood"
-    """
-    The table in ``[tool]`` holding krrood's configuration.
-    """
-
-    CORE_BOUNDARY = "core-boundary"
-    """
-    The table in ``[tool.krrood]`` declaring the core boundary.
-    """
-    CORE = "core"
-    """
-    The key in ``[tool.krrood.core-boundary]`` listing the packages and modules of core.
-    """
-
-    DEPENDENCIES = "dependencies"
-    """
-    The optional key in ``[tool.krrood.core-boundary]`` listing the distributions core
-    may load.
-    """
-
-    CHECK = "check"
-    """
-    The table in ``[tool.krrood]`` configuring ``krrood check``.
-    """
-
-    EXCLUDE = "exclude"
-    """
-    The optional key in ``[tool.krrood.check]`` listing the files left unchecked.
     """
 
 

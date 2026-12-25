@@ -12,8 +12,8 @@ dependencies = [
     "sortedcontainers",
     "pybind11",
     "setuptools-scm",
-    "krrood-core==26.11.0",
-    "krrood-serialization==26.11.0",
+    "krrood-core==26.12.1",
+    "krrood-serialization==26.12.1",
 ]
 description = "Random events and sigma algebras for probabilistic reasoning."
 readme = "README.md"

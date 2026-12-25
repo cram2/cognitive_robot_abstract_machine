@@ -135,3 +135,50 @@ def test_a_file_outside_the_exclusions_is_checked(
     )
 
     assert exit_status == ExitStatus.FAILURE
+
+
+# %% rules a repository disables
+
+
+def test_a_rule_the_repository_disables_is_not_checked(
+    repository_root: Path,
+    copy_into_temporary_directory: Callable[[DatasetFile, str], Path],
+) -> None:
+    """
+    An overlong docstring fails the check, and passes once the repository disables the
+    rule against it.
+    """
+    command_line = [
+        Subcommand.CHECK,
+        Option.ALL_LINES,
+        str(ProseSnippet.OVERLONG_MODULE_DOCSTRING),
+    ]
+    assert CommandLine.main(command_line=command_line) == ExitStatus.FAILURE
+
+    copy_into_temporary_directory(
+        DatasetFile.SHORT_PROSE_DISABLING_PYPROJECT, "pyproject.toml"
+    )
+
+    assert CommandLine.main(command_line=command_line) == ExitStatus.SUCCESS
+
+
+def test_the_other_rules_are_checked_when_one_is_disabled(
+    repository_root: Path,
+    copy_into_temporary_directory: Callable[[DatasetFile, str], Path],
+) -> None:
+    """
+    Missing docstrings fail the check although the rule on long prose is disabled.
+    """
+    copy_into_temporary_directory(
+        DatasetFile.SHORT_PROSE_DISABLING_PYPROJECT, "pyproject.toml"
+    )
+
+    exit_status = CommandLine.main(
+        command_line=[
+            Subcommand.CHECK,
+            Option.ALL_LINES,
+            str(DocstringSnippet.UNDOCUMENTED_DEFINITIONS),
+        ]
+    )
+
+    assert exit_status == ExitStatus.FAILURE

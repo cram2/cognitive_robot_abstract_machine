@@ -108,19 +108,16 @@ class MujocoSuperdexSim(MujocoSim):
     def start_stepped_simulation(self) -> None:
         """
         Start the simulation as :meth:`MujocoSim.start_stepped_simulation` does, with
-        the body poses the cables see computed for the state it starts in, and the world
-        taking in the rigid bodies once per :meth:`step_simulation` only.
+        the body poses the cables see computed for the state it starts in.
         """
         super().start_stepped_simulation()
-        self.synchronizer.sync_rate_hz = 0
         mujoco.mj_forward(self.simulator._mj_model, self.simulator._mj_data)
 
     @called_positionally
     def step_simulation(self, *, duration: timedelta) -> None:
         """
-        Advance the rigid bodies as :meth:`MujocoSim.step_simulation` does and the
-        cables over the same period, then have the world take in the rigid bodies.
+        Advance the rigid bodies as :meth:`MujocoSim.step_simulation` does, then the
+        cables over the same period.
         """
         super().step_simulation(duration=duration)
         self.cable_simulation.step(duration=duration)
-        self.synchronizer.read_simulation_state()

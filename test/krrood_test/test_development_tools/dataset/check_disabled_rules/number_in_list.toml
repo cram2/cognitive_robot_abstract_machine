@@ -1,0 +1,2 @@
+[tool.krrood.check]
+disabled-rules = ["DocumentationRules.SHORT_PROSE", 1]

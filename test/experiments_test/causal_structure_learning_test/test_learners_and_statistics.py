@@ -16,6 +16,7 @@ from experiments.causal_structure_learning.datasets import (
 from experiments.causal_structure_learning.learners import (
     BenchmarkLearner,
     KnowledgeCondition,
+    SweptSignificanceLevel,
 )
 from experiments.causal_structure_learning.statistics import PairedTests
 
@@ -321,6 +322,24 @@ def test_only_determinism_aware_search_assumes_deterministic_nodes_may_exist(
     )
 
     assert learner.assumptions_hold(specification=specification) is holds
+
+
+@pytest.mark.parametrize(
+    "learner, significance_level",
+    [
+        (BenchmarkLearner.PETER_CLARK_G_SQUARED_STRICT, SweptSignificanceLevel.STRICT),
+        (
+            BenchmarkLearner.PETER_CLARK_G_SQUARED_LENIENT,
+            SweptSignificanceLevel.LENIENT,
+        ),
+        (BenchmarkLearner.PETER_CLARK_FISHER_Z_STRICT, SweptSignificanceLevel.STRICT),
+        (BenchmarkLearner.PETER_CLARK_FISHER_Z_LENIENT, SweptSignificanceLevel.LENIENT),
+    ],
+)
+def test_the_swept_peter_clark_configurations_test_at_their_own_level(
+    learner: BenchmarkLearner, significance_level: SweptSignificanceLevel
+):
+    assert learner.learner().significance_level == significance_level
 
 
 # %% paired tests

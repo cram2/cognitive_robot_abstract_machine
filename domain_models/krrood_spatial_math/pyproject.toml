@@ -18,9 +18,9 @@ keywords = ["robotics", "geometry", "spatial"]
 license = "BSD-3-Clause"
 dynamic = ["version"]
 dependencies = [
-    "krrood-core>=26.11.0",
-    "krrood-serialization>=26.11.0",
-    "krrood-symbolic-math>=26.11.0",
+    "krrood-core>=26.12.1",
+    "krrood-serialization>=26.12.1",
+    "krrood-symbolic-math>=26.12.1",
     "typing_extensions",
 ]
 

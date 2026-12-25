@@ -56,13 +56,14 @@ and disappear when it stops, and all markers are deleted once the run ends.
 
 ### With Giskard
 
-Giskard already has the extension, with markers switched off. Switch them on for a single goal
-through the `DebugOutput` you pass to `GiskardClientExecutor.execute`:
+Giskard already has the extension, with markers switched off. Switch them on for the runs
+of a peer through the `DebugOutput` it offers with them:
 
 ```python
-from giskardpy.middleware.ros2.motion_goal import DebugOutput
+from giskardpy.middleware.ros2.debug_output import DebugOutput
 
-client.execute(debug_output=DebugOutput(publishes_expression_markers=True))
+giskard.run_options = [DebugOutput(publishes_expression_markers=True).to_run_options()]
+giskard.execute()
 ```
 
 ### With your own executor

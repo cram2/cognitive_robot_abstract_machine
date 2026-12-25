@@ -1,7 +1,7 @@
 """
-Synchronize the root VERSION file into every package of the workspace: the root and the
-members of its ``[tool.uv.workspace]``. Dependencies between them require at least that
-version, and exactly it between packages released together.
+Write the root VERSION, or the VERSION of a release directory that holds one, into every
+package of the workspace. A dependency on another package requires at least that
+package's version, and exactly it between packages released together.
 
 ``--check`` writes nothing and exits non-zero when a file would change.
 """
@@ -28,7 +28,8 @@ class RepositoryFile(StrEnum):
 
     VERSION = "VERSION"
     """
-    The repository's one version, at its root.
+    The repository's version, at its root, or the version of the packages a release
+    directory holds, in that directory.
     """
 
 
@@ -221,20 +222,24 @@ class VersionedPackage:
         return f'__version__ = "{version}"\n'
 
     def pyproject_text(
-        self, *, siblings: set[str], released_together: set[str], version: str
+        self,
+        *,
+        sibling_versions: dict[str, str],
+        released_together: set[str],
+        version: str,
     ) -> str:
         """
-        :param siblings: The names, as an installer compares them, of the packages whose
-            release carries ``version``.
+        :param sibling_versions: The version of each package of the workspace, by its name
+            as an installer compares names.
         :param released_together: The names of the siblings released together with this
             package.
-        :param version: The version every sibling is released at.
+        :param version: The version this package is released at.
         :return: The content of the package's ``pyproject.toml`` with every required and
-            optional dependency on a sibling bounded to ``==version`` if it is released together
-            with this package and to ``>=version`` otherwise, and the declared version, if
-            any, set to ``version``. A bound already there is replaced; extras and markers
-            stay, and so does everything else in the file. A package with a version
-            module declares :attr:`cache_keys`.
+            optional dependency on a sibling bounded to the sibling's version, with ``==``
+            if it is released together with this package and ``>=`` otherwise, and the
+            declared version, if any, set to ``version``. A bound already there is
+            replaced; extras and markers stay, and so does everything else in the file.
+            A package with a version module declares :attr:`cache_keys`.
         """
         text = self.pyproject_file.read_text()
         if self.has_version_module:
@@ -244,7 +249,7 @@ class VersionedPackage:
         for declaration in DependencyDeclaration:
             for specifier in declaration.declared_specifiers(pyproject=self.pyproject):
                 name = canonicalize_name(Requirement(specifier).name)
-                if name not in siblings or name == self.distribution_name:
+                if name not in sibling_versions or name == self.distribution_name:
                     continue
                 operator = (
                     VersionOperator.EXACTLY
@@ -256,7 +261,9 @@ class VersionedPackage:
                     declaration=declaration,
                     old=specifier,
                     new=self.bounded(
-                        specifier=specifier, operator=operator, version=version
+                        specifier=specifier,
+                        operator=operator,
+                        version=sibling_versions[name],
                     ),
                 )
         return text
@@ -365,7 +372,8 @@ class ManagedFile:
 @dataclass(frozen=True, kw_only=True)
 class Repository:
     """
-    This repository, whose root holds the version every package carries.
+    This repository, whose root holds the version every package carries that no release
+    directory of its own gives another.
     """
 
     root: Path
@@ -383,9 +391,23 @@ class Repository:
     @property
     def version(self) -> str:
         """
-        :return: The version every package is to carry.
+        :return: The version every package is to carry unless its release directory
+            holds a version of its own.
         """
         return (self.root / RepositoryFile.VERSION).read_text().strip()
+
+    def version_of(self, *, package: VersionedPackage) -> str:
+        """
+        :param package: A package of the workspace.
+        :return: The version the package is to carry: the one its release directory
+            holds, or else :attr:`version`.
+        """
+        release_version = (
+            self.release_directory(package=package) / RepositoryFile.VERSION
+        )
+        if release_version.is_file():
+            return release_version.read_text().strip()
+        return self.version
 
     @property
     def package_directories(self) -> list[Path]:
@@ -445,14 +467,18 @@ class Repository:
         :return: Every file this script manages, with the content it is to have.
         """
         packages = self.versioned_packages()
-        siblings = {package.distribution_name for package in packages}
+        sibling_versions = {
+            package.distribution_name: self.version_of(package=package)
+            for package in packages
+        }
         files = []
         for package in packages:
+            version = sibling_versions[package.distribution_name]
             if package.has_version_module:
                 files.append(
                     ManagedFile(
                         path=package.version_file,
-                        text=package.version_module_text(version=self.version),
+                        text=package.version_module_text(version=version),
                     )
                 )
             released_together = {
@@ -465,9 +491,9 @@ class Repository:
                 ManagedFile(
                     path=package.pyproject_file,
                     text=package.pyproject_text(
-                        siblings=siblings,
+                        sibling_versions=sibling_versions,
                         released_together=released_together,
-                        version=self.version,
+                        version=version,
                     ),
                 )
             )

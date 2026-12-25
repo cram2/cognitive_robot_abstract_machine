@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 
 from krrood.entity_query_language.factories import entity, count_range, or_, variable
-from krrood.parametrization.feature_extraction.aggregations import (
-    AggregationStatistic,
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
     aggregation_statistic,
 )
 
@@ -146,7 +146,7 @@ class MutagenesisMolecule:
 
 
 @dataclass(eq=False, kw_only=True)
-class MutagenesisMoleculeAggregations(AggregationStatistic[MutagenesisMolecule]):
+class MutagenesisMoleculeAggregations(FeatureDefinition[MutagenesisMolecule]):
     """
     Aggregation statistics for :class:`MutagenesisMolecule` over its ``atoms`` and
     ``bonds`` fields.
