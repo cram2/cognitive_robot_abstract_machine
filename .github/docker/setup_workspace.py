@@ -345,6 +345,68 @@ def main():
             branch="2.9.0",
             name="franka_description",
         ),
+        # The Walker S2 with its dexterous hands, as UBTECH publishes it. Its URDF lies
+        # outside the repository's only ROS package, which is made to install it, and
+        # refers to its meshes by relative paths, which are made package URIs.
+        Repository(
+            url="https://github.com/UBTECH-Robot/WalkerS2-Model.git",
+            branch="master",
+            name="WalkerS2-Model",
+            cleanup_dirs=["Collected_WalkerS2", "walker_s2_with_gripper_urdf"],
+            edits=[
+                FileEdit(
+                    path="walker_s2_v1_world_description/CMakeLists.txt",
+                    original="install(DIRECTORY config DESTINATION share/${PROJECT_NAME})\n",
+                    replacement=(
+                        "install(DIRECTORY config DESTINATION share/${PROJECT_NAME})\n"
+                        "install(DIRECTORY ../walker_s2_urdf_with_hand3"
+                        " DESTINATION share/${PROJECT_NAME})\n"
+                    ),
+                ),
+                FileEdit(
+                    path="walker_s2_urdf_with_hand3/walker_s2.urdf",
+                    original='filename="meshes/',
+                    replacement=(
+                        'filename="package://walker_s2_v1_world_description/'
+                        "walker_s2_urdf_with_hand3/meshes/"
+                    ),
+                ),
+                # The robot is placed by the drive of its annotation's mobile base, so
+                # the floating joint the URDF hangs it from is taken out.
+                FileEdit(
+                    path="walker_s2_urdf_with_hand3/walker_s2.urdf",
+                    original=(
+                        '  <link name="world">\n'
+                        "    <inertial>\n"
+                        '      <origin xyz="0 0 0" rpy="0 0 0" />\n'
+                        '      <mass value="0" />\n'
+                        '      <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />\n'
+                        "    </inertial>\n"
+                        "  </link>\n"
+                    ),
+                    replacement="",
+                ),
+                FileEdit(
+                    path="walker_s2_urdf_with_hand3/walker_s2.urdf",
+                    original=(
+                        '  <joint name="world_joint" type="floating">\n'
+                        '    <parent link="world" />\n'
+                        '    <child link="base_link" />\n'
+                        '    <origin xyz="0 0 0" rpy="0 0 0" />\n'
+                        "  </joint>\n"
+                    ),
+                    replacement="",
+                ),
+                # The URDF states no velocity limits (0 for every joint), and a limit
+                # can only be tightened, so each joint is given a ceiling that the
+                # annotation tightens.
+                FileEdit(
+                    path="walker_s2_urdf_with_hand3/walker_s2.urdf",
+                    original='velocity="0"',
+                    replacement='velocity="10.0"',
+                ),
+            ],
+        ),
         Repository(
             url="https://github.com/pal-robotics/pmb2_robot.git",
             branch="humble-devel",
