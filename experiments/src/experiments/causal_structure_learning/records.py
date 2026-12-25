@@ -17,11 +17,13 @@ from experiments.causal_structure_learning.learners import (
     KnowledgeCondition,
 )
 from experiments.causal_structure_learning.metrics import (
+    AdjustmentDistances,
     GraphScores,
     IdentificationShares,
     InterventionalErrors,
 )
 from experiments.causal_structure_learning.rows import RefusalReason, StructureRun
+from experiments.causal_structure_learning.self_compatibility import SelfCompatibility
 from experiments.experiment_definitions import RunStatus
 
 # %% the output directory
@@ -61,6 +63,11 @@ class StructureLearningRun:
     What the learner is told in advance.
     """
 
+    self_compatibility: SelfCompatibility | None = None
+    """
+    How the learner's self-compatibility is measured; ``None`` leaves it unmeasured.
+    """
+
     @property
     def key(self) -> str:
         """
@@ -88,6 +95,7 @@ class StructureLearningRun:
                 network=row.network,
                 regime_count=row.regime_count,
                 deterministic_count=row.deterministic_count,
+                column_order_seed_sequence=row.column_order_seed_sequence,
             ),
             learner=row.learner,
             knowledge=row.knowledge,
@@ -103,6 +111,8 @@ class StructureLearningRun:
         graph_scores: GraphScores | None = None,
         identification: IdentificationShares | None = None,
         interventional: InterventionalErrors | None = None,
+        self_incompatibility: float | None = None,
+        adjustment_distances: AdjustmentDistances | None = None,
     ) -> StructureRun:
         """
         :param dataset: The run's dataset, which the sortabilities are read from;
@@ -120,6 +130,8 @@ class StructureLearningRun:
             network=self.specification.network,
             regime_count=self.specification.regime_count,
             deterministic_count=self.specification.deterministic_count,
+            column_order_seed_sequence=self.specification.column_order_seed_sequence,
+            self_incompatibility=self_incompatibility,
             sample_count=self.specification.sample_count,
             seed_sequence=self.specification.seed_sequence,
             assumptions_hold=self.learner.assumptions_hold(
@@ -135,4 +147,5 @@ class StructureLearningRun:
             graph_scores=graph_scores or GraphScores.absent(),
             identification=identification or IdentificationShares.absent(),
             interventional=interventional or InterventionalErrors.absent(),
+            adjustment_distances=adjustment_distances or AdjustmentDistances.absent(),
         )

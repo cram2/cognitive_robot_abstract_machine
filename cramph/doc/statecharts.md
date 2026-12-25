@@ -684,28 +684,150 @@ statechart made itself and a block it applied from another copy (`was_received`)
 apart, so that only the copy that made a block passes it on. Every statechart has a
 `statechart_id`, which its document and its structure copies keep.
 
-A `StatechartSynchronizer` (`cramph.statechart_stream`) keeps one copy of a statechart in
-step with the others. As an executor extension, it takes the statechart its executor is about
-to compile; a copy that is not executed is handed to `start_synchronizing`. After the
-statechart compiled, after every tick and when a run stops, it publishes one
-`StatechartUpdate` per block its copy made, and the states of the nodes if they changed. It
-applies the updates of the other copies, each once and in order, and ignores its own.
+A synchronizer (`cramph.statechart_stream`) keeps one copy of a statechart in step with the
+others, in one of two roles. A `TickedStatechartSynchronizer` is an extension of the executor
+that ticks the copy: it takes the statechart its executor is about to compile and, after the
+statechart compiled, after every tick and when a run stops, publishes one `StatechartUpdate`
+per block its copy made, and the states of the nodes its framework ticks if they changed. It
+holds the updates of the other copies and applies them before the next tick, so a tick never
+sees the structure change under it, and writes only the states of nodes another framework
+ticks. A `StatechartSynchronizer` keeps a copy no executor ticks, handed to it with
+`start_synchronizing`, such as a client following what Giskard runs: it applies the updates
+as they arrive and publishes nothing, since only a copy that ticks changes the statechart.
+Both apply each update of the other copies once and in order, and ignore their own.
+
+A process joining a statechart that already runs, such as an inspector, starts from a
+`StatechartSnapshot`: its document, the states of its nodes and the position of every copy's
+stream they contain. The ticked copy takes it when asked (`request_snapshot`) right after it
+published, between two ticks, the only moment its document holds exactly what it published.
+A `StatechartObserver` keeps the joined copy in step: it reads a stand-in for every node a
+framework ticks (`ReadingFramework` naming no reader), and waits for no position of a model
+it keeps no copy of, such as the world.
 
 An update names the positions of the other streams its process contains, such as the changes
 of its world, and what its copy applied of the other copies. The receiving process has to
 hold those first, since a block may refer to a body that world added. What carries the
-updates between processes is left to a subclass of the synchronizer. For now, only a copy that
-is not executed may receive updates, since they are applied as they arrive, also during a
-tick.
+updates between processes is left to a subclass of either synchronizer: one that receives
+for a `StatechartSynchronizer`, one that also publishes for a `TickedStatechartSynchronizer`.
+
+Every copy publishes its blocks whole. The receiver reads them as the framework of its
+context (`ReadingFramework`): it builds the nodes that framework ticks, and a stand-in for every
+node another framework ticks, without importing that node's class. A context naming no
+framework builds every node.
+
+A statechart is handed to another process in its document, which holds the blocks but no node
+states. The handing copy marks the hand-over (`mark_handed_over`), which names the position
+of its stream the document covers and publishes the states of its nodes anew with its next
+update; the copy read from the document records that position as applied. How the document
+reaches the other processes, and when they start ticking, is the run protocol below.
+
+#### Ticking a statechart in several processes
+
+A copy ticks only the nodes its framework ticks, see `StatechartNode.is_ticked_by`. The other
+nodes keep, through every pass of its tick, the life cycle state, observation and last
+observation last applied from their framework's updates: they are inputs of the tick, never
+its outputs. A condition on such a node therefore reads its state one update late. Terminal
+nodes are ticked by every framework, from the states each copy holds, so every copy ends the
+statechart once its states say so, unless their class leaves them to one framework, as
+giskardpy's do, whose observations read Giskard's controller. A copy whose context names no
+framework ticks every node.
+
+A node may set float variables that nodes of other frameworks read, such as a goal it measures
+when it starts; it names them as its `written_variables`. The copy ticking it publishes their
+values with its node states, and every other copy registers them when it compiles the node
+(`StatechartNode.set_up_ticked_elsewhere`) and takes the values over before its next tick, so
+a reader sees them one update late, like the states.
+
+Every snapshot of the history records the time its states were taken at
+(`StateHistoryItem.time`), on the `clock` of the context of the peer that took them, the wall
+clock unless a test gives another, and every report of node states carries it. A copy records
+the states it applies from another peer at the time that peer took them, so the history of a
+copy holds the states of every peer on one time axis, while their tick counts differ; a Gantt
+chart shows it with `uses_clock_time`.
+
+#### Who may change what
+
+Several frameworks can hold copies of one statechart. Every node names the framework that
+ticks it (`ticking_framework`): a node class of a framework names it, such as giskardpy's
+motion nodes, and a node whose class names none takes the framework of its parent when it
+joins. A node on the top layer takes the framework of the executor that ticks the statechart
+(`Executor.ticking_framework`, the `framework` of its context), which `Executor.compile` names on the statechart. Terminal nodes are
+the exception: every framework ticks them. A node whose class does not
+`inherits_ticking_framework`, such as a `MoveBranch`, which any framework can carry out, takes
+no framework from its parent: whoever adds it names the one that ticks it, and a framework
+compiling it without one fails rather than tick it twice. Once the statechart is shared, only
+the framework that ticks a composite node changes its children (`may_change_children`); every
+other framework holds the node as a stand-in and changes its children only by applying that
+framework's blocks. The framework of a copy is the `framework` of its context; a context
+naming none may change every node.
+
+A node choosing its child therefore chooses only in the copy of the framework that ticks it,
+and gives up only there, in that copy's tick. In any other copy it is a stand-in that takes
+the chosen children from that framework's blocks, and the framework that ticks a chosen child
+runs it once it applied them.
 
 `cramph.ros`, which needs a ROS 2 installation and which nothing else in cramph imports,
 carries the updates over ROS. Every process holds one `StatechartTopic`, a
 `SharedTopicConnection` of `krrood_synchronization` to the topic all statechart updates
-travel on, which hands each update to the `StatechartSynchronizerOnTopic` of the process that
-keeps that statechart in step. A
-synchronizer follows the statechart it was last given, so one connection serves every goal
-of a long-running process. An update that cannot be applied is logged, and its publisher no
-longer counts as caught up with.
+travel on, which hands each update to the synchronizer of the process that keeps that
+statechart in step: a `StatechartSynchronizerOnTopic`, or a `TickedStatechartSynchronizerOnTopic`
+for the copy an executor ticks. A synchronizer follows the statechart it was last given, so one
+connection serves every goal of a long-running process. Every ticking peer serves the snapshot
+of the statechart it runs (`StatechartFetchServer`, on a service named after the peer), and a
+`StatechartObserverOnTopic` joins one (`join`): its connection keeps the updates of that
+statechart from before it asks for the snapshot, so none published while the snapshot
+travels is lost. The statechart inspector lists the statecharts other peers announce, see
+below, and follows the one selected this way. An update that cannot be applied is logged, and its publisher no
+longer counts as caught up with. A ticked copy publishes the states of its nodes again
+after `node_states_repeat_period` even when they did not change, so that a copy that lost
+an update on the way catches up with them.
+
+A peer that ticks nodes of a statechart announces that it runs it while it does, through a
+`StatechartPresence` of `cramph.ros` on the topic `StatechartTopicName.PRESENCE`, which
+sends and receives on a thread of its own so that a busy process keeps announcing itself.
+`current_announcements` names what the other peers run now, and `departed_peers` names the
+other peers that announced the statechart while this peer ran it,
+or shortly before, but not within `timeout`; a peer that never announced it is never named,
+and one that left an earlier run of it is forgotten when this peer starts announcing it. A
+peer still running the statechart stops it when another departs, since the nodes that peer
+ticks never change again: Giskard aborts the goal of a client that left, and every peer of
+a run raises a `PeerLeftStatechartError` once another left.
+
+A `CancelStatechart` ticked by every framework ends every copy, each in its own tick; one
+that only Giskard ticks ends Giskard's copy, whose end the initiator then waits for.
+
+#### Running one statechart in several processes
+
+One process, the initiator, runs a statechart together with one peer of every other
+framework that ticks nodes of it, such as Giskard for the motion nodes and RoboKudo for
+perception (`cramph.statechart_run`). The messages of a run travel on one channel, on ROS
+the topic `StatechartTopicName.RUNS` relative to the namespace of the node
+(`StatechartRunTopic`), so only the peers of one robot run a statechart together:
+
+1. The `StatechartRunInitiator` offers the document of the statechart its executor compiled
+   (`StatechartRunOffer`), naming the frameworks it needs, the position its document covers
+   (`mark_handed_over`) and the positions of the other streams its process holds, such as
+   its world. It offers it again every `offer_repeat_period` until every framework answered.
+2. Every `StatechartRunParticipant` of a needed framework waits for those positions, reads
+   the document as its framework and compiles it (`prepare`), then accepts
+   (`StatechartRunAcceptance`); one that is busy or fails to prepare refuses
+   (`StatechartRunRefusal`), with the error.
+3. Once one peer of every framework accepted, the initiator starts the run
+   (`StatechartRunStart`), naming the peers that take part; a peer it does not name runs
+   nothing. A refusal, a framework nobody answers for within `answer_timeout`
+   (`MissingPeersError`) and a second peer of one framework (`SeveralPeersOfOneFrameworkError`)
+   cancel the run (`StatechartRunCancellation`) and raise.
+4. Every copy ticks its own nodes until it ended. Every peer of a run announces it, see
+   above, and checks before each tick whether the run was cancelled or a peer left
+   (`RunInterruption`).
+5. Every participant reports its end (`StatechartRunEnd`), with the last change it published
+   of each stream and the error its run failed with. The initiator waits for every end and
+   for its copy to catch up with those changes, ticks once more and raises the first error,
+   rebuilt against its world. A failure of the initiator cancels the run instead.
+
+A `TickingParticipant` takes part by ticking its copy with an executor, as a framework without
+a control loop of its own does; Giskard's motion server takes part with its control loop, beside
+the goals of its action, see `giskardpy/doc/motion_statecharts.md`.
 
 ## Handling failures
 
@@ -741,8 +863,9 @@ It resets the node with `Statechart.request_reset`, which any strategy may call,
 holding the failed one. A strategy may also insert nodes into the compiled plan; coraplex's
 `RecoveryByInsertion` does that with a plan transformation and then runs the failed step again.
 
-A strategy is sent through JSON with the node holding it. A strategy that changes the structure
-of the plan, such as `RecoveryByInsertion`, only works in a statechart that is ticked locally.
+A strategy is sent through JSON with the node holding it, and runs where the plan is ticked. A
+copy following the plan in another process receives the nodes it inserted, see
+[Following a statechart in another process](#following-a-statechart-in-another-process).
 
 ## Choosing a child while running
 

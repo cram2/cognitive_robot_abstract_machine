@@ -1,44 +1,41 @@
 """
-The server that accepts motion goals over ROS, runs them in the control loop of Giskard
-and answers each of them.
+The server that runs motions in the control loop of Giskard: the statecharts its peers
+offer to run together.
 """
 
 from __future__ import annotations
 
-import json
 import time
-import traceback
 from dataclasses import dataclass, field
+from datetime import timedelta
 from threading import Event, Thread
 from typing_extensions import Any
 
 import rclpy
-from json_msgs.action import JsonAction
 
-from cramph.executor import StatechartExecutor
-from cramph.executor import RealTimePacer
-from cramph.statechart_stream import StatechartSynchronizer
+from cramph.executor import RealTimePacer, StatechartExecutor
+from cramph.node import ReadingFramework
+from cramph.statechart_run import (
+    RunInterruption,
+    StatechartRunOffer,
+    StatechartRunParticipant,
+)
+from cramph.statechart_stream import TickedStatechartSynchronizer
 from semantic_digital_twin.adapters.ros import background_node
-from giskardpy.middleware.ros2.action_server import ActionServerHandler
-from giskardpy.middleware.ros2.client_presence import ClientWatchdog
 from giskardpy.middleware.ros2.control_loop import ControlLoop
 from giskardpy.middleware.ros2.cycle_counter import CycleCounter
+from giskardpy.middleware.ros2.debug_output import DebugOutput
 from giskardpy.middleware.ros2.exceptions import (
-    ClientDisconnectedError,
-    ExecutionCanceledException,
     MotionServerThreadStillRunningError,
     RequiredWorldUpdateNotAppliedError,
     RequiredWorldUpdateNotReceivedError,
-    UnserializableGoalError,
 )
-from giskardpy.middleware.ros2.feedback_publisher import ActionFeedbackPublisher
 from semantic_digital_twin.input_synchronization import WorldStateInputs
 from giskardpy.middleware.ros2.plot_archive import (
     GoalPlotKind,
     PlotArchive,
     RunPlotDirectory,
 )
-from giskardpy.middleware.ros2.motion_goal import DebugOutput, MotionGoal
 from giskardpy.motion_control import WorldStateTrajectoryRecording
 from giskardpy.motion_statechart.debug_expression_publisher import (
     DebugExpressionPublishing,
@@ -47,10 +44,6 @@ from giskardpy.middleware.ros2.world_updates import (
     IncomingWorldUpdates,
     OutgoingWorldUpdates,
 )
-from krrood.adapters.exceptions import JSONSerializationError
-from krrood.adapters.json_serializer import to_json
-from krrood.exceptions import DataclassException
-from krrood.utils import get_full_class_name
 from krrood_synchronization.messages import StreamPosition
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
@@ -59,34 +52,22 @@ from semantic_digital_twin.world import World
 
 
 @dataclass(kw_only=True)
-class MotionServer:
+class MotionServer(StatechartRunParticipant):
     """
-    The goal lifecycle of Giskard.
+    The motion lifecycle of Giskard.
 
     While idle, the server keeps the world in sync with the outside and waits for a
-    goal. An accepted goal is parsed, executed by the control loop and always answered,
-    even if it fails.
+    statechart its peers offer, whose motion nodes it then ticks in the control loop.
     """
 
     executor: StatechartExecutor
     """
-    Compiles and ticks the motion statecharts of incoming goals.
-    """
-
-    action_server: ActionServerHandler
-    """
-    Receives goals and returns their results.
+    Compiles and ticks the motion statecharts of the offered runs.
     """
 
     control_loop: ControlLoop
     """
     Executes a compiled motion statechart.
-    """
-
-    client_watchdog: ClientWatchdog
-    """
-    Watches the client of the running goal, so that a motion nobody waits for any more
-    is stopped instead of run to its end.
     """
 
     world_updates: IncomingWorldUpdates
@@ -96,17 +77,13 @@ class MotionServer:
 
     outgoing_world_updates: OutgoingWorldUpdates
     """
-    Tells which changes of this world the running goal published to the other processes.
-    """
-
-    feedback_publisher: ActionFeedbackPublisher
-    """
-    Reports the state of the motion statechart to the action client.
+    Tells which changes of this world the running motion published to the other
+    processes.
     """
 
     inputs: WorldStateInputs
     """
-    Writes the state of the robot into the world while waiting for a goal.
+    Writes the state of the robot into the world while waiting for a run.
     """
 
     cycle_counter: CycleCounter
@@ -116,28 +93,28 @@ class MotionServer:
 
     debug_expression_publishing: DebugExpressionPublishing
     """
-    The extension of :attr:`executor` that publishes the debug expressions of a goal
-    that asks for them.
+    The extension of :attr:`executor` that publishes the debug expressions of a run
+    whose offer asks for them.
     """
 
     trajectory_recording: WorldStateTrajectoryRecording
     """
-    The extension of :attr:`executor` that records the trajectory of a goal that asks
-    for its plot.
+    The extension of :attr:`executor` that records the trajectory of a run whose offer
+    asks for its plot.
     """
 
-    statechart_synchronizer: StatechartSynchronizer
+    statechart_synchronizer: TickedStatechartSynchronizer
     """
     The extension of :attr:`executor` that publishes the changes of the motion
-    statechart of every goal to its client.
+    statechart of every run to its peers.
     """
 
     plot_directory: RunPlotDirectory = field(
         default_factory=lambda: PlotArchive().start_run()
     )
     """
-    Where the debug plots of the goals this server runs are written, apart from those of
-    every other server.
+    Where the debug plots of the runs this server takes part in are written, apart from
+    those of every other server.
     """
 
     idle_frequency: float = 20.0
@@ -147,7 +124,7 @@ class MotionServer:
 
     world_update_timeout: float = 30.0
     """
-    Seconds a goal waits for the change of the world it was built on.
+    Seconds a run waits for the changes of the world it was built on.
     """
 
     idle_pacer: RealTimePacer = field(init=False)
@@ -165,7 +142,22 @@ class MotionServer:
     Set by :meth:`stop` to make :meth:`live` return after its current idle cycle.
     """
 
-    def __post_init__(self):
+    _debug_output: DebugOutput = field(init=False, default_factory=DebugOutput)
+    """
+    What the offer of the current run asked Giskard to produce to debug it.
+    """
+
+    run_number: int = field(init=False, default=0)
+    """
+    How many runs this server prepared, which numbers the plots of the current one.
+    """
+
+    def __post_init__(self) -> None:
+        """
+        Take part in the runs offered on :attr:`channel`, and pace the idle loop to
+        :attr:`idle_frequency`.
+        """
+        super().__post_init__()
         self.idle_pacer = RealTimePacer()
         self.idle_pacer.target_frequency = self.idle_frequency
 
@@ -173,7 +165,7 @@ class MotionServer:
     def world(self) -> World:
         return self.executor.context.world
 
-    # %% waiting for goals
+    # %% waiting for runs
 
     def live(self) -> None:
         """
@@ -181,7 +173,7 @@ class MotionServer:
 
         A KeyboardInterrupt is raised when the process is asked to shut down (see
         :class:`~giskardpy.middleware.ros2.graceful_shutdown.GracefulShutdownSignals`),
-        whether that happens while idle or while a goal is running. Either way the robot
+        whether that happens while idle or while a run is going on. Either way the robot
         is stopped before the interrupt is allowed to propagate further.
         """
         background_node.get_node().get_logger().info("giskard is ready")
@@ -223,76 +215,92 @@ class MotionServer:
 
     def run_idle_cycle(self) -> None:
         """
-        Apply everything that happened outside of Giskard and execute a goal if one is
-        waiting.
+        Apply everything that happened outside of Giskard, then take part in a run its
+        peers offered, if there is one.
         """
         if self.world.world_is_being_modified:
             return
         self.world_updates.apply_all()
         self.inputs.synchronize_and_announce()
         self.cycle_counter.tick()
-        if not self.action_server.has_goal():
+        offered_run = self.take_next_offered_run(timeout=timedelta(0))
+        if offered_run is None:
             return
-        self.action_server.accept_goal()
-        self.execute_goal()
+        self.take_part(offered_run=offered_run)
 
-    # %% executing goals
+    # %% running statecharts offered by peers
 
-    def execute_goal(self) -> None:
+    def prepare(self, *, offer: StatechartRunOffer) -> None:
         """
-        Execute the accepted goal and answer the client, whatever happens.
+        Compile the copy of the offered statechart, producing what the
+        :class:`DebugOutput` of the offer asks for.
 
-        A goal that fails before its statechart compiled reports no states and has no
-        trajectory to plot.
+        :raises RequiredWorldUpdateNotReceivedError: If a change of the world the
+            statechart builds on does not arrive within :attr:`world_update_timeout`.
+        :raises RequiredWorldUpdateNotAppliedError: If an update of the world could not
+            be applied.
         """
+        self._start_motion(debug_output=DebugOutput.from_offer(offer=offer))
+        for position in offer.required_positions:
+            self.wait_for_required_world_updates(required_position=position)
+        self.executor.compile(
+            statechart=offer.read_statechart(
+                context=self.executor.context, **self.reading_kwargs()
+            ),
+            starts_nodes=False,
+        )
+        self.statechart_synchronizer.record_applied(position=offer.statechart_position)
+
+    def run(self, *, interruption: RunInterruption) -> None:
+        self.control_loop.run(interruption=interruption)
+
+    def end_run(self) -> list[StreamPosition]:
+        self.stop_motion()
+        if self._debug_output.plots_trajectory:
+            self.write_trajectory_plot()
+        world_position = self.outgoing_world_updates.published_position_of_goal()
+        statechart_position = (
+            self.statechart_synchronizer.latest_published_position
+            if self.statechart_synchronizer.published_sequence_number > 0
+            else None
+        )
+        return [
+            position
+            for position in (world_position, statechart_position)
+            if position is not None
+        ]
+
+    def _start_motion(self, *, debug_output: DebugOutput) -> None:
+        """
+        Forget the motion statechart of the previous run, count only what is recorded
+        and published from now on as part of the next one, and produce what
+        `debug_output` asks for.
+        """
+        self.run_number += 1
+        self._debug_output = debug_output
         self.executor.statechart = None
         self.trajectory_recording.start_trajectory(executor=self.executor)
         self.outgoing_world_updates.start_goal()
-        error: Exception | None = None
-        debug_output = DebugOutput()
-        try:
-            goal = MotionGoal.from_json(
-                data=json.loads(self.action_server.goal_msg.goal)
-            )
-            debug_output = goal.debug_output
-            self.client_watchdog.watch(client=goal.client)
-            self.wait_for_required_world_updates(
-                required_position=goal.required_position
-            )
-            self.compile_goal(goal=goal)
-            self.control_loop.run()
-        except Exception as exception:
-            if not (
-                isinstance(exception, DataclassException)
-                and not exception.print_stack_trace
-            ):
-                traceback.print_exc()
-            error = exception
-        finally:
-            self.finish_goal(error=error, debug_output=debug_output)
+        self.debug_expression_publishing.publishes_markers = (
+            debug_output.publishes_expression_markers
+        )
+        self.trajectory_recording.appends_every_tick = debug_output.plots_trajectory
 
     def wait_for_required_world_updates(
-        self, *, required_position: StreamPosition | None
+        self, *, required_position: StreamPosition
     ) -> None:
         """
-        Wait until the world contains the change the goal was built on.
-
-        The change is the one the client published, so a client that left is never going
-        to deliver it and waiting out the timeout would only delay the answer.
+        Wait until the world contains a change the offered statechart was built on.
 
         :raises RequiredWorldUpdateNotReceivedError: If that change does not arrive
-            within ``world_update_timeout``.
-        :raises RequiredWorldUpdateNotAppliedError: If an update of the client could not
-            be applied to the world.
-        :raises ClientDisconnectedError: If the client of the goal disconnects while its
-            change is awaited.
+            within :attr:`world_update_timeout`.
+        :raises RequiredWorldUpdateNotAppliedError: If an update of its publisher could
+            not be applied to the world.
         """
-        if required_position is None:
-            return
         deadline = time.monotonic() + self.world_update_timeout
         while True:
             self.world_updates.apply_all()
-            if self.world_updates.has_applied(position=required_position):
+            if self.world_updates.has_caught_up_with(position=required_position):
                 return
             divergence = self.world_updates.divergence_from(
                 publisher=required_position.origin
@@ -304,8 +312,6 @@ class MotionServer:
                     awaited_sequence_number=required_position.sequence_number,
                     raised_from=divergence,
                 )
-            if self.client_watchdog.is_client_gone():
-                raise ClientDisconnectedError(client=self.client_watchdog.client)
             if time.monotonic() >= deadline:
                 raise RequiredWorldUpdateNotReceivedError(
                     current_sequence_number=self.outgoing_world_updates.world_synchronizer.published_sequence_number,
@@ -315,32 +321,24 @@ class MotionServer:
                 )
             self.idle_pacer.sleep()
 
-    def compile_goal(self, *, goal: MotionGoal) -> None:
+    def reading_kwargs(self) -> dict[str, Any]:
         """
-        Turn the goal message into a compiled motion statechart.
+        :return: The keyword arguments a motion statechart is read with: the entities of
+            the world, and, if the context of :attr:`executor` names a framework,
+            reading as that framework, so that the nodes another framework ticks become
+            stand-ins, see :class:`~cramph.node.ReadingFramework`.
         """
-        background_node.get_node().get_logger().info(
-            f"Parsing goal #{self.action_server.goal_id} message."
-        )
         tracker = WorldEntityWithIDKwargsTracker.from_world(world=self.world)
         kwargs = tracker.create_kwargs()
         kwargs["world"] = self.world
-        motion_statechart = goal.parse_motion_statechart(
-            context=self.executor.context, **kwargs
-        )
-        self.debug_expression_publishing.publishes_markers = (
-            goal.debug_output.publishes_expression_markers
-        )
-        self.trajectory_recording.appends_every_tick = (
-            goal.debug_output.plots_trajectory
-        )
-        self.executor.compile(statechart=motion_statechart)
-        self.feedback_publisher.publish_structure()
-        background_node.get_node().get_logger().info("Done parsing goal message.")
+        framework = self.executor.context.framework
+        if framework is not None:
+            kwargs.update(ReadingFramework(reader=framework).create_kwargs())
+        return kwargs
 
     def write_trajectory_plot(self) -> None:
         """
-        Plot the trajectory the goal recorded into :attr:`plot_directory`.
+        Plot the trajectory the run recorded into :attr:`plot_directory`.
 
         A plot that fails is only reported as a warning, because it is debug output and
         does not change what the motion did.
@@ -348,96 +346,24 @@ class MotionServer:
         plotter = self.trajectory_recording.plotter
         if not plotter.has_trajectory_to_plot:
             return
-        goal_id = self.action_server.goal_id
         file_name = self.plot_directory.goal_plot_path(
-            plot_kind=GoalPlotKind.TRAJECTORY, goal_id=goal_id
+            plot_kind=GoalPlotKind.TRAJECTORY, goal_id=self.run_number
         )
         try:
             plotter.plot_trajectory(file_name=file_name)
         except Exception as exception:
             background_node.get_node().get_logger().warning(
-                f"Could not plot the trajectory of goal #{goal_id}: {exception}"
+                f"Could not plot the trajectory of run #{self.run_number}: {exception}"
             )
 
-    def finish_goal(
-        self, *, error: Exception | None, debug_output: DebugOutput
-    ) -> None:
+    def stop_motion(self) -> None:
         """
-        Stop the robot, write the trajectory plot the goal asked for, clean up the
-        motion statechart, publish its final changes and answer the client, even if
-        cleaning up fails, so that a failure here cannot make it wait forever.
+        Stop the robot, clean up the motion statechart and publish its final changes.
         """
-        try:
-            self.client_watchdog.stop_watching()
-            self.control_loop.stop()
-            if debug_output.plots_trajectory:
-                self.write_trajectory_plot()
-            if self.executor.statechart is not None:
-                self.executor.statechart.cleanup_nodes()
-                self.statechart_synchronizer.publish_changes(
-                    tick_count=self.executor.tick_count
-                )
-            self.feedback_publisher.publish()
-        finally:
-            self.action_server.result_message = self.create_result(error=error)
-            self.action_server.send_result()
-
-    def create_result(self, *, error: Exception | None) -> JsonAction.Result:
-        """
-        Mark the goal as canceled, aborted or succeeded and describe its final state.
-
-        A failed goal also reports the error itself, because the ROS action status alone
-        cannot tell a client whether sending the goal again would help. The error is
-        serialized so that the client can rebuild and raise the very same exception, see
-        :meth:`serialize_error`.
-        """
-        match error:
-            case ExecutionCanceledException():
-                self.action_server.set_canceled()
-                background_node.get_node().get_logger().warning(
-                    "Goal canceled by user."
-                )
-            case None:
-                self.action_server.set_succeeded()
-                background_node.get_node().get_logger().info("Goal succeeded.")
-            case _:
-                self.action_server.set_aborted()
-                background_node.get_node().get_logger().error(f"Goal aborted: {error}")
-        states = self.create_states()
-        if error is not None:
-            states["error"] = self.serialize_error(error=error)
-        result = JsonAction.Result()
-        result.result = json.dumps(states)
-        return result
-
-    def serialize_error(self, *, error: Exception) -> dict[str, Any]:
-        """
-        Serialize the error a goal failed with, so that the client can rebuild it.
-
-        An error that cannot be serialized, for instance because it holds expressions of
-        the motion statechart, is reported as :class:`UnserializableGoalError` carrying
-        its message, so that the client is answered either way.
-        """
-        try:
-            return to_json(error)
-        except JSONSerializationError as serialization_error:
-            background_node.get_node().get_logger().error(
-                f"Cannot send {type(error).__name__} to the client: "
-                f"{serialization_error}"
-            )
-            return to_json(
-                UnserializableGoalError(
-                    error_class_name=get_full_class_name(type(error)),
-                    message=str(error),
-                )
-            )
-
-    def create_states(self) -> dict[str, Any]:
-        """
-        Collect the final life cycle and observation state of the motion statechart.
-
-        A goal whose statechart could not be compiled has no states to report.
-        """
+        self.control_loop.stop()
         if self.executor.statechart is None:
-            return {}
-        return self.feedback_publisher.create_states()
+            return
+        self.executor.statechart.cleanup_nodes()
+        self.statechart_synchronizer.publish_changes(
+            tick_count=self.executor.tick_count
+        )

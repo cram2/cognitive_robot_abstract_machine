@@ -232,7 +232,6 @@ class PointCloudClusterExtractor(
            the OBB if necessary.
         """
 
-        plane_model = plane_model
         plane_cloud = cloud.select_by_index(plane_model.inliers)
 
         # This cloud will contain everything that doesn't belong to the plane
@@ -245,20 +244,12 @@ class PointCloudClusterExtractor(
                 actual_type=type(plane_obb),
             )
 
-        # Do we need to fix the Plane OBB orientation?
-        # The normal should point 'up' from the detected plane
-        vec_plane_obb_normal = np.matmul(
-            np.array([0, 0, 1]), plane_obb.R
-        )  # transform normal vector with plane rotation
-        # Dot product between the vector pointing to the plane center from 0,0,0 and the plane obb normal
-        val = np.dot(plane_obb.center, vec_plane_obb_normal)
-        # print(f"Dot product between VP and Plane OBB Normal: {val}")
-        if val > 0:
-            # fix the OBB orientation. It is pointing downwards now
-            # Rotate by 180 deg around X
-            rotation = R.from_euler("x", np.radians(180)).as_matrix()
-            new_obb_rotation = np.matmul(plane_obb.R, rotation)
-            plane_obb.R = new_obb_rotation
+        # The camera is the origin, so the normal of the side it looks at points against
+        # the direction from the camera to the plane.
+        plane_normal = plane_obb.R[:, 2]
+        if np.dot(plane_obb.center, plane_normal) > 0:
+            half_turn = R.from_euler("x", 180, degrees=True).as_matrix()
+            plane_obb.R = plane_obb.R @ half_turn
 
         # ------------------------------------------------
         # Plane OBB should be good now (normal points up)

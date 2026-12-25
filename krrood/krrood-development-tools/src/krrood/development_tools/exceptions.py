@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from krrood.exceptions import DataclassException
+from typing_extensions import Any
 
 
 @dataclass(kw_only=True)
@@ -104,3 +105,57 @@ class UnknownContinuousIntegrationLibraryError(DataclassException, ValueError):
 
     def suggest_correction(self) -> str:
         return f"Name only libraries with tests: {', '.join(self.known_library_names)}."
+
+
+@dataclass(kw_only=True)
+class CheckSettingIsNoListOfTexts(DataclassException, TypeError):
+    """
+    Raised when a setting in ``[tool.krrood.check]`` holds anything but a list of texts,
+    such as a single text.
+    """
+
+    setting: str
+    """
+    The key of the setting.
+    """
+
+    value: Any
+    """
+    What it holds.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"`{self.setting}` in `[tool.krrood.check]` is no list of strings: "
+            f"{self.value!r}."
+        )
+
+    def suggest_correction(self) -> str:
+        return f'Write a list, even for one entry: `{self.setting} = ["..."]`.'
+
+
+@dataclass(kw_only=True)
+class UnknownDisabledRules(DataclassException, ValueError):
+    """
+    Raised when a repository disables rules that do not exist or that no checker
+    enforces.
+    """
+
+    unknown_names: tuple[str, ...]
+    """
+    The names it lists that belong to no checked rule.
+    """
+
+    checked_names: tuple[str, ...]
+    """
+    The names of the rules it can disable.
+    """
+
+    def error_message(self) -> str:
+        return (
+            "`disabled-rules` in `[tool.krrood.check]` names no rule that "
+            f"`krrood check` enforces: {', '.join(self.unknown_names)}."
+        )
+
+    def suggest_correction(self) -> str:
+        return f"Name only checked rules: {', '.join(self.checked_names)}."

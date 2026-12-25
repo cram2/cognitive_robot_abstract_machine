@@ -1,6 +1,9 @@
+from dataclasses import dataclass, field
 from datetime import timedelta
 
 import pytest
+from rclpy import Future
+from rclpy.callback_groups import ReentrantCallbackGroup
 from rcl_interfaces.msg import FloatingPointRange
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile
 from std_msgs.msg import String
@@ -11,6 +14,7 @@ from semantic_digital_twin.adapters.ros import background_node
 from semantic_digital_twin.adapters.ros.exceptions import (
     AmbiguousTopicError,
     NoMessageReceivedError,
+    ServiceNotAnsweredError,
     ServiceUnavailableError,
     TopicNotFoundError,
 )
@@ -136,3 +140,69 @@ def test_calling_a_service_that_nobody_offers_raises(init_background_node) -> No
             request=Trigger.Request(),
             wait_timeout=timedelta(seconds=0.1),
         )
+
+
+@dataclass(kw_only=True)
+class ServiceLosingResponses:
+    """
+    A service whose first responses get lost, as when the server has not yet discovered
+    the client it answers.
+
+    Its callback group has to be reentrant, so the requests it leaves unanswered do not
+    hold back the next.
+    """
+
+    lost_responses: int
+    """
+    How many requests are left unanswered before the service answers.
+    """
+
+    never_done: Future = field(default_factory=Future)
+    """
+    What an unanswered request waits for: it never completes.
+    """
+
+    async def respond(
+        self, request: Trigger.Request, response: Trigger.Response
+    ) -> Trigger.Response:
+        """
+        Leaves the request unanswered while responses are still to be lost.
+        """
+        if self.lost_responses > 0:
+            self.lost_responses -= 1
+            await self.never_done
+        return respond_called(request, response)
+
+
+def call_service_losing_responses(*, lost_responses: int) -> Trigger.Response:
+    """
+    :return: The response to a call of a service that loses its first
+        ``lost_responses`` responses.
+    """
+    node = background_node.get_node()
+    service = node.create_service(
+        Trigger,
+        "service_losing_responses",
+        ServiceLosingResponses(lost_responses=lost_responses).respond,
+        callback_group=ReentrantCallbackGroup(),
+    )
+    response = RosGraph().call_service(
+        service_type=Trigger,
+        service_name="service_losing_responses",
+        request=Trigger.Request(),
+        response_timeout=timedelta(seconds=0.2),
+        attempts=3,
+    )
+    node.destroy_service(service)
+    return response
+
+
+def test_a_lost_response_is_requested_again(init_background_node) -> None:
+    assert call_service_losing_responses(lost_responses=1).message == "called"
+
+
+def test_a_service_that_answers_none_of_the_requests_raises(
+    init_background_node,
+) -> None:
+    with pytest.raises(ServiceNotAnsweredError):
+        call_service_losing_responses(lost_responses=3)

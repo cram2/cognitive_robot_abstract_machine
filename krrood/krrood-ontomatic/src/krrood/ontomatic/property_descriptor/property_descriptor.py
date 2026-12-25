@@ -22,8 +22,8 @@ from krrood.ontomatic.exceptions import UnMonitoredContainerTypeForDescriptor
 from krrood.class_diagrams.class_diagram import (
     WrappedClass,
     Association,
-    AssociationThroughRoleTaker,
 )
+from krrood.patterns.role import AssociationThroughRoleTaker
 from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.entity_query_language.predicate import Symbol
 from krrood.symbol_graph.symbol_graph import (

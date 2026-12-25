@@ -87,13 +87,14 @@ class ComputationSetting(ArrayStorage):
     @classmethod
     def host(cls) -> Self:
         """
-        :return: The setting of methods that learn on the host with numpy alone.
+        :return: The setting of methods that learn on the host with numpy alone, with
+            block edges.
         """
         return cls(
             array_library=ArrayLibrary.NUMPY,
             device=Device.CENTRAL_PROCESSOR,
             floating_point_type=FloatingPointType.FLOAT64,
-            edge_representation=EdgeRepresentation.SPARSE,
+            edge_representation=EdgeRepresentation.BLOCK,
         )
 
     @classmethod
@@ -106,13 +107,14 @@ class ComputationSetting(ArrayStorage):
         """
         :param array_libraries: The array libraries of the grid.
         :param devices: The devices of the grid.
-        :return: Every setting of these libraries and devices, the reference first.
+        :return: Every setting of these libraries and devices with block edges, which
+            keep the blocks of a folded circuit, the reference first.
         """
         settings = a(cls)(
             array_library=variable_from(array_libraries),
             device=variable_from(devices),
             floating_point_type=variable_from(tuple(FloatingPointType)),
-            edge_representation=variable_from(tuple(EdgeRepresentation)),
+            edge_representation=EdgeRepresentation.BLOCK,
         )
         return sorted(
             settings.evaluate(backend=EntityQueryLanguageGenerativeBackend()),

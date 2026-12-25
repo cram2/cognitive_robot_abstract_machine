@@ -32,7 +32,7 @@ def test_the_associations_of_a_reached_object_are_stored_when_asked_for(
     assert (
         stored.name_length == AnimalSummary.from_instance(instance=animal).name_length
     )
-    assert stored.summarized.name == animal.name
+    assert stored.associated_object.name == animal.name
 
 
 def test_no_associations_are_stored_unless_asked_for(session, database):

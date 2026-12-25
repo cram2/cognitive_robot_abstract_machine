@@ -49,6 +49,14 @@ class UnstatedFieldGeneration(ABC):
             return ...
         return Match(_factory_=unstated_field.dataclass_type)()
 
+    def chooses_instance(self, *, pattern: Match) -> bool:
+        """
+        :param pattern: A pattern nested in another one.
+        :return: Whether the instance of the pattern is chosen among the instances it
+            ranges over, rather than built from generated fields.
+        """
+        return False
+
     def generates(
         self, *, unstated_field: FactoryParameter, treatment: UnstatedFieldTreatment
     ) -> bool:

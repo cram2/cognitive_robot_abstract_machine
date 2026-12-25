@@ -1,3 +1,8 @@
+"""
+One tick of a statechart compiled into a function that brings every node the copy ticks
+to the state it reaches, see :class:`CompiledTick`.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -144,27 +149,11 @@ class LifeCycleChange:
 @dataclass(kw_only=True)
 class CompiledTick:
     """
-    Brings every node of a statechart to the state it reaches in one tick.
+    Brings every node a copy of a statechart ticks to the state it reaches in one tick,
+    running compiled passes over every node until no state changes, see
+    :meth:`_create_pass`.
 
-    One compiled pass updates every node at once, reading the states the previous pass
-    left. Passes repeat until no state changes, so how deeply nodes are nested does not
-    change when they react to each other. Within a pass:
-
-    1. A node observes if it was running when the tick started and is still
-       running or paused. Its observation expression reads the states of the previous
-       pass. A node that was paused when the tick started and is still running
-       or paused keeps its observation. A node that stopped running during this tick keeps
-       the observation it stopped on until the next one. Every other node
-       observes Unknown.
-    2. A node that has neither ended nor started the tick ended takes over its
-       observation as its last observation.
-    3. Every node takes its next life cycle transition, reading the observations of this
-       pass and the life cycle state its parent reaches in this pass. A node takes at
-       most one transition triggered by its own conditions per tick;
-       transitions its parent forces on it always happen.
-
-    .. note:: Life cycle callbacks run afterwards, once per change and in the order the
-        changes happened, so no Python code runs between passes.
+    .. note:: Life cycle callbacks run afterwards, once per change and in order.
     """
 
     statechart: Statechart
@@ -182,6 +171,12 @@ class CompiledTick:
     _nodes: list[StatechartNode] = field(init=False)
     """
     Every node of :attr:`statechart`, in node order.
+    """
+
+    _ticked_nodes: list[bool] = field(init=False)
+    """
+    Whether the framework of the context of :attr:`statechart` ticks each node of
+    :attr:`_nodes`, rather than taking its states over from another copy.
     """
 
     _life_cycle_at_cycle_start: PassInput = field(init=False)
@@ -237,6 +232,10 @@ class CompiledTick:
         context of :attr:`statechart`.
         """
         self._nodes = self.statechart.nodes
+        self._ticked_nodes = [
+            node.is_ticked_by(framework=self.statechart.context.framework)
+            for node in self._nodes
+        ]
         deepest_nesting = max(node.depth for node in self._nodes)
         self._pass_budget = (
             self.statechart.pass_limit
@@ -308,6 +307,11 @@ class CompiledTick:
 
     def _create_pass(self) -> sm.Vector:
         """
+        A pass computes the observations, then the last observations, then the life
+        cycle transitions reading both, see :meth:`_create_observation`,
+        :meth:`_create_last_observation` and :meth:`_create_next_life_cycles`. A node
+        another framework ticks keeps the states last taken over from its copy.
+
         :return: The observation, last observation, life cycle state and whether an own
             transition was taken of every node after one pass, concatenated in that
             order.
@@ -317,17 +321,8 @@ class CompiledTick:
             for index, node in enumerate(self._nodes)
         ]
         last_observations = [
-            sm.if_else(
-                condition=sm.logic_or(
-                    node.life_cycle_predicate_expression(
-                        predicate=LifeCyclePredicate.IS_TERMINATED
-                    ),
-                    LifeCyclePredicate.IS_TERMINATED.expression(
-                        life_cycle=self._life_cycle_at_cycle_start.variables[index]
-                    ),
-                ),
-                if_result=node.last_observation,
-                else_result=observations[index],
+            self._create_last_observation(
+                node=node, index=index, observation=observations[index]
             )
             for index, node in enumerate(self._nodes)
         ]
@@ -353,10 +348,17 @@ class CompiledTick:
 
     def _create_observation(self, *, node: StatechartNode, index: int) -> sm.Scalar:
         """
+        A node running since the tick started evaluates its observation against the
+        states of the previous pass; one paused since then keeps it; one that stopped
+        this tick keeps what it stopped on; every other node observes Unknown.
+
         :param node: The node to build the observation for.
         :param index: The index of `node`.
-        :return: What `node` observes after a pass.
+        :return: What `node` observes after a pass; a node another framework ticks keeps
+            its observation.
         """
+        if not self._ticked_nodes[index]:
+            return node.observation_variable
         observed = sm.if_else(
             condition=self._has_tick_observation.variables[index],
             if_result=self._tick_observation.variables[index],
@@ -394,25 +396,53 @@ class CompiledTick:
             else_result=sm.Scalar.const_trinary_unknown(),
         )
 
+    def _create_last_observation(
+        self, *, node: StatechartNode, index: int, observation: sm.Scalar
+    ) -> sm.Scalar:
+        """
+        :param node: The node to build the last observation for.
+        :param index: The index of `node`.
+        :param observation: What `node` observes after the pass.
+        :return: The last observation of `node` after a pass, which takes over
+            `observation` unless `node` ended or had ended when the tick started; a node
+            another framework ticks keeps its last observation.
+        """
+        if not self._ticked_nodes[index]:
+            return node.last_observation
+        return sm.if_else(
+            condition=sm.logic_or(
+                node.life_cycle_predicate_expression(
+                    predicate=LifeCyclePredicate.IS_TERMINATED
+                ),
+                LifeCyclePredicate.IS_TERMINATED.expression(
+                    life_cycle=self._life_cycle_at_cycle_start.variables[index]
+                ),
+            ),
+            if_result=node.last_observation,
+            else_result=observation,
+        )
+
     def _create_next_life_cycles(
         self,
     ) -> tuple[list[sm.Scalar], list[sm.Scalar]]:
         """
         Builds the life cycle state every node reaches in a pass, reading the state its
-        parent reaches in the same pass, so a node never starts under a parent that stops
-        running in that pass.
-
-        Nodes are visited parents first but stored by node index, so an entry is
-        ``None`` only until its node is visited; none is left once every node is.
+        parent reaches in the same pass. A node takes at most one transition its own
+        conditions trigger per tick; transitions its parent forces on it always happen.
+        Nodes are visited parents first, so an entry is ``None`` only until visited.
 
         :return: The life cycle state of every node, and the one its parent alone
             forces it into, see
             :meth:`~cramph.node.StatechartNode.create_life_cycle_forced_by_parent`, both
-            in node order.
+            in node order; a node another framework ticks keeps its state in both.
         """
         next_life_cycles: list[sm.Scalar | None] = [None] * len(self._nodes)
         forced_life_cycles: list[sm.Scalar | None] = [None] * len(self._nodes)
         for node in sorted(self._nodes, key=lambda node: node.depth):
+            if not self._ticked_nodes[node.index]:
+                next_life_cycles[node.index] = node.life_cycle_variable
+                forced_life_cycles[node.index] = node.life_cycle_variable
+                continue
             life_cycles = sm.Vector(
                 [
                     self._create_next_life_cycle(
@@ -614,14 +644,16 @@ class CompiledTick:
     def _collect_tick_observations(self) -> None:
         """
         Calls :meth:`~cramph.node.StatechartNode.on_tick`
-        once for every node running at the start of the tick and keeps what it
-        returned for the passes.
+        once for every node this copy ticks that runs at the start of the tick, and keeps
+        what it returned for the passes.
         """
         self._has_tick_observation.data.fill(0)
         running_indices = np.flatnonzero(
             self._life_cycle_at_cycle_start.data == float(LifeCycleValue.RUNNING)
         )
         for index in running_indices:
+            if not self._ticked_nodes[index]:
+                continue
             tick_observation = self._nodes[index].on_tick()
             if tick_observation is None:
                 continue

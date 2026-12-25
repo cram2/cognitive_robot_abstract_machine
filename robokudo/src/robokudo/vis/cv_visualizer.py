@@ -191,7 +191,7 @@ class CVVisualizer(Visualizer, Visualizer.Observer):
         """
         # Place a system call to get the title of the window that is currently focussed.
         get_imshow_title = subprocess.run(
-            tick_rate="xprop -id $(xprop -root _NET_ACTIVE_WINDOW | cut -d ' ' -f 5) WM_NAME | awk -F '\"' '{print $2}'",
+            args="xprop -id $(xprop -root _NET_ACTIVE_WINDOW | cut -d ' ' -f 5) WM_NAME | awk -F '\"' '{print $2}'",
             capture_output=True,
             shell=True,
         )

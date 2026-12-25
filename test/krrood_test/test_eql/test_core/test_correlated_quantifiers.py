@@ -102,14 +102,17 @@ def university() -> University:
     databases = QuantifiedCourse(name="Databases", taught_by={codd})
     students = [
         Student(
-            role_taker=Academic(name="Alice"),
+            associated_object=Academic(name="Alice"),
             takes_course={logic, artificial_intelligence},
         ),
         Student(
-            role_taker=Academic(name="Bob"), takes_course={artificial_intelligence}
+            associated_object=Academic(name="Bob"),
+            takes_course={artificial_intelligence},
         ),
-        Student(role_taker=Academic(name="Carol"), takes_course={logic, databases}),
-        Student(role_taker=Academic(name="Dave"), takes_course=set()),
+        Student(
+            associated_object=Academic(name="Carol"), takes_course={logic, databases}
+        ),
+        Student(associated_object=Academic(name="Dave"), takes_course=set()),
     ]
     return University(
         turing=turing,

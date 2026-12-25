@@ -35,7 +35,7 @@ class StructureChangeRecorder(ABC):
         self, *, node: CompositeNodeChoosingItsChild
     ) -> None:
         """
-        Records that `node` chose a child.
+        Records that `node` chose a child, or ran out of them.
         """
 
     @abstractmethod

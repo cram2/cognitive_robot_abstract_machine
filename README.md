@@ -131,16 +131,6 @@ pytest test/<package>_test
 
 e.g. `pytest test/coraplex_test`
 
-## Developer / Agent Tooling
-
-`.claude/` holds configuration for AI coding agents (Claude Code) working in
-this repository.
-
-- **[`.claude/skills/local-code-review/`](.claude/skills/local-code-review/SKILL.md)** -
-  reviews the current branch against upstream `main` for bugs and
-  `AGENTS.md` adherence, then hands back an approval-gated plan to fix every
-  finding (including adding missing tests) before you push.
-
 ## Contribution
 
 Before committing any changes, please navigate into the project root and install pre-commit hooks:

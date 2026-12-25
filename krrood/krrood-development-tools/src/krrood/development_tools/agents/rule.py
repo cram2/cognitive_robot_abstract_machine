@@ -14,6 +14,7 @@ from typing_extensions import Any, Callable
 
 from krrood.development_tools.agents.checker import CodeRuleChecker
 from krrood.patterns.classproperty import classproperty
+from krrood.utils import get_class_and_attribute_name
 
 # %% code named by rules
 
@@ -146,6 +147,16 @@ class Section(AgentRule, ClassNamedDeclaration, Enum):
     def name_suffix(cls) -> str:
         return "Rules"
 
+    @property
+    def qualified_name(self) -> str:
+        """
+        The rule's name after that of its section, such as
+        ``DocumentationRules.SHORT_PROSE``.
+        """
+        return get_class_and_attribute_name(
+            class_name=type(self).__qualname__, attribute_name=self.name
+        )
+
     @classproperty
     def parent(cls) -> type[Section] | None:
         """
@@ -177,15 +188,34 @@ class Section(AgentRule, ClassNamedDeclaration, Enum):
         ]
 
     @classproperty
-    def checkers(cls) -> tuple[CodeRuleChecker, ...]:
+    def checked_rules(cls) -> tuple[Section, ...]:
         """
-        The checker of every rule in this section and the sections nested under it.
+        Every rule in this section and the sections nested under it that has a checker.
         """
         return tuple(
-            rule.checker
+            rule
             for section in cls.descendants
             for rule in section
             if rule.checker is not None
+        )
+
+    @classmethod
+    def enabled_rules(cls, *, disabled_rules: tuple[Section, ...]) -> list[Section]:
+        """
+        :param disabled_rules: The rules a repository does not follow.
+        :return: The other rules of this section, without those of nested sections.
+        """
+        return [rule for rule in cls if rule not in disabled_rules]
+
+    @classmethod
+    def has_enabled_rules(cls, *, disabled_rules: tuple[Section, ...]) -> bool:
+        """
+        :param disabled_rules: The rules a repository does not follow.
+        :return: Whether this section or one nested under it has any other rule.
+        """
+        return any(
+            section.enabled_rules(disabled_rules=disabled_rules)
+            for section in cls.descendants
         )
 
     @classproperty
