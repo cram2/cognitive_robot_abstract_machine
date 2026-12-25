@@ -28,6 +28,7 @@ from krrood.probabilistic_models.distributions.distributions import (
     SymbolicDistribution,
 )
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
+from krrood.probabilistic_models.learning.exceptions import UnknownValuesError
 from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedStructureVariableError,
 )
@@ -144,6 +145,23 @@ def tree(mixed_data) -> JointProbabilityTree:
     """
     return JointProbabilityTree(
         annotated_variables=infer_variables_from_dataframe(mixed_data)
+    )
+
+
+def test_unknown_values_are_refused(tree, mixed_data):
+    mixed_data.loc[:49, "real"] = np.nan
+    with pytest.raises(UnknownValuesError) as refusal:
+        tree.fit(data=mixed_data)
+    assert [variable.name for variable in refusal.value.variables] == ["real"]
+
+
+def test_none_is_learned_as_a_state_of_a_symbolic_variable():
+    data = pd.DataFrame({"symbol": ["a", None] * 50}, dtype=object)
+    circuit = JointProbabilityTree().fit(data=data)
+    [symbol] = circuit.variables
+    assert set(symbol.domain.all_elements) == {"a", None}
+    np.testing.assert_allclose(
+        circuit.likelihood(events=np.array([[0.0], [1.0]])), [0.5, 0.5]
     )
 
 

@@ -25,7 +25,10 @@ from krrood.probabilistic_models.learning.parameters.expectation_maximization.ex
     StartingCircuitVariablesMismatchError,
     UnsupportedLeafDistributionError,
 )
-from krrood.probabilistic_models.learning.learning_method import LearningMethod
+from krrood.probabilistic_models.learning.learning_method import (
+    LearningMethod,
+    LearnsFromKnownValues,
+)
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     MiniBatchTraining,
 )
@@ -149,7 +152,7 @@ class MaximizationRegularization:
 
 # %% expectation maximization
 @dataclass(kw_only=True)
-class ExpectationMaximization:
+class ExpectationMaximization(LearnsFromKnownValues):
     """
     Expectation maximization for the parameters of some units of an existing circuit.
 
@@ -182,10 +185,12 @@ class ExpectationMaximization:
         :param iterations: Number of expectation maximization iterations.
         :return: The average log-likelihood of the rows under the circuit before every
             iteration; empty if there are no rows.
+        :raises UnknownValuesError: If the value of a variable is unknown in a row.
         """
         data = np.asarray(data)
         if len(data) == 0:
             return []
+        self.check_for_unknown_values(data=data, variables=circuit.variables)
         history = []
         for _ in range(iterations):
             expectation = self._expectation_step(circuit=circuit, data=data)

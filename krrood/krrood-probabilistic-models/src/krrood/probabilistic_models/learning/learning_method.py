@@ -10,8 +10,10 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import pandas as pd
+from krrood.random_events.variable import Variable
 from typing_extensions import Iterable, Sequence
 
+from krrood.probabilistic_models.learning.exceptions import UnknownValuesError
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     AnnotatedVariable,
     infer_variables_from_dataframe,
@@ -26,9 +28,37 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
     ProbabilisticCircuit,
     SumUnit,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    SampleArray,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
+
+
+@dataclass(kw_only=True)
+class LearnsFromKnownValues:
+    """
+    A learner that needs the value of every variable in every row.
+    """
+
+    def check_for_unknown_values(
+        self, *, data: SampleArray, variables: Iterable[Variable]
+    ) -> None:
+        """
+        :param data: The rows to learn from, one column per variable.
+        :param variables: The variables, in the order of the columns.
+        :raises UnknownValuesError: If the value of a variable is unknown in a row.
+        """
+        unknown_variables = [
+            variable
+            for variable, is_unknown in zip(
+                variables, pd.isna(data).any(axis=0), strict=True
+            )
+            if is_unknown
+        ]
+        if unknown_variables:
+            raise UnknownValuesError(variables=unknown_variables)
 
 
 @dataclass(kw_only=True)
@@ -56,17 +86,13 @@ class LearningMethod(ABC):
 
 
 @dataclass(kw_only=True)
-class StratifiedLearning(LearningMethod):
+class StratifiedLearning(LearnsFromKnownValues, LearningMethod):
     """
-    Fits one circuit per distinct joint value of some variables with another learning
-    method, and combines them under a sum weighted by each value's relative frequency.
+    Fits one circuit per distinct joint value of some variables, whose values must be
+    known, and mixes them by the relative frequency of each value.
 
-    Every row of one partition shares the same value of those variables, so within its
-    circuit their distribution is a single point by construction, however the wrapped
-    method splits on the remaining variables: the fitted circuit is
-    support-deterministic over them, the precondition a causal query on them needs. A
-    single unconstrained fit could instead spread rows sharing a value across sibling
-    leaves.
+    The fitted circuit is support-deterministic over those variables, the precondition a
+    causal query on them needs.
     """
 
     variables: Sequence[str]
@@ -88,6 +114,16 @@ class StratifiedLearning(LearningMethod):
     ) -> ProbabilisticCircuit:
         if variables is None:
             variables = infer_variables_from_dataframe(data)
+        variables = list(variables)
+        partitioning_variables = [
+            annotated.variable
+            for annotated in variables
+            if annotated.variable.name in self.variables
+        ]
+        self.check_for_unknown_values(
+            data=data[[variable.name for variable in partitioning_variables]],
+            variables=partitioning_variables,
+        )
         result = ProbabilisticCircuit()
         root = SumUnit(probabilistic_circuit=result)
         total_row_count = len(data)

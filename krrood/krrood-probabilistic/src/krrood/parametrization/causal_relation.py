@@ -245,6 +245,37 @@ class PartClassCountEndpoint(AggregationStatisticEndpoint):
 
 
 @dataclass(kw_only=True, frozen=True)
+class SuccessionCountEndpoint(AggregationStatisticEndpoint):
+    """
+    How often a part of one concrete class directly follows a part of another in an
+    ordered collection relation, which the circuit models without the class declaring
+    it.
+    """
+
+    relation: CollectionAssociation
+    """
+    The relation holding the parts.
+    """
+
+    predecessor_class: type
+    """
+    The concrete class of the earlier part.
+    """
+
+    successor_class: type
+    """
+    The concrete class of the part directly after it.
+    """
+
+    @property
+    def statistic_name(self) -> str:
+        return self.relation.transition_count_name(
+            predecessor_class=self.predecessor_class,
+            successor_class=self.successor_class,
+        )
+
+
+@dataclass(kw_only=True, frozen=True)
 class PropertyEndpoint(FieldChainEndpoint):
     """
     A value a property computes rather than stores: of the class itself, or of the
