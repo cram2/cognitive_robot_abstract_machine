@@ -13,6 +13,9 @@ import pytest
 
 from ...pytest_environment import runs_in_continuous_integration
 
+from semantic_digital_twin.adapters.exceptions import (
+    DegreeOfFreedomWithoutPositionServoError,
+)
 from semantic_digital_twin.adapters.multi_sim import (
     MujocoActuator,
     MujocoBuilder,
@@ -337,6 +340,58 @@ def test_a_servoed_joint_stops_where_its_commands_stop():
         simulation.stop_simulation()
 
     assert world.state[degree_of_freedom.id].position == pytest.approx(target, abs=0.01)
+
+
+# %% a servoed joint commanded to an absolute set point
+
+
+@pytest.mark.skipif(
+    not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
+)
+def test_a_servo_commanded_to_a_set_point_takes_it_as_it_is_while_the_world_shows_the_joint():
+    """
+    Commanding a servo directly hands it the set point itself, however far the joint has
+    trailed behind the previous one, and leaves the world showing where the physics has
+    the joint.
+    """
+    pendulum = _servoed_pendulum_world()
+    world = pendulum.world
+    degree_of_freedom = pendulum.hinge.raw_dof
+    first_set_point = 0.3
+    second_set_point = 0.5
+
+    simulation = MujocoSim(world=world, headless=True)
+    simulation.start_stepped_simulation()
+    try:
+        simulation.synchronizer.command_position_servos(
+            set_points={degree_of_freedom: first_set_point}
+        )
+        simulation.step_simulation(duration=timedelta(milliseconds=20))
+        shown_while_moving = world.state[degree_of_freedom.id].position
+        simulation.synchronizer.command_position_servos(
+            set_points={degree_of_freedom: second_set_point}
+        )
+        simulation.step_simulation(duration=timedelta(seconds=2))
+        settled = simulation.simulator.get_joint_value(joint_name="hinge").result
+    finally:
+        simulation.stop_simulation()
+
+    assert 0.0 < shown_while_moving < first_set_point
+    assert settled == pytest.approx(second_set_point, abs=0.02)
+    assert world.state[degree_of_freedom.id].position == settled
+
+
+@pytest.mark.skipif(
+    not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
+)
+def test_commanding_a_degree_of_freedom_without_a_position_servo_is_refused():
+    pendulum = _pendulum_world()
+    simulation = MujocoSim(world=pendulum.world, headless=True)
+
+    with pytest.raises(DegreeOfFreedomWithoutPositionServoError):
+        simulation.synchronizer.command_position_servos(
+            set_points={pendulum.hinge.raw_dof: 0.5}
+        )
 
 
 # %% a servoed joint blocked by an obstacle

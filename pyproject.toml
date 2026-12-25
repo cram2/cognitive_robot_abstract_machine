@@ -48,6 +48,10 @@ dev = [
     "krrood-probabilistic-models[gui]>=26.12.1",
 ]
 
+superdex = [
+    "semantic_digital_twin[superdex]>=26.11.0",
+]
+
 ros = [
     "catkin_pkg",
     "empy==3.3.4",  # ROS 2 needs empy 3.x; empy 4 breaks rosidl (module name: em)
@@ -91,8 +95,11 @@ cache-keys = [
 override-dependencies = [
     { package = { name = "treon" }, dependencies = ["docopt-ng"] },
 ]
+# superdex-physics 1.0.x pins rerun-sdk==0.33.0, which semantic_digital_twin's
+# rerun-sdk>=0.35 rules out; the rod simulation runs with the newer rerun
 exclude-dependencies = [
     { package = { name = "treon" }, dependencies = ["docopt"] },
+    { package = { name = "superdex-physics" }, dependencies = ["rerun-sdk"] },
     "pathlib",
 ]
 

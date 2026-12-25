@@ -7,14 +7,15 @@ from __future__ import annotations
 
 # %% Imports
 import os
+from abc import ABC
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from importlib.resources import files
 from pathlib import Path
-from typing_extensions import Self
 
 from krrood.patterns.classproperty import classproperty
+from typing_extensions import Self
 
 from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidCollisionBetweenGroups,
@@ -22,12 +23,12 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     AvoidSelfCollisions,
 )
 from semantic_digital_twin.adapters.srdf import CollisionSRDF
+from semantic_digital_twin.datastructures.camera_model import FieldOfViewCameraModel
 from semantic_digital_twin.datastructures.definitions import (
-    JointName,
     GripperState,
+    JointName,
     StaticJointState,
 )
-from semantic_digital_twin.datastructures.camera_model import FieldOfViewCameraModel
 from semantic_digital_twin.datastructures.field_of_view import FieldOfView
 from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -39,6 +40,7 @@ from semantic_digital_twin.robots.griplink_gripper import (
 from semantic_digital_twin.robots.robot_part_mixins import (
     HasLeftRightArm,
     HasTwoFingers,
+    TGenericEndEffector,
 )
 from semantic_digital_twin.robots.robot_parts import (
     AbstractRobot,
@@ -46,6 +48,11 @@ from semantic_digital_twin.robots.robot_parts import (
     EndEffector,
     Finger,
     RobotCamera,
+    ServoedRobotPart,
+)
+from semantic_digital_twin.world_description.connection_properties import (
+    JointDrive,
+    ServoGains,
 )
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
@@ -205,13 +212,104 @@ class DAiSyRightGripperRightFinger(Finger):
         )
 
 
+# %% what drives DAiSy's joints in a physical simulation
+
+
+@dataclass(eq=False, kw_only=True)
+class DAiSyGripper(GriplinkGripper, ServoedRobotPart, ABC):
+    """
+    A WEISS WPG 300-120 gripper of DAiSy, whose fingers are driven by a position servo
+    in a physical simulation.
+    """
+
+    @property
+    def approach_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.Z(reference_frame=self.tool_frame)
+
+    @property
+    def closing_axis(self) -> Vector3Dimensional:
+        return Vector3Dimensional.X(reference_frame=self.tool_frame)
+
+    @property
+    def drive_of_each_joint(self) -> dict[str, JointDrive]:
+        """
+        Every finger joint, driven alike.
+        """
+        # No tuned reference model of this gripper exists; these are the gains of the
+        # parallel jaw in robosimstudio's DAiSy cable demo.
+        finger_drive = JointDrive(
+            gains=ServoGains(stiffness=2000.0, damping=40.0, torque_limit=100.0),
+            armature=0.01,
+            joint_damping=5.0,
+        )
+        return {
+            connection.name.name: finger_drive for connection in self.active_connections
+        }
+
+    @classproperty
+    def holds_its_own_weight(cls) -> bool:
+        """
+        Unlike :attr:`ServoedRobotPart.holds_its_own_weight`, a physical simulation
+        carries the weight of the gripper's bodies.
+        """
+        return True
+
+
+@dataclass(eq=False, kw_only=True)
+class DAiSyArm(Arm[TGenericEndEffector], ServoedRobotPart, ABC):
+    """
+    A UR5 arm of DAiSy, servoed in a physical simulation like MuJoCo Menagerie's
+    ``universal_robots_ur5e``, whose link lengths match the UR5's.
+    """
+
+    @property
+    def drive_of_each_joint(self) -> dict[str, JointDrive]:
+        """
+        Menagerie's ``size3`` actuators for the shoulder and elbow joints, its ``size1``
+        actuators for the wrist joints.
+        """
+        large = JointDrive(
+            gains=ServoGains(stiffness=2000.0, damping=400.0, torque_limit=150.0),
+            armature=0.1,
+        )
+        small = JointDrive(
+            gains=ServoGains(stiffness=500.0, damping=100.0, torque_limit=28.0),
+            armature=0.1,
+        )
+        drive_by_unprefixed_name = {
+            "shoulder_pan_joint": large,
+            "shoulder_lift_joint": large,
+            "elbow_joint": large,
+            "wrist_1_joint": small,
+            "wrist_2_joint": small,
+            "wrist_3_joint": small,
+        }
+        return {
+            connection.name.name: drive_by_unprefixed_name[
+                connection.name.name.removeprefix("left_").removeprefix("right_")
+            ]
+            for connection in self.active_connections
+        }
+
+    @classproperty
+    def holds_its_own_weight(cls) -> bool:
+        """
+        Unlike :attr:`ServoedRobotPart.holds_its_own_weight`, a physical simulation
+        carries the weight of the arm's bodies.
+        """
+        return True
+
+
+# %% grippers and arms
+
+
 @dataclass(eq=False, kw_only=True)
 class DAiSyLeftGripper(
-    GriplinkGripper,
+    DAiSyGripper,
     HasTwoFingers[DAiSyLeftGripperLeftFinger, DAiSyLeftGripperRightFinger],
 ):
     """
-    The left gripper of the DAiSy, commanded through Griplink.
+    The gripper at the end of DAiSy's left arm.
     """
 
     @classproperty
@@ -262,14 +360,6 @@ class DAiSyLeftGripper(
         )
         return [gripper_open, gripper_close]
 
-    @property
-    def approach_axis(self) -> Vector3Dimensional:
-        return Vector3Dimensional.Z(reference_frame=self.tool_frame)
-
-    @property
-    def closing_axis(self) -> Vector3Dimensional:
-        return Vector3Dimensional.X(reference_frame=self.tool_frame)
-
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
         cls, *, robot_root: KinematicStructureEntity
@@ -286,11 +376,11 @@ class DAiSyLeftGripper(
 
 @dataclass(eq=False, kw_only=True)
 class DAiSyRightGripper(
-    GriplinkGripper,
+    DAiSyGripper,
     HasTwoFingers[DAiSyRightGripperLeftFinger, DAiSyRightGripperRightFinger],
 ):
     """
-    The right gripper of the DAiSy, commanded through Griplink.
+    The gripper at the end of DAiSy's right arm.
     """
 
     @classproperty
@@ -342,14 +432,6 @@ class DAiSyRightGripper(
 
         return [gripper_open, gripper_close]
 
-    @property
-    def approach_axis(self) -> Vector3Dimensional:
-        return Vector3Dimensional.Z(reference_frame=self.tool_frame)
-
-    @property
-    def closing_axis(self) -> Vector3Dimensional:
-        return Vector3Dimensional.X(reference_frame=self.tool_frame)
-
     @classmethod
     def setup_default_configuration_in_world_below_robot_root(
         cls, *, robot_root: KinematicStructureEntity
@@ -365,9 +447,9 @@ class DAiSyRightGripper(
 
 
 @dataclass(eq=False, kw_only=True)
-class DAiSyLeftArm(Arm[DAiSyLeftGripper]):
+class DAiSyLeftArm(DAiSyArm[DAiSyLeftGripper]):
     """
-    The left arm of the DAiSy, ending in its left gripper.
+    DAiSy's left UR5 arm.
     """
 
     def setup_hardware_interfaces(self) -> None:
@@ -409,9 +491,9 @@ class DAiSyLeftArm(Arm[DAiSyLeftGripper]):
 
 
 @dataclass(eq=False, kw_only=True)
-class DAiSyRightArm(Arm[DAiSyRightGripper]):
+class DAiSyRightArm(DAiSyArm[DAiSyRightGripper]):
     """
-    The right arm of the DAiSy, ending in its right gripper.
+    DAiSy's right UR5 arm.
     """
 
     def setup_hardware_interfaces(self) -> None:
