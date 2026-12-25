@@ -86,7 +86,7 @@ class LearningMethod(ABC):
 
 
 @dataclass(kw_only=True)
-class StratifiedLearning(LearningMethod):
+class StratifiedLearning(LearnsFromKnownValues, LearningMethod):
     """
     Fits one circuit per distinct joint value of some variables with another learning
     method, and combines them under a sum weighted by each value's relative frequency.
@@ -96,7 +96,8 @@ class StratifiedLearning(LearningMethod):
     method splits on the remaining variables: the fitted circuit is
     support-deterministic over them, the precondition a causal query on them needs. A
     single unconstrained fit could instead spread rows sharing a value across sibling
-    leaves.
+    leaves. Only the variables the rows are partitioned by need known values here; the
+    wrapped method decides about the others.
     """
 
     variables: Sequence[str]
@@ -118,6 +119,16 @@ class StratifiedLearning(LearningMethod):
     ) -> ProbabilisticCircuit:
         if variables is None:
             variables = infer_variables_from_dataframe(data)
+        variables = list(variables)
+        partitioning_variables = [
+            annotated.variable
+            for annotated in variables
+            if annotated.variable.name in self.variables
+        ]
+        self.check_for_unknown_values(
+            data=data[[variable.name for variable in partitioning_variables]],
+            variables=partitioning_variables,
+        )
         result = ProbabilisticCircuit()
         root = SumUnit(probabilistic_circuit=result)
         total_row_count = len(data)

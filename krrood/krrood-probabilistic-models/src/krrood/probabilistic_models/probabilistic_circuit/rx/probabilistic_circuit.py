@@ -1870,6 +1870,9 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         result = copy.deepcopy(self)
         return result.log_conditional_in_place(point=point)
 
+    def marginal_log_likelihood(self, *, point: PartialPointType) -> float:
+        return self._marginal_log_likelihoods_of_units(point=point)[self.root.index]
+
     def _marginal_log_likelihoods_of_units(
         self, *, point: PartialPointType
     ) -> dict[int, float]:
@@ -1941,8 +1944,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         }
         if not point:
             return True
-        log_likelihoods = self._marginal_log_likelihoods_of_units(point=point)
-        if log_likelihoods[self.root.index] == -np.inf:
+        if self.marginal_log_likelihood(point=point) == -np.inf:
             return False
         self.log_conditional_in_place(point=point, preserve_structure=True)
         return True

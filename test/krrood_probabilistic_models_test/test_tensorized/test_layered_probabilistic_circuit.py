@@ -1009,6 +1009,26 @@ def test_conditioning_on_no_value_leaves_the_circuit_as_it_is(overlapping_mixtur
     assert layered.root is root
 
 
+@pytest.mark.parametrize("point_value", [0.5, 1.5, 3.5])
+def test_marginal_log_likelihood_is_the_likelihood_conditioning_reports(
+    overlapping_mixture, x, point_value
+):
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=overlapping_mixture
+    )
+    point = {x: point_value}
+    assert layered.marginal_log_likelihood(point=point) == pytest.approx(
+        layered.log_conditional(point=point).log_likelihood
+    )
+
+
+def test_marginal_log_likelihood_of_no_value_is_zero(overlapping_mixture):
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(
+        data=overlapping_mixture
+    )
+    assert layered.marginal_log_likelihood(point={}) == pytest.approx(0.0)
+
+
 def test_the_conditional_density_integrates_to_one(uniform_circuit, x):
     grid = np.linspace(-1, 5, 60001)
     conditional = (
