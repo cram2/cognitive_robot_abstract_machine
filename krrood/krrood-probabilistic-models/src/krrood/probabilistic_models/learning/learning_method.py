@@ -88,16 +88,11 @@ class LearningMethod(ABC):
 @dataclass(kw_only=True)
 class StratifiedLearning(LearnsFromKnownValues, LearningMethod):
     """
-    Fits one circuit per distinct joint value of some variables with another learning
-    method, and combines them under a sum weighted by each value's relative frequency.
+    Fits one circuit per distinct joint value of some variables, whose values must be
+    known, and mixes them by the relative frequency of each value.
 
-    Every row of one partition shares the same value of those variables, so within its
-    circuit their distribution is a single point by construction, however the wrapped
-    method splits on the remaining variables: the fitted circuit is
-    support-deterministic over them, the precondition a causal query on them needs. A
-    single unconstrained fit could instead spread rows sharing a value across sibling
-    leaves. Only the variables the rows are partitioned by need known values here; the
-    wrapped method decides about the others.
+    The fitted circuit is support-deterministic over those variables, the precondition a
+    causal query on them needs.
     """
 
     variables: Sequence[str]
