@@ -159,7 +159,12 @@ def test_the_positions_of_a_list_relation_hold_its_parts_in_their_own_order(
     values = list(
         courses_template.position_values(part_classes=[Starter, MainCourse]).values()
     )
-    assert values[:2] == [Starter, MainCourse]
+    number_of_empty_positions = len(courses_template.position_variables) - 2
+    assert values == [
+        Starter,
+        MainCourse,
+        *[EmptyPosition.PAST_THE_LAST_PART] * number_of_empty_positions,
+    ]
 
 
 def test_a_position_is_named_like_the_element_in_a_query(courses_template):

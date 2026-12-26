@@ -69,6 +69,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import SplineTransformer
 from typing_extensions import Any, Callable, Collection, Generic
 
+from krrood.entity_query_language.core.mapped_variable import Index
 from krrood.parametrization.causal_relation import (
     AttributeEndpoint,
     CausalEndpoint,
@@ -2099,9 +2100,9 @@ class PartOfCollection:
 
     def __str__(self) -> str:
         """
-        :return: The part as ``collection[index]``.
+        :return: The name of the part, as :class:`Index` names an element.
         """
-        return f"{self.collection}[{self.index}]"
+        return Index._name_of_element_(container_name=self.collection, key=self.index)
 
 
 @dataclass(kw_only=True)
