@@ -955,7 +955,10 @@ class Index(MappedVariable[T], ABC):
         self._type_ = args[0] if args else child_type
 
     @property
-    def _name_(self):
+    def _name_(self) -> str:
+        """
+        The name of what is indexed, followed by the key in brackets.
+        """
         return self._name_of_element_(
             container_name=self._child_._var_._name_, key=self._key_
         )
