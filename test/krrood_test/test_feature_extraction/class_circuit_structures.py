@@ -33,24 +33,16 @@ class ClassCircuitStructures:
         :return: The event over every variable of the class circuit that the relations
             hold exactly these parts.
         """
-        variables = list(self.circuit.class_probabilistic_circuit.variables)
-        return (
-            SimpleEvent.from_data(
-                {
-                    variable: variable.make_value(value=[value])
-                    for name, part_classes in structure.items()
-                    for variable, value in self.circuit.collection_distribution_templates[
-                        name
-                    ]
-                    .relation.position_values(
-                        part_classes=part_classes,
-                        positions=self.circuit.collection_distribution_templates[
-                            name
-                        ].positions,
-                    )
-                    .items()
-                }
-            )
-            .as_composite_set()
-            .fill_missing_variables_pure(variables=variables)
+        templates = self.circuit.collection_distribution_templates
+        structure_event = SimpleEvent.from_data(
+            {
+                variable: variable.make_value(value=[value])
+                for name, part_classes in structure.items()
+                for variable, value in templates[name]
+                .position_values(part_classes=part_classes)
+                .items()
+            }
         )
+        return structure_event.fill_missing_variables_pure(
+            variables=self.circuit.class_probabilistic_circuit.variables
+        ).as_composite_set()

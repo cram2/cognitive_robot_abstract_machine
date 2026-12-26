@@ -223,15 +223,22 @@ class StatisticEndpoint(AggregationStatisticEndpoint):
 
 
 @dataclass(kw_only=True, frozen=True)
-class PartClassCountEndpoint(AggregationStatisticEndpoint):
+class RelationCountEndpoint(AggregationStatisticEndpoint, ABC):
     """
-    The number of parts of one concrete class in one collection relation, which the
-    circuit models without the class declaring it.
+    A count over one collection relation, which the circuit models without the class
+    declaring it.
     """
 
     relation: CollectionAssociation
     """
     The relation holding the parts.
+    """
+
+
+@dataclass(kw_only=True, frozen=True)
+class PartClassCountEndpoint(RelationCountEndpoint):
+    """
+    The number of parts of one concrete class in one collection relation.
     """
 
     part_class: type
@@ -245,16 +252,10 @@ class PartClassCountEndpoint(AggregationStatisticEndpoint):
 
 
 @dataclass(kw_only=True, frozen=True)
-class SuccessionCountEndpoint(AggregationStatisticEndpoint):
+class SuccessionCountEndpoint(RelationCountEndpoint):
     """
     How often a part of one concrete class directly follows a part of another in an
-    ordered collection relation, which the circuit models without the class declaring
-    it.
-    """
-
-    relation: CollectionAssociation
-    """
-    The relation holding the parts.
+    ordered collection relation.
     """
 
     predecessor_class: type
@@ -269,7 +270,7 @@ class SuccessionCountEndpoint(AggregationStatisticEndpoint):
 
     @property
     def statistic_name(self) -> str:
-        return self.relation.transition_count_name(
+        return self.relation.succession_count_name(
             predecessor_class=self.predecessor_class,
             successor_class=self.successor_class,
         )

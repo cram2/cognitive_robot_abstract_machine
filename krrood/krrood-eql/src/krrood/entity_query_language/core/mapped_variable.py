@@ -956,7 +956,18 @@ class Index(MappedVariable[T], ABC):
 
     @property
     def _name_(self):
-        return f"{self._child_._var_._name_}[{repr(self._key_)}]"
+        return self._name_of_element_(
+            container_name=self._child_._var_._name_, key=self._key_
+        )
+
+    @staticmethod
+    def _name_of_element_(*, container_name: str, key: Any) -> str:
+        """
+        :param container_name: The name of what is indexed.
+        :param key: The key of one of its elements.
+        :return: The name of the element under the key.
+        """
+        return f"{container_name}[{key!r}]"
 
 
 @dataclass(kw_only=True, eq=False, repr=False)

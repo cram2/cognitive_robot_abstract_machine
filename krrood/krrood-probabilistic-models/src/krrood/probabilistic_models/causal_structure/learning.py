@@ -2263,15 +2263,15 @@ class RelationalCausalStructureLearner:
         :return: The structure learned from the circuit's training tables.
         """
         domain_knowledge = domain_knowledge or DomainCausalKnowledge()
-        tables = circuit.training_tables(instances=instances).without_positions(
-            circuit=circuit
-        )
+        tables = circuit.training_tables(
+            instances=instances
+        ).without_position_variables(circuit=circuit)
         statistic_names = {
             variable.name
             for template in circuit.collection_distribution_templates.values()
             for variable in template.latent_variables
         }
-        positions = set(circuit.position_variables)
+        position_variables = set(circuit.position_variables)
         example_nodes = [
             GraphNode(
                 variable=variable,
@@ -2282,7 +2282,7 @@ class RelationalCausalStructureLearner:
                 ),
             )
             for variable in circuit.class_probabilistic_circuit.variables
-            if variable not in positions
+            if variable not in position_variables
         ]
         if not self.learner.graph_class.is_closed_under_union:
             return self.learn_per_scope(
@@ -2491,7 +2491,7 @@ class RelationalCausalStructureLearner:
                 collection=collection,
             )
             for relation in relations
-            for predecessor_class, successor_class in relation.counted_transitions
+            for predecessor_class, successor_class in relation.counted_successions
         ]
         return count_endpoints + [
             (
@@ -2521,7 +2521,7 @@ class RelationalCausalStructureLearner:
         template = circuit.collection_distribution_templates[part]
         statistic_names = {variable.name for variable in template.latent_variables}
         part_circuit = template.template_distribution
-        positions = set(part_circuit.position_variables)
+        position_variables = set(part_circuit.position_variables)
         return [
             GraphNode(
                 variable=replace(
@@ -2532,7 +2532,8 @@ class RelationalCausalStructureLearner:
                 collection=part,
             )
             for variable in part_circuit.class_probabilistic_circuit.variables
-            if variable.name not in statistic_names and variable not in positions
+            if variable.name not in statistic_names
+            and variable not in position_variables
         ]
 
     @staticmethod

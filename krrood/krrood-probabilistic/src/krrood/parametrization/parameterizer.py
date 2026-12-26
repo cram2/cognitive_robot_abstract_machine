@@ -34,7 +34,11 @@ from krrood.entity_query_language.core.base_expressions import (
     Bindings,
     SymbolicExpression,
 )
-from krrood.entity_query_language.core.mapped_variable import Attribute, MappedVariable
+from krrood.entity_query_language.core.mapped_variable import (
+    Attribute,
+    Index,
+    MappedVariable,
+)
 from krrood.entity_query_language.operators.causal import (
     Cause,
     CausesEffect,
@@ -711,7 +715,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
             ):
                 raise InvalidEllipsis(type_=type_)
 
-            indexed_name = f"{name}[{index}]"
+            indexed_name = Index._name_of_element_(container_name=name, key=index)
             if isinstance(element, compatible_types):
                 result.update(
                     self._handle_compatible_type_literal(

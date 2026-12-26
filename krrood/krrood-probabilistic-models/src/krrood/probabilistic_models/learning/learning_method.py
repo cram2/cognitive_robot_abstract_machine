@@ -37,15 +37,18 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
 
 
 @dataclass(kw_only=True)
-class LearnsFromKnownValues:
+class CircuitLearner(ABC):
     """
-    A learner that needs the value of every variable in every row.
+    Learns a circuit, or the parameters of one, from rows of data.
     """
 
+    @staticmethod
     def check_for_unknown_values(
-        self, *, data: SampleArray, variables: Iterable[Variable]
+        *, data: SampleArray, variables: Iterable[Variable]
     ) -> None:
         """
+        Refuse rows a learner cannot use because it needs the value of every variable.
+
         :param data: The rows to learn from, one column per variable.
         :param variables: The variables, in the order of the columns.
         :raises UnknownValuesError: If the value of a variable is unknown in a row.
@@ -62,7 +65,7 @@ class LearnsFromKnownValues:
 
 
 @dataclass(kw_only=True)
-class LearningMethod(ABC):
+class LearningMethod(CircuitLearner, ABC):
     """
     A way of fitting a probabilistic circuit on a dataframe.
     """
@@ -86,7 +89,7 @@ class LearningMethod(ABC):
 
 
 @dataclass(kw_only=True)
-class StratifiedLearning(LearnsFromKnownValues, LearningMethod):
+class StratifiedLearning(LearningMethod):
     """
     Fits one circuit per distinct joint value of some variables, whose values must be
     known, and mixes them by the relative frequency of each value.

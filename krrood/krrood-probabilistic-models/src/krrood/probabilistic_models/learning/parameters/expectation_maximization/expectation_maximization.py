@@ -26,8 +26,8 @@ from krrood.probabilistic_models.learning.parameters.expectation_maximization.ex
     UnsupportedLeafDistributionError,
 )
 from krrood.probabilistic_models.learning.learning_method import (
+    CircuitLearner,
     LearningMethod,
-    LearnsFromKnownValues,
 )
 from krrood.probabilistic_models.learning.parameters.training_schedule import (
     MiniBatchTraining,
@@ -152,7 +152,7 @@ class MaximizationRegularization:
 
 # %% expectation maximization
 @dataclass(kw_only=True)
-class ExpectationMaximization(LearnsFromKnownValues):
+class ExpectationMaximization(CircuitLearner):
     """
     Expectation maximization for the parameters of some units of an existing circuit.
 

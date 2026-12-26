@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pandas as pd
-from typing_extensions import Any, Callable, Hashable
+from typing_extensions import Any, Callable, Hashable, Sequence
 
 from krrood.class_diagrams.utils import common_base_class
 from krrood.ormatic.data_access_objects.schema import (
@@ -31,6 +31,7 @@ from krrood.parametrization.feature_extraction.feature_definition import (
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
+    EmptyPosition,
 )
 from krrood.patterns.field_metadata import JSONMetadata
 from krrood.entity_query_language.query.match import Match
@@ -130,7 +131,7 @@ class RelationalTrainingTables:
     The table of each exchangeable part.
     """
 
-    def without_positions(
+    def without_position_variables(
         self, *, circuit: RelationalProbabilisticCircuit
     ) -> RelationalTrainingTables:
         """
@@ -140,15 +141,15 @@ class RelationalTrainingTables:
         """
         return RelationalTrainingTables(
             example_rows=self.example_rows.drop(
-                columns=[position.name for position in circuit.position_variables]
+                columns=[variable.name for variable in circuit.position_variables]
             ),
             part_tables={
                 part: replace(
                     table,
                     rows=table.rows.drop(
                         columns=[
-                            position.name
-                            for position in circuit.collection_distribution_templates[
+                            variable.name
+                            for variable in circuit.collection_distribution_templates[
                                 part
                             ].template_distribution.position_variables
                         ]
@@ -165,7 +166,7 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
     The fitted templates of one collection relation, ordered or not, one per concrete
     class of its parts, with the owner's aggregation statistics of the relation as
     latent variables; the owner's class circuit models the relation's structure at its
-    :attr:`positions`.
+    :attr:`position_variables`.
 
     The class of a part chooses its template and never its position: given the classes
     of the parts in order, their attributes stay exchangeable.
@@ -193,13 +194,35 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
     """
 
     @property
-    def positions(self) -> list[Symbolic]:
+    def position_variables(self) -> list[Symbolic]:
         """
         The variable of every position of the relation the class circuit models, one
         more than :attr:`maximum_number_of_parts`, so the last one is always empty.
         """
         return self.relation.position_variables(
-            number_of_positions=self.maximum_number_of_parts + 1
+            maximum_number_of_parts=self.maximum_number_of_parts
+        )
+
+    def has_position_for_every_part(self, *, part_classes: Sequence[type]) -> bool:
+        """
+        :param part_classes: The concrete class of every part of a relation.
+        :return: Whether the :attr:`position_variables` can hold them: no more parts
+            than in training, each of a class seen there.
+        """
+        return len(part_classes) <= self.maximum_number_of_parts and set(
+            part_classes
+        ) <= set(self.relation.part_classes)
+
+    def position_values(
+        self, *, part_classes: Sequence[type]
+    ) -> dict[Symbolic, type | EmptyPosition]:
+        """
+        :param part_classes: The concrete class of every part of a relation, in order,
+            for which :meth:`has_position_for_every_part` holds.
+        :return: The value of each of the :attr:`position_variables`.
+        """
+        return self.relation.position_values(
+            part_classes=part_classes, position_variables=self.position_variables
         )
 
     @property
@@ -402,9 +425,9 @@ class RelationalProbabilisticCircuit:
         every relation, which make up the structure of an instance.
         """
         return [
-            position
+            variable
             for template in self.collection_distribution_templates.values()
-            for position in template.positions
+            for variable in template.position_variables
         ]
 
     @property
@@ -444,16 +467,18 @@ class RelationalProbabilisticCircuit:
         dataframe = feature_extractor.create_dataframe(instances=instances)
         dataframe = feature_extractor.preprocess_dataframe(dataframe=dataframe)
         for relation in relations:
-            positions = relation.positions_in(instances=instances)
+            position_variables = relation.position_variables_in(instances=instances)
             structure = pd.DataFrame(
                 [
                     relation.structure_columns_in(
-                        instance=instance, positions=positions
+                        instance=instance, position_variables=position_variables
                     )
                     for instance in instances
                 ],
                 index=dataframe.index,
-                columns=relation.structure_column_names(positions=positions),
+                columns=relation.structure_column_names(
+                    position_variables=position_variables
+                ),
             )
             dataframe = pd.concat([dataframe, structure], axis=1)
         return dataframe.sort_index(axis=1)
@@ -488,8 +513,8 @@ class RelationalProbabilisticCircuit:
             at every position, are columns of their own.
         :return: A dataframe with one row per child object across all instances.
         """
-        child_positions = {
-            child_relation.wrapped_field.name: child_relation.positions_in(
+        child_position_variables = {
+            child_relation.wrapped_field.name: child_relation.position_variables_in(
                 instances=[
                     child
                     for instance in instances
@@ -514,7 +539,9 @@ class RelationalProbabilisticCircuit:
                     for child_relation in child_relations
                     for value in child_relation.structure_columns_in(
                         instance=child,
-                        positions=child_positions[child_relation.wrapped_field.name],
+                        position_variables=child_position_variables[
+                            child_relation.wrapped_field.name
+                        ],
                     ).values()
                 ]
                 rows.append(aggregation_row + child_features + child_structure)
@@ -530,7 +557,9 @@ class RelationalProbabilisticCircuit:
             name
             for child_relation in child_relations
             for name in child_relation.structure_column_names(
-                positions=child_positions[child_relation.wrapped_field.name]
+                position_variables=child_position_variables[
+                    child_relation.wrapped_field.name
+                ]
             )
         ]
         dataframe = pd.DataFrame(
@@ -694,7 +723,9 @@ class RelationalProbabilisticCircuit:
             relation=relation,
             part_class_templates=part_class_templates,
             latent_variables=latent_variables,
-            maximum_number_of_parts=len(relation.positions_in(instances=instances)) - 1,
+            maximum_number_of_parts=relation.maximum_number_of_parts(
+                instances=instances
+            ),
         )
 
     @staticmethod
@@ -759,15 +790,15 @@ class RelationalProbabilisticCircuit:
             dataframe_from_parent=dataframe_from_parent,
             relations=relations,
         )
-        positions = {
-            position.name: position
+        position_variables = {
+            variable.name: variable
             for relation in relations
-            for position in relation.positions_in(instances=instances)
+            for variable in relation.position_variables_in(instances=instances)
         }
         variables = [
             (
-                replace(inferred, variable=positions[inferred.variable.name])
-                if inferred.variable.name in positions
+                replace(inferred, variable=position_variables[inferred.variable.name])
+                if inferred.variable.name in position_variables
                 else inferred
             )
             for inferred in infer_variables_from_dataframe(class_dataframe)

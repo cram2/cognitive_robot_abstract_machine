@@ -23,10 +23,7 @@ from krrood.probabilistic_models.learning.structure.jpt.variables import (
     AnnotatedVariable,
     infer_variables_from_dataframe,
 )
-from krrood.probabilistic_models.learning.learning_method import (
-    LearningMethod,
-    LearnsFromKnownValues,
-)
+from krrood.probabilistic_models.learning.learning_method import LearningMethod
 from krrood.probabilistic_models.learning.structure.nyga_induction import NygaInduction
 from krrood.probabilistic_models.learning.structure.discrete_leaf_fitting import (
     DiscreteLeafFitting,
@@ -82,7 +79,6 @@ class RowRangeToLearn(SubcircuitToLearn):
 @dataclass(kw_only=True)
 class JointProbabilityTree(
     LearningMethod,
-    LearnsFromKnownValues,
     SubclassJSONSerializer,
     TopDownStructureLearning[RowRangeToLearn],
 ):

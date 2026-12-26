@@ -423,10 +423,7 @@ class LeafUnit(Unit):
         self.adopt_truncation(
             truncation=self.distribution.log_truncated(
                 event=SimpleEvent.from_data(
-                    {
-                        variable: event[variable]
-                        for variable in self.distribution.variables
-                    }
+                    {variable: event[variable] for variable in self.variables}
                 ).as_composite_set(),
                 singleton_allowed=singleton_allowed,
             )
@@ -1871,15 +1868,15 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         return result.log_conditional_in_place(point=point)
 
     def marginal_log_likelihood(self, *, point: PartialPointType) -> float:
-        return self._marginal_log_likelihoods_of_units(point=point)[self.root.index]
+        self._evaluate_marginal_log_likelihood(point=point)
+        return float(self.root.result_of_current_query)
 
-    def _marginal_log_likelihoods_of_units(
-        self, *, point: PartialPointType
-    ) -> dict[int, float]:
+    def _evaluate_marginal_log_likelihood(self, *, point: PartialPointType) -> None:
         """
+        Keep the log-likelihood of the point under the subcircuit of every unit as the
+        result of the current query of the unit.
+
         :param point: A value for some of the variables of the circuit.
-        :return: The log-likelihood of the point under the subcircuit of every unit,
-            keyed by the index of the unit; the circuit is left unchanged.
         """
         for layer in reversed(self.layers):
             for unit in layer:
@@ -1896,9 +1893,6 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
                     if leaf_point
                     else 0.0
                 )
-        return {
-            unit.index: float(unit.result_of_current_query) for unit in self.nodes()
-        }
 
     def restricted_conditional(
         self, *, point: PartialPointType, variables: Iterable[Variable]
@@ -1915,25 +1909,29 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         point = {
             variable: value for variable, value in point.items() if variable in modelled
         }
-        log_likelihoods = self._marginal_log_likelihoods_of_units(point=point)
-        if log_likelihoods[self.root.index] == -np.inf:
+        if self.marginal_log_likelihood(point=point) == -np.inf:
             return None
-        indices_of_possible_units = {self.root.index}
-        for layer in self.layers:
-            for unit in layer:
-                if unit.index not in indices_of_possible_units:
-                    continue
-                indices_of_possible_units.update(
-                    subcircuit.index
-                    for subcircuit in unit.subcircuits
-                    if log_likelihoods[subcircuit.index] > -np.inf
-                )
         result = self.empty_copy()
         result.add_from_subgraph(
-            subgraph=self.graph.subgraph(list(indices_of_possible_units))
+            subgraph=self.graph.subgraph(self._indices_of_possible_units())
         )
         result.condition_on_point_in_place(point=point)
         return result.restrict_to_variables_in_place(variables=variables)
+
+    def _indices_of_possible_units(self) -> list[int]:
+        """
+        :return: The index of every unit that the root reaches through units whose
+            result of the current query, a log-likelihood, is not that of an
+            impossible point.
+        """
+        root_index, *other_indices = rx.topological_sort(self.graph)
+        possible_indices = {root_index}
+        for index in other_indices:
+            if self.graph[index].result_of_current_query == -np.inf:
+                continue
+            if not possible_indices.isdisjoint(self.graph.predecessor_indices(index)):
+                possible_indices.add(index)
+        return list(possible_indices)
 
     # %% operations on nodes
 

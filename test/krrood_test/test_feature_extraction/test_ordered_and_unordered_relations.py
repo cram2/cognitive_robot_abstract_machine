@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.class_diagrams.class_diagram import ClassDiagram
-from krrood.entity_query_language.factories import a
+from krrood.entity_query_language.factories import a, variable
 from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.parametrization.feature_extraction.collection_association import (
     EmptyPosition,
@@ -45,6 +45,7 @@ from ..dataset.ordered_and_unordered_parts import (
     Kitchen,
     MainCourse,
     Menu,
+    Plate,
     Restaurant,
     Starter,
 )
@@ -112,30 +113,64 @@ def test_the_class_circuit_has_a_position_more_than_the_most_parts_seen(
         len(menu.courses) for menu in menus
     )
     assert (
-        len(courses_template.positions) == courses_template.maximum_number_of_parts + 1
+        len(courses_template.position_variables)
+        == courses_template.maximum_number_of_parts + 1
     )
-    assert {position.name for position in courses_template.positions} <= names
+    assert {variable.name for variable in courses_template.position_variables} <= names
 
 
 def test_the_last_position_is_always_empty(menu_circuit, courses_template):
-    last = courses_template.positions[-1]
+    last = courses_template.position_variables[-1]
     empty = SimpleEvent.from_data(
         {last: last.make_value(value=[EmptyPosition.PAST_THE_LAST_PART])}
     ).as_composite_set()
     assert menu_circuit.class_probabilistic_circuit.probability(
-        event=empty.fill_missing_variables_pure(
-            variables=menu_circuit.class_probabilistic_circuit.variables
-        )
+        event=empty
     ) == pytest.approx(1.0)
 
 
-def test_a_set_relation_has_positions_in_the_order_of_its_part_classes(plate_circuit):
+def test_the_class_circuit_has_the_positions_of_a_set_relation(plate_circuit):
     template = plate_circuit.collection_distribution_templates["garnishes"]
     names = {
         variable.name
         for variable in plate_circuit.class_probabilistic_circuit.variables
     }
-    assert {position.name for position in template.positions} <= names
+    assert {variable.name for variable in template.position_variables} <= names
+
+
+def test_the_positions_of_a_set_relation_hold_its_parts_in_the_order_of_their_classes(
+    plate_circuit,
+):
+    template = plate_circuit.collection_distribution_templates["garnishes"]
+    values = list(template.position_values(part_classes=[Herb, Flower, Herb]).values())
+    number_of_empty_positions = len(template.position_variables) - 3
+    assert template.relation.part_classes == (Flower, Herb)
+    assert values == [
+        Flower,
+        Herb,
+        Herb,
+        *[EmptyPosition.PAST_THE_LAST_PART] * number_of_empty_positions,
+    ]
+
+
+def test_the_positions_of_a_list_relation_hold_its_parts_in_their_own_order(
+    courses_template,
+):
+    values = list(
+        courses_template.position_values(part_classes=[Starter, MainCourse]).values()
+    )
+    assert values[:2] == [Starter, MainCourse]
+
+
+def test_a_position_is_named_like_the_element_in_a_query(courses_template):
+    courses = variable(Menu, []).courses
+    assert [
+        position_variable.name
+        for position_variable in courses_template.position_variables
+    ] == [
+        courses[index]._name_
+        for index in range(courses_template.maximum_number_of_parts + 1)
+    ]
 
 
 # %% the successions of part classes
@@ -148,13 +183,14 @@ def test_the_class_circuit_counts_the_successions_of_an_ordered_relation(
         variable.name for variable in menu_circuit.class_probabilistic_circuit.variables
     }
     relation = courses_template.relation
-    assert len(relation.transition_count_names) == len(relation.part_classes) ** 2
-    assert set(relation.transition_count_names) <= names
+    assert set(relation.part_classes) == {Starter, MainCourse, Dessert}
+    assert len(relation.succession_count_names) == len(relation.part_classes) ** 2
+    assert set(relation.succession_count_names) <= names
 
 
 def test_an_unordered_relation_counts_no_successions(plate_circuit):
     relation = plate_circuit.collection_distribution_templates["garnishes"].relation
-    assert relation.transition_count_names == []
+    assert relation.succession_count_names == []
 
 
 def test_a_succession_count_counts_how_often_one_class_follows_another(
@@ -166,13 +202,13 @@ def test_a_succession_count_counts_how_often_one_class_follows_another(
         serves_dessert=True,
         generator=np.random.default_rng(0),
     )
-    counts = relation.transition_counts_in(instance=menu)
+    counts = relation.succession_counts_in(instance=menu)
     followed = {name for name, count in counts.items() if count == 1}
     assert followed == {
-        relation.transition_count_name(
+        relation.succession_count_name(
             predecessor_class=Starter, successor_class=MainCourse
         ),
-        relation.transition_count_name(
+        relation.succession_count_name(
             predecessor_class=MainCourse, successor_class=Dessert
         ),
     }
@@ -199,6 +235,7 @@ def test_an_ordered_relation_grounds_a_template_per_part(menu_circuit):
         "Menu.courses[1].calories",
         "Menu.courses[1].portion",
     } <= names
+    assert "Menu.courses[0].portion" not in names
 
 
 def test_grounding_conditions_on_the_successions_of_the_query(menu_circuit):
@@ -209,7 +246,7 @@ def test_grounding_conditions_on_the_successions_of_the_query(menu_circuit):
     grounded = menu_circuit.ground(query=query)
     variable_of_name = {variable.name: variable for variable in grounded.variables}
     succession = variable_of_name[
-        relation.transition_count_name(
+        relation.succession_count_name(
             predecessor_class=Starter, successor_class=MainCourse
         )
     ]
@@ -233,12 +270,10 @@ def test_grounding_conditions_on_the_positions_of_the_query(menu_circuit):
         structure={"courses": courses}
     )
     expected = class_circuit.probability(
-        event=structure
-        & cheap_event.fill_missing_variables_pure(variables=class_circuit.variables)
+        event=structure & cheap_event
     ) / class_circuit.probability(event=structure)
-    assert grounded.probability(
-        event=cheap_event.fill_missing_variables_pure(variables=grounded.variables)
-    ) == pytest.approx(expected)
+    assert 0.0 < expected < 1.0
+    assert grounded.probability(event=cheap_event) == pytest.approx(expected)
 
 
 def test_an_unseen_order_in_one_relation_keeps_the_others_conditioned(kitchen):
@@ -251,15 +286,13 @@ def test_an_unseen_order_in_one_relation_keeps_the_others_conditioned(kitchen):
     )
     query.resolve()
     grounded = circuit.ground(query=query)
-    first_course = circuit.collection_distribution_templates["lunch_courses"].positions[
-        0
-    ]
+    first_course = circuit.collection_distribution_templates[
+        "lunch_courses"
+    ].position_variables[0]
     starter_first = SimpleEvent.from_data(
         {first_course: first_course.make_value(value=[Starter])}
     ).as_composite_set()
-    assert grounded.probability(
-        event=starter_first.fill_missing_variables_pure(variables=grounded.variables)
-    ) == pytest.approx(1.0)
+    assert grounded.probability(event=starter_first) == pytest.approx(1.0)
 
 
 @pytest.mark.parametrize(
@@ -280,6 +313,24 @@ def test_grounding_warns_about_a_structure_the_circuit_rules_out(
         if record.name == exchangeable_grounding.__name__
     ]
     assert courses_template.relation.qualified_field_name in record.getMessage()
+
+
+def test_grounding_warns_about_more_parts_of_a_set_relation_than_seen(
+    plate_circuit, caplog
+):
+    template = plate_circuit.collection_distribution_templates["garnishes"]
+    query = a(Plate)(
+        garnishes={a(Herb)() for _ in range(template.maximum_number_of_parts + 1)}
+    )
+    query.resolve()
+    with caplog.at_level(logging.WARNING, logger=exchangeable_grounding.__name__):
+        plate_circuit.ground(query=query)
+    [record] = [
+        record
+        for record in caplog.records
+        if record.name == exchangeable_grounding.__name__
+    ]
+    assert template.relation.qualified_field_name in record.getMessage()
 
 
 def test_grounding_does_not_warn_about_a_structure_seen_in_training(
@@ -318,10 +369,11 @@ def test_a_nested_ordered_relation_grounds_with_its_successions(kitchen):
     np.random.seed(0)
     grounded = circuit.ground(query=query)
     names = {variable.name for variable in grounded.variables}
+    assert set(courses_relation.part_classes) == {Starter, MainCourse, Dessert}
     assert grounded.is_valid()
     assert {
         f"Restaurant.menus[0].{name}"
-        for name in courses_relation.transition_count_names
+        for name in courses_relation.succession_count_names
     } <= names
 
 
@@ -348,8 +400,9 @@ def test_the_successions_of_a_nested_relation_are_ends_of_causal_relations(kitch
         for relation in structure.relations.relations
         for endpoint in (relation.first, relation.second)
     }
+    assert set(courses_relation.part_classes) == {Starter, MainCourse, Dessert}
     assert {
-        f"Restaurant.menus.{name}" for name in courses_relation.transition_count_names
+        f"Restaurant.menus.{name}" for name in courses_relation.succession_count_names
     } <= endpoint_names
 
 
@@ -359,8 +412,8 @@ def test_the_successions_of_a_nested_relation_are_ends_of_causal_relations(kitch
 def test_a_deserialized_circuit_keeps_the_positions(courses_template, menu_circuit):
     restored = from_json(json.loads(json.dumps(to_json(menu_circuit))))
     assert (
-        restored.collection_distribution_templates["courses"].positions
-        == courses_template.positions
+        restored.collection_distribution_templates["courses"].position_variables
+        == courses_template.position_variables
     )
 
 
@@ -384,6 +437,6 @@ def test_a_stored_circuit_loads_back_with_the_positions(
         .from_data_access_object()
     )
     assert (
-        loaded.collection_distribution_templates["courses"].positions
-        == courses_template.positions
+        loaded.collection_distribution_templates["courses"].position_variables
+        == courses_template.position_variables
     )
