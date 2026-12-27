@@ -11,16 +11,6 @@
   language: system
   types: [python]
 
-- id: krrood-agents-md
-  name: Update the rules in AGENTS.md
-  description: >
-    Generates AGENTS.md from the rules krrood ships and the repository's own rules
-    in agent_rules.py.
-  entry: krrood agents-md
-  language: system
-  pass_filenames: false
-  always_run: true
-
 - id: krrood-skills
   name: Update the generated skills
   description: >
@@ -39,12 +29,3 @@
   language: system
   pass_filenames: false
   always_run: true
-
-- id: krrood-check
-  name: Check the staged code against the rules that have a checker
-  description: >
-    Reports the lines the staged change adds or changes that break a rule a checker
-    enforces.
-  entry: krrood check
-  language: system
-  types: [python]

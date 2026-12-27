@@ -7,14 +7,14 @@ from __future__ import annotations
 import unittest
 
 import pytest
-
-from krrood.development_tools.agents.rule import CodeReference, Section
-from krrood.development_tools.agents.ruff_rules import (
+from basstler.code_rules.ruff_rules import (
     CheckedModules,
     RuffRule,
     RuffRuleChecker,
     RuffSetting,
 )
+from basstler.code_rules.rule import Section
+from krrood.development_tools.agents.named_code_reference import NamedCodeReference
 from krrood.patterns.classproperty import classproperty
 
 
@@ -35,12 +35,12 @@ class WritingTestsRules(Section):
 
     WRITE_TESTS_WITH_PYTEST = (
         "Write tests with pytest: plain test functions or classes, pytest "
-        f"fixtures, {CodeReference(target=pytest.raises, public_module=pytest).path} and plain `assert`"
+        f"fixtures, {NamedCodeReference(target=pytest.raises, public_module=pytest).path} and plain `assert`"
     )
 
     NO_UNITTEST_TEST_CASES = (
         "Never write a test on "
-        f"{CodeReference(target=unittest.TestCase, public_module=unittest).path} or "
+        f"{NamedCodeReference(target=unittest.TestCase, public_module=unittest).path} or "
         "with its assertion methods",
         (),
         RuffRuleChecker(
@@ -92,7 +92,7 @@ class AssertionsRules(Section):
 
     ASSERT_AGAINST_THE_DEFINITION = (
         "Assert against the definition, not a retyped copy of it: the enum member, "
-        f"the {CodeReference(target=classproperty).name}, or the value from the fixture the code under test "
+        f"the {NamedCodeReference(target=classproperty).name}, or the value from the fixture the code under test "
         "consumed. Where a type distinguishes the case - a distinct exception "
         "class, an enum member - assert the type instead of matching message text. "
         "A retyped literal keeps passing when the original changes"

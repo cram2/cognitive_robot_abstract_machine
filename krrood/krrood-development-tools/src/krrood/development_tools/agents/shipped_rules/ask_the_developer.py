@@ -4,8 +4,7 @@ The rules on what to ask the developer instead of deciding.
 
 from __future__ import annotations
 
-
-from krrood.development_tools.agents.rule import Section
+from basstler.code_rules.rule import Section
 
 
 class AskTheDeveloperRules(Section):

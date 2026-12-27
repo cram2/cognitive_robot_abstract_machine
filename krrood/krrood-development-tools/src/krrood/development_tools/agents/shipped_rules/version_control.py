@@ -4,8 +4,7 @@ The rules on version control.
 
 from __future__ import annotations
 
-
-from krrood.development_tools.agents.rule import Section
+from basstler.code_rules.rule import Section
 
 
 class VersionControlRules(Section):

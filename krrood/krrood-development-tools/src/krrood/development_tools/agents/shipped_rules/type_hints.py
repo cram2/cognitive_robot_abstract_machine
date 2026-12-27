@@ -4,21 +4,20 @@ The rules on type hints.
 
 from __future__ import annotations
 
-
 import typing_extensions
-from typing_extensions import Any, ClassVar, Generic
-
-from krrood.development_tools.agents.rule import CodeReference, Section
-from krrood.development_tools.agents.ruff_rules import (
+from basstler.code_rules.ruff_rules import (
     CheckedModules,
     RuffRule,
     RuffRuleChecker,
     RuffSetting,
 )
+from basstler.code_rules.rule import Section
+from krrood.development_tools.agents.named_code_reference import NamedCodeReference
 from krrood.patterns.subclass_safe_generic import (
     DerivedGenericParameter,
     SubClassSafeGeneric,
 )
+from typing_extensions import Any, ClassVar, Generic
 
 
 class TypeHintsRules(Section):
@@ -28,7 +27,7 @@ class TypeHintsRules(Section):
 
     ANNOTATE_EVERYTHING = (
         "Every parameter and return value has a type hint, "
-        f"{CodeReference(target=Any).name} and `-> None` included",
+        f"{NamedCodeReference(target=Any).name} and `-> None` included",
         (),
         RuffRuleChecker(
             lint_rules=(
@@ -52,7 +51,7 @@ class TypeHintsRules(Section):
     BUILTIN_GENERICS = (
         "Use builtin generics and `X | None` (`list[int]`, `Pose | None`), never "
         "`typing.List`, `Dict`, `Optional` or `Union`; import every other typing "
-        f"construct from {CodeReference(target=typing_extensions).path}, never from `typing`",
+        f"construct from {NamedCodeReference(target=typing_extensions).path}, never from `typing`",
         (),
         RuffRuleChecker(
             lint_rules=(
@@ -76,23 +75,23 @@ class TypeHintsRules(Section):
 
     BOUND_GENERIC_PARAMETERS = (
         "When each class in a family declares the type it handles, carry that type "
-        f"as a bound generic parameter, not a {CodeReference(target=ClassVar).name}, so it is part of the "
+        f"as a bound generic parameter, not a {NamedCodeReference(target=ClassVar).name}, so it is part of the "
         "signature and cannot disagree with a separate attribute: bind it in each "
         "member (`class MemberOfFamily(Family[ConcreteType])`)"
     )
 
     NARROW_FIELD_TYPES_IN_GENERIC_SUBCLASSES = (
-        f"Generic classes inherit {CodeReference(target=Generic).name} and then "
-        f"{CodeReference(target=SubClassSafeGeneric).path}, which narrows field types "
+        f"Generic classes inherit {NamedCodeReference(target=Generic).name} and then "
+        f"{NamedCodeReference(target=SubClassSafeGeneric).path}, which narrows field types "
         "when a subclass binds a parameter. Read a bound type with "
-        f"{CodeReference(target=SubClassSafeGeneric.get_type_of_generic_parameter).name}, "
+        f"{NamedCodeReference(target=SubClassSafeGeneric.get_type_of_generic_parameter).name}, "
         "never via `__orig_bases__`. Such classes cannot be frozen dataclasses"
     )
 
     DERIVED_GENERIC_PARAMETERS = (
         "Bind only the most specific type a generic class depends on, and derive the "
         "parameters that type already fixes as "
-        f"{CodeReference(target=DerivedGenericParameter).name}s: "
+        f"{NamedCodeReference(target=DerivedGenericParameter).name}s: "
         "a point type binds its vector type and reads the frame and the coordinate type "
         "from it, so no class names one fact twice"
     )
