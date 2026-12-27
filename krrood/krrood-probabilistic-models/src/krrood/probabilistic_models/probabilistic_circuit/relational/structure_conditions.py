@@ -127,9 +127,8 @@ class ConditionOutcomes:
 @dataclass(kw_only=True)
 class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
     """
-    Translates the conditions of a query into an event over the classes of the parts at
-    the positions of its relations and the parameters it compares with literals, as in
-    ``type_(throw.steps[0]) == WindUp`` or ``HasType(variable=throw.steps[-1], ...)``.
+    Translates conditions on the classes of the parts at the positions of the relations,
+    such as ``type_(throw.steps[-1]) == WindUp``, and on parameters.
 
     A negative index counts from the end; a condition on a part a relation lacks does
     not hold, negated or not.
