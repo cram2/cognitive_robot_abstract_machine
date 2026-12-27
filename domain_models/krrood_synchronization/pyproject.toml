@@ -18,8 +18,8 @@ keywords = ["robotics", "synchronization", "distributed"]
 license = "BSD-3-Clause"
 dynamic = ["version"]
 dependencies = [
-    "krrood-core>=26.12.1",
-    "krrood-serialization>=26.12.1",
+    "krrood-core>=26.12.2",
+    "krrood-serialization>=26.12.2",
     "typing_extensions",
 ]
 

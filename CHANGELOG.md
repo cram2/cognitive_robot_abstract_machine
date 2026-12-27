@@ -9,6 +9,51 @@ that month. The krrood distributions are released on their own, at the version i
 Each package section lists the changes since that package's previous release on PyPI.
 Packages that are not published to PyPI are summarised since the 26.07.0 release.
 
+## [26.12.2] - 2026-12-27
+
+Only the krrood distributions are released, at 26.12.2. Every other package stays at
+26.11.0, and the packages of this repository now require the krrood distributions at
+26.12.2 or later.
+
+### Upgrade notes
+
+The changes below can break existing code. Each one is described in full in its pull
+request.
+
+- **`krrood check`** reports constants declared at module level. A repository that keeps
+  them disables `ConstantsAndClassLevelValuesRules.NO_MODULE_LEVEL_CONSTANT` with
+  `disabled-rules` ([#1307](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1307)).
+- **EQL**: `exists` and set patterns count falsy values, `None` included, so
+  `exists(owner.part, True)` is true for a part that is `None`. Write
+  `owner.part != None` to ask whether a field is set ([#1303](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1303)).
+- **Relational circuits**: `CollectionDistributionTemplate` requires
+  `maximum_number_of_parts`, which adds a column to its table. Regenerate the ORM
+  interfaces and fit stored circuits again. The class circuit has further variables for
+  the positions and successions of parts ([#1305](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1305)).
+- **Unknown values**: `JointProbabilityTree`, `ExpectationMaximization` and
+  `StratifiedLearning` raise `UnknownValuesError` for rows with unknown values they
+  cannot learn from ([#1305](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1305)).
+
+### krrood
+
+#### Added
+
+- `krrood check` finds constants declared at module level. Type variables, new types and
+  annotated type aliases are exempt ([#1307](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1307)).
+
+#### Fixed
+
+- `exists` and set patterns find falsy values such as `0`, `False` and `""` ([#1303](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1303)).
+
+### probabilistic_model
+
+#### Added
+
+- Relational circuits learn which class of part sits at every position and, in an ordered
+  relation, how often one class directly follows another ([#1305](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1305)).
+- `ProbabilisticCircuit.restricted_conditional`, and `marginal_log_likelihood` on circuits
+  and layered circuits ([#1305](https://github.com/cram2/cognitive_robot_abstract_machine/pull/1305)).
+
 ## [26.12.1] - 2026-12-23
 
 Only the krrood distributions are released, at 26.12.1. Every other package stays at

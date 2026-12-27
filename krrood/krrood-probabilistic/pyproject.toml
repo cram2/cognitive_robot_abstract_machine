@@ -25,16 +25,16 @@ authors = [
     {name = "David Prüser", email = "david@pruesernet.de"}
 ]
 dependencies = [
-    "krrood-core==26.12.1",
-    "krrood-eql==26.12.1",
-    "krrood-ormatic==26.12.1",
-    "krrood-symbolic-math==26.12.1",
+    "krrood-core==26.12.2",
+    "krrood-eql==26.12.2",
+    "krrood-ormatic==26.12.2",
+    "krrood-symbolic-math==26.12.2",
     "krrood_compute_resources>=26.11.0",
     "numpy",
     "pandas",
     "sqlalchemy",
-    "krrood-probabilistic-models==26.12.1",
-    "krrood-random-events==26.12.1",
+    "krrood-probabilistic-models==26.12.2",
+    "krrood-random-events==26.12.2",
 ]
 
 [project.urls]
