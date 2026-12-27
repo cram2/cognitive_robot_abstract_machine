@@ -44,7 +44,10 @@ from krrood.probabilistic_models.learning.learning_method import LearningMethod
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
-from krrood.probabilistic_models.probabilistic_model import PartialPointType
+from krrood.probabilistic_models.probabilistic_model import (
+    EventsOverVariables,
+    ProbabilisticModel,
+)
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
     GroundableCircuit,
 )
@@ -70,6 +73,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.template impor
     RelationalDistributionTemplate,
 )
 from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.set import SetElement
 from krrood.random_events.variable import Symbolic, Variable
 
 
@@ -251,6 +255,84 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
                 for index, position in enumerate(self.position_variables)
             }
         ).as_composite_set()
+
+    def sample_of_positions(self, *, part_classes: Sequence[type]) -> list[int]:
+        """
+        :param part_classes: The classes of the parts, as :meth:`position_values` takes
+            them.
+        :return: What a sample of the class circuit holds for the
+            :attr:`position_variables`.
+        """
+        return [
+            variable.domain.element_indices[value]
+            for variable, value in self.position_values(
+                part_classes=part_classes
+            ).items()
+        ]
+
+    def possible_sequences(
+        self,
+        *,
+        sequences: Sequence[Sequence[type]],
+        class_circuit: ProbabilisticModel,
+    ) -> list[Sequence[type]]:
+        """
+        :param sequences: The classes of the parts of structures of the relation, for
+            each of which :meth:`has_position_for_every_part` holds.
+        :param class_circuit: The circuit of the owner class.
+        :return: Those the circuit gives a probability.
+        """
+        if not sequences:
+            return []
+        positions = self.position_variables
+        [log_likelihoods] = class_circuit.log_likelihoods_under_marginals(
+            event_groups=[
+                EventsOverVariables(
+                    variables=positions,
+                    events=np.array(
+                        [
+                            self.sample_of_positions(part_classes=sequence)
+                            for sequence in sequences
+                        ]
+                    ),
+                )
+            ]
+        )
+        return [
+            sequence
+            for sequence, log_likelihood in zip(sequences, log_likelihoods)
+            if log_likelihood > -np.inf
+        ]
+
+    def event_of_sequences(self, *, sequences: Sequence[Sequence[type]]) -> Event:
+        """
+        :param sequences: The classes of the parts of different structures of the
+            relation.
+        :return: The event that the relation holds one of the structures.
+        """
+        if not sequences:
+            return self.event_union(events=[])
+        value_of_class = {
+            element: SetElement.from_index(
+                index=index, all_elements=self.position_variables[0].domain.all_elements
+            ).as_composite_set()
+            for element, index in self.position_variables[
+                0
+            ].domain.element_indices.items()
+        }
+        return Event.from_simple_sets(
+            *(
+                SimpleEvent.from_data(
+                    {
+                        position: value_of_class[value]
+                        for position, value in self.position_values(
+                            part_classes=sequence
+                        ).items()
+                    }
+                )
+                for sequence in sequences
+            )
+        )
 
     def event_union(self, *, events: Sequence[Event]) -> Event:
         """

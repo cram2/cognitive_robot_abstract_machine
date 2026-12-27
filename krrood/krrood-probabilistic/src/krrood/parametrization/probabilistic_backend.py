@@ -65,7 +65,7 @@ from krrood.parametrization.random_variable_generation import RandomVariableGene
 from krrood.parametrization.pattern_variable_domains import FeatureValuesOfObjects
 from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
     DrawnStructure,
-    StructureDistribution,
+    StructureGrounding,
 )
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 from krrood.probabilistic_models.causal_structure.graph import (
@@ -143,33 +143,16 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         if bare_average is not None:
             yield self._resolve_average(average=bare_average)
             return
-        feature_values_of_objects = {}
-        if isinstance(expression, (Match, OR)):
-            self.state_fields_to_generate(expression=expression)
-        structures = self.structure_distribution(expression=expression)
-        if structures is not None:
-            yield from self._evaluate_drawn_structures(
-                expression=expression,
-                structures=structures,
-                feature_values_of_objects=feature_values_of_objects,
-            )
-            return
-        if isinstance(expression, Match) and isinstance(
+        if isinstance(expression, (Match, OR)) and isinstance(
             self.model_registry, StructureRegistry
         ):
-            with_part_structures = self.model_registry.draw_structures_of_parts(
-                statement=expression, field_generation=self
+            yield from self._evaluate_drawn_structures(
+                expression=expression,
+                grounding=self.model_registry.structure_grounding(
+                    field_generation=self
+                ),
             )
-            if with_part_structures is not expression:
-                yield from self._draw_instances_of_structure(
-                    structure=DrawnStructure(
-                        query=expression,
-                        number_of_draws=expression._limit_ or self.number_of_samples,
-                    ),
-                    with_part_structures=with_part_structures,
-                    feature_values_of_objects=feature_values_of_objects,
-                )
-                return
+            return
         yield from super().evaluate(expression=expression)
 
     def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
@@ -205,49 +188,33 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             and self.model_registry.models_relation(unstated_field=unstated_field)
         )
 
-    def structure_distribution(
-        self, *, expression: Evaluable
-    ) -> StructureDistribution | None:
-        """
-        :param expression: The expression being evaluated.
-        :return: The distribution over the structures the expression leaves open, if
-            the model registry gives structures; ``None`` otherwise.
-        """
-        if not isinstance(self.model_registry, StructureRegistry) or not isinstance(
-            expression, (Match, OR)
-        ):
-            return None
-        return self.model_registry.structure_distribution(statement=expression)
-
     def _evaluate_drawn_structures(
-        self,
-        *,
-        expression: Match[T] | OR,
-        structures: StructureDistribution,
-        feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects],
+        self, *, expression: Match[T] | OR, grounding: StructureGrounding
     ) -> Iterable[T]:
         """
-        Draw the structure of every instance first, then the instances of each drawn
-        structure from the model of its statement.
+        Draw the structure of every instance first, if the expression or a part it
+        states leaves one open, then the instances of each drawn structure from the
+        model of its statement.
 
-        :param expression: A statement that leaves its structure open, or alternatives
-            of statements.
-        :param structures: The distribution over the structures the expression allows.
-        :param feature_values_of_objects: The features of candidate objects, shared by
-            every instance drawn from one unchanged world.
+        :param expression: A statement, or alternatives of statements.
+        :param grounding: What draws the structures.
         :return: The instances.
         """
+        self.state_fields_to_generate(expression=expression)
         number_of_samples = (
             expression._limit_ if isinstance(expression, Match) else None
         ) or self.number_of_samples
-        for structure in structures.sample_structures(
-            number_of_samples=number_of_samples
-        ):
+        structures = grounding.structures_to_draw(query=expression)
+        drawn_structures = (
+            [DrawnStructure(query=expression, number_of_draws=number_of_samples)]
+            if structures is None
+            else structures.sample_structures(number_of_samples=number_of_samples)
+        )
+        feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = {}
+        for structure in drawn_structures:
             yield from self._draw_instances_of_structure(
                 structure=structure,
-                with_part_structures=self.model_registry.draw_structures_of_parts(
-                    statement=structure.query, field_generation=self
-                ),
+                grounding=grounding,
                 feature_values_of_objects=feature_values_of_objects,
             )
 
@@ -255,39 +222,24 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         self,
         *,
         structure: DrawnStructure,
-        with_part_structures: Match,
+        grounding: StructureGrounding,
         feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects],
     ) -> Iterable[T]:
         """
         :param structure: A drawn structure.
-        :param with_part_structures: The query of the structure with the structures of
-            its parts drawn once.
+        :param grounding: What draws the structures of its parts.
         :param feature_values_of_objects: The features of candidate objects, shared by
             every instance drawn from one unchanged world.
         :return: As many instances of it as it was drawn, each with its own drawn
-            structures of the parts that leave relations of their own open.
+            structures of the parts that leave relations of their own open; those that
+            drew the same ones come from one model.
         """
-        if with_part_structures is structure.query:
+        for statement in grounding.draw_statements(
+            query=structure.query, number_of_draws=structure.number_of_draws
+        ):
             yield from self.draw_instances(
-                expression=structure.query,
-                number_of_instances=structure.number_of_draws,
-                parameter_condition=structure.parameter_condition,
-                feature_values_of_objects=feature_values_of_objects,
-            )
-            return
-        statements = [
-            with_part_structures,
-            *(
-                self.model_registry.draw_structures_of_parts(
-                    statement=structure.query, field_generation=self
-                )
-                for _ in range(structure.number_of_draws - 1)
-            ),
-        ]
-        for statement in statements:
-            yield from self.draw_instances(
-                expression=statement,
-                number_of_instances=1,
+                expression=statement.query,
+                number_of_instances=statement.number_of_draws,
                 parameter_condition=structure.parameter_condition,
                 feature_values_of_objects=feature_values_of_objects,
             )

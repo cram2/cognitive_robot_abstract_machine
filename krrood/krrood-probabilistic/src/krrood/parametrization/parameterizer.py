@@ -16,6 +16,7 @@ from types import EllipsisType
 import numpy as np
 from typing_extensions import (
     Any,
+    Collection,
     Hashable,
     Iterable,
     Iterator,
@@ -78,6 +79,7 @@ from krrood.parametrization.feature_extraction.feature_definition import (
 )
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.entity_query_language.class_diagram_lookup import get_method_return_type
+from krrood.probabilistic_models.query_results import LogTruncation
 from krrood.random_events.interval import singleton
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import Set
@@ -369,22 +371,50 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :param model: The model to condition and truncate.
         :return: The resulting model, or ``None`` if any step leaves no solution.
         """
-        conditioned = model.conditional(
-            point=self.conditioning_assignments_from_literal_values
-        ).distribution
-        if conditioned is None:
-            return None
-
-        if self.truncation_assignments_from_where_conditions:
-            truncated = conditioned.truncated(
-                event=self.truncation_assignments_from_where_conditions
-            ).distribution
-        else:
-            truncated = conditioned
+        truncated = self.log_truncated_to_statement(model=model).distribution
         if truncated is None:
             return None
-
         return self.apply_krrood_variable_truncation(model=truncated)
+
+    def log_truncated_to_statement(
+        self,
+        *,
+        model: ProbabilisticModel,
+        ignored_values: Collection[krrood.random_events.variable.Variable] = (),
+    ) -> LogTruncation[ProbabilisticModel]:
+        """
+        Condition the model on the literal values the match states and truncate it to
+        the match's conditions.
+
+        :param model: The model to condition and truncate.
+        :param ignored_values: The variables whose literal value is ignored.
+        :return: The resulting model, with the log-density of the literal values and the
+            conditions together; the objects a variable of the match ranges over are
+            left out.
+        """
+        conditioned = model.log_conditional(
+            point={
+                variable: value
+                for variable, value in self.conditioning_assignments_from_literal_values.items()
+                if variable not in ignored_values
+            }
+        )
+        if conditioned.distribution is None:
+            return LogTruncation.impossible()
+        event = self.truncation_assignments_from_where_conditions
+        if event is None:
+            return LogTruncation(
+                distribution=conditioned.distribution,
+                log_probability=conditioned.log_likelihood,
+            )
+        event = event.fill_missing_variables_pure(
+            variables=conditioned.distribution.variables
+        )
+        truncation = conditioned.distribution.log_truncated(event=event)
+        return LogTruncation(
+            distribution=truncation.distribution,
+            log_probability=conditioned.log_likelihood + truncation.log_probability,
+        )
 
     @property
     def truncation_assignments_from_krrood_variables(self) -> list[Event]:

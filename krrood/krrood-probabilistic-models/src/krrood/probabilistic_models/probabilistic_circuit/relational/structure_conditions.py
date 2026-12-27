@@ -39,6 +39,7 @@ from krrood.random_events.variable import Variable, variable_from_name_and_type
 if TYPE_CHECKING:
     from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
         CollectionDistributionTemplate,
+        RelationalProbabilisticCircuit,
     )
 
 # %% positions of parts
@@ -247,9 +248,9 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         if rooted._type_ is not None or position is None:
             return super().subject_variable(subject=subject)
         attribute_names = self.attribute_names_below_part(subject=subject)
-        for part_class in self.templates[position.relation_name].relation.part_classes:
+        for part_circuit in self.templates[position.relation_name].part_class_templates:
             declared_type = self.declared_type(
-                part_class=part_class, attribute_names=attribute_names
+                circuit=part_circuit, attribute_names=attribute_names
             )
             if declared_type is not None:
                 return variable_from_name_and_type(rooted._name_, declared_type)
@@ -258,29 +259,49 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
     def attribute_names_below_part(self, *, subject: SymbolicExpression) -> list[str]:
         """
         :param subject: An attribute of a part at a position.
-        :return: The names of the attributes that lead from the part to the subject.
+        :return: The names of the attributes that lead from the part to the subject,
+            without the positions in the relations of the part.
         """
         attribute_names = []
         while (
-            isinstance(subject, Attribute)
+            isinstance(subject, MappedVariable)
             and self.position_of_part(part=subject) is None
         ):
-            attribute_names.insert(0, subject._attribute_name_)
+            if isinstance(subject, Attribute):
+                attribute_names.insert(0, subject._attribute_name_)
             subject = subject._child_
         return attribute_names
 
     @staticmethod
-    def declared_type(*, part_class: type, attribute_names: list[str]) -> type | None:
+    def declared_type(
+        *, circuit: RelationalProbabilisticCircuit, attribute_names: list[str]
+    ) -> type | None:
         """
-        :param part_class: The class of a part.
-        :param attribute_names: The names of attributes that lead from the part.
-        :return: The type the class declares for the attribute they lead to; ``None``
-            if it declares none.
+        :param circuit: The circuit of the class of a part.
+        :param attribute_names: The names of attributes that lead from the part, those
+            behind a relation of the part belonging to a part of that relation.
+        :return: The type the first class that has the attribute they lead to declares
+            for it; ``None`` if there is no such class.
         """
-        return functools.reduce(
-            lambda owner, name: get_field_type_endpoint(owner, name),
-            attribute_names,
-            part_class,
+        relation_name, *names_in_relation = attribute_names
+        template = circuit.collection_distribution_templates.get(relation_name)
+        if template is None or not names_in_relation:
+            return functools.reduce(
+                get_field_type_endpoint, attribute_names, circuit.class_
+            )
+        declared_types = (
+            StructureConditionTranslator.declared_type(
+                circuit=part_circuit, attribute_names=names_in_relation
+            )
+            for part_circuit in template.part_class_templates
+        )
+        return next(
+            (
+                declared_type
+                for declared_type in declared_types
+                if declared_type is not None
+            ),
+            None,
         )
 
     def class_position(self, *, subject: SymbolicExpression) -> PartPosition | None:
@@ -305,8 +326,15 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         """
         :param part: An expression.
         :return: The position, if the expression is the part at a position of a
-            relation of :attr:`owner_class`.
+            relation of :attr:`owner_class`, or the part of a relation of one part.
         """
+        if (
+            isinstance(part, Attribute)
+            and part._owner_class_ is self.owner_class
+            and part._attribute_name_ in self.templates
+            and self.templates[part._attribute_name_].relation.holds_one_part
+        ):
+            return PartPosition(relation_name=part._attribute_name_, index=0)
         if not isinstance(part, IndexByValue) or type(part._key_) is not int:
             return None
         relation = part._child_
@@ -500,15 +528,13 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         :return: The classes of the part's relation that declare the attribute.
         """
         attribute_names = self.attribute_names_below_part(subject=subject)
-        relation = self.templates[
+        template = self.templates[
             self.owning_part_position(subject=subject).relation_name
         ]
         return [
-            part_class
-            for part_class in relation.relation.part_classes
-            if self.declared_type(
-                part_class=part_class, attribute_names=attribute_names
-            )
+            part_circuit.class_
+            for part_circuit in template.part_class_templates
+            if self.declared_type(circuit=part_circuit, attribute_names=attribute_names)
             is not None
         ]
 

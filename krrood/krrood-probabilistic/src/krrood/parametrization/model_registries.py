@@ -17,8 +17,7 @@ from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.entity_query_language.query.unstated_field_generation import (
     UnstatedFieldGeneration,
 )
-from krrood.entity_query_language.operators.core_logical_operators import OR
-from krrood.entity_query_language.query.match import Match
+from krrood.parametrization.random_variable_generation import RelationGeneration
 from krrood.utils import get_class_and_attribute_name
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
@@ -40,7 +39,6 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure
     OpenStructureLimits,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
-    StructureDistribution,
     StructureGrounding,
     StructureParameterModels,
 )
@@ -139,19 +137,19 @@ class DictRegistry(ModelRegistry):
 @dataclass(kw_only=True)
 class StructureRegistry(ABC):
     """
-    A registry that also gives the distribution over the structures of a statement that
-    leaves them open, so the structure is drawn before the parameters.
+    A registry that also draws the structures statements leave open, so the structure is
+    drawn before the parameters.
     """
 
     @abstractmethod
-    def structure_distribution(
-        self, *, statement: Match | OR
-    ) -> StructureDistribution | None:
+    def structure_grounding(
+        self, *, field_generation: UnstatedFieldGeneration | None = None
+    ) -> StructureGrounding:
         """
-        :param statement: A statement, or alternatives of statements.
-        :return: The distribution over the structures the statement allows; ``None``
-            when the statement states its one structure in an order it can be drawn in,
-            unless it has conditions and a part whose own structure is open.
+        :param field_generation: What draws the fields a statement does not state;
+            that of :class:`StructureGrounding` if ``None``.
+        :return: What draws the structures of statements, whose results are reused
+            among the statements it is given.
         """
 
     @abstractmethod
@@ -159,17 +157,6 @@ class StructureRegistry(ABC):
         """
         :param unstated_field: A field a pattern does not state.
         :return: Whether the structure of the field can be drawn.
-        """
-
-    @abstractmethod
-    def draw_structures_of_parts(
-        self, *, statement: Match, field_generation: UnstatedFieldGeneration
-    ) -> Match:
-        """
-        :param statement: A statement that states every part of its relations.
-        :param field_generation: What draws the fields the parts do not state.
-        :return: The statement, every part that leaves a relation of its own open
-            given a structure drawn for it, in nested parts too.
         """
 
 
@@ -206,65 +193,37 @@ class RelationalCircuitRegistry(
     How many structures of a relation a statement leaves open are drawn from.
     """
 
-    def structure_distribution(
-        self, *, statement: Match | OR
-    ) -> StructureDistribution | None:
-        grounding = StructureGrounding(
+    def structure_grounding(
+        self, *, field_generation: UnstatedFieldGeneration | None = None
+    ) -> StructureGrounding:
+        return StructureGrounding(
             relational_circuit=self.relational_probabilistic_circuit,
             open_structure_limits=self.open_structure_limits,
             parameter_models=self,
+            field_generation=field_generation or RelationGeneration(),
         )
-        if not (
-            grounding.leaves_structure_open(query=statement)
-            or grounding.states_parts_without_order(query=statement)
-            or grounding.conditions_a_query_with_open_parts(query=statement)
-        ):
-            return None
-        return grounding.ground(query=statement)
 
     def models_relation(self, *, unstated_field: FactoryParameter) -> bool:
         return self.relational_probabilistic_circuit.models_relation(
             owner_class=unstated_field.owner_type, relation_name=unstated_field.name
         )
 
-    def draw_structures_of_parts(
-        self, *, statement: Match, field_generation: UnstatedFieldGeneration
-    ) -> Match:
-        return StructureGrounding(
-            relational_circuit=self.relational_probabilistic_circuit,
-            open_structure_limits=self.open_structure_limits,
-            field_generation=field_generation,
-        ).draw_structures_of_parts(query=statement)
-
-    def parameter_model(self, *, structure_query: Match) -> GroundableCircuit:
-        return self._ground_and_rename(
-            parameters=UnderspecifiedParameters(statement=structure_query)
-        )
-
-    def get_model(self, *, parameters: ModelQueryParameters) -> ProbabilisticModel:
-        if not isinstance(parameters, UnderspecifiedParameters):
-            raise RelationalCircuitRegistryRequiresMatch(parameters=parameters)
-        grounded = self._ground_and_rename(parameters=parameters)
-        if not parameters.search_cause_variables:
-            return grounded
-        return self._to_causal_circuit(grounded=grounded, parameters=parameters)
-
-    def _ground_and_rename(
-        self, *, parameters: UnderspecifiedParameters
+    def parameter_model(
+        self,
+        *,
+        relational_circuit: RelationalProbabilisticCircuit,
+        parameters: UnderspecifiedParameters,
     ) -> GroundableCircuit:
         """
-        Ground the relational circuit for ``parameters.statement`` and align its
-        variable names to the ``UnderspecifiedParameters`` convention.
-
-        :param parameters: The parameters extracted from the queried statement.
-        :return: The grounded, renamed circuit.
+        Like :meth:`StructureParameterModels.parameter_model`, the grounded circuit with
+        its variables named as those of the parameters.
         """
         grounded = RelationalGrounding(
-            relational_circuit=self.relational_probabilistic_circuit,
+            relational_circuit=relational_circuit,
             grounding_mode=self.grounding_mode,
             field_generation=parameters.field_generation,
         ).ground(query=parameters.statement)
-        class_prefix = self.relational_probabilistic_circuit.class_.__name__
+        class_prefix = relational_circuit.class_.__name__
         rename_map = {}
         for circuit_var in grounded.variables:
             qualified_name = get_class_and_attribute_name(
@@ -274,6 +233,17 @@ class RelationalCircuitRegistry(
                 rename_map[circuit_var] = parameters.variables[qualified_name]
         grounded.update_variables(new_variables=rename_map)
         return grounded
+
+    def get_model(self, *, parameters: ModelQueryParameters) -> ProbabilisticModel:
+        if not isinstance(parameters, UnderspecifiedParameters):
+            raise RelationalCircuitRegistryRequiresMatch(parameters=parameters)
+        grounded = self.parameter_model(
+            relational_circuit=self.relational_probabilistic_circuit,
+            parameters=parameters,
+        )
+        if not parameters.search_cause_variables:
+            return grounded
+        return self._to_causal_circuit(grounded=grounded, parameters=parameters)
 
     @staticmethod
     def _to_causal_circuit(

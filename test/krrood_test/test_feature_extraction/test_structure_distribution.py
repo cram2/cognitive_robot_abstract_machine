@@ -58,6 +58,7 @@ from ..dataset.ordered_and_unordered_parts import (
     SealedPlate,
     Starter,
     TaggedMenu,
+    WalkInReception,
 )
 
 # %% fixtures
@@ -927,3 +928,330 @@ def test_an_object_of_an_abstract_class_without_a_modelled_class_is_drawn(kitche
     offers = list(a(DishOfTheDay)().limit(n=5).evaluate(backend=backend_of(circuit)))
     assert len(offers) == 5
     assert all(isinstance(offer.dish, Dish) for offer in offers)
+
+
+# %% weighing structures by the values a query states
+
+
+@pytest.fixture
+def restaurant_registry(kitchen: Kitchen) -> RelationalCircuitRegistry:
+    return RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
+            instances=kitchen.restaurants(count=40, seed=0)
+        )
+    )
+
+
+def course_classes(menu: Menu) -> tuple[type, ...]:
+    """
+    :return: The class of every course of the menu, in order.
+    """
+    return tuple(type(course) for course in menu.courses)
+
+
+def test_a_stated_value_of_the_owner_weighs_the_structures(menu_circuit):
+    structures = StructureGrounding(relational_circuit=menu_circuit).ground(
+        query=a(Menu)(price=30.5)
+    )
+    assert probabilities_of_courses(structures) == pytest.approx(
+        {(Starter, MainCourse, Dessert): 1.0}
+    )
+
+
+def test_a_stated_value_weighs_the_structures_by_their_joint_density(menu_circuit):
+    circuit = menu_circuit.class_probabilistic_circuit
+    [price] = [
+        variable for variable in circuit.variables if variable.name == "Menu.price"
+    ]
+    template = menu_circuit.collection_distribution_templates["courses"]
+    sequences = [(Starter, MainCourse), (MainCourse, Dessert)]
+    densities = np.exp(
+        [
+            circuit.marginal_log_likelihood(
+                point={price: 20.5, **template.position_values(part_classes=sequence)}
+            )
+            for sequence in sequences
+        ]
+    )
+    structures = StructureGrounding(relational_circuit=menu_circuit).ground(
+        query=a(Menu)(price=20.5)
+    )
+    assert probabilities_of_courses(structures) == pytest.approx(
+        dict(zip(sequences, densities / densities.sum()))
+    )
+
+
+def test_the_backend_draws_structures_that_fit_a_stated_value(menu_circuit):
+    query = a(Menu)(price=20.5)
+    menus = list(query.limit(n=20).evaluate(backend=backend_of(menu_circuit)))
+    assert {menu.price for menu in menus} == {20.5}
+    assert {course_classes(menu) for menu in menus} == {
+        (Starter, MainCourse),
+        (MainCourse, Dessert),
+    }
+
+
+def test_a_stated_value_that_no_structure_admits_raises(menu_circuit):
+    with pytest.raises(NoPossibleStructureError):
+        StructureGrounding(relational_circuit=menu_circuit).ground(
+            query=a(Menu)(price=1000.0)
+        )
+
+
+def test_a_stated_value_of_a_part_no_structure_admits_raises(menu_registry):
+    grounding = menu_registry.structure_grounding()
+    with pytest.raises(NoPossibleStructureError):
+        grounding.ground(query=a(Menu)(courses=[a(Starter)(calories=1000.0), ...]))
+
+
+def test_a_value_every_alternative_states_weighs_them(menu_circuit):
+    structures = StructureGrounding(relational_circuit=menu_circuit).ground(
+        query=or_(
+            a(Menu)(price=20.5, courses=[a(MainCourse)()]),
+            a(Menu)(price=20.5, courses=[a(Starter)(), a(MainCourse)()]),
+        )
+    )
+    assert probabilities_of_courses(structures) == pytest.approx(
+        {(Starter, MainCourse): 1.0}
+    )
+
+
+def test_a_value_only_one_alternative_states_does_not_weigh_it(menu_circuit):
+    main_course, two_courses = [MainCourse], [Starter, MainCourse]
+    structures = StructureGrounding(relational_circuit=menu_circuit).ground(
+        query=or_(
+            a(Menu)(price=10.5, courses=[a(MainCourse)()]),
+            a(Menu)(courses=[a(Starter)(), a(MainCourse)()]),
+        )
+    )
+    assert probabilities_of_courses(structures) == pytest.approx(
+        expected_probabilities_of_courses(menu_circuit, [main_course, two_courses])
+    )
+
+
+def test_a_part_value_only_one_alternative_states_does_not_weigh_it(
+    menu_circuit, menu_registry, kitchen
+):
+    starter = kitchen.menus(count=40, seed=0)[1].courses[0]
+    structures = menu_registry.structure_grounding().ground(
+        query=or_(
+            a(Menu)(courses=[a(MainCourse)()]),
+            a(Menu)(courses=[a(Starter)(calories=starter.calories), a(MainCourse)()]),
+        )
+    )
+    assert probabilities_of_courses(structures) == pytest.approx(
+        expected_probabilities_of_courses(
+            menu_circuit, [[MainCourse], [Starter, MainCourse]]
+        )
+    )
+
+
+# %% conditions on parts that have relations of their own
+
+
+def test_a_condition_on_a_part_weighs_the_structures_of_the_part(restaurant_registry):
+    restaurant = a(Restaurant)()
+    restaurant.where(restaurant.menus[0].price > 20.0)
+    restaurants = list(
+        restaurant.limit(n=10).evaluate(
+            backend=ProbabilisticBackend(model_registry=restaurant_registry)
+        )
+    )
+    assert len(restaurants) == 10
+    assert all(drawn.menus[0].price > 20.0 for drawn in restaurants)
+    assert {course_classes(drawn.menus[0]) for drawn in restaurants} <= {
+        (Starter, MainCourse),
+        (MainCourse, Dessert),
+    }
+
+
+@pytest.mark.parametrize("index", [0, -1])
+def test_a_condition_on_a_part_of_a_part_keeps_the_structures_that_have_it(
+    restaurant_registry, index
+):
+    restaurant = a(Restaurant)()
+    restaurant.where(restaurant.menus[1].courses[index].calories < 220.0)
+    restaurants = list(
+        restaurant.limit(n=10).evaluate(
+            backend=ProbabilisticBackend(model_registry=restaurant_registry)
+        )
+    )
+    assert len(restaurants) == 10
+    assert all(drawn.menus[1].courses[index].calories < 220.0 for drawn in restaurants)
+
+
+def test_a_condition_on_a_part_that_a_part_lacks_does_not_hold(restaurant_registry):
+    restaurant = a(Restaurant)()
+    restaurant.where(restaurant.menus[0].courses[1].calories > 0.0)
+    restaurants = list(
+        restaurant.limit(n=10).evaluate(
+            backend=ProbabilisticBackend(model_registry=restaurant_registry)
+        )
+    )
+    assert {len(drawn.menus[0].courses) for drawn in restaurants} == {2}
+
+
+def test_a_part_weighs_its_structures_by_a_value_stated_for_it(restaurant_registry):
+    query = a(Restaurant)(menus=[a(Menu)(price=20.5), a(Menu)()])
+    restaurants = list(
+        query.limit(n=10).evaluate(
+            backend=ProbabilisticBackend(model_registry=restaurant_registry)
+        )
+    )
+    assert len(restaurants) == 10
+    assert {course_classes(drawn.menus[0]) for drawn in restaurants} <= {
+        (Starter, MainCourse),
+        (MainCourse, Dessert),
+    }
+
+
+# %% conditions of the pattern of a part
+
+
+@pytest.mark.parametrize(
+    "stated_fields",
+    [{}, {"courses": [a(Starter)(), a(MainCourse)()]}],
+)
+def test_a_part_satisfies_the_condition_of_its_pattern(
+    restaurant_registry, stated_fields
+):
+    menu = a(Menu)(**stated_fields)
+    menu.where(menu.price > 20.2)
+    restaurants = list(
+        a(Restaurant)(menus=[menu, a(Menu)()])
+        .limit(n=10)
+        .evaluate(backend=ProbabilisticBackend(model_registry=restaurant_registry))
+    )
+    assert len(restaurants) == 10
+    assert all(drawn.menus[0].price > 20.2 for drawn in restaurants)
+    assert {course_classes(drawn.menus[0]) for drawn in restaurants} <= {
+        (Starter, MainCourse),
+        (MainCourse, Dessert),
+    }
+
+
+def test_the_pattern_of_a_part_constrains_the_classes_of_its_parts(
+    restaurant_registry,
+):
+    menu = a(Menu)()
+    menu.where(type_(menu.courses[0]) == Starter)
+    restaurants = list(
+        a(Restaurant)(menus=[menu, ...])
+        .limit(n=10)
+        .evaluate(backend=ProbabilisticBackend(model_registry=restaurant_registry))
+    )
+    assert {course_classes(drawn.menus[0]) for drawn in restaurants} == {
+        (Starter, MainCourse)
+    }
+
+
+def test_the_condition_of_the_pattern_of_an_optional_part_holds(kitchen):
+    menus = kitchen.menus(count=40, seed=0)
+    circuit = RelationalProbabilisticCircuit().fit(
+        instances=[
+            Reception(
+                guests=float(index),
+                snacks=menu.courses,
+                menu=menu if index % 8 < 4 else None,
+            )
+            for index, menu in enumerate(menus)
+        ]
+    )
+    menu = a(Menu)()
+    menu.where(menu.price > 30.0)
+    query = a(Reception)(menu=menu)
+    receptions = list(query.limit(n=10).evaluate(backend=backend_of(circuit)))
+    assert len(receptions) == 10
+    assert all(reception.menu.price > 30.0 for reception in receptions)
+
+
+def test_the_condition_of_the_pattern_of_an_unordered_part_holds(plate_circuit):
+    flower = a(Flower)()
+    flower.where(flower.weight > 0.2)
+    query = a(Plate)(garnishes={flower, ...})
+    plates = list(query.limit(n=10).evaluate(backend=backend_of(plate_circuit)))
+    assert len(plates) == 10
+    assert all(
+        any(
+            isinstance(garnish, Flower) and garnish.weight > 0.2
+            for garnish in plate.garnishes
+        )
+        for plate in plates
+    )
+
+
+# %% optional parts a query does not state
+
+
+@pytest.mark.parametrize("stated_fields", [{}, {"snacks": [a(MainCourse)()]}])
+def test_an_optional_part_a_query_does_not_state_keeps_its_default(
+    kitchen, stated_fields
+):
+    menus = kitchen.menus(count=40, seed=0)
+    circuit = RelationalProbabilisticCircuit().fit(
+        instances=[
+            WalkInReception(
+                guests=float(index),
+                snacks=menu.courses,
+                menu=menu if index % 8 < 4 else None,
+            )
+            for index, menu in enumerate(menus)
+        ]
+    )
+    query = a(WalkInReception)(**stated_fields)
+    receptions = list(query.limit(n=10).evaluate(backend=backend_of(circuit)))
+    assert len(receptions) == 10
+    assert {reception.menu for reception in receptions} == {None}
+
+
+# %% unordered relations of many structures
+
+
+def test_an_open_unordered_relation_of_four_kinds_holds_the_possible_structures(
+    kitchen,
+):
+    plates = kitchen.plates_of_four_kinds(largest_number_of_a_kind=3, count=60, seed=0)
+    circuit = RelationalProbabilisticCircuit().fit(instances=plates)
+    structures = (
+        StructureGrounding(relational_circuit=circuit)
+        .ground(query=a(Plate)())
+        .most_probable_structures()
+    )
+    garnishes = [structure.part_classes["garnishes"] for structure in structures]
+    assert len({tuple(classes) for classes in garnishes}) == len(garnishes)
+    assert np.exp([structure.log_weight for structure in structures]) == pytest.approx(
+        ClassCircuitStructures(circuit=circuit).probabilities(
+            structures=[{"garnishes": classes} for classes in garnishes]
+        )
+    )
+    assert garnish_classes(plates) <= {tuple(classes) for classes in garnishes}
+
+
+# %% drawing instances of one structure from one model
+
+
+def test_statements_that_drew_the_same_structure_are_drawn_together(
+    restaurant_registry,
+):
+    query = a(Restaurant)(menus=[a(Menu)(), a(Menu)()])
+    grounding = restaurant_registry.structure_grounding()
+    grounding.leaves_structure_open(query=query)
+    statements = grounding.draw_statements(query=query, number_of_draws=100)
+    structures = [
+        tuple(
+            tuple(course._type_ for course in menu._kwargs_["courses"])
+            for menu in statement.query._kwargs_["menus"]
+        )
+        for statement in statements
+    ]
+    assert len(set(structures)) == len(structures)
+    assert sum(statement.number_of_draws for statement in statements) == 100
+
+
+def test_a_statement_without_open_parts_is_drawn_unchanged(restaurant_registry):
+    query = a(Restaurant)(menus=[a(Menu)(courses=[a(MainCourse)()])])
+    grounding = restaurant_registry.structure_grounding()
+    grounding.leaves_structure_open(query=query)
+    [statement] = grounding.draw_statements(query=query, number_of_draws=5)
+    assert statement.query is query
+    assert statement.number_of_draws == 5

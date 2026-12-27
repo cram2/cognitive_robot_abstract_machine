@@ -631,8 +631,11 @@ class RelationalGrounding:
         circuit = copy.deepcopy(relational_circuit.class_probabilistic_circuit)
         if not relational_circuit.collection_distribution_templates:
             return circuit
-        for relation_name in relational_circuit.collection_distribution_templates:
-            if query._kwargs_.get(relation_name, ...) is ...:
+        for (
+            relation_name,
+            template,
+        ) in relational_circuit.collection_distribution_templates.items():
+            if template.relation.is_left_open_in(query=query):
                 raise OpenRelationNotGroundableError(relation_name=relation_name)
         for template in relational_circuit.collection_distribution_templates.values():
             self.condition_on_stated_structure(

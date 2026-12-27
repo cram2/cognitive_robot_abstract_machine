@@ -4,6 +4,7 @@ Numerical and interval helpers shared by the probabilistic models.
 
 from __future__ import annotations
 
+import copy
 import functools
 import inspect
 import time
@@ -13,7 +14,7 @@ from functools import wraps
 
 import numpy as np
 from krrood.random_events.interval import SimpleInterval, Interval
-from typing_extensions import Type
+from typing_extensions import Any, Self, Type
 import datetime
 
 from krrood.random_events.product_algebra import Event
@@ -83,6 +84,19 @@ class MissingDict(defaultdict):
 
     def __missing__(self, key):
         return self.default_factory()
+
+    def __deepcopy__(self, memo: dict[int, Any] | None = None) -> Self:
+        """
+        :param memo: The objects already copied during this deep copy, by their id.
+        :return: A dictionary with the same default and copies of the entries.
+        """
+        return type(self)(
+            self.default_factory,
+            {
+                copy.deepcopy(key, memo): copy.deepcopy(value, memo)
+                for key, value in self.items()
+            },
+        )
 
 
 def timeit(func):

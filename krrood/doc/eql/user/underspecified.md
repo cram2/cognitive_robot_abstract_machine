@@ -412,12 +412,43 @@ menu.where(
 )
 ```
 
-Conditions on values combine with them freely. `menu.price > 25.0` makes the structures more
-probable that expensive menus have. A condition on a field of a part, such as
-`menu.courses[-1].calories > 300.0`, holds only for structures that have the part. The circuit of the
-class does not model the fields of parts, so only the most probable structures are weighed by such a
-condition. `RelationalCircuitRegistry.open_structure_limits` sets how many, and how many parts a
-relation may have.
+### Values and conditions weigh the structures
+
+Everything a query states makes the structures more probable that fit it. `a(Menu)(price=20.5)` draws
+the structures that menus of that price have, and `menu.price > 25.0` those of expensive menus. A
+value that no structure can have raises `NoPossibleStructureError`.
+
+The same holds for the parts of an instance, and for the parts of parts:
+
+```python
+@dataclass
+class Restaurant:
+    seats: float
+    menus: list[Menu]
+
+restaurant = a(Restaurant)()
+restaurant.where(restaurant.menus[0].courses[-1].calories > 300.0)
+
+expensive_menu = a(Menu)()
+expensive_menu.where(expensive_menu.price > 25.0)
+restaurant = a(Restaurant)(menus=[expensive_menu, ...])
+```
+
+A condition on the class of a part of a part, such as the first course of a menu of a restaurant, is
+stated on the pattern of the part: `menu.where(type_(menu.courses[0]) == Starter)`, with
+`a(Restaurant)(menus=[menu, ...])`.
+
+A condition on a field of a part holds only for structures that have the part. The circuit of the
+class does not model the fields of parts, so only the most probable structures are weighed by what a
+query states about parts. `RelationalCircuitRegistry.open_structure_limits` sets how many, and how
+many parts a relation may have.
+
+A continuous value has a density instead of a probability. It weighs the alternatives of an `or_`
+against each other only if every alternative states it. An object chosen from a domain does not weigh
+the structures.
+
+An optional part, such as `menu: Menu | None = None`, that a query does not state keeps its default.
+State it as `...` to leave it open.
 
 A domain that a condition gives to a field that only some parts have, as described above, also holds
 for the parts of a drawn structure.

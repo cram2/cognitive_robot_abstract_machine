@@ -107,6 +107,20 @@ class Flower(Garnish):
     """
 
 
+@dataclass(kw_only=True, eq=False)
+class Seed(Garnish):
+    """
+    A roasted seed.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class Peel(Garnish):
+    """
+    A strip of the peel of a fruit.
+    """
+
+
 @dataclass(kw_only=True)
 class Plate:
     """
@@ -242,6 +256,28 @@ class Reception:
     menu: Menu | None
     """
     The menu served after the snacks, if any.
+    """
+
+
+@dataclass(kw_only=True)
+class WalkInReception:
+    """
+    A reception that serves snacks, and a menu only if one was ordered.
+    """
+
+    guests: float
+    """
+    The number of guests.
+    """
+
+    snacks: list[Dish]
+    """
+    The snacks, in the order they are served.
+    """
+
+    menu: Menu | None = None
+    """
+    The menu ordered, if any.
     """
 
 
@@ -418,6 +454,37 @@ class Kitchen:
                 )
             )
         return plates
+
+    def plates_of_four_kinds(
+        self, *, largest_number_of_a_kind: int, count: int, seed: int
+    ) -> list[Plate]:
+        """
+        :param largest_number_of_a_kind: The most garnishes of one kind on a plate.
+        :param count: The number of plates.
+        :param seed: The seed of the random draws.
+        :return: Plates of herbs, flowers, seeds and peels, the first plate with the
+            largest number of every kind.
+        """
+        generator = np.random.default_rng(seed)
+        numbers_of_kinds = generator.integers(
+            0, largest_number_of_a_kind + 1, size=(count, 4)
+        )
+        numbers_of_kinds[0] = largest_number_of_a_kind
+        return [
+            Plate(
+                diameter=float(generator.uniform(20.0, 30.0)),
+                garnishes={
+                    *(Herb(weight=float(generator.random())) for _ in range(herbs)),
+                    *(
+                        Flower(weight=float(generator.random()), petal_count=5.0)
+                        for _ in range(flowers)
+                    ),
+                    *(Seed(weight=float(generator.random())) for _ in range(seeds)),
+                    *(Peel(weight=float(generator.random())) for _ in range(peels)),
+                },
+            )
+            for herbs, flowers, seeds, peels in numbers_of_kinds
+        ]
 
     def restaurants(self, *, count: int, seed: int) -> list[Restaurant]:
         """

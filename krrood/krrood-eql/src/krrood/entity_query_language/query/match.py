@@ -345,6 +345,50 @@ class Match(
         return copy
 
     @property
+    def _states_a_literal_(self) -> bool:
+        """
+        Whether this pattern, or a pattern nested in it, states a literal value for a
+        field, other than ``None`` and the values generated for unstated fields.
+        """
+        return any(
+            self._holds_a_literal_(value=value)
+            for name, value in self._kwargs_.items()
+            if name not in self._generated_field_names_
+        )
+
+    @staticmethod
+    def _holds_a_literal_(*, value: Any) -> bool:
+        """
+        :param value: A value a pattern states for a field.
+        :return: Whether it is a literal, or a collection or pattern that holds one.
+        """
+        if isinstance(value, Match):
+            return value._states_a_literal_
+        if isinstance(value, (list, tuple, set, frozenset)):
+            return any(Match._holds_a_literal_(value=element) for element in value)
+        return not (
+            value is None
+            or StatedValue.is_left_open(value=value)
+            or isinstance(value, SymbolicExpression)
+        )
+
+    @property
+    def _leaves_every_value_open_(self) -> bool:
+        """
+        Whether this pattern states nothing but what was generated for its fields, and
+        no condition, so that it stands for any instance of its class.
+        """
+        return not self._where_conditions_ and all(
+            name in self._generated_field_names_
+            and (
+                value is None
+                or StatedValue.is_left_open(value=value)
+                or (isinstance(value, Match) and value._leaves_every_value_open_)
+            )
+            for name, value in self._kwargs_.items()
+        )
+
+    @property
     def _conditions_beyond_implied_domains_(self) -> list[ConditionType]:
         """
         The conjuncts of the :meth:`where` conditions that imply no domain of a field.
