@@ -7,6 +7,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
+from krrood.class_diagrams.factory_parameter import FactoryParameter
 from krrood.parametrization.exceptions import (
     RelationalCircuitRegistryRequiresMatch,
     UnboundedParameterError,
@@ -149,7 +150,15 @@ class StructureRegistry(ABC):
         """
         :param statement: A statement, or alternatives of statements.
         :return: The distribution over the structures the statement allows; ``None``
-            when the statement states its one structure in an order it can be drawn in.
+            when the statement states its one structure in an order it can be drawn in,
+            unless it has conditions and a part whose own structure is open.
+        """
+
+    @abstractmethod
+    def models_relation(self, *, unstated_field: FactoryParameter) -> bool:
+        """
+        :param unstated_field: A field a pattern does not state.
+        :return: Whether the structure of the field can be drawn.
         """
 
     @abstractmethod
@@ -205,11 +214,18 @@ class RelationalCircuitRegistry(
             open_structure_limits=self.open_structure_limits,
             parameter_models=self,
         )
-        if not grounding.leaves_structure_open(
-            query=statement
-        ) and not grounding.states_parts_without_order(query=statement):
+        if not (
+            grounding.leaves_structure_open(query=statement)
+            or grounding.states_parts_without_order(query=statement)
+            or grounding.conditions_a_query_with_open_parts(query=statement)
+        ):
             return None
         return grounding.ground(query=statement)
+
+    def models_relation(self, *, unstated_field: FactoryParameter) -> bool:
+        return self.relational_probabilistic_circuit.models_relation(
+            owner_class=unstated_field.owner_type, relation_name=unstated_field.name
+        )
 
     def draw_structures_of_parts(
         self, *, statement: Match, field_generation: UnstatedFieldGeneration

@@ -365,8 +365,6 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
             return self.event_counted_from_the_end(
                 expression=expression, position=position
             )
-        if self.is_part_class_comparison(expression=expression):
-            return super()._translate_expression(expression=expression)
         variable = self.variables[subject]
         result = self.unconstrained_simple_event()
         result[variable] &= self.admitted_values(
@@ -396,8 +394,16 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
                     if issubclass(part_class, types_)
                 ]
             )
-        value = variable.make_value(value=expression.right._value_)
-        return value if expression.operation is operator.eq else value.complement()
+        return variable.make_value(
+            value=[
+                position_value
+                for position_value in (
+                    *relation.part_classes,
+                    EmptyPosition.PAST_THE_LAST_PART,
+                )
+                if expression.operation(position_value, expression.right._value_)
+            ]
+        )
 
     def event_counted_from_the_end(
         self, *, expression: SymbolicExpression, position: PartPosition
@@ -620,23 +626,47 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         condition = functools.reduce(
             operator.or_,
             (
-                SimpleEvent.from_data(
-                    {
-                        self.parameter_counted_from_the_start(
-                            variable=variable, part_classes=part_classes
-                        ): simple_set[variable]
-                        for variable in parameters
-                    }
-                ).as_composite_set()
+                self.parameter_event(
+                    simple_set=simple_set,
+                    parameters=parameters,
+                    part_classes=part_classes,
+                )
                 for simple_set in self.event.simple_sets
                 if self.simple_set_admits(
                     simple_set=simple_set, part_classes=part_classes
                 )
             ),
         )
-        if condition.complement().is_empty():
+        if not condition.is_empty() and condition.complement().is_empty():
             return None
         return condition
+
+    def parameter_event(
+        self,
+        *,
+        simple_set: SimpleEvent,
+        parameters: Sequence[Variable],
+        part_classes: Mapping[str, Sequence[type]],
+    ) -> Event:
+        """
+        :param simple_set: A simple set of :attr:`event`.
+        :param parameters: The parameter variables of the parts a structure has.
+        :param part_classes: The classes of the parts of every relation of the
+            structure, in order, keyed by the name of the relation.
+        :return: The event over the parameters where the simple set holds, one counted
+            from either end satisfying the constraints of both.
+        """
+        result = SimpleEvent.from_data({})
+        for variable in parameters:
+            parameter = self.parameter_counted_from_the_start(
+                variable=variable, part_classes=part_classes
+            )
+            result[parameter] = (
+                result[parameter] & simple_set[variable]
+                if parameter in result.variables
+                else simple_set[variable]
+            )
+        return result.as_composite_set()
 
     def parameter_counted_from_the_start(
         self, *, variable: Variable, part_classes: Mapping[str, Sequence[type]]

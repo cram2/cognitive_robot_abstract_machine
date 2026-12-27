@@ -175,8 +175,8 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
     def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
         """
         Unlike :meth:`RandomVariableGeneration.can_generate`, a relation can be
-        generated as well when :attr:`model_registry` gives the structures of relations,
-        unless the :class:`FeatureDefinition` of its owner excludes it from learning.
+        generated as well when :attr:`model_registry` gives its structures or it has no
+        default to keep, unless the :class:`FeatureDefinition` of its owner excludes it.
         """
         if (
             unstated_field.holds_collection
@@ -184,6 +184,10 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             and unstated_field.name
             not in FeatureDefinition.field_names_excluded_of(
                 described_class=unstated_field.owner_type
+            )
+            and (
+                not unstated_field.can_be_omitted
+                or self.model_registry.models_relation(unstated_field=unstated_field)
             )
         ):
             return True
@@ -193,11 +197,13 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         """
         Unlike :meth:`RandomVariableGeneration.leaves_class_open`, a field of a
         dataclass that :meth:`declares_itself_abstract` is left open when
-        :attr:`model_registry` gives the structures of relations.
+        :attr:`model_registry` gives the class of its object.
         """
-        return isinstance(
-            self.model_registry, StructureRegistry
-        ) and self.declares_itself_abstract(unstated_field=unstated_field)
+        return (
+            isinstance(self.model_registry, StructureRegistry)
+            and self.declares_itself_abstract(unstated_field=unstated_field)
+            and self.model_registry.models_relation(unstated_field=unstated_field)
+        )
 
     def structure_distribution(
         self, *, expression: Evaluable
@@ -263,7 +269,8 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         """
         if with_part_structures is structure.query:
             yield from self.draw_instances(
-                expression=structure.query.limit(n=structure.number_of_draws),
+                expression=structure.query,
+                number_of_instances=structure.number_of_draws,
                 parameter_condition=structure.parameter_condition,
                 feature_values_of_objects=feature_values_of_objects,
             )
@@ -279,7 +286,8 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         ]
         for statement in statements:
             yield from self.draw_instances(
-                expression=statement.limit(n=1),
+                expression=statement,
+                number_of_instances=1,
                 parameter_condition=structure.parameter_condition,
                 feature_values_of_objects=feature_values_of_objects,
             )
@@ -343,6 +351,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         self,
         *,
         expression: Match[T],
+        number_of_instances: int | None = None,
         parameter_condition: Event | None = None,
         feature_values_of_objects: (
             dict[tuple[int, ...], FeatureValuesOfObjects] | None
@@ -350,6 +359,8 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
     ) -> Iterable[T]:
         """
         :param expression: The match whose instances to draw.
+        :param number_of_instances: How many instances to draw; ``None`` for the limit
+            of the match, or :attr:`number_of_samples` without one.
         :param parameter_condition: A condition on the parameters the match does not
             state itself, which the instances satisfy too.
         :param feature_values_of_objects: The features of candidate objects computed
@@ -361,6 +372,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             expression._construct_instance_from_bindings_(bindings=row.bindings)
             for row in self.sample_bindings(
                 expression=expression,
+                number_of_rows=number_of_instances,
                 parameter_condition=parameter_condition,
                 feature_values_of_objects=feature_values_of_objects,
             )
@@ -373,6 +385,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         self,
         *,
         expression: Match[T],
+        number_of_rows: int | None = None,
         parameter_condition: Event | None = None,
         feature_values_of_objects: (
             dict[tuple[int, ...], FeatureValuesOfObjects] | None
@@ -383,6 +396,8 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         resolves to.
 
         :param expression: The match whose pattern variables to sample.
+        :param number_of_rows: How many rows to sample; ``None`` for the limit of the
+            match, or :attr:`number_of_samples` without one.
         :param parameter_condition: A condition on the parameters the match does not
             state itself, which the samples satisfy too.
         :param feature_values_of_objects: The features of candidate objects computed for
@@ -403,7 +418,9 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             parameters=parameters, expression=expression
         )
         number_of_samples = (
-            expression._get_expression_()._limit_ or self.number_of_samples
+            number_of_rows
+            or expression._get_expression_()._limit_
+            or self.number_of_samples
         )
 
         samples = model.sample(amount=number_of_samples)

@@ -12,7 +12,9 @@ from krrood.entity_query_language.exceptions import (
 )
 from krrood.entity_query_language.factories import a, implies, in_
 from krrood.entity_query_language.predicate import HasType
+from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 
+from ..dataset.plan_steps import Heading, HeadingMapping
 from ..dataset.throwing_trials import ReleasePoint, ThrowParameters
 
 
@@ -100,6 +102,20 @@ def test_a_copy_with_a_stated_value_outside_the_domain_has_no_solution():
     pattern = throw_at_one_of(speeds=[1.0, 2.0], speed=3.0)
     copy = pattern._pattern_copy_(replaced_values={})
     assert [condition._value_ for condition in copy._where_conditions_] == [False]
+
+
+def test_copying_a_pattern_whose_factory_lacks_the_field_of_a_domain_raises():
+    heading = RandomVariableGeneration.mapping_pattern(
+        mapping=HeadingMapping, domain_class=Heading
+    )
+    heading.where(
+        implies(
+            HasType(variable=heading, types_=Heading),
+            in_(heading.components, [(0.0, 1.0)]),
+        )
+    )
+    with pytest.raises(PatternWithConditionsCopied):
+        heading._pattern_copy_(replaced_values={})
 
 
 def test_a_copy_keeps_the_instances_the_pattern_ranges_over():

@@ -378,13 +378,18 @@ class Match(
     def _restrict_open_field_(self, *, domain: ImpliedDomain) -> None:
         """
         Restrict the field of the domain to its values if this pattern does not state
-        the field itself, within the domain stated for the field before, if any.
+        the field itself, within the domain stated for the field before, if any; a field
+        its factory does not take stays unrestricted.
 
         :param domain: A domain of a field of this pattern.
         """
         name = domain.field_name
         is_stated = name in self._kwargs_ and name not in self._generated_field_names_
-        if is_stated or self._factory_parameters_[name].holds_collection:
+        if (
+            is_stated
+            or name not in self._factory_parameters_
+            or self._factory_parameters_[name].holds_collection
+        ):
             return
         current = self._kwargs_.get(name)
         values = list(domain.values)

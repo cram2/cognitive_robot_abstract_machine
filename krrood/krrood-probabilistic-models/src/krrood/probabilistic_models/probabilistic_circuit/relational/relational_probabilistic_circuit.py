@@ -35,6 +35,7 @@ from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
     EmptyPosition,
 )
+from krrood.ormatic.data_access_objects.helper import get_alternative_mapping
 from krrood.patterns.field_metadata import JSONMetadata
 from krrood.entity_query_language.core.mapped_variable import Index
 from krrood.entity_query_language.query.match import Match
@@ -491,6 +492,26 @@ class RelationalProbabilisticCircuit:
             template.relation
             for template in self.collection_distribution_templates.values()
         ]
+
+    def models_relation(self, *, owner_class: type | None, relation_name: str) -> bool:
+        """
+        :param owner_class: A class, or the alternative mapping it is stored through.
+        :param relation_name: The name of a field of the class.
+        :return: Whether this circuit or a nested template models the structure of the
+            field, which it does only if a training instance held a part in it.
+        """
+        if relation_name in self.collection_distribution_templates and owner_class in (
+            self.class_,
+            get_alternative_mapping(self.class_),
+        ):
+            return True
+        return any(
+            part_template.models_relation(
+                owner_class=owner_class, relation_name=relation_name
+            )
+            for template in self.collection_distribution_templates.values()
+            for part_template in template.part_class_templates
+        )
 
     @staticmethod
     def _build_class_dataframe(

@@ -161,9 +161,12 @@ class WhereExpressionToRandomEventTranslator:
             ) | self._translate_expression(expression=expression.right)
 
         if isinstance(expression, Not):
-            return self._translate_expression(
-                expression=expression._child_
-            ).complement()
+            negated = self._translate_expression(expression=expression._child_)
+            return (
+                self.unconstrained_event()
+                if negated.is_empty()
+                else negated.complement()
+            )
 
         if isinstance(expression, CausesEffect):
             return self._translate_expression(expression=expression._child_)

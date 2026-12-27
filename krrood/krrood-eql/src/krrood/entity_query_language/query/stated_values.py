@@ -55,6 +55,26 @@ class PositionedElements(list):
     the type of its field.
     """
 
+    @property
+    def collection_type(self) -> type:
+        """
+        The type of the collection built from the elements.
+        """
+        return set
+
+
+class PositionedFrozenElements(PositionedElements):
+    """
+    The :class:`PositionedElements` of a field that holds a frozen set.
+    """
+
+    @property
+    def collection_type(self) -> type:
+        """
+        Unlike :attr:`PositionedElements.collection_type`, a frozen set.
+        """
+        return frozenset
+
 
 @dataclass(kw_only=True)
 class ResolvedStatedValue:
@@ -215,10 +235,11 @@ class ElementwisePattern(StatedValue, ABC):
     ) -> Any:
         """
         The collection is rebuilt, of the type the pattern states, from the value of
-        every attribute match; :class:`PositionedElements` are rebuilt as a set.
+        every attribute match; :class:`PositionedElements` are rebuilt as their
+        :attr:`~PositionedElements.collection_type`.
         """
         collection_type = (
-            set
+            self.elements.collection_type
             if isinstance(self.elements, PositionedElements)
             else type(self.elements)
         )

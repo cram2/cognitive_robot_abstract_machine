@@ -6,7 +6,7 @@ carries meaning: the courses of a menu are a list, the garnishes of a plate a se
 from __future__ import annotations
 
 from abc import ABC
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -166,6 +166,129 @@ class Banquet:
     dinner_courses: list[Dish]
     """
     The courses at dinner, in the order they are served.
+    """
+
+
+# %% relations of immutable collections, and one of an optional part
+
+
+@dataclass(kw_only=True)
+class PrintedMenu:
+    """
+    A menu whose courses cannot be changed any more.
+    """
+
+    price: float
+    """
+    The price of the menu, in euros.
+    """
+
+    courses: tuple[Dish, ...]
+    """
+    The courses, in the order they are served.
+    """
+
+
+@dataclass(kw_only=True)
+class SealedPlate:
+    """
+    A plate whose garnishes cannot be changed any more.
+    """
+
+    diameter: float
+    """
+    The diameter of the plate, in centimetres.
+    """
+
+    garnishes: frozenset[Garnish]
+    """
+    The garnishes on the plate.
+    """
+
+
+@dataclass(kw_only=True)
+class PrintedMenuCard:
+    """
+    A menu card whose menus cannot be changed any more.
+    """
+
+    weight: float
+    """
+    The weight of the card, in grams.
+    """
+
+    menus: tuple[Menu, ...]
+    """
+    The menus on the card, in order.
+    """
+
+
+@dataclass(kw_only=True)
+class Reception:
+    """
+    A reception that serves snacks and may serve a menu.
+    """
+
+    guests: float
+    """
+    The number of guests.
+    """
+
+    snacks: list[Dish]
+    """
+    The snacks, in the order they are served.
+    """
+
+    menu: Menu | None
+    """
+    The menu served after the snacks, if any.
+    """
+
+
+# %% fields a relational circuit does not model as relations
+
+
+@dataclass(kw_only=True)
+class TaggedMenu:
+    """
+    A menu with tags and extras, which its writer may leave out.
+    """
+
+    price: float
+    """
+    The price of the menu, in euros.
+    """
+
+    courses: list[Dish]
+    """
+    The courses, in the order they are served.
+    """
+
+    tags: list[str] = field(default_factory=list)
+    """
+    The words the menu is found by.
+    """
+
+    extras: list[Dish] = field(default_factory=list)
+    """
+    The dishes served besides the courses.
+    """
+
+
+@dataclass(kw_only=True)
+class DishOfTheDay:
+    """
+    An offer of one dish of any kind.
+    """
+
+    price: float
+    """
+    The price of the dish, in euros.
+    """
+
+    dish: Dish
+    """
+    The dish offered.
     """
 
 

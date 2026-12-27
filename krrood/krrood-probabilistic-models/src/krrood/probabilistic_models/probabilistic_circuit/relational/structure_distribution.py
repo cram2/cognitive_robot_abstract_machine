@@ -29,6 +29,7 @@ from krrood.entity_query_language.operators.core_logical_operators import (
 from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.query.stated_values import (
     PositionedElements,
+    PositionedFrozenElements,
     SequencePattern,
 )
 from krrood.entity_query_language.query.query import MatchedEntity
@@ -182,7 +183,7 @@ class StatedParts(ABC):
         if value is ...:
             parts = [...]
         elif template.relation.holds_one_part:
-            parts = [value]
+            parts = [] if value is None else [value]
         else:
             parts = list(value)
         if template.relation.is_ordered:
@@ -215,12 +216,16 @@ class StatedParts(ABC):
     def value_of_parts(self, *, parts: Collection[Any]) -> Any:
         """
         :param parts: The parts of a structure of the relation.
-        :return: What the field of the relation holds for them: the parts, or the one
-            part of a relation of one part, ``None`` if it has none.
+        :return: What the field of the relation holds for them: the parts, as a tuple if
+            it declares one, or the one part of a relation of one part, ``None`` if it
+            has none.
         """
-        if not self.template.relation.holds_one_part:
-            return parts
-        return next(iter(parts), None)
+        relation = self.template.relation
+        if relation.holds_one_part:
+            return next(iter(parts), None)
+        if issubclass(relation.wrapped_field.container_type, tuple):
+            return tuple(parts)
+        return parts
 
     @abstractmethod
     def event(self, *, limits: OpenStructureLimits) -> Event:
@@ -381,7 +386,12 @@ class StatedCollection(StatedParts):
             remaining.remove(part_class)
         if remaining and not self.is_open:
             return None
-        return PositionedElements(
+        positioned_elements = (
+            PositionedFrozenElements
+            if self.template.relation.wrapped_field.container_type is frozenset
+            else PositionedElements
+        )
+        return positioned_elements(
             [
                 *stated,
                 *(self.drawn_part(part_class=part_class) for part_class in remaining),
@@ -852,7 +862,7 @@ class StructureGrounding:
                 if drawn is not stated:
                     replaced_values[name] = drawn
                 continue
-            if not isinstance(stated, list):
+            if not isinstance(stated, (list, tuple)):
                 continue
             drawn_parts = [
                 self.part_with_drawn_structure(part=part, template=template)
@@ -884,17 +894,64 @@ class StructureGrounding:
             value = self.field_generation.value_of_generated_part(part=part)
             if value is not part:
                 return value
-        part_grounding = StructureGrounding(
-            relational_circuit=template.template_of_part_class(part_class=part._type_),
-            open_structure_limits=self.open_structure_limits,
-            field_generation=self.field_generation,
-        )
+        part_grounding = self.grounding_of_part(part=part, template=template)
         if part_grounding.leaves_structure_open(query=part):
             [drawn] = part_grounding.ground(query=part).sample_structures(
                 number_of_samples=1
             )
             part = drawn.query
         return part_grounding.draw_structures_of_parts(query=part)
+
+    def grounding_of_part(
+        self, *, part: Match, template: CollectionDistributionTemplate
+    ) -> StructureGrounding:
+        """
+        :param part: A pattern a query states for a part of a relation of the circuit.
+        :param template: The fitted template of the relation.
+        :return: The grounding of the structures of the part itself.
+        """
+        return StructureGrounding(
+            relational_circuit=template.template_of_part_class(part_class=part._type_),
+            open_structure_limits=self.open_structure_limits,
+            field_generation=self.field_generation,
+        )
+
+    def leaves_structure_of_a_part_open(self, *, query: Match | OR) -> bool:
+        """
+        :param query: A query of the class of the circuit, or alternatives of them.
+        :return: Whether a part the query states, or a part nested in one, leaves a
+            relation of its own open.
+        """
+        if (
+            not isinstance(query, Match)
+            or query._type_ is not self.relational_circuit.class_
+        ):
+            return False
+        for name, template in self.templates.items():
+            if query._kwargs_.get(name, ...) is ...:
+                continue
+            for part in template.relation.stated_parts_in(query=query):
+                if not isinstance(part, Match):
+                    continue
+                grounding = self.grounding_of_part(part=part, template=template)
+                if grounding.leaves_structure_open(
+                    query=part
+                ) or grounding.leaves_structure_of_a_part_open(query=part):
+                    return True
+        return False
+
+    def conditions_a_query_with_open_parts(self, *, query: Match | OR) -> bool:
+        """
+        :param query: A query of the class of the circuit, or alternatives of them.
+        :return: Whether the query has conditions of its own and
+            :meth:`leaves_structure_of_a_part_open`, so that the conditions have to be
+            separated from the pattern before the parts are given their structures.
+        """
+        return (
+            isinstance(query, Match)
+            and bool(query._conditions_beyond_implied_domains_)
+            and self.leaves_structure_of_a_part_open(query=query)
+        )
 
     def states_parts_without_order(self, *, query: Match | OR) -> bool:
         """

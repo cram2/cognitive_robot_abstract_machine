@@ -44,13 +44,20 @@ from .class_circuit_structures import ClassCircuitStructures
 from ..dataset.ordered_and_unordered_parts import (
     Dessert,
     Dish,
+    DishOfTheDay,
     Flower,
     Herb,
     Kitchen,
     MainCourse,
     Menu,
     Plate,
+    PrintedMenu,
+    PrintedMenuCard,
+    Reception,
+    Restaurant,
+    SealedPlate,
     Starter,
+    TaggedMenu,
 )
 
 # %% fixtures
@@ -90,6 +97,17 @@ def one_or_two_courses() -> Match:
         a(Menu)(courses=[a(MainCourse)()]),
         a(Menu)(courses=[a(Starter)(), a(MainCourse)()]),
         a(Menu)(courses=[a(Dessert)(), a(MainCourse)()]),
+    )
+
+
+def backend_of(circuit: RelationalProbabilisticCircuit) -> ProbabilisticBackend:
+    """
+    :return: A backend that draws from the circuit.
+    """
+    return ProbabilisticBackend(
+        model_registry=RelationalCircuitRegistry(
+            relational_probabilistic_circuit=circuit
+        )
     )
 
 
@@ -758,3 +776,154 @@ def test_the_backend_draws_instances_of_a_stated_unordered_relation(plate_circui
     plates = list(query.limit(n=10).evaluate(backend=backend))
     assert len(plates) == 10
     assert garnish_classes(plates) == {tuple(sorted((Flower, Herb), key=str))}
+
+
+def test_drawing_alternatives_leaves_their_limits_unset(menu_circuit):
+    alternatives = [
+        a(Menu)(courses=[a(MainCourse)()]),
+        a(Menu)(courses=[a(Starter)(), a(MainCourse)()]),
+    ]
+    list(backend_of(menu_circuit).evaluate(expression=or_(*alternatives)))
+    assert [alternative._limit_ for alternative in alternatives] == [None, None]
+
+
+# %% conditions that meet in one part, or name an unknown class
+
+
+def test_conditions_from_either_end_on_the_only_part_both_hold(menu_circuit):
+    menu = a(Menu)()
+    menu.where(menu.courses[0].calories < 500.0, menu.courses[-1].calories > 500.0)
+    menus = list(menu.limit(n=20).evaluate(backend=backend_of(menu_circuit)))
+    assert {tuple(type(course) for course in menu.courses) for menu in menus} == {
+        (Starter, MainCourse)
+    }
+
+
+def test_no_part_is_of_a_class_the_relation_was_not_fitted_on(menu_circuit):
+    menu = a(Menu)()
+    menu.where(type_(menu.courses[0]) == Dish)
+    with pytest.raises(NoPossibleStructureError):
+        StructureGrounding(relational_circuit=menu_circuit).ground(query=menu)
+
+
+@pytest.mark.parametrize("index", [0, -1])
+def test_every_part_is_of_another_class_than_one_the_relation_was_not_fitted_on(
+    menu_circuit, index
+):
+    menu = a(Menu)()
+    menu.where(type_(menu.courses[index]) != Dish)
+    grounding = StructureGrounding(relational_circuit=menu_circuit)
+    assert probabilities_of_courses(grounding.ground(query=menu)) == pytest.approx(
+        probabilities_of_courses(grounding.ground(query=a(Menu)()))
+    )
+
+
+def test_a_negated_condition_no_part_satisfies_holds_for_every_structure(menu_circuit):
+    menu = a(Menu)()
+    menu.where(not_(type_(menu.courses[0]) == Dish))
+    grounding = StructureGrounding(relational_circuit=menu_circuit)
+    assert probabilities_of_courses(grounding.ground(query=menu)) == pytest.approx(
+        probabilities_of_courses(grounding.ground(query=a(Menu)()))
+    )
+
+
+# %% parts whose own relations are open
+
+
+def test_a_condition_on_the_owner_of_a_part_left_open_holds(kitchen):
+    circuit = RelationalProbabilisticCircuit().fit(
+        instances=kitchen.restaurants(count=40, seed=0)
+    )
+    restaurant = a(Restaurant)(menus=[a(Menu)(), a(Menu)()])
+    restaurant.where(restaurant.seats > 40.0)
+    restaurants = list(restaurant.limit(n=10).evaluate(backend=backend_of(circuit)))
+    assert len(restaurants) == 10
+    assert all(restaurant.seats > 40.0 for restaurant in restaurants)
+    assert all(menu.courses for restaurant in restaurants for menu in restaurant.menus)
+
+
+def test_a_part_left_open_in_a_stated_tuple_is_drawn(kitchen):
+    circuit = RelationalProbabilisticCircuit().fit(
+        instances=[
+            PrintedMenuCard(weight=restaurant.seats, menus=tuple(restaurant.menus))
+            for restaurant in kitchen.restaurants(count=40, seed=0)
+        ]
+    )
+    query = a(PrintedMenuCard)(menus=(a(Menu)(), a(Menu)()))
+    cards = list(query.limit(n=5).evaluate(backend=backend_of(circuit)))
+    assert len(cards) == 5
+    assert all(menu.courses for card in cards for menu in card.menus)
+
+
+# %% the types of drawn collections and optional parts
+
+
+def test_the_parts_drawn_for_a_tuple_are_a_tuple(kitchen):
+    circuit = RelationalProbabilisticCircuit().fit(
+        instances=[
+            PrintedMenu(price=menu.price, courses=tuple(menu.courses))
+            for menu in kitchen.menus(count=40, seed=0)
+        ]
+    )
+    menus = list(a(PrintedMenu)().limit(n=10).evaluate(backend=backend_of(circuit)))
+    assert {type(menu.courses) for menu in menus} == {tuple}
+
+
+def test_the_parts_drawn_for_a_frozen_set_are_a_frozen_set(kitchen):
+    circuit = RelationalProbabilisticCircuit().fit(
+        instances=[
+            SealedPlate(diameter=plate.diameter, garnishes=frozenset(plate.garnishes))
+            for plate in kitchen.plates(count=30, seed=0)
+        ]
+    )
+    plates = list(a(SealedPlate)().limit(n=10).evaluate(backend=backend_of(circuit)))
+    assert {type(plate.garnishes) for plate in plates} == {frozenset}
+
+
+def test_an_optional_part_stated_as_none_is_no_part(kitchen):
+    menus = kitchen.menus(count=40, seed=0)
+    circuit = RelationalProbabilisticCircuit().fit(
+        instances=[
+            Reception(
+                guests=float(index),
+                snacks=menu.courses,
+                menu=menu if index % 8 < 4 else None,
+            )
+            for index, menu in enumerate(menus)
+        ]
+    )
+    query = a(Reception)(menu=None)
+    receptions = list(query.limit(n=10).evaluate(backend=backend_of(circuit)))
+    assert len(receptions) == 10
+    assert {reception.menu for reception in receptions} == {None}
+
+
+# %% fields the circuit does not model as relations
+
+
+@pytest.mark.parametrize("stated_fields", [{}, {"courses": [a(MainCourse)()]}])
+def test_collections_no_training_instance_held_parts_in_keep_their_default(
+    kitchen, stated_fields
+):
+    circuit = RelationalProbabilisticCircuit().fit(
+        instances=[
+            TaggedMenu(price=menu.price, courses=menu.courses)
+            for menu in kitchen.menus(count=40, seed=0)
+        ]
+    )
+    query = a(TaggedMenu)(**stated_fields)
+    menus = list(query.limit(n=10).evaluate(backend=backend_of(circuit)))
+    assert len(menus) == 10
+    assert all(menu.tags == [] and menu.extras == [] for menu in menus)
+
+
+def test_an_object_of_an_abstract_class_without_a_modelled_class_is_drawn(kitchen):
+    circuit = RelationalProbabilisticCircuit().fit(
+        instances=[
+            DishOfTheDay(price=menu.price, dish=Starter(calories=menu.price))
+            for menu in kitchen.menus(count=40, seed=0)
+        ]
+    )
+    offers = list(a(DishOfTheDay)().limit(n=5).evaluate(backend=backend_of(circuit)))
+    assert len(offers) == 5
+    assert all(isinstance(offer.dish, Dish) for offer in offers)
