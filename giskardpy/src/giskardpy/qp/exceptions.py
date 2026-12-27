@@ -100,6 +100,33 @@ class PredictionHorizonTooShortError(SetupException):
 
 
 @dataclass(kw_only=True)
+class PredictionWindowWithinControlHorizonError(SetupException):
+    """
+    Raised when a terminal-state prediction window does not reach past the control
+    horizon, so the velocities of its last blocks would not affect the prediction.
+    """
+
+    prediction_steps: int
+    """
+    Number of state steps the prediction window spans.
+    """
+
+    control_horizon: int
+    """
+    Number of velocity blocks of the controller.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The prediction window spans {self.prediction_steps} steps, but it has to "
+            f"be longer than the control horizon of {self.control_horizon} steps."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Lengthen the prediction duration or shorten the prediction horizon."
+
+
+@dataclass(kw_only=True)
 class PredictionHorizonTooShortForDerivativeError(PredictionHorizonTooShortError):
     """
     Raised when the explicitly set prediction horizon has too few steps to integrate the
