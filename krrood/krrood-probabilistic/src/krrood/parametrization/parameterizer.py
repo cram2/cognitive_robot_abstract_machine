@@ -126,6 +126,12 @@ class UnderspecifiedParameters(ModelQueryParameters):
     model is truncated on together with the where conditions.
     """
 
+    are_instances_checked: bool = False
+    """
+    Whether the instances drawn are checked against the statement, so that where
+    conditions no random event represents are left out instead of refused.
+    """
+
     _random_event_compiler: WhereExpressionToRandomEventTranslator | None = field(
         init=False
     )
@@ -239,9 +245,13 @@ class UnderspecifiedParameters(ModelQueryParameters):
         self.statement._get_expression_().build()
         conditions = self.statement._where_conditions_beyond_stated_values_
         self._random_event_compiler = WhereExpressionToRandomEventTranslator(
-            conditions_root=and_(*conditions)
+            conditions_root=and_(*conditions) if conditions else None
         )
-        if conditions:
+        if self.are_instances_checked:
+            self._random_event_compiler = (
+                self._random_event_compiler.without_inexpressible_conditions()
+            )
+        if self._random_event_compiler.conditions_root is not None:
             self.truncation_assignments_from_where_conditions = (
                 self._random_event_compiler.translate()
             )

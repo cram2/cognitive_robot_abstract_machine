@@ -5,11 +5,27 @@ relational circuit, and drawing the structure before the parameters.
 
 from __future__ import annotations
 
+from collections import Counter
+
 import numpy as np
 import pytest
 
-from krrood.entity_query_language.factories import a, cause, not_, or_, type_, variable
-from krrood.entity_query_language.predicate import HasType, HasTypes
+from krrood.entity_query_language.factories import (
+    a,
+    cause,
+    for_all,
+    implies,
+    not_,
+    or_,
+    type_,
+    variable,
+    variable_from,
+)
+from krrood.entity_query_language.predicate import (
+    HasType,
+    HasTypes,
+    symbolic_function,
+)
 from krrood.entity_query_language.query.match import Match
 from krrood.parametrization.exceptions import (
     WhereExpressionHasNoRandomEventRepresentation,
@@ -1395,3 +1411,115 @@ def test_a_causal_query_that_leaves_its_structure_open_is_refused(menu_registry)
     menu.causes_effect(menu.courses[0].calories == 500.0)
     with pytest.raises(CausalQueryLeavesStructureOpenError):
         menu_registry.structure_grounding().ground(query=menu)
+
+
+# %% conditions no model expresses
+
+
+def drawn_menus(menu_registry, query: Match, **backend_fields) -> list[Menu]:
+    """
+    :return: Twenty menus drawn for the query.
+    """
+    np.random.seed(0)
+    backend = ProbabilisticBackend(model_registry=menu_registry, **backend_fields)
+    return list(query.limit(n=20).evaluate(backend=backend))
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [a(Menu)(), a(Menu)(courses=[a(MainCourse)(), a(Dessert)()])],
+    ids=["open structure", "stated structure"],
+)
+def test_drawn_menus_satisfy_a_comparison_of_two_attributes(menu_registry, pattern):
+    menu = pattern
+    menu.where(menu.courses[0].calories > 7.0 * menu.price)
+    menus = drawn_menus(menu_registry, menu)
+    assert len(menus) == 20
+    assert all(drawn.courses[0].calories > 7.0 * drawn.price for drawn in menus)
+
+
+def test_drawn_menus_satisfy_an_implication_guarded_by_their_length(menu_registry):
+    @symbolic_function
+    def number_of(*, parts: list) -> int:
+        return len(parts)
+
+    menu = a(Menu)()
+    menu.where(
+        implies(number_of(parts=menu.courses) > 1, type_(menu.courses[1]) != Dessert)
+    )
+    menus = drawn_menus(menu_registry, menu)
+    assert len(menus) == 20
+    assert {course_classes(drawn)[1:2] for drawn in menus} == {(), (MainCourse,)}
+
+
+def test_drawn_menus_satisfy_a_condition_on_every_course(menu_registry):
+    menu = a(Menu)()
+    course = variable_from(menu.courses)
+    menu.where(for_all(course, course.calories < 36.0 * menu.price))
+    menus = drawn_menus(menu_registry, menu)
+    assert len(menus) == 20
+    assert all(
+        course.calories < 36.0 * drawn.price
+        for drawn in menus
+        for course in drawn.courses
+    )
+
+
+def test_drawn_menus_have_the_part_a_negated_condition_is_on(menu_registry):
+    menu = a(Menu)()
+    menu.where(type_(menu.courses[1]) != Dessert)
+    menus = drawn_menus(menu_registry, menu)
+    assert len(menus) == 20
+    assert {course_classes(drawn)[1] for drawn in menus} == {MainCourse}
+
+
+def test_a_nested_part_satisfies_its_own_comparison_of_two_attributes(
+    restaurant_registry,
+):
+    menu = a(Menu)()
+    menu.where(menu.courses[0].calories > 7.0 * menu.price)
+    restaurants = drawn_menus(restaurant_registry, a(Restaurant)(menus=[menu, ...]))
+    assert len(restaurants) == 20
+    first_menus = [restaurant.menus[0] for restaurant in restaurants]
+    assert all(drawn.courses[0].calories > 7.0 * drawn.price for drawn in first_menus)
+
+
+def test_structures_are_drawn_anew_with_the_rejected_values(menu_registry):
+    np.random.seed(0)
+    unconstrained = list(
+        a(Menu)()
+        .limit(n=3000)
+        .evaluate(backend=ProbabilisticBackend(model_registry=menu_registry))
+    )
+    satisfying = Counter(
+        course_classes(menu)
+        for menu in unconstrained
+        if menu.courses[0].calories > 7.0 * menu.price
+    )
+    menu = a(Menu)()
+    menu.where(menu.courses[0].calories > 7.0 * menu.price)
+    menus = list(
+        menu.limit(n=2000).evaluate(
+            backend=ProbabilisticBackend(
+                model_registry=menu_registry, maximum_number_of_proposals=10_000
+            )
+        )
+    )
+    drawn = Counter(course_classes(menu) for menu in menus)
+    assert {classes: count / len(menus) for classes, count in drawn.items()} == (
+        pytest.approx(
+            {
+                classes: count / satisfying.total()
+                for classes, count in satisfying.items()
+            },
+            abs=0.06,
+        )
+    )
+
+
+def test_an_unsatisfiable_comparison_ends_at_the_maximum_number_of_proposals(
+    menu_registry,
+):
+    menu = a(Menu)()
+    menu.where(menu.price > menu.price + 1.0)
+    assert drawn_menus(menu_registry, menu, maximum_number_of_proposals=50) == []

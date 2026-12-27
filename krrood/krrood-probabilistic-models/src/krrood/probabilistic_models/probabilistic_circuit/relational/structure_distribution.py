@@ -1128,6 +1128,12 @@ class StructureGrounding:
     What draws the fields and relations a query does not state.
     """
 
+    are_instances_checked: bool = False
+    """
+    Whether the instances drawn are checked against the query, so that what a condition
+    says beyond the model of a structure is left out instead of refused.
+    """
+
     _groundings_of_parts: dict[tuple[str, type], StructureGrounding] = field(
         init=False, repr=False, default_factory=dict
     )
@@ -1191,6 +1197,7 @@ class StructureGrounding:
                 open_structure_limits=self.open_structure_limits,
                 parameter_models=self.parameter_models,
                 field_generation=self.field_generation,
+                are_instances_checked=self.are_instances_checked,
             )
         return self._groundings_of_parts[key]
 
@@ -1433,7 +1440,8 @@ class StructureGrounding:
         :raises StructureParameterModelsMissingError: If a condition constrains a
             parameter the class circuit does not model and there are no
             :attr:`parameter_models`.
-        :raises ConditionOnUnmodeledParameterError: If these do not model it either.
+        :raises ConditionOnUnmodeledParameterError: If these do not model it either,
+            unless :attr:`are_instances_checked`.
         :raises CausalQueryLeavesStructureOpenError: If the query asks for a cause.
         """
         self.field_generation.state_fields_to_generate(expression=query)
@@ -1475,6 +1483,11 @@ class StructureGrounding:
             conditions.
         """
         conditions = alternative._conditions_beyond_implied_domains_
+        condition = StructureConditionTranslator(
+            conditions_root=and_(*conditions) if conditions else None,
+            owner_class=self.relational_circuit.class_,
+            templates=self.templates,
+        )
         return StructureAlternative(
             query=alternative,
             stated_parts={
@@ -1486,10 +1499,10 @@ class StructureGrounding:
                 )
                 for name, template in self.templates.items()
             },
-            condition=StructureConditionTranslator(
-                conditions_root=and_(*conditions) if conditions else None,
-                owner_class=self.relational_circuit.class_,
-                templates=self.templates,
+            condition=(
+                condition.without_inexpressible_conditions()
+                if self.are_instances_checked
+                else condition
             ),
         )
 
@@ -1960,19 +1973,34 @@ class StructureGrounding:
         :return: The likelihood of what its query states, a part that nothing constrains
             given a drawn structure, which the likelihood does not depend on.
         :raises ConditionOnUnmodeledParameterError: If a condition constrains a
-            parameter the model of the structure lacks.
+            parameter the model of the structure lacks, unless
+            :attr:`are_instances_checked`.
         """
+        condition = candidate.structure.parameter_condition
         parameters = UnderspecifiedParameters(
             statement=self.draw_structures_of_parts(query=candidate.structure.query),
             field_generation=self.field_generation,
-            parameter_condition=candidate.structure.parameter_condition,
+            parameter_condition=condition,
         )
         model = self.parameter_models.parameter_model(
             relational_circuit=self.relational_circuit, parameters=parameters
         )
-        unmodeled = self.constrained_variables(
-            condition=candidate.structure.parameter_condition
-        ).difference(model.variables)
+        unmodeled = self.constrained_variables(condition=condition).difference(
+            model.variables
+        )
+        if unmodeled and self.are_instances_checked:
+            modeled = set(condition.variables).intersection(model.variables)
+            return self.structure_likelihood(
+                candidate=dataclasses.replace(
+                    candidate,
+                    structure=dataclasses.replace(
+                        candidate.structure,
+                        parameter_condition=(
+                            condition.marginal(variables=modeled) if modeled else None
+                        ),
+                    ),
+                )
+            )
         if unmodeled:
             raise ConditionOnUnmodeledParameterError(
                 query=candidate.structure.query,

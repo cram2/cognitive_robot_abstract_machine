@@ -143,11 +143,16 @@ class StructureRegistry(ABC):
 
     @abstractmethod
     def structure_grounding(
-        self, *, field_generation: UnstatedFieldGeneration | None = None
+        self,
+        *,
+        field_generation: UnstatedFieldGeneration | None = None,
+        are_instances_checked: bool = False,
     ) -> StructureGrounding:
         """
         :param field_generation: What draws the fields a statement does not state;
             that of :class:`StructureGrounding` if ``None``.
+        :param are_instances_checked: Whether the instances drawn are checked against
+            the statement.
         :return: What draws the structures of statements, whose results are reused
             among the statements it is given.
         """
@@ -194,13 +199,17 @@ class RelationalCircuitRegistry(
     """
 
     def structure_grounding(
-        self, *, field_generation: UnstatedFieldGeneration | None = None
+        self,
+        *,
+        field_generation: UnstatedFieldGeneration | None = None,
+        are_instances_checked: bool = False,
     ) -> StructureGrounding:
         return StructureGrounding(
             relational_circuit=self.relational_probabilistic_circuit,
             open_structure_limits=self.open_structure_limits,
             parameter_models=self,
             field_generation=field_generation or RelationGeneration(),
+            are_instances_checked=are_instances_checked,
         )
 
     def models_relation(self, *, unstated_field: FactoryParameter) -> bool:

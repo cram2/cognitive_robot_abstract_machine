@@ -13,6 +13,7 @@ from krrood.entity_query_language.factories import (
     for_all,
     implies,
     in_,
+    or_,
     type_,
     variable,
     variable_from,
@@ -25,9 +26,6 @@ from krrood.parametrization.feature_extraction.feature_extractor import (
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
-from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
-    ConditionOnUnmodeledParameterError,
-)
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
@@ -208,13 +206,26 @@ def test_a_step_whose_goal_computes_from_its_fields_is_drawn(plan_registry):
     )
 
 
-def test_a_condition_on_a_computed_field_of_a_drawn_step_is_refused(plan_registry):
+def test_drawn_steps_satisfy_a_condition_on_a_computed_field(plan_registry):
     plan = a(StepPlan)()
     plan.where(
         type_(plan.steps[0]) == DriveStep, plan.steps[0].floor_goal.distance > 5.5
     )
-    with pytest.raises(ConditionOnUnmodeledParameterError):
-        drawn_plans(plan_registry, plan)
+    plans = drawn_plans(plan_registry, plan)
+    assert len(plans) == 20
+    assert all(plan.steps[0].floor_goal.distance > 5.5 for plan in plans)
+
+
+def test_a_computed_field_in_an_alternative_excludes_no_satisfying_plan(plan_registry):
+    plan = a(StepPlan)()
+    plan.where(
+        type_(plan.steps[0]) == DriveStep,
+        or_(plan.steps[0].floor_goal.distance > 5.5, plan.steps[0].floor_goal.x < 2.0),
+    )
+    goals = [plan.steps[0].floor_goal for plan in drawn_plans(plan_registry, plan)]
+    assert len(goals) == 20
+    assert all(goal.distance > 5.5 or goal.x < 2.0 for goal in goals)
+    assert any(goal.x >= 2.0 for goal in goals)
 
 
 def test_a_drawn_object_keeps_the_default_of_a_relation_its_definition_excludes(

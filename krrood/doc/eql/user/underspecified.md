@@ -208,7 +208,12 @@ If your condition belongs to the *product algebra* (axis-aligned box constraints
 `x > 0.5` or `z in {1, 2, 3}`), the truncation is computed exactly and sampling remains fast.
 Conditions that fall *outside* the product algebra (e.g. `field_a > field_b`) cannot be
 expressed as a closed-form event and require **rejection sampling**, which is slower and may
-need many more samples to produce the requested number of results.
+need many more samples to produce the requested number of results. The same holds for conditions on
+values the model does not cover, such as a field that `__post_init__` computes.
+
+`ProbabilisticBackend` treats every sample as a proposal: it checks the instance against the whole
+query and draws rejected ones anew, up to `maximum_number_of_proposals`. Once that is reached, it
+gives fewer instances than asked for, or none.
 ```
 
 ---
@@ -447,8 +452,11 @@ A continuous value has a density instead of a probability. It weighs the alterna
 against each other only if every alternative states it. An object chosen from a domain does not weigh
 the structures.
 
-A query that leaves its structure open is refused if a condition constrains a value the circuit does
-not model, such as a field that `__post_init__` computes, or if the query asks for a cause.
+A query that leaves its structure open is refused if it asks for a cause.
+
+A condition on a part that an instance lacks does not hold, negated or not, so
+`type_(menu.courses[1]) != Dessert` draws no menu of one course. To allow such menus, state the
+condition with `implies`, guarded by the number of courses.
 
 An optional part, such as `menu: Menu | None = None`, that a query does not state keeps its default.
 State it as `...` to leave it open.

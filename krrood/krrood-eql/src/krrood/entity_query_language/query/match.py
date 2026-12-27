@@ -626,6 +626,16 @@ class Match(
                     yield stated
 
     @property
+    def _matches_copied_from_(self) -> Iterator[Match]:
+        """
+        This match, the match it is a copy of, the one that is a copy of, and so on.
+        """
+        match = self
+        while match is not None:
+            yield match
+            match = match._copied_match_
+
+    @property
     def _implied_domains_(self) -> list[ImpliedDomainOfPatterns]:
         """
         The domains the :meth:`where` conditions imply for fields of the patterns nested
@@ -938,7 +948,8 @@ class Match(
 
         :param bindings: The values of the pattern's variables, keyed by the identifier
             of the variable assigned to each attribute.
-        :return: The constructed instance.
+        :return: The constructed instance, to which the bindings bind the variable of
+            this match from then on, as they do for every match nested in it.
         :raises UnboundPatternVariable: If the bindings do not bind a variable that
             states no value of its own.
         """
@@ -951,7 +962,9 @@ class Match(
                 for keyword in self._factory_keyword_arguments_
             }
         )
-        return self._value_conversion_(built)
+        instance = self._value_conversion_(built)
+        bindings[self._variable_._id_] = instance
+        return instance
 
     def _construct_argument_from_bindings_(
         self, *, keyword: str, bindings: Bindings
