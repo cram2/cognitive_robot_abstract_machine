@@ -1578,3 +1578,20 @@ def test_a_condition_admits_the_structures_a_query_selects(
         tuple(structure.part_classes["courses"])
         for structure in structures.most_probable_structures()
     } == {course_classes(menu) for menu in selected}
+
+
+def test_drawn_menus_satisfy_a_negated_disjunction_with_a_comparison_of_two_attributes(
+    menu_registry,
+):
+    menu = a(Menu)()
+    menu.where(
+        not_(
+            or_(
+                menu.courses[1].calories < 7.0 * menu.price,
+                type_(menu.courses[0]) == Dessert,
+            )
+        )
+    )
+    menus = drawn_menus(menu_registry, menu)
+    assert len(menus) == 20
+    assert all(drawn.courses[1].calories >= 7.0 * drawn.price for drawn in menus)

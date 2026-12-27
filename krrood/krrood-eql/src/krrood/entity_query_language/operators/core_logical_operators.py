@@ -97,6 +97,25 @@ class LogicalBinaryOperator(LogicalOperator, BinaryExpression, ABC):
                 child_result=right_value,
             )
 
+    def evaluate_without_left_result(
+        self, *, sources: OperationResult
+    ) -> Iterable[OperationResult]:
+        """
+        Evaluate the operator where its left operand gave no result.
+
+        :param sources: The current OperationResult to use during evaluation.
+        :return: False if a variable of the left operand has no values; no result if
+            they have, but lack the part the operand is about.
+        """
+        if all(
+            any(True for _ in leaf._evaluate_(sources=sources))
+            for leaf in self.left._leaves_
+        ):
+            return
+        yield self._build_operation_result_with_truth_(
+            truth=False, bindings=sources.bindings, child_result=sources
+        )
+
 
 @dataclass(kw_only=True, eq=False, repr=False)
 class AND(LogicalBinaryOperator):
@@ -122,10 +141,7 @@ class AND(LogicalBinaryOperator):
             else:
                 yield from self.evaluate_right(sources=left_value)
         if not yielded:
-            # Negation as failure: no variable value satisfied the condition. So the whole condition is False.
-            yield self._build_operation_result_with_truth_(
-                truth=False, bindings=sources.bindings, child_result=sources
-            )
+            yield from self.evaluate_without_left_result(sources=sources)
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -171,10 +187,7 @@ class OR(LogicalBinaryOperator):
                     truth=True, bindings=left_value.bindings, child_result=left_value
                 )
         if not yielded:
-            # Negation as failure: no variable value satisfied the condition. So the whole condition is False.
-            yield self._build_operation_result_with_truth_(
-                truth=False, bindings=sources.bindings, child_result=sources
-            )
+            yield from self.evaluate_without_left_result(sources=sources)
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
