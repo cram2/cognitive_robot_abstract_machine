@@ -34,7 +34,11 @@ from krrood.entity_query_language.core.base_expressions import (
     Bindings,
     SymbolicExpression,
 )
-from krrood.entity_query_language.core.mapped_variable import Attribute, MappedVariable
+from krrood.entity_query_language.core.mapped_variable import (
+    Attribute,
+    Index,
+    MappedVariable,
+)
 from krrood.entity_query_language.operators.causal import (
     Cause,
     CausesEffect,
@@ -149,15 +153,12 @@ class UnderspecifiedParameters(ModelQueryParameters):
     order.
     """
 
-    _symbolic_expression_event_cache: dict[
-        SymbolicExpression,
-        tuple[
-            PatternVariableDomain,
-            dict[str, krrood.random_events.variable.Variable],
-        ],
+    _variables_of_assigned_expressions: dict[
+        SymbolicExpression, dict[str, krrood.random_events.variable.Variable]
     ] = field(init=False, default_factory=dict)
     """
-    A cache for events that are created from symbolic expressions.
+    The variables, keyed by their name, extracted from each assigned expression that
+    ranges over objects, so an expression assigned twice has the same variables.
     """
 
     _domain_objects_cache: dict[SymbolicExpression, list[Any]] = field(
@@ -711,7 +712,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
             ):
                 raise InvalidEllipsis(type_=type_)
 
-            indexed_name = f"{name}[{index}]"
+            indexed_name = Index._name_of_element_(container_name=name, key=index)
             if isinstance(element, compatible_types):
                 result.update(
                     self._handle_compatible_type_literal(
@@ -772,10 +773,10 @@ class UnderspecifiedParameters(ModelQueryParameters):
         type_ = RandomVariableGeneration.type_without_union(
             type_=attribute_match.assigned_variable._type_
         )
-        if attribute_match.assigned_value in self._symbolic_expression_event_cache:
-            return self._symbolic_expression_event_cache[
+        if attribute_match.assigned_value in self._variables_of_assigned_expressions:
+            return self._variables_of_assigned_expressions[
                 attribute_match.assigned_value
-            ][1]
+            ]
 
         domain_objects = self._domain_objects_of(
             assigned_value=attribute_match.assigned_value
@@ -866,10 +867,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
             self._domain_object_features[feature.variable.name] = feature
         result = {variable_.name: variable_ for variable_ in domain.variables}
         self._domains_of_variables.append(domain)
-        self._symbolic_expression_event_cache[attribute_match.assigned_value] = (
-            domain,
-            result,
-        )
+        self._variables_of_assigned_expressions[attribute_match.assigned_value] = result
         return result
 
     @cached_property
