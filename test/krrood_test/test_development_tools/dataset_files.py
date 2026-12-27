@@ -17,6 +17,7 @@ from .dataset.missing_docstrings import (
     no_module_docstring,
     undocumented_definitions,
 )
+from .dataset.module_level_constants import constants, other_declarations
 from .dataset.positional_parameters import positional_definitions
 from .dataset.prose_length import (
     comment_blocks,
@@ -426,6 +427,24 @@ class MethodNameSnippet(PathEnumeration):
     """
     A module whose method names are verb phrases, an alternative constructor and a
     conversion.
+    """
+
+
+class ModuleLevelConstantSnippet(PathEnumeration):
+    """
+    The Python sources the module-level constant check reads.
+    """
+
+    CONSTANTS = Path(constants.__file__)
+    """
+    A module declaring a plain constant, an annotated private one, two at once and one
+    in each branch of a condition.
+    """
+
+    OTHER_DECLARATIONS = Path(other_declarations.__file__)
+    """
+    A module declaring type parameters, a new type, type aliases and a logger, next to
+    an enum and a function with names in capitals of their own.
     """
 
 

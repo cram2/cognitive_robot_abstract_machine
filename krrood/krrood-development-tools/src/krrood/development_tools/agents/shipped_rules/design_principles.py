@@ -7,13 +7,17 @@ from __future__ import annotations
 from enum import IntEnum, StrEnum
 from pathlib import Path
 
-from typing_extensions import ClassVar, Protocol  # noqa: TID251
+from typing_extensions import ClassVar, Protocol, TypeVar  # noqa: TID251
 
 import krrood
 from krrood.adapters import json_serializer
 from krrood.adapters.json_serializer import (
     DataclassJSONSerializer,
     SubclassJSONSerializer,
+)
+from krrood.development_tools.agents.module_level_constant import (
+    ModuleLevelConstantChecker,
+    TypeDeclaration,
 )
 from krrood.development_tools.agents.rule import CodeReference, Section
 from krrood.development_tools.agents.ruff_rules import (
@@ -220,6 +224,14 @@ class ConstantsAndClassLevelValuesRules(Section):
                 "applies"
             ),
         ),
+    )
+
+    NO_MODULE_LEVEL_CONSTANT = (
+        "Never assign a name in capitals at module level. A declaration of a type, such "
+        f"as a {CodeReference(target=TypeVar).name} or a type alias annotated "
+        f"`{TypeDeclaration.TYPE_ALIAS}`, is exempt, since it has to stand there",
+        (),
+        ModuleLevelConstantChecker(),
     )
 
     NO_GLOBAL_STATEMENT = (

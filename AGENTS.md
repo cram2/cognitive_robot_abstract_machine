@@ -84,6 +84,7 @@
   - A default a caller may want to change is a parameter of the method that uses it if only that method does, otherwise a dataclass field with that default. For example, a `Heater` takes `target_temperature: float = 20.0` as a field instead of declaring `DEFAULT_TARGET_TEMPERATURE: ClassVar[float] = 20.0`
   - A constant that belongs to a class is a `classproperty`
   - `ClassVar` is allowed only for state that explicitly has to be shared and mutable across every instance of a class. This almost never applies
+- Never assign a name in capitals at module level. A declaration of a type, such as a `TypeVar` or a type alias annotated `TypeAlias`, is exempt, since it has to stand there (checked by `krrood check`)
 - Never rebind a module's variable from a function with `global` (checked by `krrood check`)
 - Use the `classproperty` `krrood` provides
 

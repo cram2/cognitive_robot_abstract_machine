@@ -175,6 +175,7 @@ def test_every_checker_krrood_ships_is_that_of_a_shipped_rule(
         MethodsRules.NO_SUPERFLUOUS_NESTING.checker,
         ExceptionModellingRules.RAISE_CUSTOM_EXCEPTIONS.checker,
         ExceptionModellingRules.NO_ASSERT_OUTSIDE_TESTS.checker,
+        ConstantsAndClassLevelValuesRules.NO_MODULE_LEVEL_CONSTANT.checker,
         ConstantsAndClassLevelValuesRules.NO_GLOBAL_STATEMENT.checker,
         DocumentationRules.DOCUMENT_EVERY_CONSTRUCT.checker,
         DocumentationRules.SHORT_PROSE.checker,
