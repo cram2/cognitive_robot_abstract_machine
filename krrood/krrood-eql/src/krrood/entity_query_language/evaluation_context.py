@@ -14,6 +14,7 @@ from abc import ABC
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from ordered_set import OrderedSet
 from typing_extensions import Any, Callable, Iterator, TYPE_CHECKING, TypeVar
@@ -278,6 +279,54 @@ class SubqueryResultCache:
 
 
 @dataclass(kw_only=True)
+class MissingParts:
+    """
+    The objects that turned out to lack a part one condition is about.
+    """
+
+    condition: SymbolicExpression
+    """
+    The condition that is evaluated.
+    """
+
+    owner_results: list[OperationResult] = field(default_factory=list)
+    """
+    The results binding the objects that lack the part, in the order they were found.
+    """
+
+    @cached_property
+    def needed_expression_ids(self) -> set[uuid.UUID]:
+        """
+        The expressions without whose value :attr:`condition` has no result.
+        """
+        needed_ids = set()
+        remaining = [self.condition]
+        while remaining:
+            expression = remaining.pop()
+            needed_ids.add(expression._id_)
+            remaining.extend(expression._operands_needing_a_value_)
+        return needed_ids
+
+    def add(self, *, part: SymbolicExpression, owner_result: OperationResult) -> None:
+        """
+        Add an object that lacks a part, unless :attr:`condition` can do without it.
+
+        :param part: The expression that reached no value.
+        :param owner_result: The result binding the object.
+        """
+        if part._id_ in self.needed_expression_ids:
+            self.owner_results.append(owner_result)
+
+    def take_owner_results(self) -> list[OperationResult]:
+        """
+        :return: The results in :attr:`owner_results`, which is empty afterwards.
+        """
+        owner_results = self.owner_results
+        self.owner_results = []
+        return owner_results
+
+
+@dataclass(kw_only=True)
 class EvaluationContext:
     """
     Carries observer state through the evaluation pipeline.
@@ -359,6 +408,12 @@ class EvaluationContext:
     the evaluation reaches, reusing the result of a call made earlier in the evaluation.
     """
 
+    missing_parts: MissingParts | None = field(default=None, init=False)
+    """
+    Collects the objects that lack a part, while an operand of a logical operator is
+    evaluated.
+    """
+
     has_running_evaluation: bool = field(default=False, init=False)
     """
     Whether an evaluation is running in this context, from its first result until it is
@@ -413,6 +468,22 @@ class EvaluationContext:
         return evaluation_context.term_reader
 
     @classmethod
+    def report_missing_part(
+        cls, *, part: SymbolicExpression, owner_result: OperationResult
+    ) -> None:
+        """
+        Add an object that lacks a part to :attr:`missing_parts` of the current
+        evaluation context, if it collects them.
+
+        :param part: The expression that reached no value.
+        :param owner_result: The result binding the object.
+        """
+        evaluation_context = get_evaluation_context()
+        if evaluation_context is None or evaluation_context.missing_parts is None:
+            return
+        evaluation_context.missing_parts.add(part=part, owner_result=owner_result)
+
+    @classmethod
     def current_value_of_term(cls, *, term: GroundTerm) -> TermValue | None:
         """
         :param term: The ground term to read.
@@ -464,6 +535,29 @@ class EvaluationContext:
             with self.as_current():
                 results.close()
             self.has_running_evaluation = False
+
+    def iterate_collecting_missing_parts(
+        self, *, missing_parts: MissingParts, results: Iterator[ResultType]
+    ) -> Iterator[ResultType]:
+        """
+        Iterate the given results with `missing_parts` as :attr:`missing_parts` while
+        each of them is produced, restoring the previous one in between.
+
+        :param missing_parts: Collects the objects that lack a part.
+        :param results: The results of evaluating the condition of `missing_parts`.
+        :return: The same results.
+        """
+        results_exhausted = object()
+        while True:
+            previous_missing_parts = self.missing_parts
+            self.missing_parts = missing_parts
+            try:
+                result = next(results, results_exhausted)
+            finally:
+                self.missing_parts = previous_missing_parts
+            if result is results_exhausted:
+                return
+            yield result
 
     def on_evaluate_enter(
         self,

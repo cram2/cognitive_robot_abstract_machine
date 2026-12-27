@@ -371,6 +371,14 @@ class Alternative(OR, ConclusionSelector):
     none of the branches are selected.
     """
 
+    @property
+    def _distinguishes_false_from_undecided_(self) -> bool:
+        """
+        Overrides :attr:`Connective._distinguishes_false_from_undecided_`: a branch that
+        is false passes that on to the rule it belongs to.
+        """
+        return True
+
     def _evaluate__(
         self,
         *,

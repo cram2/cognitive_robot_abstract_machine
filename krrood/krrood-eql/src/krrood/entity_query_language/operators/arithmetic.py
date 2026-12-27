@@ -118,6 +118,14 @@ class UnaryArithmeticOperation(UnaryExpression, CanBehaveLikeAVariable[T]):
     def _name_(self) -> str:
         return f"({self.math_operator.symbol}{self._child_._name_})"
 
+    @property
+    def _operands_needing_a_value_(self) -> tuple[SymbolicExpression, ...]:
+        """
+        Overrides :attr:`SymbolicExpression._operands_needing_a_value_`: the operand the
+        operator is applied to.
+        """
+        return (self._child_,)
+
     def _evaluate__(self, *, sources: OperationResult) -> Iterable[OperationResult]:
         """
         Apply the operator to every value produced by the child expression.

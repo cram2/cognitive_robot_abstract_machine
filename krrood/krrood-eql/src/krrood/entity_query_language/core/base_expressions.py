@@ -1187,6 +1187,13 @@ class SymbolicExpression(
         for child in self._children_:
             yield from child._leaves_
 
+    @property
+    def _operands_needing_a_value_(self) -> tuple[SymbolicExpression, ...]:
+        """
+        :return: The operands without whose value this expression has no result.
+        """
+        return ()
+
     def _invert_(self):
         """
         Invert the symbolic expression.
@@ -1415,6 +1422,14 @@ class TruthValueOperator(SymbolicExpression, ABC):
     results.
     """
 
+    @property
+    def _distinguishes_false_from_undecided_(self) -> bool:
+        """
+        :return: Whether a false child and an undecided child can lead to different
+            results of the query.
+        """
+        return True
+
     def _evaluate_child_as_condition_(
         self, *, child: SymbolicExpression, sources: OperationResult | None
     ) -> Iterator[OperationResult]:
@@ -1475,6 +1490,14 @@ class Filter(DerivedExpression, TruthValueOperator, ABC):
     """
 
     @property
+    def _distinguishes_false_from_undecided_(self) -> bool:
+        """
+        Overrides :attr:`TruthValueOperator._distinguishes_false_from_undecided_`: only
+        what is true passes a filter.
+        """
+        return False
+
+    @property
     def _original_expression_(self) -> SymbolicExpression:
         return self.condition
 
@@ -1530,6 +1553,12 @@ class OperationResult:
     ``satisfied_condition_ids``, this is populated on every yielded result, not only at the conditions root.
     """
 
+    is_undecided: bool = False
+    """
+    Whether the operand is a condition on a part that the bound object lacks, so that it
+    is neither true nor false.
+    """
+
     _is_false_: bool | None = field(default=None, init=False, repr=False)
     """
     The truth read from the operand, once it has been read. See :attr:`is_false`.
@@ -1583,20 +1612,14 @@ class OperationResult:
     @property
     def is_false(self) -> bool:
         """
-        Whether the operation was not satisfied, as read by the operand that produced
-        this result.
+        Whether the operation was not satisfied. An undecided result is not satisfied
+        either.
 
-        Read from the operand once and kept, since a bound value's truth can be
-        arbitrarily expensive to obtain — a predicate reads as its own truth, and
-        evaluating one runs whatever that predicate does — while truth is read many
-        times over a single result as it flows through the operators that filter on it.
-
-        ..note:: The operand answers this rather than the result reading its binding
-            itself, because what a binding says about truth depends on what the
-            expression records there: a truth for an operator, a value whose truthiness
-            is its truth in a condition for a variable, and a selection saying nothing
-            at all for a query.
+        ..note:: The truth is read from the operand once and kept, since reading it can
+            run a whole predicate.
         """
+        if self.is_undecided:
+            return True
         if self._is_false_ is None:
             self._is_false_ = (
                 self.operand is not None and self.operand._result_is_false_(result=self)
@@ -1639,9 +1662,14 @@ class OperationResult:
         return id(self)
 
     def __eq__(self, other):
+        """
+        :return: Whether both results bind the same values to the same operands and have
+            the same truth.
+        """
         return (
             self.bindings == other.bindings
             and self.is_true == other.is_true
+            and self.is_undecided == other.is_undecided
             and self.operand == other.operand
             and self.previous_operation_result == other.previous_operation_result
         )

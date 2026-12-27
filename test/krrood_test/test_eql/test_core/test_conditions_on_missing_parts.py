@@ -7,14 +7,21 @@ from __future__ import annotations
 import pytest
 
 from krrood.entity_query_language.factories import (
+    alternative,
+    an,
     and_,
+    deduced_variable,
     entity,
+    exists,
     implies,
+    inference,
     not_,
     or_,
     type_,
     variable,
 )
+from krrood.entity_query_language.predicate import symbolic_function
+from krrood.entity_query_language.rules.conclusion import Add
 
 from ...dataset.ordered_and_unordered_parts import Dessert, MainCourse, Menu, Starter
 
@@ -47,7 +54,9 @@ def menu_of_two_courses() -> Menu:
             or_(type_(menu.courses[1]) == Dessert, type_(menu.courses[0]) == Starter)
         ),
         lambda menu: not_(
-            and_(type_(menu.courses[1]) == Dessert, type_(menu.courses[0]) == Starter)
+            and_(
+                type_(menu.courses[1]) == Dessert, type_(menu.courses[0]) == MainCourse
+            )
         ),
         lambda menu: not_(
             implies(
@@ -70,3 +79,145 @@ def test_an_undecided_left_operand_leaves_the_condition_undecided(
         menu = variable(Menu, domain)
         selected = list(entity(menu).where(condition(menu)).evaluate())
         assert menu_of_one_course not in selected
+
+
+# %% the order of the operands
+
+
+@pytest.mark.parametrize("has_other_menu", [False, True])
+@pytest.mark.parametrize("is_missing_part_first", [False, True])
+@pytest.mark.parametrize(
+    "connect, is_other_operand_true, is_selected, is_selected_if_negated",
+    [
+        (or_, True, True, False),
+        (or_, False, False, False),
+        (and_, True, False, False),
+        (and_, False, False, True),
+    ],
+)
+def test_the_order_of_the_operands_does_not_matter(
+    menu_of_one_course,
+    menu_of_two_courses,
+    has_other_menu,
+    is_missing_part_first,
+    connect,
+    is_other_operand_true,
+    is_selected,
+    is_selected_if_negated,
+):
+    domain = [menu_of_one_course] + [menu_of_two_courses] * has_other_menu
+    menu = variable(Menu, domain)
+
+    def connected_operands():
+        operands = [
+            type_(menu.courses[1]) == Dessert,
+            menu.price > 0.0 if is_other_operand_true else menu.price < 0.0,
+        ]
+        return connect(*(operands if is_missing_part_first else reversed(operands)))
+
+    selected = list(entity(menu).where(connected_operands()).evaluate())
+    selected_if_negated = list(
+        entity(menu).where(not_(connected_operands())).evaluate()
+    )
+
+    assert selected.count(menu_of_one_course) == is_selected
+    assert selected_if_negated.count(menu_of_one_course) == is_selected_if_negated
+
+
+@pytest.mark.parametrize("position", [0, 1, 2])
+def test_one_true_alternative_among_several_suffices(
+    menu_of_one_course, menu_of_two_courses, position
+):
+    menu = variable(Menu, [menu_of_one_course, menu_of_two_courses])
+    alternatives = [
+        type_(menu.courses[1]) == Dessert,
+        and_(menu.price > 0.0, type_(menu.courses[1]) == Dessert),
+    ]
+    alternatives.insert(position, menu.price > 0.0)
+
+    selected = list(entity(menu).where(or_(*alternatives)).evaluate())
+
+    assert selected == [menu_of_one_course, menu_of_two_courses]
+
+
+def test_a_true_consequent_suffices_for_an_antecedent_on_a_missing_part(
+    menu_of_one_course, menu_of_two_courses
+):
+    menu = variable(Menu, [menu_of_one_course, menu_of_two_courses])
+    condition = implies(type_(menu.courses[1]) == Dessert, menu.price > 0.0)
+
+    selected = list(entity(menu).where(condition).evaluate())
+
+    assert selected == [menu_of_one_course, menu_of_two_courses]
+
+
+# %% conditions that decide on missing parts by themselves
+
+
+def test_a_quantifier_over_parts_that_lack_something_stays_decided(
+    menu_of_one_course, menu_of_two_courses
+):
+    """
+    The variable of the quantifier is not part of the results, so a value of it that
+    lacks a part must not add one.
+    """
+    menu = variable(Menu, [menu_of_one_course, menu_of_two_courses])
+    other_menu = variable(Menu, [menu_of_one_course, menu_of_two_courses])
+    condition = or_(
+        exists(other_menu, type_(other_menu.courses[1]) == Dessert), menu.price > 0.0
+    )
+
+    selected = list(entity(menu).where(condition).evaluate())
+
+    assert selected == [menu_of_one_course, menu_of_two_courses]
+
+
+# %% rules
+
+
+@pytest.mark.parametrize("has_other_menu", [False, True])
+def test_an_alternative_concludes_where_the_condition_before_it_is_undecided(
+    menu_of_one_course, menu_of_two_courses, has_other_menu
+):
+    domain = [menu_of_one_course] + [menu_of_two_courses] * has_other_menu
+    menu = variable(Menu, domain)
+    concluded_course = deduced_variable(MainCourse)
+    query = an(entity(concluded_course).where(type_(menu.courses[1]) == MainCourse))
+    with query:
+        Add(
+            left=concluded_course,
+            right=inference(MainCourse)(calories=1.0, portion=1.0),
+        )
+        with alternative(menu.price > 0.0):
+            Add(
+                left=concluded_course,
+                right=inference(MainCourse)(calories=2.0, portion=1.0),
+            )
+
+    concluded_calories = [course.calories for course in query.evaluate()]
+
+    assert concluded_calories == [2.0] + [1.0] * has_other_menu
+
+
+# %% the work done for an undecided conjunction
+
+
+def test_a_conjunction_that_cannot_hold_does_not_evaluate_its_other_operand(
+    menu_of_one_course,
+):
+    """
+    Whether the conjunction is false or undecided makes no difference to a query that
+    does not negate it.
+    """
+    evaluated_menus = []
+
+    @symbolic_function
+    def is_evaluated(evaluated_menu: Menu) -> bool:
+        evaluated_menus.append(evaluated_menu)
+        return True
+
+    menu = variable(Menu, [menu_of_one_course])
+    condition = and_(type_(menu.courses[1]) == Dessert, is_evaluated(menu))
+
+    assert list(entity(menu).where(condition).evaluate()) == []
+    assert evaluated_menus == []

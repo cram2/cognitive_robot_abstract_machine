@@ -91,6 +91,14 @@ class PerformsCartesianProduct(SymbolicExpression, ABC):
         """
         ...
 
+    @property
+    def _operands_needing_a_value_(self) -> tuple[SymbolicExpression, ...]:
+        """
+        Overrides :attr:`SymbolicExpression._operands_needing_a_value_`: a combination
+        has a value of every operand.
+        """
+        return self._product_operands_
+
     def _evaluate_product_(
         self, *, sources: OperationResult | None
     ) -> Iterator[OperationResult]:

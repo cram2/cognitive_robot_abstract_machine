@@ -556,18 +556,31 @@ class MappedVariable(UnaryExpression, CanBehaveLikeAVariable[T], ABC):
         sources: OperationResult,
     ) -> Iterable[OperationResult]:
         """
-        Apply the mapping to the child's values.
+        Apply the mapping to the child's values, and report the ones it reaches no value
+        from.
         """
-        yield from (
-            self._build_operation_result_(
-                bindings=child_result.bindings | {self._id_: mapped_value},
-                child_result=child_result,
-            )
-            for child_result in self._child_._evaluate_(sources=sources)
+        for child_result in self._child_._evaluate_(sources=sources):
+            reaches_a_value = False
             for mapped_value in self._apply_mapping_(
                 value=child_result.value, sources=sources
-            )
-        )
+            ):
+                reaches_a_value = True
+                yield self._build_operation_result_(
+                    bindings=child_result.bindings | {self._id_: mapped_value},
+                    child_result=child_result,
+                )
+            if not reaches_a_value:
+                EvaluationContext.report_missing_part(
+                    part=self, owner_result=child_result
+                )
+
+    @property
+    def _operands_needing_a_value_(self) -> tuple[SymbolicExpression, ...]:
+        """
+        Overrides :attr:`SymbolicExpression._operands_needing_a_value_`: the expression
+        the mapping is applied to.
+        """
+        return (self._child_,)
 
     @abstractmethod
     def _apply_mapping_(
@@ -1147,6 +1160,14 @@ class CallWithExpressionArguments(Call[T], GroundTermExpression[CallTerm, T]):
             )
             if isinstance(argument, SymbolicExpression)
         )
+
+    @property
+    def _operands_needing_a_value_(self) -> tuple[SymbolicExpression, ...]:
+        """
+        Overrides :attr:`MappedVariable._operands_needing_a_value_`: the arguments need
+        a value as well.
+        """
+        return self._ground_term_operands_
 
     def _call_term_(self, *, bindings: Bindings) -> CallTerm:
         """
