@@ -24,14 +24,12 @@ from krrood.entity_query_language.core.mapped_variable import (
 from krrood.entity_query_language.core.variable import InstantiatedVariable, Literal
 from krrood.entity_query_language.factories import type_
 from krrood.entity_query_language.operators.comparator import Comparator
+from krrood.entity_query_language.operators.core_logical_operators import AND, OR, Not
 from krrood.entity_query_language.predicate import HasType
 from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )
 from krrood.random_events.product_algebra import Event, SimpleEvent
-from krrood.parametrization.feature_extraction.collection_association import (
-    EmptyPosition,
-)
 from krrood.random_events.set import SetElement
 from krrood.random_events.sigma_algebra import AbstractCompositeSet
 from krrood.random_events.variable import Variable, variable_from_name_and_type
@@ -109,13 +107,32 @@ class PartPosition:
 
 
 @dataclass(kw_only=True)
+class ConditionOutcomes:
+    """
+    Where a condition is true and where it is false; it is neither where it is on a part
+    that is missing, as for the evaluation of a query.
+    """
+
+    holds: Event
+    """
+    The event where the condition is true.
+    """
+
+    fails: Event
+    """
+    The event where the condition is false.
+    """
+
+
+@dataclass(kw_only=True)
 class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
     """
     Translates the conditions of a query into an event over the classes of the parts at
     the positions of its relations and the parameters it compares with literals, as in
     ``type_(throw.steps[0]) == WindUp`` or ``HasType(variable=throw.steps[-1], ...)``.
 
-    A negative index counts from the end; a part a relation lacks is of no class.
+    A negative index counts from the end; a condition on a part a relation lacks does
+    not hold, negated or not.
     """
 
     owner_class: type
@@ -232,9 +249,19 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         position = self.class_position(subject=subject)
         if position is None:
             return self.parameter_variable(subject=subject)
+        return self.position_variable(position=position)
+
+    def position_variable(self, *, position: PartPosition) -> Variable:
+        """
+        :param position: A position of a relation.
+        :return: The variable of the last of the fewest positions the relation fills
+            when it has a part at the position, which is the position itself if it is
+            counted from the start.
+        """
+        index = position.minimum_number_of_parts - 1
         return self.templates[position.relation_name].relation.position_variables(
-            maximum_number_of_parts=position.index
-        )[position.index]
+            maximum_number_of_parts=index
+        )[index]
 
     def parameter_variable(self, *, subject: SymbolicExpression) -> Variable:
         """
@@ -364,121 +391,163 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
     def _translate_expression(self, *, expression: SymbolicExpression) -> Event:
         """
         Unlike :meth:`WhereExpressionToRandomEventTranslator._translate_expression`,
-        also translates a :class:`~krrood.entity_query_language.predicate.HasType` of a
-        part at a position, and a condition on the class of a part counted from the end.
+        also translates conditions on the class of a part at a position, and gives a
+        condition on a missing part the outcome a query gives it.
         """
-        if self.is_condition_on_a_parameter_some_part_classes_lack(
-            expression=expression
-        ):
-            position = self.owning_part_position(
-                subject=self.constrained_subject(condition=expression)
-            )
-            return super()._translate_expression(
-                expression=expression
-            ) & self.part_class_event(
-                position=position,
-                admitted_classes=self.declaring_part_classes(
-                    subject=self.constrained_subject(condition=expression)
-                ),
-                holds_without_the_part=False,
-            )
-        if not (
-            self.is_part_class_membership(expression=expression)
-            or self.is_part_class_comparison(expression=expression)
-        ):
-            return super()._translate_expression(expression=expression)
-        subject = self.constrained_subject(condition=expression)
-        position = self.class_position(subject=subject)
-        if position.is_counted_from_the_end:
-            return self.event_counted_from_the_end(
-                expression=expression, position=position
-            )
-        variable = self.variables[subject]
-        result = self.unconstrained_simple_event()
-        result[variable] &= self.admitted_values(
-            expression=expression, variable=variable
-        )
-        return result.as_composite_set()
+        return self.outcomes(expression=expression).holds
 
-    def admitted_values(
-        self, *, expression: SymbolicExpression, variable: Variable
-    ) -> AbstractCompositeSet:
+    def outcomes(self, *, expression: SymbolicExpression) -> ConditionOutcomes:
+        """
+        :param expression: A condition.
+        :return: Where it is true and where it is false when a query evaluates it.
+        """
+        if isinstance(expression, Not):
+            negated = self.outcomes(expression=expression._child_)
+            return ConditionOutcomes(holds=negated.fails, fails=negated.holds)
+        if isinstance(expression, (AND, OR)):
+            return self.outcomes_of_operands(expression=expression)
+        if self.is_part_class_membership(
+            expression=expression
+        ) or self.is_part_class_comparison(expression=expression):
+            return self.outcomes_of_class_condition(expression=expression)
+        holds = super()._translate_expression(expression=expression)
+        fails = self.complement(event=holds)
+        if not self.translates(expression=expression):
+            return ConditionOutcomes(holds=holds, fails=fails)
+        subject = self.constrained_subject(condition=expression)
+        if self.owning_part_position(subject=subject) is None:
+            return ConditionOutcomes(holds=holds, fails=fails)
+        has_parameter = self.parameter_presence(subject=subject)
+        return ConditionOutcomes(
+            holds=holds & has_parameter, fails=fails & has_parameter
+        )
+
+    def outcomes_of_operands(self, *, expression: AND | OR) -> ConditionOutcomes:
+        """
+        :param expression: A conjunction or disjunction.
+        :return: Its outcomes: that of the left operand where it decides the condition
+            or is neither true nor false, that of the right operand elsewhere.
+        """
+        left = self.outcomes(expression=expression.left)
+        right = self.outcomes(expression=expression.right)
+        if isinstance(expression, AND):
+            return ConditionOutcomes(
+                holds=left.holds & right.holds,
+                fails=left.fails | (left.holds & right.fails),
+            )
+        return ConditionOutcomes(
+            holds=left.holds | (left.fails & right.holds),
+            fails=left.fails & right.fails,
+        )
+
+    def complement(self, *, event: Event) -> Event:
+        """
+        :param event: An event over the variables of the conditions.
+        :return: Where the event does not hold.
+        """
+        return self.unconstrained_event() if event.is_empty() else event.complement()
+
+    def outcomes_of_class_condition(
+        self, *, expression: SymbolicExpression
+    ) -> ConditionOutcomes:
         """
         :param expression: A condition on the class of a part at a position.
-        :param variable: The variable of a position of the part's relation.
-        :return: The values of the variable for which the condition holds; the value
-            past the last part stands for a part the relation lacks.
+        :return: The structures whose part is of a class that satisfies it, and those
+            whose part is of any other class.
         """
         position = self.class_position(
             subject=self.constrained_subject(condition=expression)
         )
-        relation = self.templates[position.relation_name].relation
+        part_classes = self.templates[position.relation_name].relation.part_classes
+        admitted_classes = self.admitted_classes(expression=expression)
+        return ConditionOutcomes(
+            holds=self.part_class_event(
+                position=position, admitted_classes=admitted_classes
+            ),
+            fails=self.part_class_event(
+                position=position,
+                admitted_classes=[
+                    part_class
+                    for part_class in part_classes
+                    if part_class not in admitted_classes
+                ],
+            ),
+        )
+
+    def admitted_classes(self, *, expression: SymbolicExpression) -> list[type]:
+        """
+        :param expression: A condition on the class of a part at a position.
+        :return: The classes of the part's relation for which the condition holds.
+        """
+        position = self.class_position(
+            subject=self.constrained_subject(condition=expression)
+        )
+        part_classes = self.templates[position.relation_name].relation.part_classes
         if self.is_part_class_membership(expression=expression):
             types_ = expression._kwargs_["types_"]
-            return variable.make_value(
-                value=[
-                    part_class
-                    for part_class in relation.part_classes
-                    if issubclass(part_class, types_)
-                ]
-            )
-        return variable.make_value(
-            value=[
-                position_value
-                for position_value in (
-                    *relation.part_classes,
-                    EmptyPosition.PAST_THE_LAST_PART,
-                )
-                if expression.operation(position_value, expression.right._value_)
+            return [
+                part_class
+                for part_class in part_classes
+                if issubclass(part_class, types_)
             ]
+        return [
+            part_class
+            for part_class in part_classes
+            if expression.operation(part_class, expression.right._value_)
+        ]
+
+    def parameter_presence(self, *, subject: SymbolicExpression) -> Event:
+        """
+        :param subject: A parameter of a part at a position.
+        :return: The structures that have the part, of a class that declares the
+            parameter.
+        """
+        position = self.owning_part_position(subject=subject)
+        if self.is_parameter_some_part_classes_lack(subject=subject):
+            return self.part_class_event(
+                position=position,
+                admitted_classes=self.declaring_part_classes(subject=subject),
+            )
+        return self.classes_at_position(
+            variable=self.position_variable(position=position),
+            admitted_classes=self.templates[
+                position.relation_name
+            ].relation.part_classes,
         )
 
-    def event_counted_from_the_end(
-        self, *, expression: SymbolicExpression, position: PartPosition
+    def classes_at_position(
+        self, *, variable: Variable, admitted_classes: Sequence[type]
     ) -> Event:
         """
-        :param expression: A condition on the class of a part at a position counted
-            from the end.
-        :param position: The position.
-        :return: The structures whose part at the position satisfies the condition.
+        :param variable: The variable of a position of a relation.
+        :param admitted_classes: The classes the part at the position may be of.
+        :return: The structures that have such a part at the position.
         """
-        template = self.templates[position.relation_name]
-        variable = template.position_variables[0]
-        admitted = self.admitted_values(expression=expression, variable=variable)
-        return self.part_class_event(
-            position=position,
-            admitted_classes=[
-                part_class
-                for part_class in template.relation.part_classes
-                if not (admitted & variable.make_value(value=part_class)).is_empty()
-            ],
-            holds_without_the_part=not (
-                admitted & variable.make_value(value=EmptyPosition.PAST_THE_LAST_PART)
-            ).is_empty(),
-        )
+        result = self.unconstrained_simple_event()
+        result[variable] &= variable.make_value(value=list(admitted_classes))
+        return result.as_composite_set()
 
     def part_class_event(
-        self,
-        *,
-        position: PartPosition,
-        admitted_classes: Sequence[type],
-        holds_without_the_part: bool,
+        self, *, position: PartPosition, admitted_classes: Sequence[type]
     ) -> Event:
         """
-        :param position: A position of a relation whose positions are all
-            :attr:`positions`.
+        :param position: A position of a relation, whose positions are all
+            :attr:`positions` if it is counted from the end.
         :param admitted_classes: The classes the part at the position may be of.
-        :param holds_without_the_part: Whether a structure without a part at the
-            position is admitted.
-        :return: The union, over every number of parts of the relation, of the
-            structures of that many parts whose part at the position is admitted.
+        :return: The structures that have a part of these classes at the position, for
+            every number of parts of the relation.
         """
+        if not position.is_counted_from_the_end:
+            return self.classes_at_position(
+                variable=self.position_variable(position=position),
+                admitted_classes=admitted_classes,
+            )
         template = self.templates[position.relation_name]
         part_classes = list(template.relation.part_classes)
         events = []
         for number_of_parts in range(template.maximum_number_of_parts + 1):
             index = position.index_from_the_start(number_of_parts=number_of_parts)
-            if index is None and not holds_without_the_part:
+            if index is None:
                 continue
             events.append(
                 template.sequence_event(
@@ -490,20 +559,6 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
             )
         return template.event_union(events=events).fill_missing_variables_pure(
             variables=self.unconstrained_simple_event().variables
-        )
-
-    def is_condition_on_a_parameter_some_part_classes_lack(
-        self, *, expression: SymbolicExpression
-    ) -> bool:
-        """
-        :param expression: A condition.
-        :return: Whether it compares a parameter of a part at a position that some
-            class of the part's relation does not declare.
-        """
-        return isinstance(
-            expression, Comparator
-        ) and self.is_parameter_some_part_classes_lack(
-            subject=self.constrained_subject(condition=expression)
         )
 
     def is_parameter_some_part_classes_lack(
@@ -552,8 +607,21 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
             self.owning_part_position(subject=subject).relation_name
             for subject in self.subjects
             if self.is_parameter_some_part_classes_lack(subject=subject)
+            and self.owning_part_position(subject=subject).is_counted_from_the_end
         }
+        positions_of_parameters = [
+            self.owning_part_position(subject=subject)
+            for subject in self.subjects
+            if self.class_position(subject=subject) is None
+            and self.owning_part_position(subject=subject) is not None
+        ]
         return {
+            **{
+                self.position_variable(position=position): dataclasses.replace(
+                    position, index=position.minimum_number_of_parts - 1
+                )
+                for position in positions_of_parameters
+            },
             **{
                 variable: self.class_position(subject=subject)
                 for subject, variable in self.variables.items()

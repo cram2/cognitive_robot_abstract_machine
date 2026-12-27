@@ -12,7 +12,9 @@ import pytest
 
 from krrood.entity_query_language.factories import (
     a,
+    and_,
     cause,
+    entity,
     for_all,
     implies,
     not_,
@@ -337,18 +339,18 @@ def test_conditions_on_part_classes_combine_as_propositions(menu_circuit):
     assert structures_of_courses(structures) == {
         courses
         for courses in open_structures_of_courses(menu_circuit)
-        if courses[0] is MainCourse or courses[2:3] != (Dessert,)
+        if courses[0] is MainCourse or (len(courses) > 2 and courses[2] is not Dessert)
     }
 
 
-def test_a_condition_on_a_position_past_the_last_part_bounds_the_parts(menu_circuit):
+def test_a_negated_condition_on_a_part_needs_the_part(menu_circuit):
     menu = a(Menu)()
-    menu.where(type_(menu.courses[1]) != MainCourse, type_(menu.courses[1]) != Dessert)
+    menu.where(type_(menu.courses[1]) != Dessert)
     structures = StructureGrounding(relational_circuit=menu_circuit).ground(query=menu)
     assert structures_of_courses(structures) == {
         courses
         for courses in open_structures_of_courses(menu_circuit)
-        if len(courses) < 2
+        if len(courses) >= 2 and courses[1] is not Dessert
     }
 
 
@@ -412,14 +414,16 @@ def test_a_condition_on_the_last_part_weighs_like_the_list_it_ends(menu_circuit)
     )
 
 
-def test_a_part_counted_from_the_end_a_structure_lacks_is_of_no_class(menu_circuit):
+def test_a_negated_condition_on_a_part_counted_from_the_end_needs_the_part(
+    menu_circuit,
+):
     menu = a(Menu)()
     menu.where(type_(menu.courses[-2]) != Starter)
     structures = StructureGrounding(relational_circuit=menu_circuit).ground(query=menu)
     assert structures_of_courses(structures) == {
         courses
         for courses in open_structures_of_courses(menu_circuit)
-        if len(courses) < 2 or courses[-2] is not Starter
+        if len(courses) >= 2 and courses[-2] is not Starter
     }
 
 
@@ -1523,3 +1527,54 @@ def test_an_unsatisfiable_comparison_ends_at_the_maximum_number_of_proposals(
     menu = a(Menu)()
     menu.where(menu.price > menu.price + 1.0)
     assert drawn_menus(menu_registry, menu, maximum_number_of_proposals=50) == []
+
+
+# %% conditions mean what they mean for the evaluation of a query
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        lambda menu: type_(menu.courses[1]) != Dessert,
+        lambda menu: type_(menu.courses[-2]) != Starter,
+        lambda menu: not_(type_(menu.courses[1]) == Dessert),
+        lambda menu: not_(HasType(variable=menu.courses[-2], types_=Starter)),
+        lambda menu: not_(menu.courses[1].calories < 0.0),
+        lambda menu: not_(menu.courses[1].sugar < 0.0),
+        lambda menu: not_(menu.courses[-1].sugar < 0.0),
+        lambda menu: or_(type_(menu.courses[1]) == Dessert, menu.price > 0.0),
+        lambda menu: or_(menu.price > 0.0, type_(menu.courses[1]) == Dessert),
+        lambda menu: not_(
+            or_(type_(menu.courses[1]) == MainCourse, type_(menu.courses[0]) == Starter)
+        ),
+        lambda menu: not_(
+            and_(type_(menu.courses[1]) == Dessert, type_(menu.courses[0]) == Starter)
+        ),
+        lambda menu: not_(
+            and_(type_(menu.courses[0]) == Starter, type_(menu.courses[2]) == Dessert)
+        ),
+        lambda menu: not_(
+            or_(menu.courses[1].calories < 0.0, type_(menu.courses[0]) == Starter)
+        ),
+        lambda menu: implies(
+            type_(menu.courses[0]) == MainCourse, type_(menu.courses[1]) == Dessert
+        ),
+        lambda menu: implies(
+            HasType(variable=menu.courses[1], types_=Dish),
+            type_(menu.courses[1]) != Dessert,
+        ),
+    ],
+)
+def test_a_condition_admits_the_structures_a_query_selects(
+    kitchen, menu_registry, condition
+):
+    query = a(Menu)()
+    query.where(condition(query))
+    structures = menu_registry.structure_grounding().ground(query=query)
+    menus = kitchen.menus(count=40, seed=0)
+    selecting_menu = variable(Menu, menus)
+    selected = entity(selecting_menu).where(condition(selecting_menu)).evaluate()
+    assert {
+        tuple(structure.part_classes["courses"])
+        for structure in structures.most_probable_structures()
+    } == {course_classes(menu) for menu in selected}
