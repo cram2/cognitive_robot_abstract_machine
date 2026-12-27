@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from krrood.entity_query_language.factories import a, not_, or_, type_, variable
+from krrood.entity_query_language.factories import a, cause, not_, or_, type_, variable
 from krrood.entity_query_language.predicate import HasType, HasTypes
 from krrood.entity_query_language.query.match import Match
 from krrood.parametrization.exceptions import (
@@ -21,6 +21,7 @@ from krrood.probabilistic_models.learning.learning_method import LayeredLearning
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     AlternativeIsNotAPatternError,
+    CausalQueryLeavesStructureOpenError,
     NoPossibleStructureError,
     SameStructureTwiceError,
     StructureParameterModelsMissingError,
@@ -58,6 +59,8 @@ from ..dataset.ordered_and_unordered_parts import (
     SealedPlate,
     Starter,
     TaggedMenu,
+    Tray,
+    TrayRack,
     WalkInReception,
 )
 
@@ -942,9 +945,9 @@ def restaurant_registry(kitchen: Kitchen) -> RelationalCircuitRegistry:
     )
 
 
-def course_classes(menu: Menu) -> tuple[type, ...]:
+def course_classes(menu: Menu | Tray) -> tuple[type, ...]:
     """
-    :return: The class of every course of the menu, in order.
+    :return: The class of every course of the menu or tray, in order.
     """
     return tuple(type(course) for course in menu.courses)
 
@@ -1255,3 +1258,140 @@ def test_a_statement_without_open_parts_is_drawn_unchanged(restaurant_registry):
     [statement] = grounding.draw_statements(query=query, number_of_draws=5)
     assert statement.query is query
     assert statement.number_of_draws == 5
+
+
+# %% stated patterns shared by the structures they are part of
+
+
+def test_a_condition_on_a_pattern_stated_after_an_ellipsis_holds(menu_circuit):
+    menu = a(Menu)(courses=[..., a(Dessert)()])
+    menu.where(menu.courses[-1].calories > 300.0)
+    menus = list(menu.limit(n=40).evaluate(backend=backend_of(menu_circuit)))
+    assert {len(menu.courses) for menu in menus} == {2, 3}
+    assert all(menu.courses[-1].calories > 300.0 for menu in menus)
+
+
+def test_a_condition_nested_in_a_pattern_stated_after_an_ellipsis_holds(
+    restaurant_registry,
+):
+    dessert = a(Dessert)()
+    dessert.where(dessert.sugar > 30.0)
+    query = a(Restaurant)(menus=[..., a(Menu)(courses=[..., dessert])])
+    backend = ProbabilisticBackend(model_registry=restaurant_registry)
+    restaurants = list(query.limit(n=10).evaluate(backend=backend))
+    assert len(restaurants) == 10
+    assert all(
+        restaurant.menus[-1].courses[-1].sugar > 30.0 for restaurant in restaurants
+    )
+
+
+def test_the_values_stated_in_two_open_parts_of_one_class_stay_apart(
+    kitchen, restaurant_registry
+):
+    first, second = [
+        menu.courses[0].calories
+        for restaurant in kitchen.restaurants(count=40, seed=0)
+        for menu in restaurant.menus
+        if isinstance(menu.courses[0], MainCourse)
+    ][:2]
+    query = a(Restaurant)(
+        menus=[
+            a(Menu)(courses=[a(MainCourse)(calories=first), ...]),
+            a(Menu)(courses=[a(MainCourse)(calories=second), ...]),
+        ]
+    )
+    backend = ProbabilisticBackend(model_registry=restaurant_registry)
+    restaurants = list(query.limit(n=10).evaluate(backend=backend))
+    assert len(restaurants) == 10
+    assert all(
+        [menu.courses[0].calories for menu in restaurant.menus] == [first, second]
+        for restaurant in restaurants
+    )
+    assert any(
+        restaurant.menus[0].price != restaurant.menus[1].price
+        for restaurant in restaurants
+    )
+
+
+def test_a_condition_nested_in_a_part_stated_in_a_set_holds(kitchen):
+    menus = kitchen.menus(count=80, seed=0)
+    circuit = RelationalProbabilisticCircuit().fit(
+        instances=[
+            TrayRack(
+                height=float(index),
+                trays={
+                    Tray(weight=menu.price, courses=menu.courses)
+                    for menu in menus[2 * index : 2 * index + 2]
+                },
+            )
+            for index in range(40)
+        ]
+    )
+    dessert = a(Dessert)()
+    dessert.where(dessert.sugar > 30.0)
+    query = a(TrayRack)(trays={a(Tray)(courses=[a(MainCourse)(), dessert]), ...})
+    racks = list(query.limit(n=10).evaluate(backend=backend_of(circuit)))
+    assert len(racks) == 10
+    assert all(
+        any(
+            course_classes(tray) == (MainCourse, Dessert)
+            and tray.courses[1].sugar > 30.0
+            for tray in rack.trays
+        )
+        for rack in racks
+    )
+
+
+# %% structures without parts, and classes without relations
+
+
+@pytest.mark.parametrize(
+    ["plate_class", "collection_type"], [(Plate, set), (SealedPlate, frozenset)]
+)
+def test_an_unordered_relation_drawn_without_parts_keeps_its_collection_type(
+    kitchen, plate_class, collection_type
+):
+    garnished = [
+        plate_class(diameter=plate.diameter, garnishes=collection_type(plate.garnishes))
+        for plate in kitchen.plates(count=30, seed=0)
+    ]
+    bare = [
+        plate_class(diameter=plate.diameter, garnishes=collection_type())
+        for plate in garnished
+    ]
+    circuit = RelationalProbabilisticCircuit().fit(instances=garnished + bare)
+    query = a(plate_class)()
+    plates = list(query.limit(n=40).evaluate(backend=backend_of(circuit)))
+    assert any(not plate.garnishes for plate in plates)
+    assert {type(plate.garnishes) for plate in plates} == {collection_type}
+
+
+def test_a_part_whose_conditions_contradict_each_other_has_no_structure(menu_registry):
+    starter = a(Starter)()
+    starter.where(starter.calories > 180.0, starter.calories < 120.0)
+    query = a(Menu)(courses=[starter, a(MainCourse)()])
+    with pytest.raises(NoPossibleStructureError):
+        list(
+            query.limit(n=5).evaluate(
+                backend=ProbabilisticBackend(model_registry=menu_registry)
+            )
+        )
+
+
+def test_two_alternatives_of_a_class_without_relations_raise():
+    circuit = RelationalProbabilisticCircuit().fit(
+        instances=[Starter(calories=float(index)) for index in range(30)]
+    )
+    query = or_(a(Starter)(calories=1.0), a(Starter)(calories=2.0))
+    with pytest.raises(SameStructureTwiceError):
+        StructureGrounding(relational_circuit=circuit).ground(query=query)
+
+
+# %% queries refused because what they state cannot be kept
+
+
+def test_a_causal_query_that_leaves_its_structure_open_is_refused(menu_registry):
+    menu = a(Menu)(price=cause)
+    menu.causes_effect(menu.courses[0].calories == 500.0)
+    with pytest.raises(CausalQueryLeavesStructureOpenError):
+        menu_registry.structure_grounding().ground(query=menu)

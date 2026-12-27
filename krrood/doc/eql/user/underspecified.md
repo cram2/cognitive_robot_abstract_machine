@@ -447,6 +447,9 @@ A continuous value has a density instead of a probability. It weighs the alterna
 against each other only if every alternative states it. An object chosen from a domain does not weigh
 the structures.
 
+A query that leaves its structure open is refused if a condition constrains a value the circuit does
+not model, such as a field that `__post_init__` computes, or if the query asks for a cause.
+
 An optional part, such as `menu: Menu | None = None`, that a query does not state keeps its default.
 State it as `...` to leave it open.
 

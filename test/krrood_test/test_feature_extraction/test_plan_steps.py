@@ -25,6 +25,9 @@ from krrood.parametrization.feature_extraction.feature_extractor import (
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
+from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
+    ConditionOnUnmodeledParameterError,
+)
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
@@ -203,6 +206,15 @@ def test_a_step_whose_goal_computes_from_its_fields_is_drawn(plan_registry):
         == pytest.approx(np.hypot(drive.floor_goal.x, drive.floor_goal.y))
         for drive in drives
     )
+
+
+def test_a_condition_on_a_computed_field_of_a_drawn_step_is_refused(plan_registry):
+    plan = a(StepPlan)()
+    plan.where(
+        type_(plan.steps[0]) == DriveStep, plan.steps[0].floor_goal.distance > 5.5
+    )
+    with pytest.raises(ConditionOnUnmodeledParameterError):
+        drawn_plans(plan_registry, plan)
 
 
 def test_a_drawn_object_keeps_the_default_of_a_relation_its_definition_excludes(

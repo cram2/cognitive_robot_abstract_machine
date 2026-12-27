@@ -45,6 +45,8 @@ from krrood.parametrization.feature_extraction.collection_association import (
 from krrood.utils import get_class_and_attribute_name
 from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     AlternativeIsNotAPatternError,
+    CausalQueryLeavesStructureOpenError,
+    ConditionOnUnmodeledParameterError,
     NoPossibleStructureError,
     SameStructureTwiceError,
     StructureOfNoAlternativeError,
@@ -284,6 +286,18 @@ class StatedParts(ABC):
             )
         )
 
+    @staticmethod
+    def copied_part(*, part: Any) -> Any:
+        """
+        :param part: A stated part, or ``...``.
+        :return: An unresolved copy of a pattern without conditions, also in the
+            patterns nested in it; any other part itself, since a pattern with
+            conditions is copied when they are taken from it.
+        """
+        if not isinstance(part, Match) or part._has_conditions_to_take_:
+            return part
+        return part._pattern_copy_(replaced_values={})
+
     def drawn_part(self, *, part_class: type) -> Any:
         """
         :param part_class: The class of a part no query states.
@@ -305,9 +319,22 @@ class StatedSequence(StatedParts):
 
     def structure_parts(self, *, part_classes: Sequence[type]) -> list[Any] | None:
         """
-        The first ``...`` takes as few parts as it can.
+        The first ``...`` takes as few parts as it can. Every stated pattern after it is
+        copied, since its position differs between the structures.
         """
-        return self.aligned_parts(parts=self.parts, part_classes=list(part_classes))
+        stated_before_ellipsis = list(
+            itertools.takewhile(lambda part: part is not ..., self.parts)
+        )
+        return self.aligned_parts(
+            parts=[
+                *stated_before_ellipsis,
+                *(
+                    self.copied_part(part=part)
+                    for part in self.parts[len(stated_before_ellipsis) :]
+                ),
+            ],
+            part_classes=list(part_classes),
+        )
 
     def aligned_parts(
         self, *, parts: list[Any], part_classes: list[type]
@@ -410,16 +437,7 @@ class StatedCollection(StatedParts):
         copied, since the query matched it as an element of a set; one with conditions
         is copied when its conditions are taken from it.
         """
-        stated = [
-            (
-                part._pattern_copy_(replaced_values={})
-                if isinstance(part, Match)
-                and not part._conditions_beyond_implied_domains_
-                else part
-            )
-            for part in self.parts
-            if part is not ...
-        ]
+        stated = [self.copied_part(part=part) for part in self.parts if part is not ...]
         remaining = list(part_classes)
         for part in stated:
             part_class = CollectionAssociation.concrete_part_class(part=part)
@@ -1347,8 +1365,9 @@ class StructureGrounding:
         """
         :param pattern: A pattern of the class of the circuit that stands for a part.
         :return: The pattern, given the structures :meth:`draw_structures_of_parts`
-            draws; the :meth:`~UnstatedFieldGeneration.value_of_generated_part` of a
-            pattern that states nothing.
+            draws, unresolved where its own relations were open; the
+            :meth:`~UnstatedFieldGeneration.value_of_generated_part` of a pattern that
+            states nothing.
         """
         if not pattern._kwargs_:
             value = self.field_generation.value_of_generated_part(part=pattern)
@@ -1358,7 +1377,7 @@ class StructureGrounding:
             [drawn] = self.structures_of_pattern(pattern=pattern).sample_structures(
                 number_of_samples=1
             )
-            pattern = drawn.query
+            pattern = drawn.query._pattern_copy_(replaced_values={})
         return self.draw_structures_of_parts(query=pattern)
 
     def structures_of_pattern(self, *, pattern: Match) -> DrawableStructures:
@@ -1414,11 +1433,16 @@ class StructureGrounding:
         :raises StructureParameterModelsMissingError: If a condition constrains a
             parameter the class circuit does not model and there are no
             :attr:`parameter_models`.
+        :raises ConditionOnUnmodeledParameterError: If these do not model it either.
+        :raises CausalQueryLeavesStructureOpenError: If the query asks for a cause.
         """
         self.field_generation.state_fields_to_generate(expression=query)
+        patterns = self.alternatives(query=query)
+        for pattern in patterns:
+            if pattern._has_cause_attributes_:
+                raise CausalQueryLeavesStructureOpenError(query=pattern)
         alternatives = [
-            self.structure_alternative(alternative=alternative)
-            for alternative in self.alternatives(query=query)
+            self.structure_alternative(alternative=pattern) for pattern in patterns
         ]
         constrains_parts = any(
             alternative.needs_parameter_models(variables=self.class_circuit.variables)
@@ -1477,8 +1501,12 @@ class StructureGrounding:
         :return: The distribution over their structures given the values they state for
             the owner and their conditions, as far as the class circuit models them;
             ``None`` if every structure is impossible.
-        :raises SameStructureTwiceError: If two alternatives allow the same structure.
+        :raises SameStructureTwiceError: If two alternatives allow the same structure,
+            as any two alternatives of a class without relations do.
         """
+        if not self.templates and len(alternatives) > 1:
+            first, second, *_ = alternatives
+            raise SameStructureTwiceError(first=first.query, second=second.query)
         structure_events = [
             alternative.structure_event(limits=self.open_structure_limits)
             for alternative in alternatives
@@ -1655,6 +1683,8 @@ class StructureGrounding:
         self.field_generation.state_fields_to_generate(expression=pattern)
         alternative = self.structure_alternative(alternative=pattern)
         if not self.templates:
+            if not alternative.condition.admits(part_classes={}):
+                return []
             return [
                 StructureCandidate(
                     structure=WeighedStructure(
@@ -1929,19 +1959,43 @@ class StructureGrounding:
         :param candidate: A structure of the relations of the circuit.
         :return: The likelihood of what its query states, a part that nothing constrains
             given a drawn structure, which the likelihood does not depend on.
+        :raises ConditionOnUnmodeledParameterError: If a condition constrains a
+            parameter the model of the structure lacks.
         """
         parameters = UnderspecifiedParameters(
             statement=self.draw_structures_of_parts(query=candidate.structure.query),
             field_generation=self.field_generation,
             parameter_condition=candidate.structure.parameter_condition,
         )
-        return StructureLikelihood(
-            candidate=candidate,
-            parameters=parameters,
-            model=self.parameter_models.parameter_model(
-                relational_circuit=self.relational_circuit, parameters=parameters
-            ),
+        model = self.parameter_models.parameter_model(
+            relational_circuit=self.relational_circuit, parameters=parameters
         )
+        unmodeled = self.constrained_variables(
+            condition=candidate.structure.parameter_condition
+        ).difference(model.variables)
+        if unmodeled:
+            raise ConditionOnUnmodeledParameterError(
+                query=candidate.structure.query,
+                parameter_names=sorted(variable.name for variable in unmodeled),
+            )
+        return StructureLikelihood(
+            candidate=candidate, parameters=parameters, model=model
+        )
+
+    @staticmethod
+    def constrained_variables(*, condition: Event | None) -> set[Variable]:
+        """
+        :param condition: A condition on parameters; ``None`` for no condition.
+        :return: The variables the condition does not leave on their full domain.
+        """
+        if condition is None:
+            return set()
+        return {
+            variable
+            for simple_set in condition.simple_sets
+            for variable in simple_set.variables
+            if not simple_set[variable].complement().is_empty()
+        }
 
     @staticmethod
     def alternatives(*, query: Match | OR) -> list[Match]:

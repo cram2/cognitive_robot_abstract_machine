@@ -158,6 +158,40 @@ class Restaurant:
     """
 
 
+@dataclass(kw_only=True, eq=False)
+class Tray:
+    """
+    A tray that holds the courses of one guest.
+    """
+
+    weight: float
+    """
+    The weight of the tray.
+    """
+
+    courses: list[Dish]
+    """
+    The courses, in the order they are eaten.
+    """
+
+
+@dataclass(kw_only=True)
+class TrayRack:
+    """
+    A rack that holds trays in no order.
+    """
+
+    height: float
+    """
+    The height of the rack.
+    """
+
+    trays: set[Tray]
+    """
+    The trays.
+    """
+
+
 # %% the two services of a banquet, each with its courses in order
 
 

@@ -520,6 +520,61 @@ class StructureParameterModelsMissingError(ProbabilisticModelException):
 
 
 @dataclass(kw_only=True)
+class ConditionOnUnmodeledParameterError(ProbabilisticModelException):
+    """
+    Raised when a query that leaves its structure open has a condition on parameters no
+    model covers, such as a field a class computes, which the instances drawn could
+    violate.
+    """
+
+    query: Match
+    """
+    The query of a structure, whose condition cannot be modelled.
+    """
+
+    parameter_names: list[str]
+    """
+    The names of the constrained parameters.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The query {self.query} has a condition on "
+            f"{', '.join(self.parameter_names)}, which the relational circuit does not "
+            f"model."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Constrain the fields the parameter is computed from, or state every part "
+            "of the relations, so that drawn instances are checked against the "
+            "condition."
+        )
+
+
+@dataclass(kw_only=True)
+class CausalQueryLeavesStructureOpenError(ProbabilisticModelException):
+    """
+    Raised when a query with a cause does not state its structure as an ordered
+    collection of parts, so its structure would have to be drawn before intervening.
+    """
+
+    query: Match
+    """
+    The causal query.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The query {self.query} asks for a cause, but its structure would have to "
+            f"be drawn."
+        )
+
+    def suggest_correction(self) -> str:
+        return "State every part of each relation, in order and without `...`."
+
+
+@dataclass(kw_only=True)
 class StructureOfNoAlternativeError(ProbabilisticModelException):
     """
     Raised when a structure of a :class:`StructureDistribution` is one of none of the

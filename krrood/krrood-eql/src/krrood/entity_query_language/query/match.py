@@ -399,6 +399,16 @@ class Match(
             if ImpliedDomain.from_condition(condition=conjunct) is None
         ]
 
+    @property
+    def _has_conditions_to_take_(self) -> bool:
+        """
+        Whether this pattern, or a pattern nested in it, has a condition that implies no
+        domain of a field, without which it cannot be copied.
+        """
+        return bool(self._conditions_beyond_implied_domains_) or any(
+            nested._has_conditions_to_take_ for nested in self._nested_patterns_
+        )
+
     def _state_implied_domain_(self, *, domain: ImpliedDomain) -> None:
         """
         State the domain for its field in every pattern of this copy that the domain

@@ -109,8 +109,11 @@ class StatedValue(ABC):
             :attr:`~krrood.class_diagrams.collection_kind.CollectionKind.ELEMENT_SEQUENCE`
             with a pattern, a variable or ``...`` among its elements, a
             :class:`CollectionPattern` if it is a set and a :class:`SequencePattern`
-            otherwise; a :class:`SingleStatedValue` for any other value.
+            otherwise; a :class:`SequencePattern` for any :class:`PositionedElements`,
+            and a :class:`SingleStatedValue` for any other value.
         """
+        if isinstance(value, PositionedElements):
+            return SequencePattern(elements=value)
         if not isinstance(value, CollectionKind.ELEMENT_SEQUENCE.value) or not any(
             ElementwisePattern.is_matched_alone(element=element) for element in value
         ):
