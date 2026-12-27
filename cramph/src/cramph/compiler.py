@@ -12,7 +12,6 @@ from typing_extensions import TYPE_CHECKING, Callable
 from cramph.compiled_tick import CompiledTick
 from cramph.exceptions import ConditionScopeError, CyclicNodeDependencyError
 from cramph.node import CompositeNode, StatechartNode, TransitionCondition
-from cramph.state_history import StateHistoryItem
 from semantic_digital_twin.world import ModelRevision
 
 if TYPE_CHECKING:
@@ -153,14 +152,7 @@ class StatechartCompiler:
             for callback in list(self._recompile_callbacks):
                 callback.after_recompile()
             return
-        statechart.state_history.append(
-            next_item=StateHistoryItem(
-                tick_count=0,
-                time=statechart.context.clock(),
-                life_cycle_state=statechart.life_cycle_state,
-                observation_state=statechart.observation_state,
-            )
-        )
+        statechart.record_state(tick_count=0, time=statechart.context.clock())
 
     def compile_if_changed(self) -> None:
         """

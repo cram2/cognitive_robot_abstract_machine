@@ -20,6 +20,7 @@ from cramph.node import EndStatechart, EndedByOwner, StatechartNode
 from cramph.statechart import Statechart
 from cramph.threaded_nodes import FunctionCall
 
+from ..dataset.observation_data_mimics import FoundItems, SearchedPlaces
 from ..dataset.thread_mimics import (
     FunctionCallPausingBeforeKeepingAnOutcome,
     ThreadsHeldByTheTest,
@@ -166,6 +167,47 @@ def test_a_function_that_returns_makes_the_node_succeed(
 
     assert called.is_set()
     assert function_call.life_cycle_state == LifeCycleValue.SUCCEEDED
+
+
+def test_an_observation_the_function_returns_is_the_data_the_node_observed(
+    statechart_executor: StatechartExecutor,
+) -> None:
+    found = FoundItems(item_names=["cup"])
+    function_call = FunctionCall(function=lambda: found)
+
+    run_until_end(statechart_executor, function_call)
+
+    assert function_call.life_cycle_state == LifeCycleValue.SUCCEEDED
+    assert function_call.last_observation_data is found
+
+
+def test_an_observation_counting_as_false_makes_the_node_fail(
+    statechart_executor: StatechartExecutor,
+) -> None:
+    searched = SearchedPlaces(place_names=["table"])
+    statechart = Statechart(context=statechart_executor.context)
+    function_call = FunctionCall(function=lambda: searched)
+    statechart.add_node(node=function_call)
+    statechart_executor.compile(statechart=statechart)
+
+    tick_until(
+        statechart_executor=statechart_executor,
+        condition=lambda: function_call.life_cycle_state.is_terminal,
+    )
+
+    assert function_call.life_cycle_state == LifeCycleValue.FAILED
+    assert function_call.last_observation_data is searched
+
+
+def test_any_other_return_value_is_observed_as_true_without_data(
+    statechart_executor: StatechartExecutor,
+) -> None:
+    function_call = FunctionCall(function=lambda: "not an observation")
+
+    run_until_end(statechart_executor, function_call)
+
+    assert function_call.last_observation_state == ObservationStateValue.TRUE
+    assert function_call.last_observation_data is None
 
 
 def test_the_function_runs_in_a_thread_of_its_own(

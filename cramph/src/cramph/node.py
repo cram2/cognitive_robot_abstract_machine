@@ -28,6 +28,7 @@ from cramph.data_types import (
     Framework,
     LifeCycleValue,
     LifeCyclePredicate,
+    Observation,
     ObservationPredicate,
     ObservationReading,
     ObservationStateValue,
@@ -1922,14 +1923,17 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
             )
         )
 
-    def on_tick(self) -> ObservationStateValue | None:
+    def on_tick(self) -> ObservationStateValue | Observation | None:
         """
-        Triggered when the node is ticked.
+        Triggered on every tick this node starts running in.
 
         .. warning:: This method is called inside a control loop, make sure it is fast.
-        .. warning:: Only happens while the node is in state RUNNING.
-        .. warning:: The result of this method takes precedence over the observation expression created in build().
-        :return: An optional observation state overwrite
+        .. warning:: Its result takes precedence over the observation expression
+            created in :meth:`build`.
+
+        :return: What this node observes, an :class:`~cramph.data_types.Observation`
+            for one that carries data, or None to leave it to the observation
+            expression.
         """
         return None
 
@@ -2023,6 +2027,24 @@ class StatechartNode(SubclassJSONSerializer, metaclass=ABCMeta):
         :return: The observation this node took most recently.
         """
         return self.statechart.last_observation_state[self]
+
+    @property
+    def observation_data(self) -> Observation | None:
+        """
+        :return: The data this node observes now, None if its observation carries
+            none.
+        """
+        return self.statechart.observation_data[self]
+
+    @property
+    def last_observation_data(self) -> Observation | None:
+        """
+        Unlike :attr:`observation_data`, this is kept once this node ended, until a
+        reset clears it.
+
+        :return: The data of the observation this node took most recently.
+        """
+        return self.statechart.last_observation_data[self]
 
     @property
     def start_time(self) -> float | None:

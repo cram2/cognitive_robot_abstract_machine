@@ -5,13 +5,13 @@ other copies, see :class:`ReportedNodeStates`.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 from typing_extensions import TYPE_CHECKING, Self
 
+from cramph.data_types import Observation
 from cramph.exceptions import ReportedNodeNotInStatechartError
-from cramph.state_history import StateHistoryItem
 from cramph.statechart import Statechart
 from krrood_synchronization.messages import (
     Message,
@@ -72,6 +72,18 @@ class ReportedNodeStates(Message):
     node of :attr:`node_ids`.
     """
 
+    observation_data: dict[str, Observation] = field(default_factory=dict)
+    """
+    The observation data of every node of :attr:`node_ids` that holds any, by node id.
+    """
+
+    last_observation_data: dict[str, Observation] = field(default_factory=dict)
+    """
+    The data of the observation every node of :attr:`node_ids` took most recently, by
+    node id, leaving out every node that still observes it, whose data is in
+    :attr:`observation_data`.
+    """
+
     @classmethod
     def from_statechart(
         cls,
@@ -101,6 +113,8 @@ class ReportedNodeStates(Message):
             ]
         )
         indices = [node.index for node in nodes]
+        observation_data = statechart.observation_data.data
+        last_observation_data = statechart.last_observation_data.data
         return cls(
             position=position,
             tick_count=tick_count,
@@ -112,6 +126,16 @@ class ReportedNodeStates(Message):
                 indices
             ].tolist(),
             written_variable_values=[node.written_variable_values for node in nodes],
+            observation_data={
+                node._node_id: observation_data[node.index]
+                for node in nodes
+                if observation_data[node.index] is not None
+            },
+            last_observation_data={
+                node._node_id: last_observation_data[node.index]
+                for node in nodes
+                if last_observation_data[node.index] is not observation_data[node.index]
+            },
         )
 
     def reports_same_states_as(self, *, other: ReportedNodeStates) -> bool:
@@ -125,6 +149,8 @@ class ReportedNodeStates(Message):
             and self.observation_values == other.observation_values
             and self.last_observation_values == other.last_observation_values
             and self.written_variable_values == other.written_variable_values
+            and self.observation_data == other.observation_data
+            and self.last_observation_data == other.last_observation_data
         )
 
     def apply(
@@ -155,19 +181,19 @@ class ReportedNodeStates(Message):
             (statechart.last_observation_state, self.last_observation_values),
         ):
             state.data[indices] = np.asarray(values)[positions_to_write]
+        for position in positions_to_write:
+            node_id = self.node_ids[position]
+            observed = self.observation_data.get(node_id)
+            statechart.observation_data[nodes[position]] = observed
+            statechart.last_observation_data[nodes[position]] = (
+                self.last_observation_data.get(node_id, observed)
+            )
         if ticking_framework is not None:
             for position in positions_to_write:
                 nodes[position].take_over_written_variable_values(
                     values=self.written_variable_values[position]
                 )
-        statechart.state_history.append(
-            next_item=StateHistoryItem(
-                tick_count=self.tick_count,
-                time=self.time,
-                life_cycle_state=statechart.life_cycle_state,
-                observation_state=statechart.observation_state,
-            )
-        )
+        statechart.record_state(tick_count=self.tick_count, time=self.time)
 
     def _nodes_in(self, *, statechart: Statechart) -> list[StatechartNode]:
         """

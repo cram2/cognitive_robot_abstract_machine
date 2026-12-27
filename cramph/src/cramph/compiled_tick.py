@@ -1,6 +1,6 @@
 """
-One tick of a statechart compiled into a function that brings every node the copy ticks
-to the state it reaches, see :class:`CompiledTick`.
+One tick of a statechart compiled into a function that brings the life cycle and
+observation of every node the copy ticks to the state it reaches, see :class:`CompiledTick`.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from krrood.symbolic_math.symbolic_math import VariableParameters
 from cramph.data_types import (
     LifeCycleValue,
     LifeCyclePredicate,
+    Observation,
 )
 from cramph.exceptions import (
     TickDoesNotSettleError,
@@ -197,6 +198,14 @@ class CompiledTick:
     _own_transition_taken: PassInput = field(init=False)
     """
     See :attr:`PassInputKind.OWN_TRANSITION_TAKEN`.
+    """
+
+    _tick_observation_data: dict[int, Observation] = field(
+        init=False, default_factory=dict
+    )
+    """
+    The :class:`~cramph.data_types.Observation` that
+    :meth:`~cramph.node.StatechartNode.on_tick` returned this tick, by node index.
     """
 
     _compiled_pass: sm.CompiledFunction = field(init=False)
@@ -529,6 +538,7 @@ class CompiledTick:
         self._compiled_pass.evaluate()
         for passes_taken in range(self._pass_budget):
             if not self._latest_pass_changed_anything():
+                self._take_over_observation_data()
                 return changes
             visited_states.add(self._current_state())
             if self._state_after_latest_pass() in visited_states:
@@ -648,6 +658,7 @@ class CompiledTick:
         what it returned for the passes.
         """
         self._has_tick_observation.data.fill(0)
+        self._tick_observation_data.clear()
         running_indices = np.flatnonzero(
             self._life_cycle_at_cycle_start.data == float(LifeCycleValue.RUNNING)
         )
@@ -657,8 +668,87 @@ class CompiledTick:
             tick_observation = self._nodes[index].on_tick()
             if tick_observation is None:
                 continue
+            if isinstance(tick_observation, Observation):
+                self._tick_observation_data[index] = tick_observation
+                tick_observation = tick_observation.truth_value
             self._tick_observation.data[index] = tick_observation
             self._has_tick_observation.data[index] = 1
+
+    def _take_over_observation_data(self) -> None:
+        """
+        Gives every node the observation data that belongs to the truth values the tick
+        settled on, following the rules of :class:`CompiledTick` for the truth values.
+
+        A node keeps data only while its truth value is the one the data stands for; a
+        node this copy does not tick keeps the data it was given.
+        """
+        observation_data = self.statechart.observation_data
+        last_observation_data = self.statechart.last_observation_data
+        indices_with_data = {
+            *self._tick_observation_data,
+            *observation_data.indices_holding_data(),
+            *last_observation_data.indices_holding_data(),
+        }
+        for index in indices_with_data:
+            if not self._ticked_nodes[index]:
+                continue
+            node = self._nodes[index]
+            life_cycle_at_cycle_start = LifeCycleValue(
+                int(self._life_cycle_at_cycle_start.data[index])
+            )
+            observed = self._observed_data(
+                index=index, life_cycle_at_cycle_start=life_cycle_at_cycle_start
+            )
+            last_observed = (
+                last_observation_data[node]
+                if life_cycle_at_cycle_start.is_terminal
+                else observed
+            )
+            last_observation_data[node] = self._data_matching(
+                observation=last_observed,
+                truth_value=self.statechart.last_observation_state.data[index],
+            )
+            observation_data[node] = self._data_matching(
+                observation=(
+                    observed
+                    if node.life_cycle_state
+                    in (LifeCycleValue.RUNNING, LifeCycleValue.PAUSED)
+                    else last_observation_data[node]
+                ),
+                truth_value=self.statechart.observation_state.data[index],
+            )
+
+    def _observed_data(
+        self, *, index: int, life_cycle_at_cycle_start: LifeCycleValue
+    ) -> Observation | None:
+        """
+        :param index: The index of a node.
+        :param life_cycle_at_cycle_start: The life cycle state the node entered the
+            tick with.
+        :return: The data the node observes while it runs or is paused in this tick:
+            what :meth:`~cramph.node.StatechartNode.on_tick` returned if it returned
+            anything, otherwise the data it held, and None for a node that neither ran
+            nor was paused when the tick started.
+        """
+        match life_cycle_at_cycle_start:
+            case LifeCycleValue.RUNNING if self._has_tick_observation.data[index]:
+                return self._tick_observation_data.get(index)
+            case LifeCycleValue.RUNNING | LifeCycleValue.PAUSED:
+                return self.statechart.observation_data.data[index]
+        return None
+
+    @staticmethod
+    def _data_matching(
+        *, observation: Observation | None, truth_value: float
+    ) -> Observation | None:
+        """
+        :param observation: Data a node may hold.
+        :param truth_value: The truth value the node settled on.
+        :return: `observation` if it stands for `truth_value`, None otherwise.
+        """
+        if observation is None or float(observation.truth_value) != truth_value:
+            return None
+        return observation
 
     def _life_cycle_changes_of_latest_pass(self) -> list[LifeCycleChange]:
         """

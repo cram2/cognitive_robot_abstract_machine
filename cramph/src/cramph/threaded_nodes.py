@@ -14,7 +14,7 @@ from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from typing_extensions import Any, Callable, Generic, TypeVar
 
 from cramph.node import SucceedsOnObservingTrue, FailsOnObservingFalse
-from cramph.data_types import ObservationStateValue
+from cramph.data_types import Observation, ObservationStateValue
 from cramph.node import StatechartNode
 
 logger = logging.getLogger(__name__)
@@ -145,8 +145,10 @@ class FunctionCall(
     Calls a function once when it starts, in a thread of its own, and observes unknown
     while it runs.
 
-    It succeeds once the function returned, and fails if it raised one of
-    :attr:`failure_types`; any other exception is raised out of the tick.
+    It observes what the function returned if that is an
+    :class:`~cramph.data_types.Observation`, and true for any other return value. It
+    fails if the function raised one of :attr:`failure_types`; any other exception is
+    raised out of the tick.
     """
 
     function: Callable[[], Any]
@@ -165,15 +167,18 @@ class FunctionCall(
     def run(self, *, work_input: Callable[[], Any]) -> Any:
         return work_input()
 
-    def on_tick(self) -> ObservationStateValue:
+    def on_tick(self) -> ObservationStateValue | Observation:
         """
-        Observe whether the function succeeded, once it returned or raised.
+        Observe what the function returned, or that it failed, once it returned or
+        raised.
 
         :raises BaseException: What the function raised, unless it is one of
             :attr:`failure_types`.
         """
         if not self.has_finished:
             return ObservationStateValue.UNKNOWN
+        if self._error is None and isinstance(self._result, Observation):
+            return self._result
         if self._error is None:
             return ObservationStateValue.TRUE
         if isinstance(self._error, self.failure_types):
