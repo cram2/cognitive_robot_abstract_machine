@@ -47,12 +47,18 @@ from krrood.entity_query_language.core.mapped_variable import (
     HasSymbolicOperations,
     IndexByValue,
 )
-from krrood.entity_query_language.core.variable import Literal, DomainType, Variable
+from krrood.entity_query_language.core.variable import (
+    DomainType,
+    ListedValues,
+    Literal,
+    Variable,
+)
 from krrood.entity_query_language.evaluable import Evaluable
 from krrood.entity_query_language.exceptions import (
     CalledMatchAfterResolution,
     CalledMatchMultipleTimes,
     MatchTypeCannotBeDetermined,
+    PatternWithConditionsCopied,
     MisplacedEllipsis,
     PositionalArgumentsInMatchPattern,
     RequiredFieldsFormACycle,
@@ -195,6 +201,20 @@ class Match(
     makes it a search over those existing instances.
     """
 
+    _copied_match_: Match | None = field(default=None, init=False, repr=False)
+    """
+    The match whose pattern this one is a copy of, whose variables conditions of that
+    match refer to; ``None`` for a match that is no copy.
+    """
+
+    _copied_domains_: list[ImpliedDomain] = field(
+        default_factory=list, init=False, repr=False
+    )
+    """
+    The domains the conditions of the :attr:`_copied_match_` imply, which also hold for
+    the patterns this copy states.
+    """
+
     _value_conversion_: Callable[[Any], T] = field(default=keep_unchanged, kw_only=True)
     """
     What turns the object the factory builds into the value the pattern stands for, such
@@ -273,6 +293,124 @@ class Match(
         if misplaced_ellipsis is not None:
             raise MisplacedEllipsis(match=self, field_name=misplaced_ellipsis)
         return self
+
+    def _pattern_copy_(
+        self,
+        *,
+        replaced_values: dict[str, Any],
+        satisfied_conditions: Iterable[ConditionType] = (),
+    ) -> Match[T]:
+        """
+        :param replaced_values: Values that replace those the pattern states, keyed by
+            the field name.
+        :param satisfied_conditions: Conjuncts of the conditions of this match that the
+            copy does without, since its pattern satisfies them.
+        :return: An unresolved match of the same class, pattern and treatment of
+            unstated fields, with the replaced values and the domains the conditions of
+            this match imply, every pattern nested in it copied the same way.
+        :raises PatternWithConditionsCopied: If the match or a pattern nested in it has
+            any other condition that refers to its variables.
+        """
+        satisfied_ids = {condition._id_ for condition in satisfied_conditions}
+        conditions = [
+            condition
+            for condition in self._conditions_beyond_implied_domains_
+            if condition._id_ not in satisfied_ids
+        ]
+        if any(not isinstance(condition, Literal) for condition in conditions):
+            raise PatternWithConditionsCopied(match=self)
+        copied_values = {
+            name: self._copied_value_(value=value)
+            for name, value in self._kwargs_.items()
+            if name not in replaced_values
+        }
+        copy = Match(
+            _factory_=self._factory_,
+            _declared_type_=self._declared_type_,
+            _value_conversion_=self._value_conversion_,
+        )
+        copy._domain_ = self._domain_
+        copy._copied_match_ = self
+        copy._unstated_field_treatment_ = self._unstated_field_treatment_
+        copy._generated_field_names_ = set(self._generated_field_names_)
+        copy._fields_asked_for_ = set(self._fields_asked_for_)
+        copy._where_conditions_ = conditions
+        copy._state_pattern_(kwargs={**copied_values, **replaced_values})
+        copy._copied_domains_ = [
+            *self._copied_domains_,
+            *ImpliedDomain.from_conditions(conditions=self._where_conditions_),
+        ]
+        for domain in copy._copied_domains_:
+            copy._state_implied_domain_(domain=domain)
+        return copy
+
+    @property
+    def _conditions_beyond_implied_domains_(self) -> list[ConditionType]:
+        """
+        The conjuncts of the :meth:`where` conditions that imply no domain of a field.
+        """
+        return [
+            conjunct
+            for conjunct in Where.split_conjunctions(conditions=self._where_conditions_)
+            if ImpliedDomain.from_condition(condition=conjunct) is None
+        ]
+
+    def _state_implied_domain_(self, *, domain: ImpliedDomain) -> None:
+        """
+        State the domain for its field in every pattern of this copy that the domain
+        describes and that leaves the field open; a stated value outside the domain
+        leaves this copy without a solution.
+
+        :param domain: One of the :attr:`_copied_domains_`.
+        :raises PatternWithConditionsCopied: If a described pattern states a value for
+            the field of which only some are in the domain.
+        """
+        described_patterns = ImpliedDomainOfPatterns.from_pattern(
+            pattern=self, domain=domain
+        )
+        for described in described_patterns.described_patterns:
+            described._restrict_open_field_(domain=domain)
+        if described_patterns.is_violated_by_stated_values():
+            self._where_conditions_.append(Literal(_value_=False))
+        elif not described_patterns.is_satisfied_by_stated_values():
+            raise PatternWithConditionsCopied(match=self._copied_match_)
+
+    def _restrict_open_field_(self, *, domain: ImpliedDomain) -> None:
+        """
+        Restrict the field of the domain to its values if this pattern does not state
+        the field itself, within the domain stated for the field before, if any.
+
+        :param domain: A domain of a field of this pattern.
+        """
+        name = domain.field_name
+        is_stated = name in self._kwargs_ and name not in self._generated_field_names_
+        if is_stated or self._factory_parameters_[name].holds_collection:
+            return
+        current = self._kwargs_.get(name)
+        values = list(domain.values)
+        if isinstance(current, Variable) and isinstance(
+            current._values_domain_, ListedValues
+        ):
+            values = [value for value in values if value in current._values_domain_]
+        self._state_generated_field_(
+            name=name,
+            value=Variable(
+                _type_=self._factory_parameters_[name].type_endpoint, _domain_=values
+            ),
+        )
+        self._generated_field_names_.add(name)
+
+    @staticmethod
+    def _copied_value_(*, value: Any) -> Any:
+        """
+        :param value: A value a pattern states for a field.
+        :return: The value, a pattern in it copied with :meth:`_pattern_copy_`.
+        """
+        if isinstance(value, Match):
+            return value._pattern_copy_(replaced_values={})
+        if isinstance(value, (list, tuple, set, frozenset)):
+            return type(value)(Match._copied_value_(value=element) for element in value)
+        return value
 
     def _state_pattern_(self, *, kwargs: dict[str, Any]) -> Self:
         """
@@ -480,9 +618,24 @@ class Match(
         :param expression: An expression as :meth:`_patterns_at_` takes it.
         :return: The values this pattern states there, a collection as one value.
         """
-        if expression._id_ in (self._variable_._id_, self._symbolic_expression_._id_):
+        if self._is_symbolized_by_(expression=expression):
             return [self]
         return expression._values_stated_by_pattern_(pattern=self)
+
+    def _is_symbolized_by_(self, *, expression: SymbolicExpression) -> bool:
+        """
+        :param expression: An expression.
+        :return: Whether it stands for the instance this match describes, or the match
+            this one is a copy of.
+        """
+        if self._copied_match_ is not None and self._copied_match_._is_symbolized_by_(
+            expression=expression
+        ):
+            return True
+        return expression._id_ in (
+            self._variable_._id_,
+            self._symbolic_expression_._id_,
+        )
 
     def _elements_stated_at_(self, *, expression: SymbolicExpression) -> list[Any]:
         """
@@ -544,7 +697,7 @@ class Match(
 
         if not self._resolved_:
             self.resolve()
-        entity_ = MatchedEntity(_selected_variables_=(self._variable_,))
+        entity_ = MatchedEntity(_selected_variables_=(self._variable_,), _match_=self)
         if self._conditions_:
             entity_ = entity_.where(*self._conditions_)
         entity_._quantify_(quantifier_type=self._quantifier_type_)

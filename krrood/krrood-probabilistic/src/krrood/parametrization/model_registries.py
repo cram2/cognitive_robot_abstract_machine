@@ -5,7 +5,7 @@ Registries that provide the probabilistic model of each parametrized class.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from krrood.parametrization.exceptions import (
     RelationalCircuitRegistryRequiresMatch,
@@ -13,6 +13,11 @@ from krrood.parametrization.exceptions import (
 )
 from krrood.parametrization.model_query_parameters import ModelQueryParameters
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
+from krrood.entity_query_language.query.unstated_field_generation import (
+    UnstatedFieldGeneration,
+)
+from krrood.entity_query_language.operators.core_logical_operators import OR
+from krrood.entity_query_language.query.match import Match
 from krrood.utils import get_class_and_attribute_name
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
@@ -20,12 +25,23 @@ from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit imp
 from krrood.probabilistic_models.probabilistic_circuit.relational.causal import (
     RelationalCausalCircuit,
 )
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_grounding import (
+    RelationalGrounding,
+)
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     GroundingMode,
     RelationalProbabilisticCircuit,
 )
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
     GroundableCircuit,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
+    OpenStructureLimits,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
+    StructureDistribution,
+    StructureGrounding,
+    StructureParameterModels,
 )
 from krrood.probabilistic_models.probabilistic_circuit.probabilistic_circuit_representation import (
     RepresentationType,
@@ -120,7 +136,38 @@ class DictRegistry(ModelRegistry):
 
 
 @dataclass(kw_only=True)
-class RelationalCircuitRegistry(ModelRegistry):
+class StructureRegistry(ABC):
+    """
+    A registry that also gives the distribution over the structures of a statement that
+    leaves them open, so the structure is drawn before the parameters.
+    """
+
+    @abstractmethod
+    def structure_distribution(
+        self, *, statement: Match | OR
+    ) -> StructureDistribution | None:
+        """
+        :param statement: A statement, or alternatives of statements.
+        :return: The distribution over the structures the statement allows; ``None``
+            when the statement states its one structure in an order it can be drawn in.
+        """
+
+    @abstractmethod
+    def draw_structures_of_parts(
+        self, *, statement: Match, field_generation: UnstatedFieldGeneration
+    ) -> Match:
+        """
+        :param statement: A statement that states every part of its relations.
+        :param field_generation: What draws the fields the parts do not state.
+        :return: The statement, every part that leaves a relation of its own open
+            given a structure drawn for it, in nested parts too.
+        """
+
+
+@dataclass(kw_only=True)
+class RelationalCircuitRegistry(
+    ModelRegistry, StructureRegistry, StructureParameterModels
+):
     """
     A registry that grounds a relational circuit for the queried statement, with
     :attr:`grounding_mode`, in the circuit type it was fitted in.
@@ -143,6 +190,41 @@ class RelationalCircuitRegistry(ModelRegistry):
     :class:`~krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit.GroundingMode`.
     """
 
+    open_structure_limits: OpenStructureLimits = field(
+        default_factory=OpenStructureLimits
+    )
+    """
+    How many structures of a relation a statement leaves open are drawn from.
+    """
+
+    def structure_distribution(
+        self, *, statement: Match | OR
+    ) -> StructureDistribution | None:
+        grounding = StructureGrounding(
+            relational_circuit=self.relational_probabilistic_circuit,
+            open_structure_limits=self.open_structure_limits,
+            parameter_models=self,
+        )
+        if not grounding.leaves_structure_open(
+            query=statement
+        ) and not grounding.states_parts_without_order(query=statement):
+            return None
+        return grounding.ground(query=statement)
+
+    def draw_structures_of_parts(
+        self, *, statement: Match, field_generation: UnstatedFieldGeneration
+    ) -> Match:
+        return StructureGrounding(
+            relational_circuit=self.relational_probabilistic_circuit,
+            open_structure_limits=self.open_structure_limits,
+            field_generation=field_generation,
+        ).draw_structures_of_parts(query=statement)
+
+    def parameter_model(self, *, structure_query: Match) -> GroundableCircuit:
+        return self._ground_and_rename(
+            parameters=UnderspecifiedParameters(statement=structure_query)
+        )
+
     def get_model(self, *, parameters: ModelQueryParameters) -> ProbabilisticModel:
         if not isinstance(parameters, UnderspecifiedParameters):
             raise RelationalCircuitRegistryRequiresMatch(parameters=parameters)
@@ -161,9 +243,11 @@ class RelationalCircuitRegistry(ModelRegistry):
         :param parameters: The parameters extracted from the queried statement.
         :return: The grounded, renamed circuit.
         """
-        grounded = self.relational_probabilistic_circuit.ground(
-            query=parameters.statement, grounding_mode=self.grounding_mode
-        )
+        grounded = RelationalGrounding(
+            relational_circuit=self.relational_probabilistic_circuit,
+            grounding_mode=self.grounding_mode,
+            field_generation=parameters.field_generation,
+        ).ground(query=parameters.statement)
         class_prefix = self.relational_probabilistic_circuit.class_.__name__
         rename_map = {}
         for circuit_var in grounded.variables:

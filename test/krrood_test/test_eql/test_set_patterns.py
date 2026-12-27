@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 
+from krrood.entity_query_language.query.stated_values import PositionedElements
 from krrood.entity_query_language.backends import (
     EntityQueryLanguageBackend,
     EntityQueryLanguageGenerativeBackend,
@@ -141,6 +142,13 @@ def test_a_set_pattern_is_said_as_distinct_elements_of_the_collection():
         "exist distinct elements of the lights of the LightRack such that the colour of "
         "the lights of the lights of the LightRack is RED"
     )
+
+
+def test_positioned_elements_of_a_set_resolve_by_position():
+    red = a(Light)(colour=LightColour.RED)
+    rack = a(LightRack)(lights=PositionedElements([red]))
+    rack.resolve()
+    assert [child.index_access for child in rack._children_] == [0]
 
 
 # %% generating

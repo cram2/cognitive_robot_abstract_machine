@@ -1730,3 +1730,28 @@ class ProbabilisticLibrariesNotInstalled(DataclassException):
             library.distribution_name for library in self.missing_libraries
         )
         return f"Install {distribution_names} to build probabilistic queries."
+
+
+@dataclass(kw_only=True)
+class PatternWithConditionsCopied(DataclassException, TypeError):
+    """
+    Raised when the pattern of a match is copied while the match has conditions of its
+    own, which refer to its variables and are not part of the copy.
+    """
+
+    match: Any
+    """
+    The match whose pattern was copied.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The pattern of '{self.match}' was copied, but the match has conditions "
+            f"of its own, which the copy would lose."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "State the constraints in the pattern itself, or add the conditions to the "
+            "copy with `where`."
+        )

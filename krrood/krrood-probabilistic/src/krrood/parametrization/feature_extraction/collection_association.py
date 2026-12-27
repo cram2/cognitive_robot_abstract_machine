@@ -392,6 +392,14 @@ class CollectionAssociation(Association):
         """
         return [type(part) for part in self.parts_in(instance=instance)]
 
+    @staticmethod
+    def concrete_part_class(*, part: Any) -> type:
+        """
+        :param part: A part, a pattern of one, or a variable ranging over parts.
+        :return: The class of the part.
+        """
+        return part._type_ if isinstance(part, (Match, Variable)) else type(part)
+
     def stated_parts_in(self, *, query: Match) -> Any:
         """
         :param query: A query of the owner class that states the relation.
@@ -409,7 +417,7 @@ class CollectionAssociation(Association):
         :return: The class of every part the query states for the relation, in order.
         """
         return [
-            part._type_ if isinstance(part, (Match, Variable)) else type(part)
+            self.concrete_part_class(part=part)
             for part in self.stated_parts_in(query=query)
         ]
 

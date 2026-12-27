@@ -5,6 +5,7 @@ them, and how an evaluation reads their values.
 
 from __future__ import annotations
 
+import enum
 import inspect
 import operator
 from abc import ABC, abstractmethod
@@ -195,6 +196,17 @@ class GroundTerm(ABC):
         return TermValue(value=self.live_value())
 
 
+class AttributeAbsence(enum.Enum):
+    """
+    What reading an attribute an instance does not have gives.
+    """
+
+    ABSENT = enum.auto()
+    """
+    The instance has no such attribute.
+    """
+
+
 @dataclass(kw_only=True, frozen=True, eq=False)
 class AttributeTerm(GroundTerm):
     """
@@ -260,6 +272,16 @@ class AttributeTerm(GroundTerm):
 
     def live_value(self) -> Any:
         return getattr(self.instance, self.attribute_name)
+
+    def live_term_value(self) -> TermValue | None:
+        """
+        Like :meth:`GroundTerm.live_term_value`, but reads the attribute once, since a
+        property computes its value anew on every read.
+        """
+        value = getattr(self.instance, self.attribute_name, AttributeAbsence.ABSENT)
+        if value is AttributeAbsence.ABSENT:
+            return None
+        return TermValue(value=value)
 
 
 @dataclass(kw_only=True, frozen=True, eq=False)

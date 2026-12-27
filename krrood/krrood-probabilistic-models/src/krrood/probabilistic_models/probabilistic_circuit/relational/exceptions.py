@@ -11,6 +11,9 @@ from typing_extensions import TYPE_CHECKING, Any
 from krrood.probabilistic_models.exceptions import ProbabilisticModelException
 
 if TYPE_CHECKING:
+    from krrood.entity_query_language.core.base_expressions import SymbolicExpression
+    from krrood.entity_query_language.operators.core_logical_operators import OR
+    from krrood.entity_query_language.query.match import Match
     from krrood.random_events.variable import Variable
 
 
@@ -57,8 +60,8 @@ class ClassCircuitGroundingFailedError(ProbabilisticModelException):
 @dataclass(kw_only=True)
 class MixedCircuitTypesError(ProbabilisticModelException):
     """
-    Raised when the template of an exchangeable relation is fitted in another circuit
-    type than the class circuit, which grounding cannot combine.
+    Raised when the template of a collection relation is fitted in another circuit type
+    than the class circuit, which grounding cannot combine.
     """
 
     class_: type
@@ -68,7 +71,7 @@ class MixedCircuitTypesError(ProbabilisticModelException):
 
     exchangeable_part: str
     """
-    Field name of the exchangeable relation.
+    Field name of the collection relation.
     """
 
     class_circuit_type: type
@@ -164,30 +167,6 @@ class MissingPartLearningMethodError(ProbabilisticModelException):
     def suggest_correction(self) -> str:
         return (
             "Give the part a learning method or give `PartLearningMethods` a default."
-        )
-
-
-@dataclass(kw_only=True)
-class PartCircuitGroundingFailedError(ProbabilisticModelException):
-    """
-    Raised when grounding one exchangeable part leaves its circuit with no nodes at all.
-    """
-
-    class_: type
-    """
-    The domain class of the exchangeable part that failed to ground.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"Grounding the exchangeable part circuit for {self.class_.__name__} "
-            f"produced an empty circuit."
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            "Check that the conditioning aggregation statistics are consistent with "
-            "the fitted template's support."
         )
 
 
@@ -437,4 +416,153 @@ class UnknownPartClassError(ProbabilisticModelException):
         return (
             "Fit the circuit on instances that hold parts of this class, or ask only "
             "for parts of the fitted classes."
+        )
+
+
+@dataclass(kw_only=True)
+class NoPossibleStructureError(ProbabilisticModelException):
+    """
+    Raised when the relational circuit gives every structure a query allows the
+    probability zero.
+    """
+
+    query: Match | OR
+    """
+    The query, or the alternatives of queries, whose structures are all impossible.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The relational circuit gives every structure the query {self.query} "
+            f"allows the probability zero."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Allow a structure of part classes, counts and order that the training "
+            "instances had, or fit the circuit on instances that have the structures "
+            "the query allows."
+        )
+
+
+@dataclass(kw_only=True)
+class SameStructureTwiceError(ProbabilisticModelException):
+    """
+    Raised when two alternatives of a query give every relation parts of the same
+    classes, which makes them one structure.
+    """
+
+    first: Match
+    """
+    The first alternative of the structure.
+    """
+
+    second: Match
+    """
+    The second alternative of the structure.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The alternatives {self.first} and {self.second} give every relation "
+            f"parts of the same classes, in the same order."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Give each structure one alternative."
+
+
+@dataclass(kw_only=True)
+class AlternativeIsNotAPatternError(ProbabilisticModelException):
+    """
+    Raised when an alternative of the structures of a query is not the pattern of a
+    match.
+    """
+
+    alternative: SymbolicExpression
+    """
+    The alternative that is not a pattern.
+    """
+
+    def error_message(self) -> str:
+        return f"The alternative {self.alternative} is not the pattern of a match."
+
+    def suggest_correction(self) -> str:
+        return (
+            "Give the alternatives as patterns, as in "
+            "`or_(a(Toolbox)(tools=[a(Hammer)()]), a(Toolbox)(tools=[a(Saw)()]))`."
+        )
+
+
+@dataclass(kw_only=True)
+class StructureParameterModelsMissingError(ProbabilisticModelException):
+    """
+    Raised when a query conditions the parameters of the structures it leaves open but
+    nothing gives the models of their parameters.
+    """
+
+    query: Match
+    """
+    The query whose conditions constrain parameters.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The query {self.query} conditions the parameters of its structures, "
+            f"which are weighed by the probability of the condition."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Give the structure grounding the models of the parameters, as a "
+            "`RelationalCircuitRegistry` gives them."
+        )
+
+
+@dataclass(kw_only=True)
+class StructureOfNoAlternativeError(ProbabilisticModelException):
+    """
+    Raised when a structure of a :class:`StructureDistribution` is one of none of the
+    alternatives of its query.
+    """
+
+    part_classes: dict[str, list[type]]
+    """
+    The class of every part of every relation of the structure, in order, keyed by the
+    name of the relation.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The structure {self.part_classes} is one of none of the alternatives of "
+            f"its query."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Draw structures only from the distribution of the query they belong to."
+
+
+@dataclass(kw_only=True)
+class OpenRelationNotGroundableError(ProbabilisticModelException):
+    """
+    Raised when a relation left open with ``...`` is grounded into one circuit, which
+    only a mixture over its structures can represent.
+    """
+
+    relation_name: str
+    """
+    The name of the relation left open.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The relation {self.relation_name} is left open, which one grounded "
+            f"circuit cannot represent."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Draw the structure first with `StructureGrounding`, which gives the "
+            "distribution over the structures of the relation, or give the relation "
+            "its parts."
         )

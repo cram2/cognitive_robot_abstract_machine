@@ -29,6 +29,7 @@ This page explains:
 3. The crucial difference between specifying something in the **factory kwargs** versus in a
    **`.where()` condition**.
 4. How to run the query with the {py:class}`~krrood.parametrization.probabilistic_backend.ProbabilisticBackend`.
+5. How to leave open which parts an instance has, and let a learned model draw them.
 
 ---
 
@@ -348,6 +349,94 @@ query itself.
 
 ---
 
+## Leaving the Structure of an Instance Open
+
+The number, classes and order of the parts in a collection are its *structure*. A
+{py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit.RelationalProbabilisticCircuit`
+learns the structure of every relation of a class, so a query may leave it open. The backend then
+draws the structure of every instance first, and the values of its fields given that structure:
+
+```python
+from krrood.parametrization.model_registries import RelationalCircuitRegistry
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+    RelationalProbabilisticCircuit,
+)
+
+@dataclass
+class Dish:
+    calories: float
+
+@dataclass
+class Starter(Dish): ...
+
+@dataclass
+class MainCourse(Dish): ...
+
+@dataclass
+class Dessert(Dish): ...
+
+@dataclass
+class Menu:
+    price: float
+    courses: list[Dish]
+
+circuit = RelationalProbabilisticCircuit().fit(instances=menus)  # menus seen before
+backend = ProbabilisticBackend(
+    model_registry=RelationalCircuitRegistry(relational_probabilistic_circuit=circuit)
+)
+drawn_menus = list(a(Menu)().limit(n=10).evaluate(backend=backend))
+```
+
+A query states as much of the structure as it needs to:
+
+| Query | Structures it allows |
+|---|---|
+| `a(Menu)()` | every structure the circuit gives a probability |
+| `a(Menu)(courses=[a(Starter)(), ...])` | the menus that begin with a starter |
+| `a(Menu)(courses=[..., a(Dessert)()])` | the menus that end with a dessert |
+| `or_(a(Menu)(courses=[a(MainCourse)()]), a(Menu)(courses=[a(Starter)(), a(MainCourse)()]))` | one of the two menus |
+
+In a set, `...` allows further parts besides the stated ones.
+
+### Conditions on the structure
+
+Conditions on the class of the part at a position restrict the structures, and combine with
+`and_`, `or_` and `not_`. A negative index counts from the end. A part that an instance lacks is of
+no class:
+
+```python
+menu = a(Menu)()
+menu.where(
+    type_(menu.courses[0]) == Starter,
+    HasType(variable=menu.courses[-1], types_=(MainCourse, Dessert)),
+)
+```
+
+Conditions on values combine with them freely. `menu.price > 25.0` makes the structures more
+probable that expensive menus have. A condition on a field of a part, such as
+`menu.courses[-1].calories > 300.0`, holds only for structures that have the part. The circuit of the
+class does not model the fields of parts, so only the most probable structures are weighed by such a
+condition. `RelationalCircuitRegistry.open_structure_limits` sets how many, and how many parts a
+relation may have.
+
+A domain that a condition gives to a field that only some parts have, as described above, also holds
+for the parts of a drawn structure.
+
+### Reading the probabilities of structures
+
+{py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution.StructureGrounding`
+gives the distribution over the structures a query allows, without drawing instances:
+
+```python
+structures = StructureGrounding(relational_circuit=circuit).ground(query=a(Menu)())
+for structure in structures.most_probable_structures():
+    print(structure.part_classes["courses"], np.exp(structure.log_weight))
+```
+
+A query that allows only structures of probability zero raises `NoPossibleStructureError`.
+
+---
+
 ## API Reference
 
 - {py:func}`~krrood.entity_query_language.factories.an`
@@ -358,3 +447,7 @@ query itself.
 - {py:class}`~krrood.parametrization.model_registries.ModelRegistry`
 - {py:class}`~krrood.parametrization.model_registries.DictRegistry`
 - {py:data}`~krrood.random_events.variable.compatible_types`
+- {py:class}`~krrood.parametrization.model_registries.RelationalCircuitRegistry`
+- {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution.StructureGrounding`
+- {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution.StructureDistribution`
+- {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits.OpenStructureLimits`

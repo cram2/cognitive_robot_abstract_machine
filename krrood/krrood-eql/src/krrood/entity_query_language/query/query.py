@@ -95,6 +95,7 @@ if TYPE_CHECKING:
     from krrood.entity_query_language.factories import ConditionType
     from krrood.entity_query_language.backends import QueryBackend
     from krrood.entity_query_language.ground_term import TermReader
+    from krrood.entity_query_language.query.match import Match
 
 ResultMapping = Callable[[Iterator[OperationResult]], Iterator[OperationResult]]
 """
@@ -1240,6 +1241,19 @@ class MatchedEntity(Entity[T]):
     own on, so a variable that occurs both inside and outside of it takes one value per
     row.
     """
+
+    _match_: Match[T] | None = None
+    """
+    The match whose pattern this query stands for.
+    """
+
+    def _compile_(self) -> SymbolicExpression:
+        """
+        Unlike :meth:`Query._compile_`, the product also refers to :attr:`_match_`.
+        """
+        product = super()._compile_()
+        product._match_ = self._match_
+        return product
 
     def _evaluate_as_nested_subquery_(
         self, *, sources: OperationResult, evaluation_context: EvaluationContext

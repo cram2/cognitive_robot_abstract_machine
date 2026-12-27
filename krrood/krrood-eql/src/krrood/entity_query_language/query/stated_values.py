@@ -48,6 +48,14 @@ if TYPE_CHECKING:
 # %% values a pattern states for a field
 
 
+class PositionedElements(list):
+    """
+    The elements of a collection without order, such as a set, each at a position of its
+    own, for a backend that draws them by position; the collection built from them has
+    the type of its field.
+    """
+
+
 @dataclass(kw_only=True)
 class ResolvedStatedValue:
     """
@@ -207,9 +215,14 @@ class ElementwisePattern(StatedValue, ABC):
     ) -> Any:
         """
         The collection is rebuilt, of the type the pattern states, from the value of
-        every attribute match.
+        every attribute match; :class:`PositionedElements` are rebuilt as a set.
         """
-        return type(self.elements)(
+        collection_type = (
+            set
+            if isinstance(self.elements, PositionedElements)
+            else type(self.elements)
+        )
+        return collection_type(
             attribute_match.construct_value_from_bindings(bindings=bindings)
             for attribute_match in attribute_matches
         )
@@ -272,8 +285,10 @@ class SequencePattern(ElementwisePattern):
         collection_class = (
             None if parameter is None else get_origin(parameter.resolved_type)
         )
-        if isclass(collection_class) and issubclass(
-            collection_class, collections.abc.Set
+        if (
+            not isinstance(self.elements, PositionedElements)
+            and isclass(collection_class)
+            and issubclass(collection_class, collections.abc.Set)
         ):
             raise SequencePatternForUnorderedCollection(
                 match=match, field_name=field_name

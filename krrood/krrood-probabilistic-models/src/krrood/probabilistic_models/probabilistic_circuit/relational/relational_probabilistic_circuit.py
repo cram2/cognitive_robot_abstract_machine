@@ -12,7 +12,9 @@ Relational probabilistic circuits.
 from __future__ import annotations
 
 import copy
+import functools
 import itertools
+import operator
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -34,6 +36,7 @@ from krrood.parametrization.feature_extraction.collection_association import (
     EmptyPosition,
 )
 from krrood.patterns.field_metadata import JSONMetadata
+from krrood.entity_query_language.core.mapped_variable import Index
 from krrood.entity_query_language.query.match import Match
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.learning.learning_method import LearningMethod
@@ -53,7 +56,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     UnknownExchangeablePartsError,
     UnknownPartClassError,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_grounding import (
     CircuitType,
     GroundedPartTemplate,
     GroundingMode,
@@ -65,6 +68,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_
 from krrood.probabilistic_models.probabilistic_circuit.relational.template import (
     RelationalDistributionTemplate,
 )
+from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.variable import Symbolic, Variable
 
 
@@ -225,6 +229,42 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
             part_classes=part_classes, position_variables=self.position_variables
         )
 
+    def sequence_event(
+        self, *, classes_at_positions: Sequence[Sequence[type]]
+    ) -> Event:
+        """
+        :param classes_at_positions: The classes admitted at every position up to the
+            last part, in order.
+        :return: The event that the relation holds as many parts, of these classes, and
+            every later position is empty.
+        """
+        return SimpleEvent.from_data(
+            {
+                position: position.make_value(
+                    value=(
+                        classes_at_positions[index]
+                        if index < len(classes_at_positions)
+                        else [EmptyPosition.PAST_THE_LAST_PART]
+                    )
+                )
+                for index, position in enumerate(self.position_variables)
+            }
+        ).as_composite_set()
+
+    def event_union(self, *, events: Sequence[Event]) -> Event:
+        """
+        :param events: Events over the positions of the relation.
+        :return: Their union, which holds nowhere if there are none.
+        """
+        impossible = (
+            SimpleEvent.from_data(
+                {position: position.domain for position in self.position_variables}
+            )
+            .as_composite_set()
+            .complement()
+        )
+        return functools.reduce(operator.or_, events, impossible)
+
     @property
     def template_distribution(self) -> RelationalProbabilisticCircuit:
         """
@@ -302,10 +342,17 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
         ).query_shape(query=part)
 
     def grounded_templates_of_parts(
-        self, *, parts: list[Match], ground: Callable[[Match], CircuitType]
+        self,
+        *,
+        parts: list[Match | Any],
+        ground: Callable[[Match], CircuitType],
+        collection_name: str | None = None,
     ) -> list[GroundedPartTemplate[CircuitType]]:
         """
         :param parts: The query parts, one per child object of the relation.
+        :param collection_name: The name of the collection of the parts in the query,
+            which names every part that is not a pattern by its position; without it,
+            such a part is named by its index alone.
         :param ground: Grounds the template of the class of one query part for it.
         :return: The grounded template of every part. Parts whose queries have the same
             shape share one grounding.
@@ -313,7 +360,11 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
         groundings: dict[Hashable, tuple[CircuitType, str]] = {}
         result = []
         for index, part in enumerate(parts):
-            prefix = self._prefix_for_part(part=part, index=index)
+            prefix = (
+                self._prefix_for_part(part=part, index=index)
+                if isinstance(part, Match) or collection_name is None
+                else Index._name_of_element_(container_name=collection_name, key=index)
+            )
             shape = self.query_shape_of_part(part=part)
             if shape not in groundings:
                 groundings[shape] = (ground(part), prefix)

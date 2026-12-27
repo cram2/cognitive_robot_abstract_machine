@@ -24,7 +24,7 @@ from krrood.probabilistic_models.learning.learning_method import LayeredLearning
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_grounding import (
     ExchangeablePartGrounder,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (

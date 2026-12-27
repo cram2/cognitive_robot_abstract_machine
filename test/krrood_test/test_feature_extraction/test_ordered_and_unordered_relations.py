@@ -24,7 +24,7 @@ from krrood.probabilistic_models.causal_structure.learning import (
     RelationalCausalStructureLearner,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational import (
-    exchangeable_grounding,
+    relational_grounding,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     CollectionDistributionTemplate,
@@ -310,12 +310,12 @@ def test_grounding_warns_about_a_structure_the_circuit_rules_out(
 ):
     query = a(Menu)(courses=[a(part_class)() for part_class in courses])
     query.resolve()
-    with caplog.at_level(logging.WARNING, logger=exchangeable_grounding.__name__):
+    with caplog.at_level(logging.WARNING, logger=relational_grounding.__name__):
         menu_circuit.ground(query=query)
     [record] = [
         record
         for record in caplog.records
-        if record.name == exchangeable_grounding.__name__
+        if record.name == relational_grounding.__name__
     ]
     assert courses_template.relation.qualified_field_name in record.getMessage()
 
@@ -328,12 +328,12 @@ def test_grounding_warns_about_more_parts_of_a_set_relation_than_seen(
         garnishes={a(Herb)() for _ in range(template.maximum_number_of_parts + 1)}
     )
     query.resolve()
-    with caplog.at_level(logging.WARNING, logger=exchangeable_grounding.__name__):
+    with caplog.at_level(logging.WARNING, logger=relational_grounding.__name__):
         plate_circuit.ground(query=query)
     [record] = [
         record
         for record in caplog.records
-        if record.name == exchangeable_grounding.__name__
+        if record.name == relational_grounding.__name__
     ]
     assert template.relation.qualified_field_name in record.getMessage()
 
@@ -343,9 +343,9 @@ def test_grounding_does_not_warn_about_a_structure_seen_in_training(
 ):
     query = a(Menu)(courses=[a(Starter)(), a(MainCourse)()])
     query.resolve()
-    with caplog.at_level(logging.WARNING, logger=exchangeable_grounding.__name__):
+    with caplog.at_level(logging.WARNING, logger=relational_grounding.__name__):
         menu_circuit.ground(query=query)
-    assert exchangeable_grounding.__name__ not in {
+    assert relational_grounding.__name__ not in {
         record.name for record in caplog.records
     }
 
