@@ -124,3 +124,32 @@ class NotInPerceptionPipeline(RoboKudoError, LookupError):
 
     def suggest_correction(self) -> str:
         return "place the node inside a perception pipeline that names its camera."
+
+
+# %% process lifecycle
+
+
+@dataclass(kw_only=True)
+class StatechartProcessAlreadyStarted(RoboKudoError, RuntimeError):
+    """
+    Raised when a started statechart process is asked to start again.
+    """
+
+    def error_message(self) -> str:
+        return "The statechart RoboKudo process has already started."
+
+    def suggest_correction(self) -> str:
+        return "Close the process before starting it again."
+
+
+@dataclass(kw_only=True)
+class StatechartProcessRunUnavailable(RoboKudoError, RuntimeError):
+    """
+    Raised when the process holds no compiled chart that is ready to run.
+    """
+
+    def error_message(self) -> str:
+        return "The statechart RoboKudo process has no run ready."
+
+    def suggest_correction(self) -> str:
+        return "Start the process before running it. Close any previous run first."

@@ -19,6 +19,7 @@ from __future__ import annotations
 import copy
 import logging
 from dataclasses import dataclass, field
+from enum import StrEnum
 from timeit import default_timer
 
 import cv2
@@ -50,8 +51,12 @@ from robokudo.utils.o3d_helper import concatenate_clouds, place_bounding_box_on_
 from robokudo.utils.transform import get_transform_matrix
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import numpy.typing as npt
 
+    from robokudo.annotators.outputs import AnnotatorOutputStruct
+    from robokudo.cas import CAS
     from robokudo.types.cv import ColorToDepthRatio
 
 logger = logging.getLogger(__name__)
@@ -187,55 +192,58 @@ class PointCloudClusterExtractorDescriptor(
     """Effective settings initialized from application and annotator defaults."""
 
 
-# %% PointCloudClusterExtractor annotator
+# %% Above-plane clustering
 
 
-@dataclass(kw_only=True, eq=False)
-class PointCloudClusterExtractor(
-    ThreadedAnnotator[PointCloudClusterExtractorDescriptor]
-):
-    """
-    Annotate clusters above the detected plane as object hypotheses.
-    Requires a :class:`Plane` annotation in the CAS.
-    """
+class ClusterGeometryLabel(StrEnum):
+    """Names of the scene and search geometries displayed with the clusters."""
 
-    def points_and_indices_from_plane(
-        self,
-        *,
-        plane_model: Plane,
-        cloud: open3d.geometry.PointCloud,
-    ) -> tuple[
-        open3d.geometry.OrientedBoundingBox,
-        open3d.geometry.OrientedBoundingBox,
-        open3d.geometry.PointCloud,
-        list[int],
-        open3d.geometry.PointCloud,
-    ]:
+    SCENE_CLOUD = "Cloud"
+    CLUSTER_CLOUD = "Visualization cloud PCE"
+    PLANE_BOUNDING_BOX = "Plane OBB"
+    PLANE_NORMAL = "Plane Normal"
+    ABOVE_PLANE_BOUNDING_BOX = "On Plane OBB"
+
+
+@dataclass(kw_only=True)
+class AbovePlanePoints:
+    """The cloud above the detected plane and its relation to the cropped scene."""
+
+    plane_box: open3d.geometry.OrientedBoundingBox
+    """Bounds and orientation fitted to the plane inliers."""
+
+    above_plane_box: open3d.geometry.OrientedBoundingBox
+    """Volume above the plane used to look for objects."""
+
+    cloud: open3d.geometry.PointCloud
+    """Points within the search volume, excluding the plane inliers."""
+
+    outlier_indices: list[int]
+    """Indices of the selected points in the cloud with plane inliers removed."""
+
+    outlier_cloud: open3d.geometry.PointCloud
+    """Cropped scene with the plane inliers removed."""
+
+
+@dataclass(kw_only=True)
+class PointCloudClustering:
+    """Find clusters above the detected plane and project them onto the camera image."""
+
+    parameters: PointCloudClusterExtractorParameters
+    """Density and point-count thresholds for finding objects."""
+
+    def select_points(
+        self, *, plane_model: Plane, cloud: open3d.geometry.PointCloud
+    ) -> AbovePlanePoints:
         """
-        Extract points above a detected plane.
+        Select non-plane points inside the search volume above the plane.
 
-        Based on an input cloud and a plane model, extract all the points that are above that plane in the input cloud.
-        Returns various data structures for further analysis and visualization.
-
-        :param plane_model:
-        :param cloud:
-        :return: A tuple consisting of:
-            plane_obb = The OBB around the points belonging to the plane_model in cloud
-            on_plane_obb = The OBB put above plane_obb, with the same width and depth, but extended upwards
-            on_plane_cloud = Points found in on_plane_obb
-            on_plane_cloud_indices = Indices of Points found in on_plane_obb
-            outlier_cloud = All points that do not belong to the plane/table itself.
-        :raises PointCloudTooSmallForClustering: If insufficient points are found above the plane
-
-        .. note::
-           The function ensures the plane normal points upward by rotating
-           the OBB if necessary.
+        :param plane_model: Support plane with inlier indices into the supplied cloud.
+        :param cloud: Point cloud used to fit the support plane.
+        :raises PointCloudTooSmallForClustering: The volume contains too few points.
         """
-
         plane_cloud = cloud.select_by_index(plane_model.inliers)
 
-        # This cloud will contain everything that doesn't belong to the plane
-        # cloud and was in the analysis of the PlaneAnnotation.
         outlier_cloud = cloud.select_by_index(plane_model.inliers, invert=True)
         plane_obb = plane_cloud.get_oriented_bounding_box()
         if not isinstance(plane_obb, open3d.geometry.OrientedBoundingBox):
@@ -251,12 +259,6 @@ class PointCloudClusterExtractor(
             half_turn = R.from_euler("x", 180, degrees=True).as_matrix()
             plane_obb.R = plane_obb.R @ half_turn
 
-        # ------------------------------------------------
-        # Plane OBB should be good now (normal points up)
-        # Begin the actual segmentation
-
-        # Construct OBB which is used to segment objects on the plane
-        # We need to transform it so that it is on top of the found plane
         above_plane_obb = open3d.geometry.OrientedBoundingBox()
         above_plane_obb.extent = np.array(
             [plane_obb.extent[0], plane_obb.extent[1], 0.8]
@@ -273,115 +275,80 @@ class PointCloudClusterExtractor(
                 actual_type=type(on_plane_cloud),
             )
         on_plane_point_count = len(on_plane_cloud.points)
-        if (
-            on_plane_point_count
-            < self.descriptor.parameters.minimum_on_plane_point_count
-        ):
-            self.feedback_message = (
-                f"above plane point cloud has not enough "
-                f"points ({on_plane_point_count} "
-                f"< {self.descriptor.parameters.minimum_on_plane_point_count}). Skipping"
-            )
+        if on_plane_point_count < self.parameters.minimum_on_plane_point_count:
             raise PointCloudTooSmallForClustering(
                 point_count=on_plane_point_count,
-                minimum_point_count=(
-                    self.descriptor.parameters.minimum_on_plane_point_count
-                ),
+                minimum_point_count=(self.parameters.minimum_on_plane_point_count),
                 context="above-plane point cloud clustering",
             )
 
-        return (
-            plane_obb,
-            on_plane_obb,
-            on_plane_cloud,
-            on_plane_cloud_indices,
-            outlier_cloud,
+        return AbovePlanePoints(
+            plane_box=plane_obb,
+            above_plane_box=on_plane_obb,
+            cloud=on_plane_cloud,
+            outlier_indices=on_plane_cloud_indices,
+            outlier_cloud=outlier_cloud,
         )
 
-    @catch_and_raise_to_blackboard
-    def compute(self) -> Status:
+    def extract(
+        self,
+        *,
+        cas: CAS,
+        get_output: Callable[[], AnnotatorOutputStruct],
+        annotation_source: str,
+    ) -> bool:
         """
-        Process point cloud to detect and annotate object clusters.
+        Record object hypotheses and prepare cluster geometry and image overlays.
 
-        The method:
-
-        * Extracts points above detected plane
-        * Clusters points using DBSCAN
-        * Creates ObjectHypothesis annotations for each cluster
-        * Generates ROIs and masks for visualization
-        * Visualizes clusters with unique colors
-
-        :return: SUCCESS if clusters are found, FAILURE if no clusters or errors
-        :raises PointCloudCameraModelMissing: If the CAS lacks the point cloud camera model
-        :raises PlaneModelMissing: If no plane model exists in CAS
-        :raises PointCloudTooSmallForClustering: If insufficient points are found above the plane
+        :param cas: CAS containing the plane and receiving object hypotheses.
+        :param get_output: Supplies the visualization destination when clusters are available.
+        :param annotation_source: Annotator name recorded on the object hypotheses.
+        :return: Whether any clusters met the configured point-count threshold.
+        :raises PlaneModelMissing: No plane was annotated in the CAS.
+        :raises PointCloudTooSmallForClustering: The volume contains too few points.
         """
-        start_timer = default_timer()
-        logger.info("Point cloud cluster extraction start")
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
-        color_to_depth_ratio = self.get_cas().color_to_depth_ratio
-        pointcloud_camera_model = self.get_cas().pointcloud_camera_model
+        cloud = cas.get(view_name=CASViews.CLOUD)
+        color_to_depth_ratio = cas.color_to_depth_ratio
+        pointcloud_camera_model = cas.pointcloud_camera_model
 
-        color = self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
-        height, width, d = color.shape
+        color = cas.get(view_name=CASViews.COLOR_IMAGE)
+        height, width = color.shape[:2]
         vis_mask = np.zeros((height, width), np.uint8)
-        plane_models = self.get_cas().filter_annotations_by_type(type_to_include=Plane)
-        if plane_models is None or plane_models == []:
-            self.feedback_message = "No plane model in CAS. Aborting."
+        plane_models = cas.filter_annotations_by_type(type_to_include=Plane)
+        if not plane_models:
             raise PlaneModelMissing(context="point cloud clustering")
 
-        plane_model: Plane = plane_models[0]
-
-        # Segment the pointcloud first. Get the points inside the volume above the given plane and related variables
-        (
-            plane_obb,
-            on_plane_obb,
-            on_plane_cloud,
-            on_plane_cloud_indices,
-            outlier_cloud,
-        ) = self.points_and_indices_from_plane(plane_model=plane_model, cloud=cloud)
+        above_plane = self.select_points(plane_model=plane_models[0], cloud=cloud)
 
         # Cluster the points above the plane to get a list of point indices for each cluster
         all_cluster_indices = cluster_points(
-            input_cloud=on_plane_cloud,
-            clustering_epsilon=self.descriptor.parameters.clustering_epsilon,
-            min_points=self.descriptor.parameters.clustering_minimum_point_count,
+            input_cloud=above_plane.cloud,
+            clustering_epsilon=self.parameters.clustering_epsilon,
+            min_points=self.parameters.clustering_minimum_point_count,
         )
 
         cmap = plt.get_cmap("tab20")
-        clusters = {}
         all_vis_clouds = []
         object_hypotheses = []
         cluster_idx = 0
         for cluster_indices in all_cluster_indices:
-            if (
-                len(cluster_indices)
-                < self.descriptor.parameters.minimum_cluster_point_count
-            ):
-                self.rk_logger.debug(
+            if len(cluster_indices) < self.parameters.minimum_cluster_point_count:
+                logger.debug(
                     f"Skipping cluster {cluster_idx} with {len(cluster_indices)} points"
                 )
                 continue
 
-            # Work the indices back from our crop towards our original pointcloud
-            # This will allow us to reference the full Cloud in the CAS
-            # directly, and we don't need to store partial point clouds
             cluster_indices_in_outlier_cloud = np.take(
-                on_plane_cloud_indices, cluster_indices
+                above_plane.outlier_indices, cluster_indices
             )
-            cluster_cloud = outlier_cloud.select_by_index(
+            cluster_cloud = above_plane.outlier_cloud.select_by_index(
                 list(cluster_indices_in_outlier_cloud)
             )
-
-            clusters[cluster_idx] = {
-                "cloud": cluster_cloud,
-                "vis_cloud": copy.deepcopy(cluster_cloud),
-            }
-
-            clusters[cluster_idx]["vis_cloud"].paint_uniform_color(
-                cmap.colors[(cluster_idx % 20)]
-            )  # limit to 0-19 range due to map size
-            all_vis_clouds.append(clusters[cluster_idx]["vis_cloud"])
+            visualized_cluster = copy.deepcopy(cluster_cloud)
+            visualized_cluster.paint_uniform_color(
+                cmap.colors[cluster_idx % len(cmap.colors)]
+            )
+            all_vis_clouds.append(visualized_cluster)
 
             logger.debug(
                 f"Extracted cluster {cluster_idx} with {len(cluster_cloud.points)} points"
@@ -389,7 +356,7 @@ class PointCloudClusterExtractor(
 
             # Add each cluster to CAS
             object_hypothesis = ObjectHypothesis()
-            object_hypothesis.source = self.get_class_name()
+            object_hypothesis.source = annotation_source
             object_hypothesis.points = cluster_cloud
             object_hypothesis.point_indices = [cluster_indices_in_outlier_cloud]
 
@@ -406,33 +373,42 @@ class PointCloudClusterExtractor(
             # Add the image pixel belonging to the cluster to the mask containing all found objects
             vis_mask[full_mask_cluster == 255] = 255
 
-            self.get_cas().annotations.append(object_hypothesis)
+            cas.annotations.append(object_hypothesis)
             object_hypotheses.append(object_hypothesis)
             cluster_idx += 1
 
         if len(object_hypotheses) == 0:
             logger.warning("No Clusters have been found.")
-            end_timer = default_timer()
-            self.feedback_message = f"Processing took {(end_timer - start_timer):.4f}s"
-            return Status.FAILURE
+            return False
 
-        ##### Visualization
-        # 3D
         visualization_cloud = concatenate_clouds(all_vis_clouds)
 
         plane_normal = open3d.geometry.TriangleMesh.create_coordinate_frame(size=0.2)
-        t = get_transform_matrix(plane_obb.R, plane_obb.center)
+        t = get_transform_matrix(above_plane.plane_box.R, above_plane.plane_box.center)
         plane_normal.transform(t)
 
-        x = [
-            {"name": "Visualization cloud PCE", "geometry": visualization_cloud},
-            {"name": "Plane OBB", "geometry": plane_obb},
-            {"name": "Plane Normal", "geometry": plane_normal},
-            {"name": "On Plane OBB", "geometry": on_plane_obb},
-            {"name": "Cloud", "geometry": cloud},
-        ]
-
-        self.get_annotator_output_struct().set_geometries(geometries=x)
+        output = get_output()
+        output.set_geometries(
+            geometries=[
+                {
+                    "name": ClusterGeometryLabel.CLUSTER_CLOUD.value,
+                    "geometry": visualization_cloud,
+                },
+                {
+                    "name": ClusterGeometryLabel.PLANE_BOUNDING_BOX.value,
+                    "geometry": above_plane.plane_box,
+                },
+                {
+                    "name": ClusterGeometryLabel.PLANE_NORMAL.value,
+                    "geometry": plane_normal,
+                },
+                {
+                    "name": ClusterGeometryLabel.ABOVE_PLANE_BOUNDING_BOX.value,
+                    "geometry": above_plane.above_plane_box,
+                },
+                {"name": ClusterGeometryLabel.SCENE_CLOUD.value, "geometry": cloud},
+            ],
+        )
 
         vis_mask = cv2.dilate(vis_mask, DILATION_KERNEL, iterations=1)
         # make mask a 3 channel mask in order to make it work with addWeighted
@@ -448,10 +424,60 @@ class PointCloudClusterExtractor(
             ),
         )
 
-        self.get_annotator_output_struct().set_image(img=visualization_img)
+        output.set_image(img=visualization_img)
+        return True
 
-        end_timer = default_timer()
-        self.feedback_message = f"Processing took {(end_timer - start_timer):.4f}s"
+
+# %% PointCloudClusterExtractor annotator
+
+
+@dataclass(kw_only=True, eq=False)
+class PointCloudClusterExtractor(
+    ThreadedAnnotator[PointCloudClusterExtractorDescriptor]
+):
+    """Annotate clusters above the detected :class:`Plane` as object hypotheses."""
+
+    def points_and_indices_from_plane(
+        self, *, plane_model: Plane, cloud: open3d.geometry.PointCloud
+    ) -> tuple[
+        open3d.geometry.OrientedBoundingBox,
+        open3d.geometry.OrientedBoundingBox,
+        open3d.geometry.PointCloud,
+        list[int],
+        open3d.geometry.PointCloud,
+    ]:
+        """
+        Return the plane box, search volume, selected points, indices and outliers.
+
+        :param plane_model: Support plane with inlier indices into the supplied cloud.
+        :param cloud: Point cloud used to fit the support plane.
+        """
+        points = PointCloudClustering(
+            parameters=self.descriptor.parameters
+        ).select_points(plane_model=plane_model, cloud=cloud)
+        return (
+            points.plane_box,
+            points.above_plane_box,
+            points.cloud,
+            points.outlier_indices,
+            points.outlier_cloud,
+        )
+
+    @catch_and_raise_to_blackboard
+    def compute(self) -> Status:
+        """Record tabletop clusters at :meth:`ThreadedAnnotator.compute`."""
+        start_timer = default_timer()
+        logger.info("Point cloud cluster extraction start")
+        extracted = PointCloudClustering(parameters=self.descriptor.parameters).extract(
+            cas=self.get_cas(),
+            get_output=self.get_annotator_output_struct,
+            annotation_source=self.get_class_name(),
+        )
+        self.feedback_message = (
+            f"Processing took {(default_timer() - start_timer):.4f}s"
+        )
+        if not extracted:
+            return Status.FAILURE
         logger.info("Point cloud cluster extraction done")
         return Status.SUCCESS
 
@@ -606,7 +632,10 @@ class NaivePointCloudClusterExtractor(
         visualization_cloud = concatenate_clouds(all_vis_clouds)
 
         x = [
-            {"name": "Visualization cloud PCE", "geometry": visualization_cloud},
+            {
+                "name": ClusterGeometryLabel.CLUSTER_CLOUD.value,
+                "geometry": visualization_cloud,
+            },
         ]
 
         self.get_annotator_output_struct().set_geometries(geometries=x)

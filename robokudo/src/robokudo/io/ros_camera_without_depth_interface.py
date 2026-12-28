@@ -26,7 +26,6 @@ import cv2
 import message_filters
 import numpy as np
 from krrood.patterns.called_positionally import called_positionally
-from message_filters import Subscriber
 from semantic_digital_twin.datastructures.camera_model import CameraDistortionModel
 from sensor_msgs.msg import CameraInfo, Image
 from typing_extensions import TYPE_CHECKING, Any
@@ -40,6 +39,7 @@ from robokudo.types.image import ImageRotation
 
 if TYPE_CHECKING:
     import numpy.typing as npt
+    from message_filters import Subscriber
     from semantic_digital_twin.world import World
 
     from robokudo.cas import CAS
@@ -59,43 +59,41 @@ class ROSCameraWithoutDepthInterface(ROSCameraInterface):
 
     def __init__(self, camera_configuration: Any) -> None:
         """
-        Initialize the RGB-only camera interface.
-
-        Sets up ROS subscribers and synchronization for RGB image and camera info
-        topics. Also initializes internal data structures and thread safety.
+        Synchronize RGB images with camera calibration on the registered ROS node.
 
         :param camera_configuration: Configuration for the camera interface
         """
         super().__init__(camera_configuration)
 
-        self.color_subscriber: Subscriber = message_filters.Subscriber(
-            camera_configuration.topic_color, Image
-        )
-        """
-        Subscriber for RGB image topic.
-        """
-        self.camera_info_subscriber: Subscriber = message_filters.Subscriber(
-            camera_configuration.topic_camera_info, CameraInfo
-        )
-        """
-        Subscriber for camera info topic.
-        """
-        synchronizer = message_filters.ApproximateTimeSynchronizer(
-            [self.color_subscriber, self.camera_info_subscriber],
-            queue_size=10,
-            slop=0.4,
-        )
-        synchronizer.registerCallback(self.callback)
+        with self._camera_startup():
+            self.color_subscriber: Subscriber = self._subscribe(
+                message_type=Image, topic=camera_configuration.topic_color
+            )
+            """
+            Subscriber for RGB image topic.
+            """
+            self.camera_info_subscriber: Subscriber = self._subscribe(
+                message_type=CameraInfo, topic=camera_configuration.topic_camera_info
+            )
+            """
+            Subscriber for camera info topic.
+            """
+            synchronizer = message_filters.ApproximateTimeSynchronizer(
+                [self.color_subscriber, self.camera_info_subscriber],
+                queue_size=10,
+                slop=0.4,
+            )
+            synchronizer.registerCallback(self.callback)
 
-        logger.info("Subscribed to: ")
-        logger.info(f"  {camera_configuration.topic_color}")
-        logger.info(f"  {camera_configuration.topic_camera_info}")
+            logger.info("Subscribed to: ")
+            logger.info(f"  {camera_configuration.topic_color}")
+            logger.info(f"  {camera_configuration.topic_camera_info}")
 
-        self.color_to_depth_ratio: ColorToDepthRatio = ColorToDepthRatio()
-        """
-        Always (1.0, 1.0) since no depth data.
-        """
-        logger.info("ROSCameraWithoutDepthInterface initialized")
+            self.color_to_depth_ratio: ColorToDepthRatio = ColorToDepthRatio()
+            """
+            Always (1.0, 1.0) since no depth data.
+            """
+            logger.info("ROSCameraWithoutDepthInterface initialized")
 
     def rotate_camera_intrinsics(
         self,

@@ -278,51 +278,49 @@ class RectifiedDepthCameraInterface(ROSCameraInterface):
         Subscribe with bounded histories and acquisition-based matching.
         """
         super().__init__(self.camera_configuration, node=self.node)
-        configuration = self.camera_configuration
-        self.color_subscriber = Subscriber(
-            self.node,
-            ROSImage,
-            configuration.topic_color,
-            qos_profile=QoSProfile(
-                depth=configuration.history_depth,
-                reliability=configuration.color_reliability,
-            ),
-        )
-        self.depth_subscriber = Subscriber(
-            self.node,
-            ROSImage,
-            configuration.topic_depth,
-            qos_profile=QoSProfile(
-                depth=configuration.history_depth,
-                reliability=configuration.depth_reliability,
-            ),
-        )
-        self.camera_info_subscriber = Subscriber(
-            self.node,
-            CameraInfo,
-            configuration.topic_camera_info,
-            qos_profile=QoSProfile(
-                depth=configuration.history_depth,
-                reliability=configuration.calibration_reliability,
-            ),
-        )
-        self.image_synchronizer = TimeSynchronizer(
-            [self.color_subscriber, self.depth_subscriber],
-            configuration.synchronization_queue_size,
-        )
-        self.image_synchronizer.registerCallback(self.receive_images)
-        calibration_inputs = [self.image_pairs, self.camera_info_subscriber]
-        if configuration.calibration_tolerance == 0:
-            self.calibration_synchronizer = TimeSynchronizer(
-                calibration_inputs, configuration.synchronization_queue_size
+        with self._camera_startup():
+            configuration = self.camera_configuration
+            self.color_subscriber = self._subscribe(
+                message_type=ROSImage,
+                topic=configuration.topic_color,
+                qos_profile=QoSProfile(
+                    depth=configuration.history_depth,
+                    reliability=configuration.color_reliability,
+                ),
             )
-        else:
-            self.calibration_synchronizer = ApproximateTimeSynchronizer(
-                calibration_inputs,
+            self.depth_subscriber = self._subscribe(
+                message_type=ROSImage,
+                topic=configuration.topic_depth,
+                qos_profile=QoSProfile(
+                    depth=configuration.history_depth,
+                    reliability=configuration.depth_reliability,
+                ),
+            )
+            self.camera_info_subscriber = self._subscribe(
+                message_type=CameraInfo,
+                topic=configuration.topic_camera_info,
+                qos_profile=QoSProfile(
+                    depth=configuration.history_depth,
+                    reliability=configuration.calibration_reliability,
+                ),
+            )
+            self.image_synchronizer = TimeSynchronizer(
+                [self.color_subscriber, self.depth_subscriber],
                 configuration.synchronization_queue_size,
-                configuration.calibration_tolerance,
             )
-        self.calibration_synchronizer.registerCallback(self.receive_frame)
+            self.image_synchronizer.registerCallback(self.receive_images)
+            calibration_inputs = [self.image_pairs, self.camera_info_subscriber]
+            if configuration.calibration_tolerance == 0:
+                self.calibration_synchronizer = TimeSynchronizer(
+                    calibration_inputs, configuration.synchronization_queue_size
+                )
+            else:
+                self.calibration_synchronizer = ApproximateTimeSynchronizer(
+                    calibration_inputs,
+                    configuration.synchronization_queue_size,
+                    configuration.calibration_tolerance,
+                )
+            self.calibration_synchronizer.registerCallback(self.receive_frame)
 
     @called_positionally
     def receive_images(self, color: ROSImage, depth: ROSImage) -> None:

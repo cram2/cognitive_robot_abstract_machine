@@ -37,7 +37,10 @@ from robokudo.utils.error_handling import catch_and_raise_to_blackboard
 from robokudo.utils.o3d_helper import get_mask_from_pointcloud
 
 if TYPE_CHECKING:
+    import numpy as np
     import numpy.typing as npt
+
+    from robokudo.cas import CAS
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +87,61 @@ class PointcloudCropDescriptor(AnnotatorDescriptor[PointcloudCropParameters]):
     """Effective settings initialized from application and annotator defaults."""
 
 
+# %% Point cloud crop
+
+
+@dataclass(kw_only=True)
+class CroppedPointCloud:
+    """The retained geometry and its projection over the source image."""
+
+    cloud: open3d.geometry.PointCloud
+    """Retained points in camera coordinates."""
+
+    overlay: npt.NDArray[np.uint8]
+    """Source image with the retained points highlighted."""
+
+
+@dataclass(kw_only=True)
+class PointCloudCrop:
+    """Crop a camera point cloud and generate its projected overlay."""
+
+    parameters: PointcloudCropParameters
+    """Bounds and reference frame of the crop."""
+
+    def crop(self, *, cas: CAS, color: npt.NDArray[np.uint8]) -> CroppedPointCloud:
+        """
+        Replace the CAS cloud with the points inside the configured bounds.
+
+        :param cas: CAS containing the cloud and its camera model.
+        :param color: Color image on which to project the retained points.
+        """
+        cloud = cas.get(view_name=CASViews.CLOUD)
+        camera_model = cas.pointcloud_camera_model
+        color_to_depth_ratio = cas.color_to_depth_ratio
+        parameters = self.parameters
+        if parameters.relative_to_world:
+            cloud = transform_cloud_from_camera_to_world(cas, cloud)
+
+        bounding_box = open3d.geometry.AxisAlignedBoundingBox(
+            [parameters.minimum_x, parameters.minimum_y, parameters.minimum_z],
+            [parameters.maximum_x, parameters.maximum_y, parameters.maximum_z],
+        )
+        cropped_cloud = cloud.crop(bounding_box)
+        if parameters.relative_to_world:
+            cropped_cloud = transform_cloud_from_world_to_camera(cas, cropped_cloud)
+
+        cas.cloud = cropped_cloud
+        mask = get_mask_from_pointcloud(
+            cropped_cloud,
+            color,
+            camera_model,
+            mask_scale_factor=1.0 / color_to_depth_ratio.horizontal,
+            crop_to_ref=True,
+        )
+        overlay = cv2.addWeighted(color, 0.5, mask, 0.5, 0)
+        return CroppedPointCloud(cloud=cropped_cloud, overlay=overlay)
+
+
 # %% PointcloudCrop annotator
 
 
@@ -104,56 +162,19 @@ class PointcloudCropAnnotator(BaseAnnotator[PointcloudCropDescriptor]):
 
     @catch_and_raise_to_blackboard
     def update(self) -> Status:
-        """
-        Crop the cloud in the selected frame and publish its visualization.
-
-        :return: Processing status, with failures recorded on the blackboard.
-        """
+        """Crop the CAS cloud and record failures on the blackboard."""
         start_timer = default_timer()
         logger.warning(f"{self.__class__.__name__} called for update()")
 
-        cloud = self.get_cas().get(view_name=CASViews.CLOUD)
-        self.color = self.get_cas().get(view_name=CASViews.COLOR_IMAGE)
-        pointcloud_camera_model = self.get_cas().pointcloud_camera_model
-        color_to_depth_ratio = self.get_cas().color_to_depth_ratio
-
-        if self.descriptor.parameters.relative_to_world:
-            cloud = transform_cloud_from_camera_to_world(self.get_cas(), cloud)
-
-        bounding_box = open3d.geometry.AxisAlignedBoundingBox(
-            [
-                self.descriptor.parameters.minimum_x,
-                self.descriptor.parameters.minimum_y,
-                self.descriptor.parameters.minimum_z,
-            ],
-            [
-                self.descriptor.parameters.maximum_x,
-                self.descriptor.parameters.maximum_y,
-                self.descriptor.parameters.maximum_z,
-            ],
+        cas = self.get_cas()
+        self.color = cas.get(view_name=CASViews.COLOR_IMAGE)
+        cropped = PointCloudCrop(parameters=self.descriptor.parameters).crop(
+            cas=cas, color=self.color
         )
-
-        cropped_cloud = cloud.crop(bounding_box)
-
-        if self.descriptor.parameters.relative_to_world:
-            cropped_cloud = transform_cloud_from_world_to_camera(
-                self.get_cas(), cropped_cloud
-            )
-
-        self.get_cas().set_ref(view_name=CASViews.CLOUD, value=cropped_cloud)
-        self.get_annotator_output_struct().set_geometries(geometries=cropped_cloud)
-
-        mask_scale = 1.0 / color_to_depth_ratio.horizontal
-        mask = get_mask_from_pointcloud(
-            cropped_cloud,
-            self.color,
-            pointcloud_camera_model,
-            mask_scale_factor=mask_scale,
-            crop_to_ref=True,
+        output = self.get_annotator_output_struct()
+        output.set_geometries(geometries=cropped.cloud)
+        output.set_image(img=cropped.overlay)
+        self.feedback_message = (
+            f"Processing took {(default_timer() - start_timer):.4f}s"
         )
-        combined_mask_color = cv2.addWeighted(self.color, 0.5, mask, 0.5, 0)
-        self.get_annotator_output_struct().set_image(img=combined_mask_color)
-
-        end_timer = default_timer()
-        self.feedback_message = f"Processing took {(end_timer - start_timer):.4f}s"
         return Status.SUCCESS
