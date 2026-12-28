@@ -186,6 +186,13 @@ class RobotDemonstration(ABC):
     run; ``None`` keeps the defaults of :attr:`executor_type`.
     """
 
+    watches_grasps: bool = True
+    """
+    Whether a physically simulated run watches every grasp for holding its object, as
+    :attr:`~coraplex.plans.executors.PhysicallySimulatedPlanExecutor.watches_grasps`
+    describes; no other executor reads it.
+    """
+
     event_segmentation: bool = True
     """
     Whether the events of this run are segmented while the plan is performed, as
@@ -406,6 +413,8 @@ class RobotDemonstration(ABC):
         executor_type = self.executor_type
         if self.simulation is not None:
             executor_type = partial(executor_type, simulation=self.simulation)
+        if issubclass(self.executor_type, PhysicallySimulatedPlanExecutor):
+            executor_type = partial(executor_type, watches_grasps=self.watches_grasps)
         if self.plan_adaptations is not None:
             executor_type = partial(
                 executor_type, plan_adaptations=self.plan_adaptations

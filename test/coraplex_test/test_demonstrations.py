@@ -387,6 +387,25 @@ def test_a_physically_simulated_run_performs_its_plan_in_running_physics(
 @pytest.mark.skipif(
     not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
 )
+def test_a_physically_simulated_run_tells_its_executor_whether_to_watch_grasps(
+    cylinder_bot_world,
+) -> None:
+    demonstration = RecordingDemonstration(
+        world=cylinder_bot_world,
+        used_robot=MinimalRobot,
+        executor_type=PhysicallySimulatedPlanExecutor,
+        headless=True,
+        watches_grasps=False,
+    )
+
+    demonstration.run()
+
+    assert demonstration.observed_executor.watches_grasps is False
+
+
+@pytest.mark.skipif(
+    not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
+)
 def test_the_physics_of_a_run_stops_when_its_plan_fails(cylinder_bot_world) -> None:
     demonstration = RecordingDemonstration(
         world=cylinder_bot_world,
