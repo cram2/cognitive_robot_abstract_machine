@@ -4,8 +4,8 @@ The modules in which krrood or a repository declares rules, skills or issue form
 
 from __future__ import annotations
 
+import importlib
 import importlib.machinery
-import importlib.util
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,7 +25,7 @@ class DeclarationModule(RuleModule):
         cls, *, directory: Path, module_name: str
     ) -> DeclarationModule | None:
         """
-        Import a module or package from a directory, once per process.
+        Import a module or package from a directory, once per process unless it fails.
 
         The directory joins the import path, so the module can import the rest of its
         repository without the repository being installed.
@@ -39,14 +39,9 @@ class DeclarationModule(RuleModule):
         )
         if specification is None:
             return None
-        if module_name in sys.modules:
-            return cls(module=sys.modules[module_name])
         if str(directory) not in sys.path:
             sys.path.insert(0, str(directory))
-        module = importlib.util.module_from_spec(specification)
-        sys.modules[module_name] = module
-        specification.loader.exec_module(module)
-        return cls(module=module)
+        return cls(module=importlib.import_module(module_name))
 
     def defined_subclasses[Declaration](
         self, *, base: type[Declaration]

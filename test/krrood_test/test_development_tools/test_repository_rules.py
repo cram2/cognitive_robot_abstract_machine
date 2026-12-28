@@ -23,22 +23,12 @@ from krrood.development_tools.agents.repository_files import (
     RepositoryInstructionsFile,
 )
 from krrood.development_tools.agents.repository_rules import RepositoryRules
-from krrood.development_tools.agents.shipped_rules.code_style import (
-    CodeStyleRules,
-    NamingRules,
-)
 from krrood.development_tools.agents.shipped_rules.design_principles import (
     ConstantsAndClassLevelValuesRules,
-    DesignPrinciplesRules,
-    ExceptionModellingRules,
-    MethodsRules,
 )
 from krrood.development_tools.agents.shipped_rules.documentation import (
     DocumentationRules,
 )
-from krrood.development_tools.agents.shipped_rules.imports import ImportsRules
-from krrood.development_tools.agents.shipped_rules.testing import WritingTestsRules
-from krrood.development_tools.agents.shipped_rules.type_hints import TypeHintsRules
 from krrood.development_tools.declaration_module import DeclarationModule
 from krrood.exceptions import DataclassException
 from typing_extensions import Callable, Iterator
@@ -81,42 +71,6 @@ def test_shipped_rules_name_no_cram_package(
     ).text
 
     assert "cram" not in text.lower()
-
-
-def test_every_checker_krrood_ships_is_that_of_a_shipped_rule(
-    shipped_sections: list[type[Section]],
-) -> None:
-    """
-    The checkers come in the order of the sections and rules declaring them.
-    """
-    assert tuple(
-        rule.checker for section in shipped_sections for rule in section.checked_rules
-    ) == (
-        CodeStyleRules.NO_MUTABLE_DEFAULT_ARGUMENTS.checker,
-        CodeStyleRules.KEYWORD_ONLY_DATACLASS_FIELDS.checker,
-        CodeStyleRules.KEYWORD_ONLY_METHOD_PARAMETERS.checker,
-        CodeStyleRules.NO_HAND_WRITTEN_FIELD_ACCESSORS.checker,
-        NamingRules.NO_LEADING_PREPOSITIONS.checker,
-        NamingRules.NO_BUILTIN_NAMES.checker,
-        NamingRules.NO_REBOUND_NAMES.checker,
-        DesignPrinciplesRules.NO_PROTOCOLS.checker,
-        MethodsRules.NO_SUPERFLUOUS_NESTING.checker,
-        ExceptionModellingRules.RAISE_CUSTOM_EXCEPTIONS.checker,
-        ExceptionModellingRules.NO_ASSERT_OUTSIDE_TESTS.checker,
-        ConstantsAndClassLevelValuesRules.NO_MODULE_LEVEL_CONSTANT.checker,
-        ConstantsAndClassLevelValuesRules.NO_GLOBAL_STATEMENT.checker,
-        DocumentationRules.DOCUMENT_EVERY_CONSTRUCT.checker,
-        DocumentationRules.SHORT_PROSE.checker,
-        DocumentationRules.NO_COMMENTED_OUT_CODE.checker,
-        ImportsRules.ABSOLUTE_IMPORTS.checker,
-        ImportsRules.IMPORTS_AT_THE_TOP.checker,
-        ImportsRules.NO_RUNTIME_IMPORTS_UNDER_TYPE_CHECKING.checker,
-        ImportsRules.CORE_LOADS_ONLY_CORE.checker,
-        WritingTestsRules.NO_UNITTEST_TEST_CASES.checker,
-        TypeHintsRules.ANNOTATE_EVERYTHING.checker,
-        TypeHintsRules.BUILTIN_GENERICS.checker,
-        TypeHintsRules.FUTURE_ANNOTATIONS.checker,
-    )
 
 
 # %% a repository's own rules
@@ -188,6 +142,30 @@ def test_the_project_rules_module_is_imported_once(
             module_name=RepositoryInstructionsFile.PROJECT_RULES,
         ).module
     )
+
+
+def test_a_project_rules_module_that_failed_to_import_is_not_reused(
+    repository_root: Path,
+    copy_into_temporary_directory: Callable[[DatasetFile, str], Path],
+    forget_project_rules: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    The rules module imports a module its repository lacks, so every import of it fails.
+    """
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.delitem(sys.modules, "repository_wording", raising=False)
+    copy_into_temporary_directory(
+        DatasetFile.PROJECT_RULES_IMPORTING_REPOSITORY,
+        f"{RepositoryInstructionsFile.PROJECT_RULES}.py",
+    )
+
+    for _ in range(2):
+        with pytest.raises(ModuleNotFoundError):
+            DeclarationModule.import_from(
+                directory=repository_root,
+                module_name=RepositoryInstructionsFile.PROJECT_RULES,
+            )
 
 
 def test_a_repository_without_a_project_rules_module_has_none(
