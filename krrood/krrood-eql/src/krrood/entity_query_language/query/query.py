@@ -805,14 +805,6 @@ class Query(
         return transformers
 
     @property
-    def _operands_needing_a_value_(self) -> tuple[SymbolicExpression, ...]:
-        """
-        Overrides :attr:`PerformsCartesianProduct._operands_needing_a_value_`: an object
-        that lacks a part is no result of the query, which the query decides by itself.
-        """
-        return ()
-
-    @property
     def _result_stages_(self) -> list[ResultTransformer]:
         """
         :return: The result-pipeline stages of this query's compiled product (ordering,

@@ -48,6 +48,7 @@ from krrood.entity_query_language.exceptions import (
     ResultTypeIsNotAType,
 )
 from krrood.entity_query_language.operators.set_operations import (
+    ComputedFromCartesianProduct,
     MultiArityExpressionThatPerformsACartesianProduct,
 )
 from krrood.patterns.factory_and_kwargs import HasFactoryAndKwargs
@@ -424,6 +425,7 @@ class Literal(Variable[T]):
 @monitored
 @dataclass(kw_only=True, eq=False, repr=False)
 class InstantiatedVariable(
+    ComputedFromCartesianProduct,
     MultiArityExpressionThatPerformsACartesianProduct,
     CanHaveDomainSource[T],
     HasFactoryAndKwargs[T],
@@ -512,41 +514,29 @@ class InstantiatedVariable(
             ),
         )
 
-    def _evaluate__(
-        self,
-        *,
-        sources: OperationResult,
+    def _compute_results_(
+        self, *, operands_result: OperationResult, sources: OperationResult
     ) -> Iterable[OperationResult]:
-        yield from self._instantiate_using_child_variables_and_yield_results_(
-            sources=sources
-        )
-
-    def _instantiate_using_child_variables_and_yield_results_(
-        self, *, sources: OperationResult
-    ) -> Iterator[OperationResult]:
         """
-        Create new instances of the variable type and using as keyword arguments the
-        child variables values.
-        """
-        for child_result in self._evaluate_product_(sources=sources):
-            # An argument without a binding is left out, so its default applies.
-            arguments = {
-                name: child_result.bindings[child._id_]
-                for name, child in self._child_variables_.items()
-                if child._id_ in child_result.bindings
-            }
-            instance = EvaluationContext.current_value_of_term(
-                term=CallTerm.from_call(
-                    callee=self._factory_, arguments=CallArguments(keyword=arguments)
-                )
-            ).value
+        Extends :meth:`ComputedFromOperands._compute_results_`: calls :attr:`_factory_`
+        with the values of the child variables.
 
-            bindings = {self._id_: instance} | child_result.bindings
-            result = self._build_operation_result_(
-                bindings=bindings, child_result=child_result
+        An argument without a binding is left out, so its default applies.
+        """
+        arguments = {
+            name: operands_result.bindings[child._id_]
+            for name, child in self._child_variables_.items()
+            if child._id_ in operands_result.bindings
+        }
+        instance = EvaluationContext.current_value_of_term(
+            term=CallTerm.from_call(
+                callee=self._factory_, arguments=CallArguments(keyword=arguments)
             )
-            result.previous_operation_result = child_result
-            yield result
+        ).value
+        yield self._build_operation_result_(
+            bindings={self._id_: instance} | operands_result.bindings,
+            child_result=operands_result,
+        )
 
     def _replace_child_field_(
         self, *, old_child: SymbolicExpression, new_child: SymbolicExpression

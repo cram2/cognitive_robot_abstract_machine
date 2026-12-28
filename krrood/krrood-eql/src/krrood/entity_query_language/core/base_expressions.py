@@ -27,6 +27,7 @@ from typing_extensions import (
     Dict,
     Any,
     ClassVar,
+    Iterable,
     Iterator,
     Self,
     TYPE_CHECKING,
@@ -600,32 +601,55 @@ class SymbolicExpression(
             bindings=bindings, operand=self, previous_operation_result=child_result
         )
 
+    def _build_undecided_result_(
+        self, *, operand_result: OperationResult
+    ) -> OperationResult:
+        """
+        :param operand_result: The result of the operands this expression has no value
+            for.
+        :return: A result of this expression that is neither true nor false.
+        """
+        return OperationResult(
+            bindings=copy(operand_result.bindings),
+            operand=self,
+            previous_operation_result=operand_result,
+            is_decided=False,
+        )
+
     def _evaluate_(
         self,
         *,
         sources: OperationResult | None = None,
-    ):
+        includes_undecided: bool = False,
+    ) -> Iterator[OperationResult]:
         """
         Wrapper for ``SymbolicExpression._evaluate__`` that manages evaluation context
         lifecycle.
 
         :param sources: The current OperationResult carrying bindings of variables, or
             None.
+        :param includes_undecided: Whether to include the undecided results as well, see
+            :attr:`OperationResult.is_decided`.
         :return: An iterator of OperationResult instances.
         """
         evaluation_context = get_evaluation_context()
         if evaluation_context is not None:
             yield from self._evaluate_within_(
-                evaluation_context=evaluation_context, sources=sources
+                evaluation_context=evaluation_context,
+                sources=sources,
+                includes_undecided=includes_undecided,
             )
             return
 
-        yield from self._create_new_context_and_evaluate_(sources=sources)
+        yield from self._create_new_context_and_evaluate_(
+            sources=sources, includes_undecided=includes_undecided
+        )
 
     def _create_new_context_and_evaluate_(
         self,
         *,
         sources: OperationResult | None = None,
+        includes_undecided: bool = False,
     ) -> Iterator[OperationResult]:
         """
         Start a new evaluation of this expression, independent of any evaluation already
@@ -635,6 +659,8 @@ class SymbolicExpression(
 
         :param sources: The current OperationResult carrying bindings of variables, or
             None.
+        :param includes_undecided: Whether to include the undecided results as well, see
+            :attr:`OperationResult.is_decided`.
         :return: An iterator of OperationResult instances.
         """
         from krrood.entity_query_language.evaluation import (
@@ -642,7 +668,9 @@ class SymbolicExpression(
         )
 
         yield from self._evaluate_in_new_context_(
-            evaluation_context=create_default_evaluation_context(), sources=sources
+            evaluation_context=create_default_evaluation_context(),
+            sources=sources,
+            includes_undecided=includes_undecided,
         )
 
     def _evaluate_in_new_context_(
@@ -650,6 +678,7 @@ class SymbolicExpression(
         *,
         evaluation_context: EvaluationContext,
         sources: OperationResult | None = None,
+        includes_undecided: bool = False,
     ) -> Iterator[OperationResult]:
         """
         Start an evaluation of this expression in a context no evaluation has used yet.
@@ -657,6 +686,8 @@ class SymbolicExpression(
         :param evaluation_context: The new context the evaluation runs in.
         :param sources: The current OperationResult carrying bindings of variables, or
             None.
+        :param includes_undecided: Whether to include the undecided results as well, see
+            :attr:`OperationResult.is_decided`.
         :return: An iterator of OperationResult instances.
         """
         evaluation_context.active_conditions_root.set_active_root_if_not_set(
@@ -664,7 +695,9 @@ class SymbolicExpression(
         )
         yield from evaluation_context.iterate_as_current(
             results=self._evaluate_within_(
-                evaluation_context=evaluation_context, sources=sources
+                evaluation_context=evaluation_context,
+                sources=sources,
+                includes_undecided=includes_undecided,
             )
         )
 
@@ -673,6 +706,7 @@ class SymbolicExpression(
         *,
         evaluation_context: EvaluationContext,
         sources: OperationResult | None = None,
+        includes_undecided: bool = False,
     ) -> Iterator[OperationResult]:
         """
         Evaluate this expression within the given evaluation context, notifying its
@@ -682,6 +716,8 @@ class SymbolicExpression(
             of.
         :param sources: The current OperationResult carrying bindings of variables, or
             None.
+        :param includes_undecided: Whether to include the undecided results as well, see
+            :attr:`OperationResult.is_decided`.
         :return: An iterator of OperationResult instances.
         """
         try:
@@ -705,6 +741,8 @@ class SymbolicExpression(
                 yield result
             else:
                 for current_result in self._evaluate__(sources=sources):
+                    if not (current_result.is_decided or includes_undecided):
+                        continue
                     for (
                         completed_result
                     ) in self._results_with_conclusion_variables_bound_(
@@ -1187,13 +1225,6 @@ class SymbolicExpression(
         for child in self._children_:
             yield from child._leaves_
 
-    @property
-    def _operands_needing_a_value_(self) -> tuple[SymbolicExpression, ...]:
-        """
-        :return: The operands without whose value this expression has no result.
-        """
-        return ()
-
     def _invert_(self):
         """
         Invert the symbolic expression.
@@ -1431,19 +1462,23 @@ class TruthValueOperator(SymbolicExpression, ABC):
         return True
 
     def _evaluate_child_as_condition_(
-        self, *, child: SymbolicExpression, sources: OperationResult | None
+        self,
+        *,
+        child: SymbolicExpression,
+        sources: OperationResult | None,
+        includes_undecided: bool = False,
     ) -> Iterator[OperationResult]:
         """
         Evaluate ``child`` in a truth-value context.
 
-        A child that bound a value is re-emitted as a result of its own, so that this
-        evaluation is observed as a fresh one: the observers that record which
-        expressions were evaluated and which conditions were satisfied fill those in only
-        where they are still unset, and would otherwise carry a nested evaluation's
-        record outwards.
+        A child that bound a value is re-emitted as a fresh result, since the observers
+        only fill in records that are still unset and would otherwise carry those of a
+        nested evaluation outwards.
 
         :param child: The child expression to evaluate in a truth-value context.
         :param sources: The current OperationResult carrying bindings, or None.
+        :param includes_undecided: Whether to include the undecided results as well, see
+            :attr:`OperationResult.is_decided`.
         :return: An iterator of the child's results.
         """
         evaluation_context = get_evaluation_context()
@@ -1451,11 +1486,56 @@ class TruthValueOperator(SymbolicExpression, ABC):
             evaluation_context.truth_value_operator_children.record(
                 expression_id=child._id_
             )
-        for result in child._evaluate_(sources=sources):
+        for result in child._evaluate_(
+            sources=sources, includes_undecided=includes_undecided
+        ):
             if result.has_value:
                 yield result._as_fresh_observation_()
             else:
                 yield result
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class ComputedFromOperands(SymbolicExpression, ABC):
+    """
+    An expression that computes its values from the values of its operands.
+
+    It is undecided wherever one of its operands is, and wherever it has no value for
+    the values of its operands.
+    """
+
+    def _evaluate__(self, *, sources: OperationResult) -> Iterator[OperationResult]:
+        for operands_result in self._evaluate_operands_(sources=sources):
+            has_value = False
+            if operands_result.is_decided:
+                for result in self._compute_results_(
+                    operands_result=operands_result, sources=sources
+                ):
+                    has_value = True
+                    yield result
+            if not has_value:
+                yield self._build_undecided_result_(operand_result=operands_result)
+
+    @abstractmethod
+    def _evaluate_operands_(
+        self, *, sources: OperationResult
+    ) -> Iterator[OperationResult]:
+        """
+        :param sources: The current bindings.
+        :return: A result for every combination of values of the operands, and an
+            undecided one wherever an operand is undecided.
+        """
+
+    @abstractmethod
+    def _compute_results_(
+        self, *, operands_result: OperationResult, sources: OperationResult
+    ) -> Iterable[OperationResult]:
+        """
+        :param operands_result: A result that binds a value of every operand.
+        :param sources: The bindings the operands were evaluated with.
+        :return: The results of this expression for those values; none if it has no
+            value for them.
+        """
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -1553,10 +1633,11 @@ class OperationResult:
     ``satisfied_condition_ids``, this is populated on every yielded result, not only at the conditions root.
     """
 
-    is_undecided: bool = False
+    is_decided: bool = True
     """
-    Whether the operand is a condition on a part that the bound object lacks, so that it
-    is neither true nor false.
+    Whether the operand has a value for the bound objects. An undecided result is
+    neither true nor false, such as that of a condition on ``menu.courses[1]`` for a
+    menu of one course.
     """
 
     _is_false_: bool | None = field(default=None, init=False, repr=False)
@@ -1618,7 +1699,7 @@ class OperationResult:
         ..note:: The truth is read from the operand once and kept, since reading it can
             run a whole predicate.
         """
-        if self.is_undecided:
+        if not self.is_decided:
             return True
         if self._is_false_ is None:
             self._is_false_ = (
@@ -1629,6 +1710,13 @@ class OperationResult:
     @property
     def is_true(self) -> bool:
         return not self.is_false
+
+    @property
+    def truth(self) -> bool | None:
+        """
+        Whether the operation was satisfied; none if it is undecided.
+        """
+        return self.is_true if self.is_decided else None
 
     @property
     def value(self) -> Any:
@@ -1669,7 +1757,7 @@ class OperationResult:
         return (
             self.bindings == other.bindings
             and self.is_true == other.is_true
-            and self.is_undecided == other.is_undecided
+            and self.is_decided == other.is_decided
             and self.operand == other.operand
             and self.previous_operation_result == other.previous_operation_result
         )

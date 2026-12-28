@@ -15,10 +15,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from typing_extensions import Any, Iterable
+from typing_extensions import Any, Iterable, Iterator
 
 from krrood.entity_query_language.core.base_expressions import (
     BinaryExpression,
+    ComputedFromOperands,
     OperationResult,
     Selectable,
     SymbolicExpression,
@@ -27,14 +28,14 @@ from krrood.entity_query_language.core.base_expressions import (
 from krrood.entity_query_language.core.mapped_variable import CanBehaveLikeAVariable
 from krrood.entity_query_language.operators.math_operations import MathOperator
 from krrood.entity_query_language.operators.set_operations import (
-    PerformsCartesianProduct,
+    ComputedFromCartesianProduct,
 )
 from krrood.entity_query_language.utils import T
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
 class ArithmeticOperation(
-    BinaryExpression, PerformsCartesianProduct, CanBehaveLikeAVariable[T]
+    BinaryExpression, ComputedFromCartesianProduct, CanBehaveLikeAVariable[T]
 ):
     """
     A symbolic binary arithmetic operation (for example ``revenue - expenses``).
@@ -67,14 +68,10 @@ class ArithmeticOperation(
     def _name_(self) -> str:
         return f"({self.left._name_} {self.math_operator.symbol} {self.right._name_})"
 
-    def _evaluate__(self, *, sources: OperationResult) -> Iterable[OperationResult]:
-        """
-        Apply the operator to every combination of the operands' values.
-        """
-        yield from (
-            self._operation_result_(child_result=child_result)
-            for child_result in self._evaluate_product_(sources=sources)
-        )
+    def _compute_results_(
+        self, *, operands_result: OperationResult, sources: OperationResult
+    ) -> Iterable[OperationResult]:
+        yield self._operation_result_(child_result=operands_result)
 
     def _operation_result_(self, *, child_result: OperationResult) -> OperationResult:
         """
@@ -95,7 +92,9 @@ class ArithmeticOperation(
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class UnaryArithmeticOperation(UnaryExpression, CanBehaveLikeAVariable[T]):
+class UnaryArithmeticOperation(
+    UnaryExpression, ComputedFromOperands, CanBehaveLikeAVariable[T]
+):
     """
     A symbolic unary arithmetic operation (for example negation, ``-amount``).
     """
@@ -118,25 +117,18 @@ class UnaryArithmeticOperation(UnaryExpression, CanBehaveLikeAVariable[T]):
     def _name_(self) -> str:
         return f"({self.math_operator.symbol}{self._child_._name_})"
 
-    @property
-    def _operands_needing_a_value_(self) -> tuple[SymbolicExpression, ...]:
-        """
-        Overrides :attr:`SymbolicExpression._operands_needing_a_value_`: the operand the
-        operator is applied to.
-        """
-        return (self._child_,)
+    def _evaluate_operands_(
+        self, *, sources: OperationResult
+    ) -> Iterator[OperationResult]:
+        return self._child_._evaluate_(sources=sources, includes_undecided=True)
 
-    def _evaluate__(self, *, sources: OperationResult) -> Iterable[OperationResult]:
-        """
-        Apply the operator to every value produced by the child expression.
-        """
-        yield from (
-            self._build_operation_result_(
-                bindings=child_result.bindings
-                | {self._id_: self._operation_value_(child_result=child_result)},
-                child_result=child_result,
-            )
-            for child_result in self._child_._evaluate_(sources=sources)
+    def _compute_results_(
+        self, *, operands_result: OperationResult, sources: OperationResult
+    ) -> Iterable[OperationResult]:
+        value = self._operation_value_(child_result=operands_result)
+        yield self._build_operation_result_(
+            bindings=operands_result.bindings | {self._id_: value},
+            child_result=operands_result,
         )
 
     def _operation_value_(self, *, child_result: OperationResult) -> Any:

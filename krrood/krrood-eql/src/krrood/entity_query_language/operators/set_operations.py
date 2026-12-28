@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing_extensions import Iterable, Iterator
 
 from krrood.entity_query_language.core.base_expressions import (
+    ComputedFromOperands,
     MultiArityExpression,
     TruthValuedExpression,
     Bindings,
@@ -91,27 +92,21 @@ class PerformsCartesianProduct(SymbolicExpression, ABC):
         """
         ...
 
-    @property
-    def _operands_needing_a_value_(self) -> tuple[SymbolicExpression, ...]:
-        """
-        Overrides :attr:`SymbolicExpression._operands_needing_a_value_`: a combination
-        has a value of every operand.
-        """
-        return self._product_operands_
-
     def _evaluate_product_(
-        self, *, sources: OperationResult | None
+        self, *, sources: OperationResult | None, includes_undecided: bool = False
     ) -> Iterator[OperationResult]:
         """
         Evaluate the symbolic expressions by generating combinations of values from
         their evaluation generators.
 
         :param sources: The current OperationResult carrying bindings, or None.
+        :param includes_undecided: Whether to include an undecided result wherever an
+            operand is undecided.
         :return: An Iterable of Bindings for each combination of values.
         """
         ordered_operands = self._optimize_operands_order_(sources=sources)
         return cartesian_product_while_passing_the_bindings_around(
-            ordered_operands, sources
+            ordered_operands, sources, includes_undecided=includes_undecided
         )
 
     def _optimize_operands_order_(
@@ -121,6 +116,18 @@ class PerformsCartesianProduct(SymbolicExpression, ABC):
         Should be overridden by derived classes if they can optimize the operands order.
         """
         return self._product_operands_
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class ComputedFromCartesianProduct(ComputedFromOperands, PerformsCartesianProduct, ABC):
+    """
+    An expression that computes a value for every combination of its operands' values.
+    """
+
+    def _evaluate_operands_(
+        self, *, sources: OperationResult
+    ) -> Iterator[OperationResult]:
+        return self._evaluate_product_(sources=sources, includes_undecided=True)
 
 
 @dataclass(kw_only=True, eq=False, repr=False)

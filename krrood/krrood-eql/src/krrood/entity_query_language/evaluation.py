@@ -190,15 +190,18 @@ class InferenceRecorder(EvaluationObserver):
     """
 
     def on_result_yielded(self, *, expression, result):
+        """
+        Record the instance that an :class:`InstantiatedVariable` just built.
+
+        A query only passes on instances built elsewhere, so nothing is recorded for it.
+
+        :param expression: The expression that yielded the result.
+        :param result: The result binding the instance.
+        """
         if not monitored.is_monitored(target=type(expression)):
             return
         if expression._id_ not in result.bindings:
             return
-        # Only record for InstantiatedVariable subclasses whose _evaluate__
-        # delegates to _instantiate_using_child_variables_and_yield_results_ (that is,
-        # those that actually create new instances).  Query and its subclasses
-        # (Entity, SetOf) override _evaluate__ and merely remap bindings
-        # without creating new inferred instances.
         if not isinstance(expression, InstantiatedVariable):
             return
         if isinstance(expression, Query):
@@ -254,7 +257,7 @@ class ConditionEvaluation:
             evaluation_context.term_reader = state
         results = list(
             symbolic_condition._evaluate_in_new_context_(
-                evaluation_context=evaluation_context
+                evaluation_context=evaluation_context, includes_undecided=True
             )
         )
         steps = [

@@ -108,6 +108,8 @@ def make_set(value: Any) -> set:
 def cartesian_product_while_passing_the_bindings_around(
     expressions: Iterable[SymbolicExpression],
     sources: OperationResult | None,
+    *,
+    includes_undecided: bool = False,
 ) -> Iterator[OperationResult]:
     """
     Evaluate the symbolic expressions by generating combinations of values from their
@@ -116,6 +118,8 @@ def cartesian_product_while_passing_the_bindings_around(
 
     :param expressions: The symbolic expressions to evaluate.
     :param sources: The current OperationResult carrying bindings, or None.
+    :param includes_undecided: Whether to include an undecided result wherever an
+        expression is undecided. The expressions after it are not evaluated then.
     :return: An Iterable of Bindings for each combination of values.
     """
 
@@ -135,7 +139,9 @@ def cartesian_product_while_passing_the_bindings_around(
             Evaluate the inner expression and combine its bindings with the previous
             stage's bindings.
             """
-            for result in inner_expression._evaluate_(sources=prev):
+            for result in inner_expression._evaluate_(
+                sources=prev, includes_undecided=includes_undecided
+            ):
                 if prev is not None:
                     result.update(other=prev)
                 yield result
@@ -159,9 +165,8 @@ def chain_stages(
     """
     Chains a sequence of stages into a single pipeline.
 
-    This function takes a list of computational stages and an initial binding, passing
-    the result of each computation stage to the next one. It produces an iterator of
-    bindings by applying each stage in sequence to the current binding.
+    The result of each stage is passed to the next one. An undecided result skips the
+    stages after it.
 
     :param stages: A list of stages where each stage is a callable that accepts a
         Binding and produces an iterator of Bindings.
@@ -184,6 +189,9 @@ def chain_stages(
             yield current_result
             return
         for next_result in stages[stage_index](current_result):
+            if not next_result.is_decided:
+                yield next_result
+                continue
             yield from evaluate_next_stage_or_yield(stage_index + 1, next_result)
 
     yield from evaluate_next_stage_or_yield(0, initial)

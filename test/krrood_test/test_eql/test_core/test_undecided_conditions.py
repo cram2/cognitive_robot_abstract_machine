@@ -1,5 +1,5 @@
 """
-Conditions on a part that an object lacks, which are neither true nor false.
+Conditions on a value that an object does not have, which are neither true nor false.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def menu_of_two_courses() -> Menu:
         ),
         lambda menu: not_(
             implies(
-                type_(menu.courses[1]) == Dessert, type_(menu.courses[0]) == Starter
+                type_(menu.courses[1]) == MainCourse, type_(menu.courses[0]) == Starter
             )
         ),
         lambda menu: or_(
@@ -72,20 +72,24 @@ def menu_of_two_courses() -> Menu:
 def test_an_undecided_left_operand_leaves_the_condition_undecided(
     menu_of_one_course, menu_of_two_courses, condition
 ):
+    """
+    The condition is true for a menu that has the second course, and undecided for the
+    other one, whether or not both are in the domain.
+    """
     for domain in (
         [menu_of_one_course],
         [menu_of_one_course, menu_of_two_courses],
     ):
         menu = variable(Menu, domain)
         selected = list(entity(menu).where(condition(menu)).evaluate())
-        assert menu_of_one_course not in selected
+        assert selected == domain[1:]
 
 
 # %% the order of the operands
 
 
 @pytest.mark.parametrize("has_other_menu", [False, True])
-@pytest.mark.parametrize("is_missing_part_first", [False, True])
+@pytest.mark.parametrize("is_undecided_operand_first", [False, True])
 @pytest.mark.parametrize(
     "connect, is_other_operand_true, is_selected, is_selected_if_negated",
     [
@@ -99,7 +103,7 @@ def test_the_order_of_the_operands_does_not_matter(
     menu_of_one_course,
     menu_of_two_courses,
     has_other_menu,
-    is_missing_part_first,
+    is_undecided_operand_first,
     connect,
     is_other_operand_true,
     is_selected,
@@ -113,7 +117,9 @@ def test_the_order_of_the_operands_does_not_matter(
             type_(menu.courses[1]) == Dessert,
             menu.price > 0.0 if is_other_operand_true else menu.price < 0.0,
         ]
-        return connect(*(operands if is_missing_part_first else reversed(operands)))
+        return connect(
+            *(operands if is_undecided_operand_first else reversed(operands))
+        )
 
     selected = list(entity(menu).where(connected_operands()).evaluate())
     selected_if_negated = list(
@@ -140,7 +146,7 @@ def test_one_true_alternative_among_several_suffices(
     assert selected == [menu_of_one_course, menu_of_two_courses]
 
 
-def test_a_true_consequent_suffices_for_an_antecedent_on_a_missing_part(
+def test_a_true_consequent_suffices_for_an_undecided_antecedent(
     menu_of_one_course, menu_of_two_courses
 ):
     menu = variable(Menu, [menu_of_one_course, menu_of_two_courses])
@@ -151,21 +157,19 @@ def test_a_true_consequent_suffices_for_an_antecedent_on_a_missing_part(
     assert selected == [menu_of_one_course, menu_of_two_courses]
 
 
-# %% conditions that decide on missing parts by themselves
+# %% conditions that are never undecided
 
 
-def test_a_quantifier_over_parts_that_lack_something_stays_decided(
+def test_a_quantifier_over_undecided_conditions_is_decided(
     menu_of_one_course, menu_of_two_courses
 ):
     """
-    The variable of the quantifier is not part of the results, so a value of it that
-    lacks a part must not add one.
+    No menu has a dessert as its second course, so the quantifier is false and its
+    negation true, although its condition is undecided for one of the menus.
     """
     menu = variable(Menu, [menu_of_one_course, menu_of_two_courses])
     other_menu = variable(Menu, [menu_of_one_course, menu_of_two_courses])
-    condition = or_(
-        exists(other_menu, type_(other_menu.courses[1]) == Dessert), menu.price > 0.0
-    )
+    condition = not_(exists(other_menu, type_(other_menu.courses[1]) == Dessert))
 
     selected = list(entity(menu).where(condition).evaluate())
 

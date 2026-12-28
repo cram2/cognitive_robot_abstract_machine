@@ -97,10 +97,12 @@ class ThreadedNode(StatechartNode, Generic[WorkInput], SubClassSafeGeneric, ABC)
     def wait_until_finished(self, *, timeout: timedelta) -> None:
         """
         Block until :meth:`run` of the latest start returned or raised, but for no
-        longer than `timeout`.
+        longer than `timeout`. A node that never started is not waited for.
 
         :param timeout: How long to wait at most, in real time.
         """
+        if self._thread is None:
+            return
         self._thread.join(timeout=timeout.total_seconds())
 
     def on_start(self) -> None:

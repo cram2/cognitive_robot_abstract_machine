@@ -199,6 +199,14 @@ def test_waiting_for_a_function_ends_once_it_returned_or_the_timeout_passed(
     assert function_call.has_finished
 
 
+def test_waiting_for_a_function_that_never_started_ends_at_once() -> None:
+    function_call = FunctionCall(function=CallReleasedByTheTest)
+
+    function_call.wait_until_finished(timeout=timedelta(seconds=10))
+
+    assert not function_call.has_finished
+
+
 def test_an_expected_failure_makes_the_node_fail(
     statechart_executor: StatechartExecutor,
 ) -> None:

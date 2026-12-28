@@ -69,11 +69,11 @@ Negation can be particularly useful for "anti-joins" or excluding specific subse
 query = entity(r).where(implies(HasType(variable=r, types_=Drone), r.altitude > 10))
 ```
 
-## Conditions on missing parts
+## Undecided conditions
 
-A condition on a part that an object lacks, such as `menu.courses[1]` for a menu of one course, is neither true nor
-false for that object: it is *undecided*. An object is selected only where the whole condition is true, so neither the
-condition nor its negation selects it.
+A condition can be about a value that an object does not have, such as `menu.courses[1]` for a menu of one course. It is
+then neither true nor false for that object: it is *undecided*. An object is selected only where the whole condition is
+true, so neither the condition nor its negation selects it.
 
 The logical operators combine undecided conditions in the same way whatever the order of their operands:
 
@@ -83,7 +83,7 @@ The logical operators combine undecided conditions in the same way whatever the 
 | undecided | false     | false        | undecided   |
 | undecided | undecided | undecided    | undecided   |
 
-`not_(a)` is undecided where `a` is, and `implies(a, b)` where `or_(not_(a), b)` is.
+`not_(a)` is undecided where `a` is undecided, and `implies(a, b)` is undecided where `or_(not_(a), b)` is undecided.
 
 ## Quantifiers (FOR ALL and EXISTS)
 
