@@ -17,8 +17,8 @@
 - Never use mutable objects as default arguments or dataclass field defaults (checked by `basstler code-rules check`)
 - Every dataclass is declared with `kw_only=True`, so its fields are passed by keyword. A dataclass an `Enum` mixes in is exempt, since the enum passes its member values positionally (checked by `basstler code-rules check`)
 - Every parameter of a method after `self` or `cls` is keyword-only: a `*` comes before them, as in `def move_to(self, *, target: Pose)`. Dunder methods, property setters and deleters, and methods that a standard library or third-party base class defines or dispatches to by name, such as the `visit_` methods of `ast.NodeVisitor`, are exempt, since Python or that library passes their arguments positionally. Mark any other method a caller outside our control calls positionally, such as a method applied as a decorator, with `krrood.patterns.called_positionally.called_positionally` (checked by `basstler code-rules check`)
-- A descriptor that manages a dataclass field subclasses `krrood.patterns.dataclass_field_descriptor.DataclassFieldDescriptor`, implementing `read` and `write`, and the owning class inherits `DataclassFieldDescriptorOwner` so its subclasses keep the descriptor
-- Never define `__set__` in a class other than `DataclassFieldDescriptor`, and never manage a dataclass field `value` or `_value` with a property setter `value` (checked by `basstler code-rules check`)
+- A descriptor that manages a dataclass field subclasses `krrood.patterns.dataclass_field_descriptor.DataclassFieldDescriptor`, implementing `krrood.patterns.dataclass_field_descriptor.DataclassFieldDescriptor.read` and `krrood.patterns.dataclass_field_descriptor.DataclassFieldDescriptor.write`, and the owning class inherits `krrood.patterns.dataclass_field_descriptor.DataclassFieldDescriptorOwner` so its subclasses keep the descriptor
+- Never define `__set__` in a class other than `krrood.patterns.dataclass_field_descriptor.DataclassFieldDescriptor`, and never manage a dataclass field `value` or `_value` with a property setter `value` (checked by `basstler code-rules check`)
 - Never reimplement what the codebase or an existing dependency already provides. When searching for it, never cut off the output of grep or other searches; narrow the search instead
 
 ## Naming
@@ -60,7 +60,7 @@
 <!-- from MethodsRules in krrood/development_tools/agents/shipped_rules/design_principles.py -->
 - Every method hides what actually runs from the reader, so extract one only when its abstraction is worth more than reading the executed code in place
 - Keep every statement in a method on the same level of abstraction: a method either strings together named steps or carries out one step's detail, never both
-- Never write a method that only forwards to or renames another call. A one-line method is allowed only when it implements an abstract method or a `classproperty`, caches its result, or removes duplication - and in the last case, first try to abstract the duplicated code itself
+- Never write a method that only forwards to or renames another call. A one-line method is allowed only when it implements an abstract method or a `krrood.patterns.classproperty.classproperty`, caches its result, or removes duplication - and in the last case, first try to abstract the duplicated code itself
 - A method with a single caller must earn its place under these rules; otherwise inline it
 - Never make a caller, a test included, reach a value through a chain of steps - reading another object's internals, then feeding them back into it to rebuild what it already knows. Give the class that owns the value one direct accessor for it, and where the steps cannot be shortened, take them there once
 - Reduce nesting and complexity with guard clauses: handle alternative outputs first by inverting conditions and returning early, so the main branch holds the main output and the biggest compute. A single level of abstraction never justifies deep nesting; split the method instead
@@ -82,18 +82,18 @@
 - Never use global variables, module-level constants or `ClassVar`. Instead:
   - A fixed set of related values is a module-level enum
   - A default a caller may want to change is a parameter of the method that uses it if only that method does, otherwise a dataclass field with that default. For example, a `Heater` takes `target_temperature: float = 20.0` as a field instead of declaring `DEFAULT_TARGET_TEMPERATURE: ClassVar[float] = 20.0`
-  - A constant that belongs to a class is a `classproperty`
+  - A constant that belongs to a class is a `krrood.patterns.classproperty.classproperty`
   - `ClassVar` is allowed only for state that explicitly has to be shared and mutable across every instance of a class. This almost never applies
 - Never assign a name in capitals at module level. A declaration of a type, such as a `TypeVar` or a type alias annotated `TypeAlias`, is exempt, since it has to stand there, and so is `BASSTLER_PLAYBOOK` in a project's `basstler_playbook.py` (checked by `basstler code-rules check`)
 - Never rebind a module's variable from a function with `global` (checked by `basstler code-rules check`)
-- Use the `classproperty` `krrood` provides
+- Use `krrood.patterns.classproperty.classproperty`
 
 ## Structured data
 <!-- from StructuredDataRules in krrood/development_tools/agents/shipped_rules/design_principles.py -->
 - Structured data is the default over bare strings, hardcoded values and meaningless numbers: reach for the structured form first and justify the literal, never the other way round
 - A string that names a fixed thing - a payload key, a state, a label, a filename, an environment variable, a command flag, a status - is a `StrEnum` member. A value spelled in two places has no single source to rename, and nothing fails when the two drift apart
 - When the values are more than text - paths, numbers - give the enum values of that type, mixing the type in (`IntEnum`, `StrEnum`)
-- A magic number becomes an enum member, a field default or a `classproperty`; a bare literal that carries meaning is unreadable where it is used and unsearchable everywhere else
+- A magic number becomes an enum member, a field default or a `krrood.patterns.classproperty.classproperty`; a bare literal that carries meaning is unreadable where it is used and unsearchable everywhere else
 - Data whose shape someone else controls - an API response, a configuration file - is mirrored in dataclasses and parsed by a `from_json` classmethod, so the field names and the access path into the payload are written once
 - A tuple whose positions carry meaning becomes a dataclass, or an enum when the positions are a fixed set of alternatives rather than fields
 - A long literal document - a query, a template, a schema - lives in a file of its own type and is read in, never embedded as a string
@@ -101,7 +101,7 @@
 
 ## Serialization
 <!-- from SerializationRules in krrood/development_tools/agents/shipped_rules/design_principles.py -->
-- JSON that our own classes round-trip goes through `krrood.adapters.json_serializer`: use `DataclassJSONSerializer` wherever it can (de)serialize the class; where a class needs more, subclass `SubclassJSONSerializer` and build on `DataclassJSONSerializer`'s `to_json`/`from_json`. Never hand-write field-by-field `to_json`/`from_json`
+- JSON that our own classes round-trip goes through `krrood.adapters.json_serializer`: use `krrood.adapters.json_serializer.DataclassJSONSerializer` wherever it can (de)serialize the class; where a class needs more, subclass `krrood.adapters.json_serializer.SubclassJSONSerializer` and build on `krrood.adapters.json_serializer.DataclassJSONSerializer.to_json` and `krrood.adapters.json_serializer.DataclassJSONSerializer.from_json`. Never hand-write either method field by field
 
 # Documentation
 <!-- from DocumentationRules in krrood/development_tools/agents/shipped_rules/documentation.py -->
@@ -159,7 +159,7 @@
 ## Assertions
 <!-- from AssertionsRules in krrood/development_tools/agents/shipped_rules/testing.py -->
 - Assert equality to the expected value whenever it can be determined, never only a weaker check such as not-None or not-empty
-- Assert against the definition, not a retyped copy of it: the enum member, the `classproperty`, or the value from the fixture the code under test consumed. Where a type distinguishes the case - a distinct exception class, an enum member - assert the type instead of matching message text. A retyped literal keeps passing when the original changes
+- Assert against the definition, not a retyped copy of it: the enum member, the `krrood.patterns.classproperty.classproperty`, or the value from the fixture the code under test consumed. Where a type distinguishes the case - a distinct exception class, an enum member - assert the type instead of matching message text. A retyped literal keeps passing when the original changes
 - Each test checks the one behaviour it names and fails only for its own reason: assert exactly the values that behaviour determines, not incidental output such as the wording of an error message the test is not about. Where another test already asserts a value exactly, derive the expected value from the production code that computes it instead of hardcoding a second copy. Tests are independent of each other
 
 ## External services and CI
@@ -183,8 +183,8 @@
 - Use builtin generics and `X | None` (`list[int]`, `Pose | None`), never `typing.List`, `Dict`, `Optional` or `Union`; import every other typing construct from `typing_extensions`, never from `typing` (checked by `basstler code-rules check`)
 - Use `from __future__ import annotations` instead of wrapping types in strings (checked by `basstler code-rules check`)
 - When each class in a family declares the type it handles, carry that type as a bound generic parameter, not a `ClassVar`, so it is part of the signature and cannot disagree with a separate attribute: bind it in each member (`class MemberOfFamily(Family[ConcreteType])`)
-- Generic classes inherit `Generic` and then `krrood.patterns.subclass_safe_generic.SubClassSafeGeneric`, which narrows field types when a subclass binds a parameter. Read a bound type with `get_type_of_generic_parameter`, never via `__orig_bases__`. Such classes cannot be frozen dataclasses
-- Bind only the most specific type a generic class depends on, and derive the parameters that type already fixes as `DerivedGenericParameter`s: a point type binds its vector type and reads the frame and the coordinate type from it, so no class names one fact twice
+- Generic classes inherit `Generic` and then `krrood.patterns.subclass_safe_generic.SubClassSafeGeneric`, which narrows field types when a subclass binds a parameter. Read a bound type with `krrood.patterns.subclass_safe_generic.SubClassSafeGeneric.get_type_of_generic_parameter`, never via `__orig_bases__`. Such classes cannot be frozen dataclasses
+- Bind only the most specific type a generic class depends on, and derive the parameters that type already fixes as `krrood.patterns.subclass_safe_generic.DerivedGenericParameter`s: a point type binds its vector type and reads the frame and the coordinate type from it, so no class names one fact twice
 
 # Version control
 <!-- from VersionControlRules in krrood/development_tools/agents/shipped_rules/version_control.py -->

@@ -4,9 +4,6 @@ The rules on the design of classes, methods and modules.
 
 from __future__ import annotations
 
-from enum import IntEnum, StrEnum
-from pathlib import Path
-
 from basstler.code_rules.module_level_constant import (
     ModuleLevelConstantChecker,
     TypeDeclaration,
@@ -17,7 +14,7 @@ from basstler.code_rules.ruff_rules import (
     RuffRuleChecker,
     RuffSetting,
 )
-from basstler.code_rules.rule import Section
+from basstler.code_rules.rule import CodeReference, Section
 from basstler.locations import ProjectLocation
 from basstler.playbook.playbook import PlaybookFileVariable
 from krrood.adapters import json_serializer
@@ -25,13 +22,9 @@ from krrood.adapters.json_serializer import (
     DataclassJSONSerializer,
     SubclassJSONSerializer,
 )
-from krrood.development_tools.agents.named_code_reference import NamedCodeReference
 from krrood.exceptions import DataclassException
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.path_enumeration import PathEnumeration
-from typing_extensions import ClassVar, Protocol, TypeVar  # noqa: TID251
-
-import krrood
 
 
 class DesignPrinciplesRules(Section):
@@ -63,7 +56,7 @@ class DesignPrinciplesRules(Section):
     )
 
     NO_PROTOCOLS = (
-        f"Never declare an interface as a {NamedCodeReference(target=Protocol).name}",
+        "Never declare an interface as a `Protocol`",
         (),
         RuffRuleChecker(
             lint_rules=(RuffRule.BANNED_API,), settings=(RuffSetting.PROTOCOL_BANNED,)
@@ -101,7 +94,7 @@ class MethodsRules(Section):
     NO_FORWARDING_METHODS = (
         "Never write a method that only forwards to or renames another call. A "
         "one-line method is allowed only when it implements an abstract method or "
-        f"a {NamedCodeReference(target=classproperty).name}, caches its result, or removes duplication - and in the "
+        f"a {CodeReference(target=classproperty).path}, caches its result, or removes duplication - and in the "
         "last case, first try to abstract the duplicated code itself"
     )
 
@@ -160,7 +153,7 @@ class ExceptionModellingRules(Section):
     RAISE_CUSTOM_EXCEPTIONS = (
         "Never raise `Exception` itself, and never word an exception's message where "
         "it is raised: its "
-        f"{NamedCodeReference(target=DataclassException.error_message).name} words it",
+        "`error_message` words it",
         (),
         RuffRuleChecker(
             lint_rules=(RuffRule.RAISE_VANILLA_CLASS, RuffRule.RAISE_VANILLA_ARGS),
@@ -193,9 +186,9 @@ class ExceptionModellingRules(Section):
     )
 
     SUBCLASS_THE_KRROOD_BASE_CLASS = (
-        f"Custom exceptions subclass {NamedCodeReference(target=DataclassException).path}, "
-        f"implementing its {NamedCodeReference(target=DataclassException.error_message).name} "
-        f"and {NamedCodeReference(target=DataclassException.suggest_correction).name}"
+        f"Custom exceptions subclass {CodeReference(target=DataclassException).path}, "
+        "implementing its `error_message` "
+        "and `suggest_correction`"
     )
 
 
@@ -209,8 +202,7 @@ class ConstantsAndClassLevelValuesRules(Section):
         return DesignPrinciplesRules
 
     NO_GLOBAL_OR_CLASS_VARIABLES = (
-        "Never use global variables, module-level constants or "
-        f"{NamedCodeReference(target=ClassVar).name}. Instead:",
+        "Never use global variables, module-level constants or `ClassVar`. Instead:",
         (
             "A fixed set of related values is a module-level enum",
             (
@@ -220,9 +212,9 @@ class ConstantsAndClassLevelValuesRules(Section):
                 "float = 20.0` as a field instead of declaring "
                 "`DEFAULT_TARGET_TEMPERATURE: ClassVar[float] = 20.0`"
             ),
-            f"A constant that belongs to a class is a {NamedCodeReference(target=classproperty).name}",
+            f"A constant that belongs to a class is a {CodeReference(target=classproperty).path}",
             (
-                f"{NamedCodeReference(target=ClassVar).name} is allowed only for state that explicitly has to be shared "
+                "`ClassVar` is allowed only for state that explicitly has to be shared "
                 "and mutable across every instance of a class. This almost never "
                 "applies"
             ),
@@ -231,7 +223,7 @@ class ConstantsAndClassLevelValuesRules(Section):
 
     NO_MODULE_LEVEL_CONSTANT = (
         "Never assign a name in capitals at module level. A declaration of a type, such "
-        f"as a {NamedCodeReference(target=TypeVar).name} or a type alias annotated "
+        "as a `TypeVar` or a type alias annotated "
         f"`{TypeDeclaration.TYPE_ALIAS}`, is exempt, since it has to stand there, and so "
         f"is `{PlaybookFileVariable.PLAYBOOK}` in a project's "
         f"`{ProjectLocation.PLAYBOOK.name}`",
@@ -245,10 +237,7 @@ class ConstantsAndClassLevelValuesRules(Section):
         RuffRuleChecker(lint_rules=(RuffRule.GLOBAL_STATEMENT,)),
     )
 
-    USE_KRROOD_CLASSPROPERTY = (
-        f"Use the {NamedCodeReference(target=classproperty).name} "
-        f"{NamedCodeReference(target=krrood).name} provides"
-    )
+    USE_KRROOD_CLASSPROPERTY = f"Use {CodeReference(target=classproperty).path}"
 
 
 class StructuredDataRules(Section):
@@ -269,19 +258,19 @@ class StructuredDataRules(Section):
     NAMED_STRINGS_ARE_ENUMS = (
         "A string that names a fixed thing - a payload key, a state, a label, a "
         "filename, an environment variable, a command flag, a status - is a "
-        f"{NamedCodeReference(target=StrEnum).name} member. A value spelled in two places has no single source to "
+        "`StrEnum` member. A value spelled in two places has no single source to "
         "rename, and nothing fails when the two drift apart"
     )
 
     TYPED_ENUM_VALUES = (
         "When the values are more than text - paths, numbers - give the enum "
         "values of that type, mixing the type in "
-        f"({NamedCodeReference(target=IntEnum).name}, {NamedCodeReference(target=StrEnum).name})"
+        "(`IntEnum`, `StrEnum`)"
     )
 
     NO_MAGIC_NUMBERS = (
         "A magic number becomes an enum member, a field default or a "
-        f"{NamedCodeReference(target=classproperty).name}; a bare literal that carries meaning is unreadable where "
+        f"{CodeReference(target=classproperty).path}; a bare literal that carries meaning is unreadable where "
         "it is used and unsearchable everywhere else"
     )
 
@@ -303,8 +292,8 @@ class StructuredDataRules(Section):
     )
 
     SUBCLASS_PATH_ENUMERATION = (
-        f"A path enum subclasses {NamedCodeReference(target=PathEnumeration).path}, so every "
-        f"path derived from a member is a plain {NamedCodeReference(target=Path).name}; its "
+        f"A path enum subclasses {CodeReference(target=PathEnumeration).path}, so every "
+        "path derived from a member is a plain `Path`; its "
         "members' `name` is the path's last component, so read the member name "
         "as `_name_`"
     )
@@ -321,14 +310,11 @@ class SerializationRules(Section):
 
     ROUND_TRIP_JSON_WITH_KRROOD = (
         "JSON that our own classes round-trip goes through "
-        f"{NamedCodeReference(target=json_serializer).path}: use "
-        f"{NamedCodeReference(target=DataclassJSONSerializer).name} wherever it can "
+        f"{CodeReference(target=json_serializer).path}: use "
+        f"{CodeReference(target=DataclassJSONSerializer).path} wherever it can "
         "(de)serialize the class; where a class needs more, subclass "
-        f"{NamedCodeReference(target=SubclassJSONSerializer).name} and build on "
-        f"{NamedCodeReference(target=DataclassJSONSerializer).name}'s "
-        f"{NamedCodeReference(target=DataclassJSONSerializer.to_json).name}/"
-        f"{NamedCodeReference(target=DataclassJSONSerializer.from_json).name}. Never "
-        "hand-write field-by-field "
-        f"{NamedCodeReference(target=SubclassJSONSerializer.to_json).name}/"
-        f"{NamedCodeReference(target=SubclassJSONSerializer.from_json).name}"
+        f"{CodeReference(target=SubclassJSONSerializer).path} and build on "
+        f"{CodeReference(target=DataclassJSONSerializer.to_json).path} and "
+        f"{CodeReference(target=DataclassJSONSerializer.from_json).path}. Never "
+        "hand-write either method field by field"
     )

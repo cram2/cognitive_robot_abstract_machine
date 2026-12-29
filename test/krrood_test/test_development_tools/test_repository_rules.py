@@ -18,7 +18,6 @@ from basstler.code_rules.ruleset import CodeRuleset, ProjectCodeRules
 from basstler.locations import WorkspaceLocation
 from basstler.playbook.playbook import DefaultPlaybook
 from krrood.development_tools.agents import shipped_rules
-from krrood.development_tools.agents.named_code_reference import NamedCodeReference
 from krrood.development_tools.agents.repository_files import (
     RepositoryInstructionsFile,
 )
@@ -30,7 +29,6 @@ from krrood.development_tools.agents.shipped_rules.documentation import (
     DocumentationRules,
 )
 from krrood.development_tools.declaration_module import DeclarationModule
-from krrood.exceptions import DataclassException
 from typing_extensions import Callable, Iterator
 
 from .dataset_files import DatasetFile, ViolationSnippet
@@ -253,15 +251,3 @@ def test_the_agent_instructions_leave_out_a_disabled_shipped_rule(
     assert AgentsInstructions.from_repository(
         repository_root=playbook_repository
     ).disabled_rules == (DocumentationRules.SHORT_PROSE,)
-
-
-# %% code named by rules
-
-
-def test_a_method_is_named_by_its_own_name() -> None:
-    """
-    The short form of a reference is the object's own name.
-    """
-    assert NamedCodeReference(target=DataclassException.error_message).name == (
-        f"`{DataclassException.error_message.__name__}`"
-    )
