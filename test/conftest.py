@@ -94,6 +94,7 @@ from semantic_digital_twin.robots.icub3 import ICub3
 from semantic_digital_twin.robots.justin import Justin
 from semantic_digital_twin.robots.mmp_dresden import MMPDresden
 from semantic_digital_twin.robots.unitree_g1 import UnitreeG1
+from semantic_digital_twin.robots.walker_s2 import WalkerS2
 from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Milk,
     Table,
@@ -502,6 +503,7 @@ def supported_abstract_robots():
             if FrankaMobileFR3Duo.is_description_installed()
             else []
         ),
+        *([WalkerS2] if WalkerS2.is_description_installed() else []),
     ]
 
 
@@ -623,6 +625,18 @@ def _garmi_world_setup():
         return world_with_urdf_factory(Garmi)
     except ParsingError as error:
         pytest.skip(f"GARMI URDF not available: {error}")
+
+
+@pytest.fixture(scope="session")
+def _walker_s2_world_setup():
+    if not WalkerS2.is_description_installed():
+        pytest.skip("Walker S2 description not installed")
+    return world_with_urdf_factory(WalkerS2)
+
+
+@pytest.fixture(scope="function")
+def walker_s2_world_copy(_walker_s2_world_setup):
+    return deepcopy(_walker_s2_world_setup)
 
 
 @pytest.fixture(scope="session")
