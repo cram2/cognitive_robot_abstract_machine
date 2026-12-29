@@ -502,10 +502,11 @@ def test_each_arm_reaches_a_point_in_front_of_the_robot(
 # %% picking a cube off a table
 
 
-@pytest.fixture
-def cube_on_a_table(robot: FrankaMobileFR3Duo) -> Statue:
+def box_on_a_table(robot: FrankaMobileFR3Duo, *, size: Scale) -> Statue:
     """
-    A cube standing on a table in front of the robot, whose arms start parked.
+    :param size: The size of the box.
+    :return: A new box of `size` standing on a new table in front of the robot, whose
+        arms start parked.
     """
     world = robot._world
     BodySpecification.box(
@@ -520,24 +521,45 @@ def cube_on_a_table(robot: FrankaMobileFR3Duo) -> Statue:
             x=TABLE_FRONT_EDGE + 0.3, y=0, z=0
         ),
     )
-    cube = BodySpecification.box(
-        name="cube",
-        scale=Scale(x=CUBE_EDGE, y=CUBE_EDGE, z=CUBE_EDGE),
+    box = BodySpecification.box(
+        name="box",
+        scale=size,
         connection_specification=Connection6DoFSpecification(),
     ).spawn(
         world=world,
         parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-            x=0.82, y=0.15, z=TABLE_HEIGHT + CUBE_EDGE / 2
+            x=0.82, y=0.15, z=TABLE_HEIGHT + size.z / 2
         ),
     )
     with world.modify_world():
-        graspable = Statue(root=cube)
+        graspable = Statue(root=box)
         world.add_semantic_annotation(semantic_annotation=graspable)
     for arm in robot.all_arms:
         arm.get_joint_state_by_type(state_type=StaticJointState.PARK).apply_to(
             world=world
         )
     return graspable
+
+
+def grasp_from_above(graspable: Statue, *, height: float) -> GraspCandidate:
+    """
+    :param height: How tall the object is.
+    :return: The grasp coming down onto the middle of the object's top face.
+    """
+    return GraspCandidate(
+        graspable=graspable,
+        grasp_pose=Pose3Dimensional.from_xyz_rpy(
+            z=height / 2, pitch=np.pi / 2, reference_frame=graspable.root
+        ),
+    )
+
+
+@pytest.fixture
+def cube_on_a_table(robot: FrankaMobileFR3Duo) -> Statue:
+    """
+    A cube standing on a table in front of the robot, whose arms start parked.
+    """
+    return box_on_a_table(robot, size=Scale(x=CUBE_EDGE, y=CUBE_EDGE, z=CUBE_EDGE))
 
 
 @pytest.mark.parametrize(
@@ -553,14 +575,7 @@ def test_each_hand_picks_a_cube_off_a_table_avoiding_collisions(
     """
     world = robot._world
     [arm] = world.get_semantic_annotations_by_type(semantic_annotation_type=arm_type)
-    from_above = GraspCandidate(
-        graspable=cube_on_a_table,
-        grasp_pose=Pose3Dimensional.from_xyz_rpy(
-            z=CUBE_EDGE / 2,
-            pitch=np.pi / 2,
-            reference_frame=cube_on_a_table.root,
-        ),
-    )
+    from_above = grasp_from_above(cube_on_a_table, height=CUBE_EDGE)
 
     run_plan(
         PickUpAction(grasp_candidate=from_above, arm=arm),
@@ -705,3 +720,43 @@ def test_the_physics_moves_the_base_with_the_drive(robot: FrankaMobileFR3Duo):
     assert list(simulated[:2]) == pytest.approx(
         world_T_base[:2, 3].tolist(), abs=HOLDING_TOLERANCE
     )
+
+
+@pytest.mark.skipif(
+    not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
+)
+@pytest.mark.parametrize("bar_height", [0.005, 0.01, 0.015, 0.02, 0.03, 0.05])
+def test_a_hand_lifts_a_bar_lower_than_its_fingers_reach_off_a_table_in_physics(
+    robot: FrankaMobileFR3Duo, bar_height: float
+):
+    """
+    The grasp stops with the fingertips on the table, which a grasp at the bar's top
+    would push them into, and the hand closes on the bar and lifts it.
+    """
+    world = robot._world
+    bar = box_on_a_table(robot, size=Scale(x=0.03, y=0.06, z=bar_height))
+    [arm] = world.get_semantic_annotations_by_type(
+        semantic_annotation_type=FrankaMobileFR3DuoLeftArm
+    )
+    bar_name = bar.root.name.name
+    simulation = MujocoSim(world=world, headless=True)
+    simulator = simulation.simulator
+    simulation.start_stepped_simulation()
+    try:
+        simulation.step_simulation(duration=timedelta(seconds=1))
+        resting_height = float(
+            simulator.get_body_position(body_name=bar_name).result[2]
+        )
+        perform_in_physics(
+            PickUpAction(
+                grasp_candidate=grasp_from_above(bar, height=bar_height), arm=arm
+            ),
+            robot_extensions(robot),
+            simulation,
+        )
+        simulation.step_simulation(duration=timedelta(seconds=1))
+        lifted_height = float(simulator.get_body_position(body_name=bar_name).result[2])
+    finally:
+        simulation.stop_simulation()
+
+    assert lifted_height - resting_height > 0.05

@@ -35,6 +35,7 @@ from coraplex.robot_plans.actions.base import Action
 from coraplex.robot_plans.plan_transformations import (
     CloseFingersToObjectWidth,
     DetectWithRoboKudo,
+    GraspAtTheSupport,
     LetContactCarryTheBodies,
     WatchThatTheGraspHoldsItsObject,
     WriteTheOdometryInsteadOfCommandingAPose,
@@ -185,6 +186,7 @@ class PlanExecutor(Executor, ABC):
             MoveStretchToolCenterPointInAStraightLine(),
             KeepStretchFromTurningWhileMovingItsTool(),
             KeepTheTorsoUprightWhileUsingATool(),
+            GraspAtTheSupport(),
         ],
         kw_only=True,
     )
