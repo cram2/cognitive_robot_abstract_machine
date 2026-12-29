@@ -346,19 +346,25 @@ class MaxAvoidedCollisionsOverride(MaxAvoidedCollisionsRule, SubclassJSONSeriali
         return self.value
 
     def to_json(self, **kwargs) -> dict[str, Any]:
+        """
+        Refer to the bodies by their ids instead of serializing them.
+        """
         return {
             **super().to_json(**kwargs),
             "value": self.value,
-            "bodies": to_json(
-                {b.id for b in self.bodies} if self.bodies else None, **kwargs
-            ),
+            "bodies": to_json({body.id for body in self.bodies}, **kwargs),
         }
 
     @classmethod
     def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
+        """
+        Look the bodies up by their ids in the world the rule is loaded into.
+        """
         tracker = WorldEntityWithIDKwargsTracker.from_kwargs(from_json_kwargs=kwargs)
-        body_subset_ids = from_json(data["bodies"], **kwargs)
-        body_subset = None
-        if body_subset_ids is not None:
-            body_subset = {tracker.get(key=body_id) for body_id in body_subset_ids}
-        return cls(value=data["value"], bodies=body_subset)
+        return cls(
+            value=data["value"],
+            bodies={
+                tracker.get(key=body_id)
+                for body_id in from_json(data["bodies"], **kwargs)
+            },
+        )

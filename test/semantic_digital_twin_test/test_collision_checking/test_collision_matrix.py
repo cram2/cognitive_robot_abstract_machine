@@ -1656,6 +1656,19 @@ class TestCollisionRuleEquality:
         assert rule.body_subset == set()
         assert copied_rule.body_subset == set()
 
+    def test_a_limit_on_no_bodies_stays_on_no_bodies_through_json(
+        self, *, cylinder_bot_world
+    ):
+        """
+        A limit on the avoided collisions of no bodies limits none after it is copied.
+        """
+        rule = MaxAvoidedCollisionsOverride(value=4, bodies=set())
+        tracker = WorldEntityWithIDKwargsTracker.from_world(world=cylinder_bot_world)
+
+        copied_rule = from_json(to_json(rule), **tracker.create_kwargs())
+
+        assert copied_rule == rule
+
     @pytest.mark.parametrize(
         "create_rule",
         [

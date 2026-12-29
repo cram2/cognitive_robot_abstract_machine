@@ -14,6 +14,7 @@ from rclpy.duration import Duration
 from rclpy.time import Time
 from visualization_msgs.msg import MarkerArray, Marker
 
+from .test_shape_overlay import PublishedMessages
 from .test_tf_publisher import publisher_ignoring_existing_frames
 from semantic_digital_twin.adapters.mesh import STLParser
 from semantic_digital_twin.adapters.ros.tf_publisher import TFPublisher
@@ -477,6 +478,33 @@ def test_stopping_the_marker_publisher_keeps_the_tf_publisher_it_was_given(rclpy
     assert TFPublisher.all_callbacks_of_this_type_from_world(world=world) == [
         tf_publisher
     ]
+
+
+def test_deleting_the_markers_removes_every_published_marker_from_rviz(rclpy_node):
+    world, _ = world_with_visible_bodies("milk", "cereal")
+    viz = VizMarkerPublisher(_world=world, node=rclpy_node)
+    published_markers = viz.markers.markers
+    viz.publisher = PublishedMessages()
+
+    viz.delete_markers()
+
+    assert [
+        (marker.ns, marker.id, marker.action)
+        for marker in viz.publisher.messages[-1].markers
+    ] == [(marker.ns, marker.id, Marker.DELETE) for marker in published_markers]
+
+
+def test_a_stopped_marker_publisher_leaves_the_topic(rclpy_node):
+    """
+    A publisher left on the topic would hand its last markers to every RViz that
+    subscribes later.
+    """
+    world, _ = world_with_visible_bodies("milk")
+    viz = VizMarkerPublisher(_world=world, node=rclpy_node)
+
+    viz.stop()
+
+    assert viz.publisher not in rclpy_node.publishers
 
 
 # %% meshes RViz cannot load as they are
