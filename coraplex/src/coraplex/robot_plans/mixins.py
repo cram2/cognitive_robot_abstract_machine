@@ -31,8 +31,8 @@ from giskardpy.motion_statechart.cruise_velocities import DefaultCruiseVelocity
 from giskardpy.motion_statechart.tasks.cartesian_tasks import CartesianPose
 from semantic_digital_twin.collision_checking.collision_matrix import CollisionRule
 from semantic_digital_twin.collision_checking.collision_rules import (
-    AllowCollisionBetweenGroups,
     AllowCollisionForEndEffector,
+    AllowCollisionOfGraspOnSupport,
 )
 from semantic_digital_twin.datastructures.definitions import TorsoState
 from semantic_digital_twin.datastructures.robots.gripper_configuration import (
@@ -677,32 +677,12 @@ class TouchesTheSupportOfItsGrasp(
         support = self.support_the_fingers_touch
         if support is None or not isinstance(end_effector, HasFingers):
             return [AllowCollisionForEndEffector(end_effector=end_effector)]
-        object_bodies = self.grasp_candidate.graspable.bodies_with_collision
-        hand_and_object = [*end_effector.bodies_with_collision, *object_bodies]
         return [
-            AllowCollisionBetweenGroups(
-                body_group_a=hand_and_object,
-                body_group_b=[
-                    body
-                    for body in support._world.bodies_with_collision
-                    if body is not support and body not in hand_and_object
-                ],
-            ),
-            AllowCollisionBetweenGroups(
-                body_group_a=[
-                    body
-                    for finger in end_effector.fingers
-                    for body in finger.bodies_with_collision
-                ],
-                body_group_b=[support],
-            ),
-            AllowCollisionBetweenGroups(
-                body_group_a=end_effector.bodies_with_collision,
-                body_group_b=object_bodies,
-            ),
-            AllowCollisionBetweenGroups(
-                body_group_a=object_bodies, body_group_b=[support]
-            ),
+            AllowCollisionOfGraspOnSupport(
+                end_effector=end_effector,
+                grasped_object=self.grasp_candidate.graspable,
+                support=support,
+            )
         ]
 
 

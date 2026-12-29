@@ -6,22 +6,33 @@ surface and lets only the fingers touch it.
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
+import trimesh
 
 from coraplex.exceptions import GraspTooShallow
 from coraplex.plans.executors import PlanExecutor
+from coraplex.plans.failures import PlanFailure
 from coraplex.robot_plans.actions.core.pick_up import (
     GraspingAction,
     PickUpAction,
     ReachAction,
 )
 from coraplex.robot_plans.mixins import TouchesTheSupportOfItsGrasp
-from coraplex.robot_plans.plan_transformations import GraspAtTheSupport
+from coraplex.robot_plans.plan_transformations import (
+    GraspAtTheSupport,
+    GraspGeometry,
+)
 from cramph.context import ContextExtension
+from cramph.statechart import Statechart
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
     Pose3Dimensional,
+)
+from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
+    WorldEntityWithIDKwargsTracker,
 )
 from semantic_digital_twin.collision_checking.collision_matrix import (
     CollisionCheck,
@@ -30,6 +41,8 @@ from semantic_digital_twin.collision_checking.collision_matrix import (
 from semantic_digital_twin.collision_checking.collision_rules import (
     AllowCollisionForEndEffector,
 )
+from semantic_digital_twin.datastructures.definitions import GripperState
+from semantic_digital_twin.datastructures.joint_state import JointState
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.robots.pr2 import PR2
 from semantic_digital_twin.robots.tracy import Tracy
@@ -144,8 +157,8 @@ def finger_bodies_of(arm: Arm) -> list[Body]:
 
 def lowest_finger_point_at_the_grasp(arm: Arm, grasp: GraspCandidate) -> float:
     """
-    :return: The height of the lowest point of the fingers once the tool frame stands at
-        `grasp`, with the fingers as they stand now.
+    :return: The height of the lowest point the fingers reach once the tool frame stands
+        at `grasp`, while they close from open until they meet the object.
     """
     world = arm._world
     end_effector = arm.end_effector
@@ -153,16 +166,46 @@ def lowest_finger_point_at_the_grasp(arm: Arm, grasp: GraspCandidate) -> float:
     world_T_tool = world.transform(
         spatial_object=tool_goal, target_frame=world.root
     ).to_np()
+    width = (
+        grasp.width_along_closing_axis if grasp.graspable.root.has_collision() else 0.0
+    )
+    open_state, closed_state = (
+        end_effector.get_joint_state_by_type(state_type=state_type)
+        for state_type in (GripperState.OPEN, GripperState.CLOSE)
+    )
+    lowest = np.inf
+    with world.reset_state_context():
+        for closing in np.linspace(0.0, 1.0, num=401):
+            JointState.from_mapping(
+                mapping={
+                    connection: open_position
+                    + closing
+                    * (closed_state.target_value(connection=connection) - open_position)
+                    for connection, open_position in open_state.items()
+                }
+            ).apply_to(world=world)
+            lowest = min(lowest, lowest_finger_point_now(arm, world_T_tool))
+            if end_effector.fingertips.separation <= width:
+                break
+    return lowest
+
+
+def lowest_finger_point_now(arm: Arm, world_T_tool: np.ndarray) -> float:
+    """
+    :param world_T_tool: Where the tool frame is taken to stand.
+    :return: The height of the lowest point of the fingers, with the fingers as they
+        stand now.
+    """
     lowest = np.inf
     for body in finger_bodies_of(arm):
-        mesh = body.collision.combined_mesh.copy()
-        mesh.apply_transform(
+        vertices = trimesh.transform_points(
+            body.collision.combined_mesh.vertices,
             world_T_tool
-            @ world.compute_forward_kinematics_np(
-                root=end_effector.tool_frame, tip=body
-            )
+            @ arm._world.compute_forward_kinematics_np(
+                root=arm.end_effector.tool_frame, tip=body
+            ),
         )
-        lowest = min(lowest, float(mesh.bounds[0][2]))
+        lowest = min(lowest, float(vertices[:, 2].min()))
     return lowest
 
 
@@ -242,6 +285,73 @@ def test_a_grasp_reaching_into_the_support_ends_with_the_fingers_just_above_it(
         assert lowest_finger_point_at_the_grasp(
             arm, action.grasp_candidate
         ) == pytest.approx(TABLE_HEIGHT + 0.0005, abs=DEPTH_TOLERANCE)
+
+
+@pytest.mark.parametrize("state_type", [GripperState.OPEN, GripperState.CLOSE])
+def test_where_a_grasp_stops_does_not_depend_on_how_far_the_gripper_is_open_now(
+    pr2_at_a_table, state_type: GripperState
+):
+    """
+    A pick-up opens the gripper on its way and closes it at the grasp, which moves the
+    fingertips of a gripper with rotating jaws further out.
+    """
+    world, pr2, extensions = pr2_at_a_table
+    arm = left_or_only_arm(pr2)
+    low = bar(world, height=LOW_BAR)
+    arm.end_effector.get_joint_state_by_type(state_type=state_type).apply_to(
+        world=world
+    )
+
+    pick = pick_up_rewritten(
+        extensions, from_above(low, height=LOW_BAR), arm, GraspAtTheSupport()
+    )
+
+    assert lowest_finger_point_at_the_grasp(arm, pick.grasp_candidate) == pytest.approx(
+        TABLE_HEIGHT + 0.0005, abs=DEPTH_TOLERANCE
+    )
+
+
+def test_reading_how_low_the_fingers_reach_does_not_move_the_gripper_in_the_world(
+    pr2_at_a_table,
+):
+    """
+    Whoever listens to the world, such as another process, would be told of a state the
+    gripper is not in.
+    """
+    world, pr2, _ = pr2_at_a_table
+    arm = left_or_only_arm(pr2)
+    low = bar(world, height=LOW_BAR)
+    geometry = GraspGeometry(
+        grasp_candidate=from_above(low, height=LOW_BAR), gripper=arm.end_effector
+    )
+    # the gripper reads the point its fingers meet at once, by moving them
+    assert geometry.world_T_tool.shape == (4, 4)
+    version_before = world.state.version
+
+    assert geometry.lowest_finger_height < TABLE_HEIGHT
+
+    assert world.state.version == version_before
+
+
+@pytest.mark.parametrize("perception_error", [-0.008, -0.003, 0.003])
+def test_the_fingers_stop_at_the_support_however_high_the_object_was_perceived(
+    pr2_at_a_table, perception_error: float
+):
+    """
+    A perceived object may be sunk into what it rests on, or hover above it.
+    """
+    world, pr2, extensions = pr2_at_a_table
+    arm = left_or_only_arm(pr2)
+    low = bar(world, height=LOW_BAR, floating=perception_error)
+
+    pick = pick_up_rewritten(
+        extensions, from_above(low, height=LOW_BAR), arm, GraspAtTheSupport()
+    )
+
+    assert lowest_finger_point_at_the_grasp(arm, pick.grasp_candidate) == pytest.approx(
+        TABLE_HEIGHT + 0.0005, abs=DEPTH_TOLERANCE
+    )
+    assert pick.support_the_fingers_touch is table_of(world)
 
 
 def test_the_table_a_robot_is_bolted_onto_is_a_support_its_fingers_stop_at(
@@ -330,6 +440,43 @@ def test_a_slanted_approach_within_the_limit_is_raised_along_itself(pr2_at_a_tab
     assert np.dot(moved, approach) < 0
 
 
+def test_an_object_whose_root_has_no_collision_is_grasped_at_its_support(
+    pr2_at_a_table,
+):
+    """
+    An object may carry its geometry in the bodies below its root.
+    """
+    world, pr2, extensions = pr2_at_a_table
+    arm = left_or_only_arm(pr2)
+    middle_height = TABLE_HEIGHT + LOW_BAR / 2
+    frame = BodySpecification(
+        name="bar_frame", connection_specification=Connection6DoFSpecification()
+    ).spawn(
+        world=world,
+        parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=TABLE_FRONT_EDGE + 0.15, z=middle_height
+        ),
+    )
+    shape = BodySpecification.box(
+        name="bar_shape", scale=Scale(x=BAR_WIDTH, y=BAR_LENGTH, z=LOW_BAR)
+    ).spawn(world=world, parent=frame)
+    with world.modify_world():
+        low = Statue(root=frame)
+        world.add_semantic_annotation(semantic_annotation=low)
+    world.notify_state_change()
+    assert not low.root.has_collision()
+    assert shape in low.bodies_with_collision
+
+    pick = pick_up_rewritten(
+        extensions, from_above(low, height=LOW_BAR), arm, GraspAtTheSupport()
+    )
+
+    assert pick.support_the_fingers_touch is table_of(world)
+    assert lowest_finger_point_at_the_grasp(arm, pick.grasp_candidate) == pytest.approx(
+        TABLE_HEIGHT + 0.0005, abs=DEPTH_TOLERANCE
+    )
+
+
 # %% when the grasp is left alone
 
 
@@ -385,6 +532,13 @@ def test_a_grasp_of_an_object_resting_on_nothing_is_unchanged(pr2_at_a_table):
 
 
 # %% how little of the object may be held
+
+
+def test_a_grasp_too_shallow_is_a_failure_a_plan_can_recover_from():
+    """
+    Another grasp of the object may hold more of it.
+    """
+    assert issubclass(GraspTooShallow, PlanFailure)
 
 
 def test_a_grasp_holding_little_of_the_object_is_still_tried(pr2_at_a_table):
@@ -501,6 +655,83 @@ def test_the_hand_may_touch_what_stands_around_the_object_during_a_grasp_at_its_
             allows(rules, body, wall) for body in arm.end_effector.bodies_with_collision
         )
         assert allows(rules, low.root, wall)
+
+
+def test_the_fingers_may_touch_each_other_during_a_grasp_at_the_support(
+    pr2_at_a_table,
+):
+    """
+    Closing on a thin object brings the fingers close together, so keeping them apart
+    would push them off the object.
+    """
+    world, pr2, extensions = pr2_at_a_table
+    arm = left_or_only_arm(pr2)
+    low = bar(world, height=LOW_BAR)
+    finger_a, finger_b = arm.end_effector.fingers
+
+    pick = pick_up_rewritten(
+        extensions, from_above(low, height=LOW_BAR), arm, GraspAtTheSupport()
+    )
+
+    for action in grasp_actions_in(pick):
+        assert all(
+            allows(action.temporary_collision_rules, body_a, body_b)
+            for body_a in finger_a.bodies_with_collision
+            for body_b in finger_b.bodies_with_collision
+        )
+
+
+def test_the_hand_may_touch_a_body_that_joined_the_world_after_the_plan_was_expanded(
+    pr2_at_a_table,
+):
+    """
+    What the hand may touch follows the world model, which changes while a plan runs.
+    """
+    world, pr2, extensions = pr2_at_a_table
+    arm = left_or_only_arm(pr2)
+    low = bar(world, height=LOW_BAR)
+    pick = pick_up_rewritten(
+        extensions, from_above(low, height=LOW_BAR), arm, GraspAtTheSupport()
+    )
+
+    late = BodySpecification.box(
+        name="late_arrival", scale=Scale(x=0.05, y=0.05, z=0.05)
+    ).spawn(
+        world=world,
+        parent_T_self=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
+            x=TABLE_FRONT_EDGE + 0.15, y=0.2, z=TABLE_HEIGHT + 0.025
+        ),
+    )
+
+    rules = pick.temporary_collision_rules
+    assert all(
+        allows(rules, body, late) for body in arm.end_effector.bodies_with_collision
+    )
+    assert allows(rules, low.root, late)
+
+
+def test_what_the_hand_may_touch_arrives_with_an_action_sent_to_another_process(
+    pr2_at_a_table,
+):
+    """
+    A receiver does not expand an action again.
+    """
+    world, pr2, extensions = pr2_at_a_table
+    arm = left_or_only_arm(pr2)
+    low = bar(world, height=LOW_BAR)
+    pick = pick_up_rewritten(
+        extensions, from_above(low, height=LOW_BAR), arm, GraspAtTheSupport()
+    )
+
+    received = Statechart.from_json(
+        data=json.loads(json.dumps(pick.statechart.to_json())),
+        context=simulated_executor(extensions).context,
+        **WorldEntityWithIDKwargsTracker.from_world(world=world).create_kwargs(),
+    )
+
+    [rule] = received.get_node_by_index(index=pick.index).temporary_collision_rules
+    assert rule == pick.temporary_collision_rules[0]
+    assert rule.support is table_of(world)
 
 
 def test_the_whole_hand_may_touch_a_support_enclosing_the_object(pr2_at_a_table):

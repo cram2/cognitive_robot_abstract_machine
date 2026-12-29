@@ -75,7 +75,9 @@ from krrood.entity_query_language.factories import a, variable
 from krrood.entity_query_language.query.match import Match
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
+from krrood.symbolic_math.symbolic_math import SymbolicMathType
 from semantic_digital_twin.reasoning.predicates import InsideOf, SupportedBy
+from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.grasping.grasp_candidates import GraspCandidate
 from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
 from semantic_digital_twin.robots.robot_part_mixins import HasFingers, HasTwoFingers
@@ -600,7 +602,11 @@ class WatchThatTheGraspHoldsItsObject(PlanTransformation[GraspingAction]):
 class GraspGeometry:
     """
     Where the fingers of a gripper and the object of a grasp stand once the gripper has
-    reached the grasp, in the world frame, with the fingers as they stand now.
+    reached the grasp, in the world frame.
+
+    The fingers are read while they stand open and while they stand closed on the
+    object, whatever state they are in now, because the fingers of many grippers reach
+    further out the further they close.
     """
 
     grasp_candidate: GraspCandidate
@@ -639,27 +645,124 @@ class GraspGeometry:
         return float(np.arccos(np.clip(-self.approach[2], -1.0, 1.0)))
 
     @cached_property
-    def finger_points(self) -> np.ndarray:
+    def world_T_tool(self) -> np.ndarray:
         """
-        The vertices of the fingers' collision, one row each, with the tool frame at the
-        grasp.
+        The tool frame once the gripper has reached the grasp, in the world frame.
         """
         world = self.grasp_candidate.graspable._world
         tool_goal = self.gripper.tool_frame_goal_for_grasp(
             grasp_pose=self.grasp_candidate.grasp_pose
         )
-        world_T_tool = world.transform(
+        return world.transform(
             spatial_object=tool_goal, target_frame=world.root
         ).to_np()
-        return self.collision_vertices(
-            bodies=[
-                body
-                for finger in self.gripper.fingers
-                for body in finger.bodies_with_collision
-            ],
-            reference_frame=self.gripper.tool_frame,
-            world_T_reference=world_T_tool,
+
+    @cached_property
+    def open_finger_points(self) -> np.ndarray:
+        """
+        The vertices of the fingers' collision with the gripper open, one row each.
+        """
+        return self._finger_points_at(closing=0.0)
+
+    @cached_property
+    def closed_finger_points(self) -> np.ndarray:
+        """
+        The vertices of the fingers' collision with the gripper closed on the object,
+        one row each.
+        """
+        return self._finger_points_at(closing=self.closing_on_object)
+
+    @property
+    def lowest_finger_height(self) -> float:
+        """
+        The height of the lowest point the fingers reach at the grasp, open or closed on
+        the object.
+        """
+        return float(
+            min(
+                self.open_finger_points[:, 2].min(),
+                self.closed_finger_points[:, 2].min(),
+            )
         )
+
+    @cached_property
+    def closing_on_object(self) -> float:
+        """
+        How far the gripper is closed once its fingers meet the object, from 0 for open
+        to 1 for closed. Closed for an object of unknown width, and for a gripper whose
+        opening is not measured between two fingers.
+        """
+        if (
+            not isinstance(self.gripper, HasTwoFingers)
+            or not self.grasp_candidate.graspable.root.has_collision()
+        ):
+            return 1.0
+        width = self.grasp_candidate.width_along_closing_axis
+        separation = self.gripper.fingertips.separation_expression
+        open_enough, too_closed = 0.0, 1.0
+        while too_closed - open_enough > self.closing_tolerance:
+            middle = (open_enough + too_closed) / 2
+            if self._at_closing(expression=separation, closing=middle).item() > width:
+                open_enough = middle
+            else:
+                too_closed = middle
+        return too_closed
+
+    @classproperty
+    def closing_tolerance(cls) -> float:
+        """
+        How exactly :attr:`closing_on_object` is determined.
+        """
+        return 1e-4
+
+    def _finger_points_at(self, *, closing: float) -> np.ndarray:
+        """
+        :param closing: How far the gripper is closed, from 0 for open to 1 for closed.
+        :return: The vertices of the fingers' collision with the tool frame at the grasp
+            and the gripper closed that far, one row each, in the world frame.
+        """
+        world = self.grasp_candidate.graspable._world
+        vertices = []
+        for finger in self.gripper.fingers:
+            for body in finger.bodies_with_collision:
+                tool_T_body = self._at_closing(
+                    expression=world.compose_forward_kinematics_expression(
+                        root=self.gripper.tool_frame, tip=body
+                    ),
+                    closing=closing,
+                )
+                mesh = body.collision.combined_mesh.copy()
+                mesh.apply_transform(self.world_T_tool @ tool_T_body)
+                vertices.append(mesh.vertices)
+        return np.concatenate(vertices)
+
+    def _at_closing(
+        self, *, expression: SymbolicMathType, closing: float
+    ) -> np.ndarray:
+        """
+        Evaluates without moving the gripper in the world, which would tell everyone
+        listening to the world of a state the gripper is not in.
+
+        :param expression: An expression over the state of the world.
+        :param closing: How far the gripper is closed, from 0 for open to 1 for closed.
+        :return: The value of `expression` with the gripper closed that far and
+            everything else as it stands now.
+        """
+        open_state, closed_state = (
+            self.gripper.get_joint_state_by_type(state_type=state_type)
+            for state_type in (GripperState.OPEN, GripperState.CLOSE)
+        )
+        position_by_variable = {}
+        for connection, open_position in open_state.items():
+            closed_position = closed_state.target_value(connection=connection)
+            position = open_position + closing * (closed_position - open_position)
+            position_by_variable[connection.raw_dof.variables.position] = (
+                position - connection.offset
+            ) / connection.multiplier
+        return expression.substitute(
+            old_variables=list(position_by_variable.keys()),
+            new_variables=list(position_by_variable.values()),
+        ).evaluate()
 
     @cached_property
     def object_points(self) -> np.ndarray:
@@ -695,27 +798,22 @@ class GraspGeometry:
             vertices.append(mesh.vertices)
         return np.concatenate(vertices)
 
-    def overreach(self, *, fingertip_clearance: float) -> float:
+    def overreach(self, *, lowest_allowed_height: float) -> float:
         """
-        :param fingertip_clearance: How far above the object's underside the fingers
-            end.
+        :param lowest_allowed_height: The height the fingers have to stay above.
         :return: How far the lowest finger point ends below that, in metres; negative
             where it ends above.
         """
-        return float(
-            self.object_points[:, 2].min()
-            + fingertip_clearance
-            - self.finger_points[:, 2].min()
-        )
+        return lowest_allowed_height - self.lowest_finger_height
 
     @property
     def grip_depth(self) -> float:
         """
-        How deep the object reaches between the fingers along :attr:`approach`, in
-        metres.
+        How deep the object reaches between the fingers closed on it along
+        :attr:`approach`, in metres.
         """
         return float(
-            (self.finger_points @ self.approach).max()
+            (self.closed_finger_points @ self.approach).max()
             - (self.object_points @ self.approach).min()
         )
 
@@ -738,6 +836,65 @@ class GraspGeometry:
 
 
 @dataclass(kw_only=True)
+class SupportingSurface:
+    """
+    The surface an object rests on.
+
+    Its height is read off the body it belongs to rather than off the object, whose
+    perceived pose may leave it hovering above the surface or sunk into it.
+    """
+
+    body: Body
+    """
+    The body the surface belongs to.
+    """
+
+    height: float
+    """
+    How high the surface lies where the object rests on it, in the world frame, in
+    metres.
+    """
+
+    @classmethod
+    def highest_below(
+        cls, *, graspable: IsGraspable, gripper: HasFingers
+    ) -> SupportingSurface | None:
+        """
+        :param graspable: The object that may rest on something.
+        :param gripper: The gripper grasping it, which holds nothing up.
+        :return: The highest surface outside `graspable` and `gripper` that a body of
+            `graspable` rests on, ``None`` if it rests on none. A robot's own body
+            counts, such as the table a stationary robot's arms are bolted onto.
+        """
+        world = graspable._world
+        excluded = {*graspable.bodies, *gripper.bodies}
+        surfaces = [
+            cls.between(supported=supported, supporting=body)
+            for body in world.bodies_with_collision
+            if body not in excluded
+            for supported in graspable.bodies_with_collision
+            if SupportedBy(supported=supported, supporting=body)()
+        ]
+        return max(surfaces, key=lambda surface: surface.height, default=None)
+
+    @classmethod
+    def between(cls, *, supported: Body, supporting: Body) -> SupportingSurface:
+        """
+        :param supported: A body that rests on `supporting`.
+        :param supporting: The body it rests on.
+        :return: The surface of `supporting` where the two meet.
+        """
+        touch = supported._world.collision_manager.collision_detector.check_collision_between_bodies(
+            body_a=supported,
+            body_b=supporting,
+            distance=SupportedBy.contact_tolerance,
+        )
+        if touch.body_a is not supported:
+            touch = touch.reverse()
+        return cls(body=supporting, height=float(touch.root_P_point_on_body_b[2]))
+
+
+@dataclass(kw_only=True)
 class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]):
     """
     Stops a grasp from above whose fingers would reach into the body its object rests on
@@ -749,7 +906,7 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
 
     fingertip_clearance: float = 0.0005
     """
-    How far above the object's underside the lowest finger point ends, in metres, so the
+    How far above the support's surface the lowest finger point ends, in metres, so the
     fingers close without dragging along the support.
     """
 
@@ -777,7 +934,7 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
     @classproperty
     def enclosure_tolerance(cls) -> float:
         """
-        How far, in metres, a support may rise above the underside of the object on it
+        How far, in metres, a support may rise above the surface the object rests on
         and still count as open, like a table, rather than enclosing it, like a drawer.
         """
         return 0.005
@@ -792,32 +949,33 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
         )
         if geometry.approach_angle > self.max_approach_angle:
             return False
-        if (
-            geometry.overreach(fingertip_clearance=self.fingertip_clearance)
-            < -self.depth_tolerance
-        ):
+        surface = SupportingSurface.highest_below(graspable=graspable, gripper=gripper)
+        if surface is None:
             return False
-        return self.support_body(graspable=graspable, gripper=gripper) is not None
+        overreach = geometry.overreach(
+            lowest_allowed_height=surface.height + self.fingertip_clearance
+        )
+        return overreach >= -self.depth_tolerance
 
     def apply(self, *, plan_node: TouchesTheSupportOfItsGrasp) -> None:
+        gripper = plan_node.arm.end_effector
+        graspable = plan_node.grasp_candidate.graspable
+        surface = SupportingSurface.highest_below(graspable=graspable, gripper=gripper)
         geometry = GraspGeometry(
-            grasp_candidate=plan_node.grasp_candidate,
-            gripper=plan_node.arm.end_effector,
+            grasp_candidate=plan_node.grasp_candidate, gripper=gripper
         )
-        overreach = geometry.overreach(fingertip_clearance=self.fingertip_clearance)
+        overreach = geometry.overreach(
+            lowest_allowed_height=surface.height + self.fingertip_clearance
+        )
         if overreach > 0:
             raised = GraspGeometry(
                 grasp_candidate=geometry.raised_grasp(height=overreach),
-                gripper=geometry.gripper,
+                gripper=gripper,
             )
             self.check_grip_depth(plan_node=plan_node, geometry=raised)
             plan_node.grasp_candidate = raised.grasp_candidate
-        graspable = plan_node.grasp_candidate.graspable
-        support = self.support_body(graspable=graspable, gripper=geometry.gripper)
-        if not self.encloses(
-            support=support, graspable=graspable, gripper=geometry.gripper
-        ):
-            plan_node.support_the_fingers_touch = support
+        if not self.encloses(surface=surface, graspable=graspable, gripper=gripper):
+            plan_node.support_the_fingers_touch = surface.body
 
     def check_grip_depth(
         self, *, plan_node: TouchesTheSupportOfItsGrasp, geometry: GraspGeometry
@@ -838,13 +996,16 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
             )
 
     @staticmethod
-    def encloses(*, support: Body, graspable: IsGraspable, gripper: HasFingers) -> bool:
+    def encloses(
+        *, surface: SupportingSurface, graspable: IsGraspable, gripper: HasFingers
+    ) -> bool:
         """
-        :return: Whether `support` rises above the underside of `graspable` within the
-            reach of `gripper` around it, like a drawer or a box around what lies in it,
+        :return: Whether the body of `surface` rises above it within the reach of
+            `gripper` around `graspable`, like a drawer or a box around what lies in it,
             whose walls the gripper may have to touch to reach in. A table does not, nor
             does a part of the support out of the gripper's reach.
         """
+        support = surface.body
         world = support._world
         object_points = GraspGeometry.collision_vertices(
             bodies=graspable.bodies_with_collision,
@@ -871,7 +1032,9 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
             (np.array([0, lowest[1] - reach, 0]), np.array([0, 1.0, 0])),
             (np.array([0, highest[1] + reach, 0]), np.array([0, -1.0, 0])),
             (
-                np.array([0, 0, lowest[2] + GraspAtTheSupport.enclosure_tolerance]),
+                np.array(
+                    [0, 0, surface.height + GraspAtTheSupport.enclosure_tolerance]
+                ),
                 np.array([0, 0, 1.0]),
             ),
         ]
@@ -886,25 +1049,6 @@ class GraspAtTheSupport(ConfigurationTransformation[TouchesTheSupportOfItsGrasp]
             if len(faces) == 0:
                 return False
         return True
-
-    @staticmethod
-    def support_body(*, graspable: IsGraspable, gripper: HasFingers) -> Body | None:
-        """
-        :return: A body outside `graspable` and `gripper` that `graspable`'s root rests
-            on, ``None`` if it rests on none. A robot's own body counts, such as the
-            table a stationary robot's arms are bolted onto.
-        """
-        world = graspable._world
-        excluded = {*graspable.bodies, *gripper.bodies}
-        return next(
-            (
-                body
-                for body in world.bodies_with_collision
-                if body not in excluded
-                and SupportedBy(supported=graspable.root, supporting=body)()
-            ),
-            None,
-        )
 
 
 # %% putting the base at a pose where nothing has to drive it there

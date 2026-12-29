@@ -37,6 +37,7 @@ if TYPE_CHECKING:
         EndEffector,
         RobotKinematicChain,
     )
+    from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
     from semantic_digital_twin.world_description.world_entity import (
         Body,
         KinematicStructureEntity,
@@ -361,6 +362,53 @@ class AllowCollisionForEndEffector(AllowCollisionRule):
 
     def _update(self, *, world: World) -> None:
         self.allowed_collision_bodies = set(self.end_effector.bodies_with_collision)
+
+
+@dataclass(kw_only=True)
+class AllowCollisionOfGraspOnSupport(AllowCollisionRule):
+    """
+    Removes all collision checks that include the given end effector or the object it
+    grasps from the collision matrix, except those between the support the object rests
+    on and the parts of the end effector other than its fingers.
+
+    The fingers may therefore touch the support, and each other when they close on a
+    thin object. The bodies are read every time the world model changes, so a body that
+    joins the world after this rule was created is covered.
+    """
+
+    end_effector: EndEffector
+    """
+    The end effector that grasps, whose fingers may touch :attr:`support`.
+    """
+
+    grasped_object: HasRootBody
+    """
+    The object it grasps.
+    """
+
+    support: Body
+    """
+    The body the object rests on.
+    """
+
+    def _update(self, *, world: World) -> None:
+        object_bodies = set(self.grasped_object.bodies_with_collision)
+        hand_bodies = set(self.end_effector.bodies_with_collision) - object_bodies
+        finger_bodies = {
+            body
+            for finger in self.end_effector.fingers
+            for body in finger.bodies_with_collision
+        }
+        kept_off_the_support = hand_bodies - finger_bodies
+        self.allowed_collision_pairs = {
+            CollisionCheck.create_for_bodies_with_collision(
+                body_a=body_a, body_b=body_b
+            )
+            for body_a in hand_bodies | object_bodies
+            for body_b in world.bodies_with_collision
+            if body_a != body_b
+            and not (body_a in kept_off_the_support and body_b == self.support)
+        }
 
 
 @dataclass(kw_only=True)

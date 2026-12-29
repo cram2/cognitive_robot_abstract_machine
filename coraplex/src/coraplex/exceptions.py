@@ -135,10 +135,11 @@ class GraspHasNoClosingGoal(DataclassException):
 
 
 @dataclass(kw_only=True)
-class GraspTooShallow(DataclassException):
+class GraspTooShallow(PlanFailure):
     """
     Raised when a grasp stopped at the surface its object rests on would hold less of
-    the object between the fingers than it is required to.
+    the object between the fingers than it is required to, which another grasp of the
+    object may not.
     """
 
     plan_node: StatechartNode
