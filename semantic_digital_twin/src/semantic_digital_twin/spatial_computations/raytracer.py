@@ -490,12 +490,7 @@ class RayTracer:
         :return: Aligned BGR colors, millimeter depths, segmentation, and effective
             calibration.
         """
-        camera_model = camera.camera_model
-        if not isinstance(camera_model, PinholeCameraModel):
-            camera_model = PinholeCameraModel.from_field_of_view(
-                resolution=camera_model.resolution,
-                field_of_view=camera_model.field_of_view,
-            )
+        camera_model = camera.camera_model.to_pinhole()
         if not isinstance(camera_model.distortion, NoCameraDistortion):
             raise UnsupportedCameraProjection(
                 reason="distorted rendering is not supported"

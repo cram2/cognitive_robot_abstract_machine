@@ -31,6 +31,9 @@ from robokudo.descriptors.camera_configs.config_kinect_robot_wo_transform import
 from robokudo.descriptors.camera_configs.config_mongodb_playback import (
     MongoCameraConfig,
 )
+from robokudo.descriptors.camera_configs.config_mujoco_rendering import (
+    MujocoRenderingCameraConfiguration,
+)
 from robokudo.descriptors.camera_configs.config_orbbec import OrbbecCameraConfig
 from robokudo.descriptors.camera_configs.config_orbbec_wo_transform import (
     OrbbecCameraConfig as OrbbecWithoutTransformCameraConfig,
@@ -46,6 +49,9 @@ from robokudo.descriptors.camera_configs.registry import CameraConfigRegistry
 from robokudo.io.camera_interface import CameraInterface, KinectCameraInterface
 from robokudo.io.camera_without_depth_interface import OpenCVCameraWithoutDepthInterface
 from robokudo.io.file_reader_interface import RGBDFileReaderInterface
+from robokudo.io.mujoco_rendering_camera_interface import (
+    MujocoRenderingCameraInterface,
+)
 from robokudo.io.ray_tracing_camera_interface import (
     RayTracingCameraInterface,
 )
@@ -76,6 +82,7 @@ class CollectionReaderDescriptorFactory:
             OrbbecWithoutTransformCameraConfig.registry_name: KinectCameraInterface,
             FileReaderCameraConfig.registry_name: RGBDFileReaderInterface,
             RayTracingCameraConfiguration.registry_name: RayTracingCameraInterface,
+            MujocoRenderingCameraConfiguration.registry_name: MujocoRenderingCameraInterface,
             HsrRos2CameraConfig.registry_name: KinectCameraInterface,
             StereoCameraConfig.registry_name: RectifiedDepthCameraInterface,
             FoundationStereoCameraConfig.registry_name: RectifiedDepthCameraInterface,

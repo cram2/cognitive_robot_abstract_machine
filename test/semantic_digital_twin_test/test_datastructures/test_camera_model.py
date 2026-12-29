@@ -363,3 +363,36 @@ def test_pinhole_deserializes_recorded_principal_point() -> None:
     assert isinstance(restored.principal_point, Point2Dimensional)
     assert restored.principal_point.reference_frame is None
     assert to_json(restored) == to_json(model)
+
+
+# %% Pinhole projection of a camera model
+
+
+def test_field_of_view_model_projects_as_its_centered_pinhole_model() -> None:
+    """
+    A camera model without a calibration projects as the centered pinhole model of its
+    field of view and resolution.
+    """
+    model = FieldOfViewCameraModel(
+        angular_extent=FieldOfView(horizontal_angle=1.0, vertical_angle=0.8),
+        image_resolution=CameraResolution(width=320, height=240),
+    )
+
+    assert model.to_pinhole() == PinholeCameraModel.from_field_of_view(
+        resolution=model.resolution, field_of_view=model.field_of_view
+    )
+
+
+def test_pinhole_model_is_its_own_pinhole_model() -> None:
+    """
+    A calibration keeps its principal point and lens distortion as its pinhole model.
+    """
+    model = PinholeCameraModel(
+        image_resolution=CameraResolution(width=640, height=480),
+        focal_length_x=500.0,
+        focal_length_y=510.0,
+        principal_point=Point2Dimensional(x=300.0, y=250.0),
+        distortion=PlumbBobCameraDistortion(radial_coefficient_1=-0.2),
+    )
+
+    assert model.to_pinhole() is model

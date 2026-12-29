@@ -8,6 +8,10 @@ from dataclasses import dataclass, field
 
 from typing_extensions import TYPE_CHECKING
 
+from physics_simulators.mujoco_simulator import (
+    HeadlessGraphicsBackend,
+    MujocoEnvironmentVariable,
+)
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.exceptions import ParsingError, UsageError
 
@@ -89,6 +93,54 @@ class ScrewJointUnsupportedByMujocoError(UsageError):
         return (
             "export only connections whose screw axis behaves like a revolute or "
             "prismatic connection."
+        )
+
+
+@dataclass(kw_only=True)
+class SimulatedCameraNameTakenError(UsageError):
+    """
+    Raised when the simulation builds a camera of the world, named as its optical frame,
+    and another body already holds a camera of that name.
+    """
+
+    camera_name: str
+    """
+    The name of the camera the simulation builds.
+    """
+
+    body_name: str
+    """
+    The name of the body that holds a camera of that name.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The simulation builds the camera '{self.camera_name}' on the optical frame "
+            f"of that name, but the body '{self.body_name}' holds a camera of that name."
+        )
+
+    def suggest_correction(self) -> str:
+        return "rename the camera that body carries as a simulator property."
+
+
+@dataclass(kw_only=True)
+class OffscreenRenderingUnavailableError(UsageError):
+    """
+    Raised when camera images are to be rendered where MuJoCo can create no OpenGL
+    context: no headless graphics backend is selected and no display is available.
+    """
+
+    def error_message(self) -> str:
+        return (
+            "MuJoCo can create no OpenGL context to render camera images with: no "
+            "headless graphics backend is selected and no display is available."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            f"set the environment variable "
+            f"{MujocoEnvironmentVariable.GRAPHICS_BACKEND.value} to "
+            f"{HeadlessGraphicsBackend.EGL.value} before MuJoCo is imported."
         )
 
 
