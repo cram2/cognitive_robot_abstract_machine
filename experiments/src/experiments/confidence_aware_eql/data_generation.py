@@ -15,10 +15,8 @@ from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import a, an
 from krrood.parametrization.model_registries import DictRegistry
 from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
-from krrood.parametrization.parameterizer import (
-    RandomVariableGeneration,
-    UnderspecifiedParameters,
-)
+from krrood.parametrization.parameterizer import UnderspecifiedParameters
+from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 from krrood.probabilistic_models.probabilistic_circuit.rx.helper import fully_factorized
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.world_entity import Body

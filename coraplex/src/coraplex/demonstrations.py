@@ -48,7 +48,7 @@ WORLD_FETCH_TIMEOUT_SECONDS = 300
 """
 How long to wait for a controller to serve its world.
 
-Matches giskardpy's own client (``giskardpy/middleware/ros2/giskard_client_executor.py``), which
+Matches giskardpy's own peer (``giskardpy/middleware/ros2/giskard_peer_executor.py``), which
 waits this long for the same race: the world-fetcher server is still parsing the URDF and
 starting up when a shorter budget would expire.
 """

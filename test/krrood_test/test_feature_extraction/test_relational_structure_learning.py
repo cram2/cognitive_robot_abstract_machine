@@ -108,7 +108,7 @@ def test_training_tables_match_the_fitted_tables(
     relational_probabilistic_circuit, scenario
 ):
     tables = relational_probabilistic_circuit.training_tables(instances=list(scenario))
-    template = relational_probabilistic_circuit.exchangeable_distribution_templates[
+    template = relational_probabilistic_circuit.collection_distribution_templates[
         "objects"
     ]
 
@@ -198,7 +198,7 @@ def test_statistics_are_aggregation_nodes(
         .learn(circuit=relational_probabilistic_circuit, instances=list(scenario))
         .selector.graph
     )
-    template = relational_probabilistic_circuit.exchangeable_distribution_templates[
+    template = relational_probabilistic_circuit.collection_distribution_templates[
         "objects"
     ]
 
@@ -287,7 +287,7 @@ def test_a_statistic_of_the_parts_is_reached_through_their_collection(
         instances=_nested_scenario([2, 3]),
     )
     room_extractor = (
-        nested_relational_probabilistic_circuit.exchangeable_distribution_templates[
+        nested_relational_probabilistic_circuit.collection_distribution_templates[
             "rooms"
         ].template_distribution.feature_extractor
     )
@@ -351,9 +351,11 @@ def room_type_dependence(relational_probabilistic_circuit) -> ExampleToPartDepen
     :return: A dependence of the rooms' first attribute on their objects' type.
     """
     return ExampleToPartDependence(
-        example_attribute=relational_probabilistic_circuit.class_probabilistic_circuit.variables[
-            0
-        ].name,
+        example_attribute=next(
+            variable.name
+            for variable in relational_probabilistic_circuit.class_probabilistic_circuit.variables
+            if variable not in relational_probabilistic_circuit.position_variables
+        ),
         part_attribute="type",
         part_collection="objects",
         probability=0.0,

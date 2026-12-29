@@ -30,7 +30,7 @@ from experiments.experiment_definitions import (
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.entity_query_language.factories import a, an
 from krrood.ormatic.data_access_objects.relationship_loading import selectin_loading
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.utils import create_engine, drop_database
 from semantic_digital_twin.adapters.urdf import URDFParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -141,7 +141,7 @@ class ORMaticReliabilityExperimentResult(ExperimentResult):
 
     to_data_access_object_duration: float
     """
-    Seconds for to_dao() to serialise the plan to a DAO.
+    Seconds for to_data_access_object() to serialise the plan to a DAO.
     """
 
     writing_to_database_duration: float
@@ -156,7 +156,7 @@ class ORMaticReliabilityExperimentResult(ExperimentResult):
 
     reconstruction_duration: float
     """
-    Seconds for fetched_plan.from_dao().
+    Seconds for fetched_plan.from_data_access_object().
     """
 
 
@@ -183,7 +183,7 @@ class ORMaticReliabilityAggregateResult(ExperimentResult):
 
     to_data_access_object_duration: MeanAndStandardDeviation
     """
-    Mean and standard deviation of to_dao() serialisation time (seconds).
+    Mean and standard deviation of to_data_access_object() serialisation time (seconds).
     """
 
     writing_to_database_duration: MeanAndStandardDeviation
@@ -198,7 +198,8 @@ class ORMaticReliabilityAggregateResult(ExperimentResult):
 
     reconstruction_duration: MeanAndStandardDeviation
     """
-    Mean and standard deviation of from_dao() reconstruction time (seconds).
+    Mean and standard deviation of from_data_access_object() reconstruction time
+    (seconds).
     """
 
 
@@ -234,8 +235,8 @@ def reliability_experiment(
     plan_execution_duration = time.perf_counter() - t0
 
     t0 = time.perf_counter()
-    dao = to_dao(plan)
-    to_dao_duration = time.perf_counter() - t0
+    dao = to_data_access_object(source_object=plan)
+    to_data_access_object_duration = time.perf_counter() - t0
 
     engine = create_engine("sqlite:///:memory:")
     session = sessionmaker(engine)()
@@ -254,7 +255,7 @@ def reliability_experiment(
         reading_from_database_duration = time.perf_counter() - t0
 
         t0 = time.perf_counter()
-        fetched.from_dao()
+        fetched.from_data_access_object()
         reconstruction_duration = time.perf_counter() - t0
 
     drop_database(session.bind)
@@ -265,7 +266,7 @@ def reliability_experiment(
         plan_size=plan_size,
         world_building_duration=round(world_building_duration, 3),
         plan_execution_duration=round(plan_execution_duration, 3),
-        to_data_access_object_duration=round(to_dao_duration, 3),
+        to_data_access_object_duration=round(to_data_access_object_duration, 3),
         writing_to_database_duration=round(writing_to_database_duration, 3),
         reading_from_database_duration=round(reading_from_database_duration, 3),
         reconstruction_duration=round(reconstruction_duration, 3),
@@ -335,10 +336,10 @@ def plot_reliability(
     """
     phases = [
         ("plan_execution_duration", "Plan Execution"),
-        ("to_data_access_object_duration", "to_dao()"),
+        ("to_data_access_object_duration", "to_data_access_object()"),
         ("writing_to_database_duration", "Write to DB"),
         ("reading_from_database_duration", "Read from DB"),
-        ("reconstruction_duration", "from_dao()"),
+        ("reconstruction_duration", "from_data_access_object()"),
     ]
 
     traces = []

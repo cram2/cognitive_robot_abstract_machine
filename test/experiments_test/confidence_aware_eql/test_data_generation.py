@@ -9,10 +9,8 @@ import pytest
 
 from krrood.entity_query_language.factories import a, an
 from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
-from krrood.parametrization.parameterizer import (
-    RandomVariableGeneration,
-    UnderspecifiedParameters,
-)
+from krrood.parametrization.parameterizer import UnderspecifiedParameters
+from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Cup, Pot
 from semantic_digital_twin.world_description.inertial_properties import Inertial
 from semantic_digital_twin.world_description.world_entity import Body

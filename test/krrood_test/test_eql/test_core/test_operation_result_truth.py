@@ -9,6 +9,7 @@ on how the value is stored.
 
 from dataclasses import dataclass
 
+import pytest
 
 from krrood.entity_query_language.core.base_expressions import (
     OperationResult,
@@ -142,6 +143,38 @@ def test_existential_quantifier_is_false_when_no_value_satisfies_the_condition()
     quantified_value = variable_from([1, 3])
 
     assert truth_values(exists(quantified_value, quantified_value > 5)) == [False]
+
+
+falsy_and_truthy_values = pytest.mark.parametrize(
+    "falsy, truthy", [(0, 1), ("", "text"), (False, True), ((), (1,))], ids=repr
+)
+"""
+A falsy value and a truthy one of the same type.
+"""
+
+
+@falsy_and_truthy_values
+def test_existential_quantifier_is_true_when_only_a_falsy_value_matches(falsy, truthy):
+    quantified_value = variable_from([falsy, truthy])
+
+    assert truth_values(exists(quantified_value, quantified_value == falsy)) == [True]
+
+
+@falsy_and_truthy_values
+def test_some_value_fails_the_condition_exactly_when_not_all_satisfy_it(falsy, truthy):
+    quantified_value = variable_from([falsy, truthy])
+
+    assert truth_values(not_(for_all(quantified_value, quantified_value != falsy))) == [
+        True
+    ]
+
+
+@falsy_and_truthy_values
+def test_existential_quantifier_is_false_when_its_condition_is_falsy(falsy, truthy):
+    quantified_value = variable_from([truthy])
+
+    assert truth_values(exists(quantified_value, variable_from([falsy]))) == [False]
+    assert truth_values(exists(quantified_value, variable_from([truthy]))) == [True]
 
 
 def test_universal_quantifier_is_true_when_every_value_satisfies_the_condition():

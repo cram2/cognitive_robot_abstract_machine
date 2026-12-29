@@ -44,7 +44,7 @@ class ZedCameraConfig(StereoCameraConfig):
     SDK depth aligned to the left image; configure float32 meters.
     """
 
-    tf_from: str = "zed_left_camera_optical_frame"
+    tf_from: str = "zed_left_camera_frame_optical"
     """
     Left optical frame for the default camera name; override when renamed.
     """

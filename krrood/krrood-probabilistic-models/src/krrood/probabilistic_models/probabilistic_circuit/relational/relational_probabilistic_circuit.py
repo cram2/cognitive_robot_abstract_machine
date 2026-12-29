@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pandas as pd
-from typing_extensions import TYPE_CHECKING, Any, Callable, Hashable
+from typing_extensions import Any, Callable, Hashable, Sequence
 
 from krrood.class_diagrams.utils import common_base_class
 from krrood.ormatic.data_access_objects.schema import (
@@ -25,17 +25,16 @@ from krrood.ormatic.data_access_objects.schema import (
     get_dao_schema,
 )
 from krrood.ormatic.data_access_objects.helper import get_data_access_object_class
-from krrood.parametrization.feature_extraction.aggregations import (
-    compute_aggregation_statistics,
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
 )
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
-from krrood.parametrization.feature_extraction.exchangeable_relation import (
-    ExchangeableRelation,
+from krrood.parametrization.feature_extraction.collection_association import (
+    CollectionAssociation,
+    EmptyPosition,
 )
 from krrood.patterns.field_metadata import JSONMetadata
-
-if TYPE_CHECKING:
-    from krrood.entity_query_language.query.match import Match
+from krrood.entity_query_language.query.match import Match
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.learning.learning_method import LearningMethod
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
@@ -66,7 +65,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_
 from krrood.probabilistic_models.probabilistic_circuit.relational.template import (
     RelationalDistributionTemplate,
 )
-from krrood.random_events.variable import Variable
+from krrood.random_events.variable import Symbolic, Variable
 
 
 @dataclass(kw_only=True)
@@ -132,18 +131,48 @@ class RelationalTrainingTables:
     The table of each exchangeable part.
     """
 
+    def without_position_variables(
+        self, *, circuit: RelationalProbabilisticCircuit
+    ) -> RelationalTrainingTables:
+        """
+        :param circuit: The circuit fitted on the tables.
+        :return: The tables without the columns of the class of the part at every
+            position of the relations of the instances and of their parts.
+        """
+        return RelationalTrainingTables(
+            example_rows=self.example_rows.drop(
+                columns=[variable.name for variable in circuit.position_variables]
+            ),
+            part_tables={
+                part: replace(
+                    table,
+                    rows=table.rows.drop(
+                        columns=[
+                            variable.name
+                            for variable in circuit.collection_distribution_templates[
+                                part
+                            ].template_distribution.position_variables
+                        ]
+                    ),
+                )
+                for part, table in self.part_tables.items()
+            },
+        )
+
 
 @dataclass(kw_only=True)
-class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
+class CollectionDistributionTemplate(RelationalDistributionTemplate):
     """
-    The fitted templates of one exchangeable (many-to-many) relation, one per concrete
+    The fitted templates of one collection relation, ordered or not, one per concrete
     class of its parts, with the owner's aggregation statistics of the relation as
-    latent variables.
+    latent variables; the owner's class circuit models the relation's structure at its
+    :attr:`position_variables`.
 
-    The class of a part chooses its template and is never a variable.
+    The class of a part chooses its template and never its position: given the classes
+    of the parts in order, their attributes stay exchangeable.
     """
 
-    relation: ExchangeableRelation
+    relation: CollectionAssociation
     """
     The relation, with the concrete classes of its parts.
     """
@@ -153,11 +182,48 @@ class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
     The fitted template of every concrete class of the parts of the relation.
     """
 
+    maximum_number_of_parts: int
+    """
+    The most parts any training instance held in the relation.
+    """
+
     latent_variables: list[Variable] = field(default_factory=list)
     """
     Variables shared between the parent and child circuits that are used for
     conditioning but are not part of the final grounded distribution.
     """
+
+    @property
+    def position_variables(self) -> list[Symbolic]:
+        """
+        The variable of every position of the relation the class circuit models, one
+        more than :attr:`maximum_number_of_parts`, so the last one is always empty.
+        """
+        return self.relation.position_variables(
+            maximum_number_of_parts=self.maximum_number_of_parts
+        )
+
+    def has_position_for_every_part(self, *, part_classes: Sequence[type]) -> bool:
+        """
+        :param part_classes: The concrete class of every part of a relation.
+        :return: Whether the :attr:`position_variables` can hold them: no more parts
+            than in training, each of a class seen there.
+        """
+        return len(part_classes) <= self.maximum_number_of_parts and set(
+            part_classes
+        ) <= set(self.relation.part_classes)
+
+    def position_values(
+        self, *, part_classes: Sequence[type]
+    ) -> dict[Symbolic, type | EmptyPosition]:
+        """
+        :param part_classes: The concrete class of every part of a relation, in order,
+            for which :meth:`has_position_for_every_part` holds.
+        :return: The value of each of the :attr:`position_variables`.
+        """
+        return self.relation.position_values(
+            part_classes=part_classes, position_variables=self.position_variables
+        )
 
     @property
     def template_distribution(self) -> RelationalProbabilisticCircuit:
@@ -195,23 +261,32 @@ class ExchangeableDistributionTemplate(RelationalDistributionTemplate):
             ],
         )
 
-    def aggregation_statistic_values(self, *, instance: Any) -> dict[Variable, Any]:
+    def aggregation_statistic_values(self, *, query: Match) -> dict[Variable, Any]:
         """
-        :param instance: An object holding the relation, such as one constructed from a
-            query.
-        :return: The values of the aggregation statistics of the relation in the object,
+        :param query: A query of the owner class that states every part of the relation.
+        :return: The values of the aggregation statistics of the relation in the query,
             declared and counted, keyed by their latent variable.
         """
-        statistics = compute_aggregation_statistics(
-            instance, self.relation.wrapped_field.name, self.latent_variables
-        )
+        statistics = {}
+        field_name = self.relation.wrapped_field.name
+        definition = FeatureDefinition.nearest_bound_class(domain_class=query._type_)
+        if definition is not None and definition.aggregation_features_of_field(
+            field_name=field_name
+        ):
+            statistics = definition.from_instance(
+                instance=query.construct_instance()
+            ).latent_variable_values(
+                field_name=field_name, latent_variables=self.latent_variables
+            )
         latent_variable_by_name = {
             variable.name: variable for variable in self.latent_variables
         }
         statistics.update(
             {
                 latent_variable_by_name[name]: count
-                for name, count in self.relation.counts_in(instance=instance).items()
+                for name, count in self.relation.counts_of_part_classes(
+                    part_classes=self.relation.part_classes_stated_in(query=query)
+                ).items()
             }
         )
         return statistics
@@ -297,12 +372,12 @@ class RelationalProbabilisticCircuit:
     exchangeable templates have the same type.
     """
 
-    exchangeable_distribution_templates: dict[str, ExchangeableDistributionTemplate] = (
+    collection_distribution_templates: dict[str, CollectionDistributionTemplate] = (
         field(default_factory=dict)
     )
     """
     Mapping from each exchangeable-part field name to its fitted
-    ``ExchangeableDistributionTemplate``.
+    ``CollectionDistributionTemplate``.
     """
 
     monte_carlo_sample_count: int = 10
@@ -344,14 +419,26 @@ class RelationalProbabilisticCircuit:
     """
 
     @property
-    def exchangeable_relations(self) -> list[ExchangeableRelation]:
+    def position_variables(self) -> list[Symbolic]:
+        """
+        The variables of the class circuit of the class of the part at every position of
+        every relation, which make up the structure of an instance.
+        """
+        return [
+            variable
+            for template in self.collection_distribution_templates.values()
+            for variable in template.position_variables
+        ]
+
+    @property
+    def collection_associations(self) -> list[CollectionAssociation]:
         """
         The relations of the class that the circuit models a template of, whose counts
         are variables of the class circuit.
         """
         return [
             template.relation
-            for template in self.exchangeable_distribution_templates.values()
+            for template in self.collection_distribution_templates.values()
         ]
 
     @staticmethod
@@ -360,7 +447,7 @@ class RelationalProbabilisticCircuit:
         feature_extractor: FeatureExtractor,
         instances: list[Any],
         dataframe_from_parent: pd.DataFrame | None,
-        relations: list[ExchangeableRelation],
+        relations: list[CollectionAssociation],
     ) -> pd.DataFrame:
         """
         Build the preprocessed dataframe used to fit the class-level JPT.
@@ -370,39 +457,48 @@ class RelationalProbabilisticCircuit:
         :param instances: Training instances to extract features from.
         :param dataframe_from_parent: Pre-built dataframe from a parent fit call, or
             ``None``.
-        :param relations: The exchangeable relations of the instances, whose counts are
-            each a column of their own.
+        :param relations: The collection relations of the instances, whose counts of
+            part classes and of successions of them, and the class of the part at every
+            position, are each a column of their own.
         :return: A preprocessed, column-sorted dataframe ready for JPT training.
         """
         if dataframe_from_parent is not None:
             return dataframe_from_parent
         dataframe = feature_extractor.create_dataframe(instances=instances)
-        dataframe = feature_extractor.preprocess_dataframe(df=dataframe)
+        dataframe = feature_extractor.preprocess_dataframe(dataframe=dataframe)
         for relation in relations:
-            counts = pd.DataFrame(
-                [relation.counts_in(instance=instance) for instance in instances],
+            position_variables = relation.position_variables_in(instances=instances)
+            structure = pd.DataFrame(
+                [
+                    relation.structure_columns_in(
+                        instance=instance, position_variables=position_variables
+                    )
+                    for instance in instances
+                ],
                 index=dataframe.index,
-                columns=relation.count_names,
+                columns=relation.structure_column_names(
+                    position_variables=position_variables
+                ),
             )
-            dataframe = pd.concat([dataframe, counts], axis=1)
+            dataframe = pd.concat([dataframe, structure], axis=1)
         return dataframe.sort_index(axis=1)
 
     def _build_child_joint_dataframe(
         self,
         *,
         instances: list[Any],
-        relation: ExchangeableRelation,
+        relation: CollectionAssociation,
         part_class: type,
         aggregation_indices: list[int],
         aggregation_names: list[str],
         child_feature_extractor: FeatureExtractor,
-        child_relations: list[ExchangeableRelation],
+        child_relations: list[CollectionAssociation],
     ) -> pd.DataFrame:
         """
         One row per child object of ``part_class``: the parent's aggregation values,
-        then the child's features and the counts of its own parts. Attributes are named
-        by their access path, the child's statistics by the ``_name_`` the template
-        nested below uses.
+        then the child's features and the counts of its own parts and of their
+        successions. Attributes are named by their access path, the child's statistics
+        by the ``_name_`` the template nested below uses.
 
         :param instances: Training instances from which rows are generated.
         :param relation: The relation holding the child objects.
@@ -412,10 +508,23 @@ class RelationalProbabilisticCircuit:
         :param aggregation_names: Column names for the aggregation portion of each row.
         :param child_feature_extractor: Feature extractor built from the child
             instances.
-        :param child_relations: The exchangeable relations of the child instances, whose
-            counts are columns of their own.
+        :param child_relations: The collection relations of the child instances, whose
+            counts of part classes and of successions of them, and the class of the part
+            at every position, are columns of their own.
         :return: A dataframe with one row per child object across all instances.
         """
+        child_position_variables = {
+            child_relation.wrapped_field.name: child_relation.position_variables_in(
+                instances=[
+                    child
+                    for instance in instances
+                    for child in relation.parts_of_class_in(
+                        instance=instance, part_class=part_class
+                    )
+                ]
+            )
+            for child_relation in child_relations
+        }
         rows = []
         for instance in instances:
             feature_vector = self.feature_extractor.apply_mapping(instance=instance)
@@ -425,12 +534,17 @@ class RelationalProbabilisticCircuit:
                 instance=instance, part_class=part_class
             ):
                 child_features = child_feature_extractor.apply_mapping(instance=child)
-                child_counts = [
-                    count
+                child_structure = [
+                    value
                     for child_relation in child_relations
-                    for count in child_relation.counts_in(instance=child).values()
+                    for value in child_relation.structure_columns_in(
+                        instance=child,
+                        position_variables=child_position_variables[
+                            child_relation.wrapped_field.name
+                        ],
+                    ).values()
                 ]
-                rows.append(aggregation_row + child_features + child_counts)
+                rows.append(aggregation_row + child_features + child_structure)
         child_aggregation_features = child_feature_extractor.aggregation_features
         child_column_names = [
             (
@@ -442,14 +556,24 @@ class RelationalProbabilisticCircuit:
         ] + [
             name
             for child_relation in child_relations
-            for name in child_relation.count_names
+            for name in child_relation.structure_column_names(
+                position_variables=child_position_variables[
+                    child_relation.wrapped_field.name
+                ]
+            )
         ]
-        return pd.DataFrame(columns=aggregation_names + child_column_names, data=rows)
+        dataframe = pd.DataFrame(
+            columns=aggregation_names + child_column_names, data=rows
+        )
+        child_feature_extractor.hold_enumeration_members(
+            dataframe=dataframe, column_names=child_column_names
+        )
+        return dataframe
 
     def _part_training_table(
         self,
         *,
-        relation: ExchangeableRelation,
+        relation: CollectionAssociation,
         part_class: type,
         instances: list[Any],
     ) -> PartTrainingTable:
@@ -481,6 +605,10 @@ class RelationalProbabilisticCircuit:
             for instance in instances
         ]
         part_instances = list(itertools.chain.from_iterable(parts_of_instances))
+        child_relations = CollectionAssociation.relations_holding_parts(
+            owner_class=part_class,
+            instances=part_instances,
+        )
         rows = self._build_child_joint_dataframe(
             instances=instances,
             relation=relation,
@@ -488,11 +616,12 @@ class RelationalProbabilisticCircuit:
             aggregation_indices=aggregation_indices,
             aggregation_names=aggregation_names,
             child_feature_extractor=FeatureExtractor.from_instances(
-                instances=part_instances
+                instances=part_instances,
+                relation_field_names=CollectionAssociation.names_of_one_part_relations(
+                    relations=child_relations
+                ),
             ),
-            child_relations=ExchangeableRelation.relations_holding_parts(
-                owner_class=part_class, instances=part_instances
-            ),
+            child_relations=child_relations,
         )
         return PartTrainingTable(
             part_instances=part_instances,
@@ -521,7 +650,7 @@ class RelationalProbabilisticCircuit:
                 feature_extractor=self.feature_extractor,
                 instances=instances,
                 dataframe_from_parent=None,
-                relations=self.exchangeable_relations,
+                relations=self.collection_associations,
             ),
             part_tables={
                 exchangeable_part: self._part_training_table(
@@ -529,18 +658,18 @@ class RelationalProbabilisticCircuit:
                     part_class=template.template_distribution.class_,
                     instances=instances,
                 )
-                for exchangeable_part, template in self.exchangeable_distribution_templates.items()
+                for exchangeable_part, template in self.collection_distribution_templates.items()
             },
         )
 
     def _fit_exchangeable_part(
         self,
         *,
-        relation: ExchangeableRelation,
+        relation: CollectionAssociation,
         instances: list[Any],
-    ) -> ExchangeableDistributionTemplate:
+    ) -> CollectionDistributionTemplate:
         """
-        Fit an :class:`ExchangeableDistributionTemplate` for one exchangeable part: one
+        Fit a :class:`CollectionDistributionTemplate` for one exchangeable part: one
         :class:`RelationalProbabilisticCircuit` per concrete class of its parts, on
         their attributes and the parent's aggregation statistics, which are the latent
         variables all of them share.
@@ -548,7 +677,7 @@ class RelationalProbabilisticCircuit:
         :param relation: The relation whose parts are used to fit the template.
         :param instances: Training instances whose children are used to fit the
             template.
-        :return: A fitted ``ExchangeableDistributionTemplate`` for the given part.
+        :return: A fitted ``CollectionDistributionTemplate`` for the given part.
         """
         relation_name = relation.wrapped_field.name
         part_tables = [
@@ -590,10 +719,13 @@ class RelationalProbabilisticCircuit:
                     part_circuit_type=part_circuit_type,
                 )
             part_class_templates.append(part_class_template)
-        return ExchangeableDistributionTemplate(
+        return CollectionDistributionTemplate(
             relation=relation,
             part_class_templates=part_class_templates,
             latent_variables=latent_variables,
+            maximum_number_of_parts=relation.maximum_number_of_parts(
+                instances=instances
+            ),
         )
 
     @staticmethod
@@ -623,14 +755,12 @@ class RelationalProbabilisticCircuit:
         instances: list[Any],
         class_: type | None = None,
         dataframe_from_parent: pd.DataFrame | None = None,
-    ):
+    ) -> RelationalProbabilisticCircuit:
         """
-        Fit the relational probabilistic circuit from a list of domain objects.
-
-        Builds a ``FeatureExtractor``, fits the class-level circuit on the class-level
-        features with :attr:`learning_method`, and then recursively fits one
-        ``ExchangeableDistributionTemplate`` per exchangeable part discovered in the
-        schema.
+        Fit the relational probabilistic circuit from a list of domain objects: the
+        class circuit with :attr:`learning_method`, and one
+        :class:`CollectionDistributionTemplate` per relation of the class
+        (:meth:`CollectionAssociation.relations_holding_parts`).
 
         :param instances: Training instances.
         :param class_: The class the circuit models, or ``None`` for the lowest common
@@ -644,9 +774,15 @@ class RelationalProbabilisticCircuit:
         :raises InstanceNotOfClassError: If an instance is not of ``class_``.
         """
         self.class_ = self._class_of(instances=instances, class_=class_)
-        self.feature_extractor = FeatureExtractor.from_instances(instances=instances)
-        relations = ExchangeableRelation.relations_holding_parts(
-            owner_class=self.class_, instances=instances
+        relations = CollectionAssociation.relations_holding_parts(
+            owner_class=self.class_,
+            instances=instances,
+        )
+        self.feature_extractor = FeatureExtractor.from_instances(
+            instances=instances,
+            relation_field_names=CollectionAssociation.names_of_one_part_relations(
+                relations=relations
+            ),
         )
         class_dataframe = self._build_class_dataframe(
             feature_extractor=self.feature_extractor,
@@ -654,7 +790,19 @@ class RelationalProbabilisticCircuit:
             dataframe_from_parent=dataframe_from_parent,
             relations=relations,
         )
-        variables = infer_variables_from_dataframe(class_dataframe)
+        position_variables = {
+            variable.name: variable
+            for relation in relations
+            for variable in relation.position_variables_in(instances=instances)
+        }
+        variables = [
+            (
+                replace(inferred, variable=position_variables[inferred.variable.name])
+                if inferred.variable.name in position_variables
+                else inferred
+            )
+            for inferred in infer_variables_from_dataframe(class_dataframe)
+        ]
         self.class_probabilistic_circuit = self.learning_method.fit(
             data=class_dataframe, variables=variables
         )
@@ -669,7 +817,7 @@ class RelationalProbabilisticCircuit:
                 class_=self.class_, parts=sorted(unknown_parts)
             )
         for relation in relations:
-            self.exchangeable_distribution_templates[relation.wrapped_field.name] = (
+            self.collection_distribution_templates[relation.wrapped_field.name] = (
                 self._fit_exchangeable_part(relation=relation, instances=instances)
             )
         return self
@@ -678,23 +826,20 @@ class RelationalProbabilisticCircuit:
         """
         :param query: A query this circuit is grounded for.
         :return: What the structure of the grounding depends on: the aggregation
-            statistics and query parts of every exchangeable relation. Queries of the
+            statistics and query parts of every collection relation. Queries of the
             same shape are grounded into circuits that differ only in the names of their
             variables and, for sampled statistics, in the samples.
         """
-        instance = query.construct_instance()
         return tuple(
             (
                 exchangeable_part_name,
-                frozenset(
-                    template.aggregation_statistic_values(instance=instance).items()
-                ),
+                frozenset(template.aggregation_statistic_values(query=query).items()),
                 tuple(
                     template.query_shape_of_part(part=part)
-                    for part in query._kwargs_[exchangeable_part_name]
+                    for part in template.relation.stated_parts_in(query=query)
                 ),
             )
-            for exchangeable_part_name, template in self.exchangeable_distribution_templates.items()
+            for exchangeable_part_name, template in self.collection_distribution_templates.items()
         )
 
     def ground(
@@ -709,7 +854,7 @@ class RelationalProbabilisticCircuit:
 
         :param query: An underspecified, resolved query instance whose structure
             determines which parts are grounded and how many child objects each
-            exchangeable relation contains.
+            collection relation contains.
         :param grounding_mode: How to treat aggregation latents the query leaves
             undetermined. See :class:`GroundingMode`.
         :return: A circuit over all variables implied by the query.

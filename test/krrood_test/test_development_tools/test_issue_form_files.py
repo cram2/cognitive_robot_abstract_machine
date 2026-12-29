@@ -7,9 +7,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-
-from krrood.development_tools.agents.rule_module import RuleModule
 from krrood.development_tools.command_line import CommandLine, ExitStatus, Option
+from krrood.development_tools.declaration_module import DeclarationModule
 from krrood.development_tools.issue_forms import bug_report
 from krrood.development_tools.issue_forms.issue_form import IssueForm
 from krrood.development_tools.issue_forms.issue_form_files import (
@@ -59,7 +58,7 @@ def test_a_module_lists_the_issue_forms_it_defines_in_definition_order() -> None
     Every subclass of the base the module defines is found, in the order it defines
     them.
     """
-    assert RuleModule(module=project_issue_forms_module).defined_subclasses(
+    assert DeclarationModule(module=project_issue_forms_module).defined_subclasses(
         base=IssueForm
     ) == [CrashReportIssueForm, AnnouncementIssueForm]
 
@@ -69,7 +68,9 @@ def test_a_module_lists_no_issue_form_it_only_imports() -> None:
     An issue form imported into a module is listed only by the module defining it.
     """
     assert (
-        RuleModule(module=sys.modules[__name__]).defined_subclasses(base=IssueForm)
+        DeclarationModule(module=sys.modules[__name__]).defined_subclasses(
+            base=IssueForm
+        )
         == []
     )
 
@@ -117,7 +118,7 @@ def test_a_repository_without_an_issue_forms_module_has_the_shipped_forms(
     """
     files = RepositoryIssueForms(repository_root=repository_root).files
 
-    assert [file.form for file in files] == RuleModule(
+    assert [file.form for file in files] == DeclarationModule(
         module=bug_report
     ).defined_subclasses(base=IssueForm)
 
@@ -130,7 +131,7 @@ def test_a_repository_has_a_file_for_every_shipped_and_declared_form_alphabetica
     """
     files = RepositoryIssueForms(repository_root=project_issue_forms_repository).files
     forms = [
-        *RuleModule(module=bug_report).defined_subclasses(base=IssueForm),
+        *DeclarationModule(module=bug_report).defined_subclasses(base=IssueForm),
         AnnouncementIssueForm,
         CrashReportIssueForm,
     ]

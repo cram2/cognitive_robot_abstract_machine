@@ -14,7 +14,10 @@ if TYPE_CHECKING:
         KnownEdge,
     )
     from krrood.probabilistic_models.causal_structure.graph import GraphEdge, GraphNode
-    from krrood.probabilistic_models.causal_structure.learning import KnowledgeKind
+    from krrood.probabilistic_models.causal_structure.learning import (
+        GraphScore,
+        KnowledgeKind,
+    )
     from krrood.probabilistic_models.causal_structure.identification import (
         AdjustmentSet,
         InvalidAdjustmentReason,
@@ -227,6 +230,36 @@ class TooFewVariablesToScore(ProbabilisticModelException):
 
     def suggest_correction(self) -> str:
         return "Learn the graph of this table with the Peter-Clark algorithm instead."
+
+
+@dataclass(kw_only=True)
+class UnsupportedScore(ProbabilisticModelException):
+    """
+    Raised when a search that causal-learn runs itself is given a score it does not
+    compute.
+    """
+
+    score: GraphScore
+    """
+    The score given.
+    """
+
+    accepted: frozenset[GraphScore]
+    """
+    The scores the search computes.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"This search, which causal-learn runs itself, cannot compute {self.score}."
+        )
+
+    def suggest_correction(self) -> str:
+        names = ", ".join(sorted(score.name for score in self.accepted))
+        return (
+            f"Give it one of the scores it computes: {names}; or learn by this score "
+            "with greedy equivalence search, which takes any score."
+        )
 
 
 @dataclass(kw_only=True)

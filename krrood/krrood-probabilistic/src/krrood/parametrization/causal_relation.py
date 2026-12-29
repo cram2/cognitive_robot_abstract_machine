@@ -31,8 +31,8 @@ from krrood.entity_query_language.core.mapped_variable import (
     Call,
     MappedVariable,
 )
-from krrood.parametrization.feature_extraction.exchangeable_relation import (
-    ExchangeableRelation,
+from krrood.parametrization.feature_extraction.collection_association import (
+    CollectionAssociation,
 )
 
 # %% what a causal relation connects
@@ -223,15 +223,22 @@ class StatisticEndpoint(AggregationStatisticEndpoint):
 
 
 @dataclass(kw_only=True, frozen=True)
-class PartClassCountEndpoint(AggregationStatisticEndpoint):
+class RelationCountEndpoint(AggregationStatisticEndpoint, ABC):
     """
-    The number of parts of one concrete class in one exchangeable relation, which the
-    circuit models without the class declaring it.
+    A count over one collection relation, which the circuit models without the class
+    declaring it.
     """
 
-    relation: ExchangeableRelation
+    relation: CollectionAssociation
     """
     The relation holding the parts.
+    """
+
+
+@dataclass(kw_only=True, frozen=True)
+class PartClassCountEndpoint(RelationCountEndpoint):
+    """
+    The number of parts of one concrete class in one collection relation.
     """
 
     part_class: type
@@ -242,6 +249,31 @@ class PartClassCountEndpoint(AggregationStatisticEndpoint):
     @property
     def statistic_name(self) -> str:
         return self.relation.count_name(part_class=self.part_class)
+
+
+@dataclass(kw_only=True, frozen=True)
+class SuccessionCountEndpoint(RelationCountEndpoint):
+    """
+    How often a part of one concrete class directly follows a part of another in an
+    ordered collection relation.
+    """
+
+    predecessor_class: type
+    """
+    The concrete class of the earlier part.
+    """
+
+    successor_class: type
+    """
+    The concrete class of the part directly after it.
+    """
+
+    @property
+    def statistic_name(self) -> str:
+        return self.relation.succession_count_name(
+            predecessor_class=self.predecessor_class,
+            successor_class=self.successor_class,
+        )
 
 
 @dataclass(kw_only=True, frozen=True)

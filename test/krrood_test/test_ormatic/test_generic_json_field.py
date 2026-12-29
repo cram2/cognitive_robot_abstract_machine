@@ -5,7 +5,7 @@ the ORM keeps that type as a value: the value's own JSON names which subclass it
 
 from sqlalchemy import select
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from ..dataset.example_classes import GenericJSONWrapper, TextJSONSerializableClass
 
 
@@ -28,9 +28,15 @@ def test_a_value_stored_as_json_under_an_unparameterized_generic_field_round_tri
     from ..dataset.ormatic_interface import GenericJSONWrapperDAO
 
     value = TextJSONSerializableClass(label="colours")
-    session.add(to_dao(GenericJSONWrapper(json_serializable_object=value)))
+    session.add(
+        to_data_access_object(
+            source_object=GenericJSONWrapper(json_serializable_object=value)
+        )
+    )
     session.commit()
 
-    restored = session.scalars(select(GenericJSONWrapperDAO)).one().from_dao()
+    restored = (
+        session.scalars(select(GenericJSONWrapperDAO)).one().from_data_access_object()
+    )
 
     assert restored.json_serializable_object == value

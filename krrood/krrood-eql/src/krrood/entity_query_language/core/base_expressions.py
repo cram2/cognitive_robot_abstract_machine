@@ -51,6 +51,7 @@ from krrood.patterns.role import Role
 from krrood.symbol_graph.symbol_graph import SymbolGraph
 
 if TYPE_CHECKING:
+    from krrood.entity_query_language.query.match import Match
     from krrood.entity_query_language.rules.conclusion import Conclusion, ConclusionType
     from krrood.entity_query_language.core.mapped_variable import MappedVariable
     from krrood.entity_query_language.core.variable import Variable
@@ -1193,6 +1194,15 @@ class SymbolicExpression(
         from krrood.entity_query_language.operators.core_logical_operators import Not
 
         return Not(_child_=self)
+
+    def _values_stated_by_pattern_(self, *, pattern: Match) -> list[Any]:
+        """
+        :param pattern: A pattern whose matched instance this expression reaches a part
+            of.
+        :return: The values the pattern states for that part, a collection as one
+            value; none for an expression that reaches no part by itself.
+        """
+        return []
 
     def __enter__(self) -> Self:
         """

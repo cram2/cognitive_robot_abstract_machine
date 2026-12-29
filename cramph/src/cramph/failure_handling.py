@@ -54,14 +54,11 @@ class FailureHandlingNode(SucceedsOnObservingTrue, StatechartNode):
     on it, in a block that may rewrite compiled nodes, see
     :meth:`~cramph.statechart.Statechart.modify`.
 
-    It succeeds on the tick after it started, which says the strategy ran and not that it
-    recovered, and is ready again once :attr:`observed_node` was reset.
+    It succeeds on the tick after it started, which says the strategy ran and not that
+    it recovered, and is ready again once :attr:`observed_node` was reset.
 
-    Its conditions may only read a sibling, and control structure nodes react to a failed
-    child on their own, so inside a plan use :class:`HandledOnFailure` instead.
-
-    .. warning:: A strategy that changes the structure of the plan, for example by
-        inserting nodes, only works in a locally ticked statechart.
+    Its conditions may only read a sibling, and control structure nodes react to a
+    failed child on their own, so inside a plan use :class:`HandledOnFailure` instead.
     """
 
     observed_node: StatechartNode
@@ -99,9 +96,6 @@ class HandledOnFailure(CompositeNodeEndingItsChildren):
     failed after the strategy ran.
 
     A node that cannot fail on its own is rejected, since it would never be handled.
-
-    .. warning:: A strategy that changes the structure of the plan, for example by
-        inserting nodes, only works in a locally ticked statechart.
     """
 
     handled_node: StatechartNode

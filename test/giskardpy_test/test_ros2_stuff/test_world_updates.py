@@ -1,6 +1,6 @@
 """
-Tests of which world updates Giskard and its clients apply, when, and how they tell what
-the other side caught up with.
+Tests of which world updates Giskard applies, when, and how it tells what it caught up
+with.
 """
 
 from __future__ import annotations
@@ -8,33 +8,25 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass, field
-from datetime import timedelta
-from typing_extensions import Any
 
 import pytest
 
 from cramph.executor import NoPacing
 from semantic_digital_twin.adapters.ros import background_node
 from giskardpy.middleware.ros2.command_publishing import CommandPublisher
-from giskardpy.middleware.ros2.client_presence import ClientWatchdog, HeartbeatPresence
 from giskardpy.middleware.ros2.control_loop import ControlLoop
 from giskardpy.middleware.ros2.exceptions import (
-    GiskardWorldUpdateNotReceivedError,
     WorldModelModifiedDuringMotionError,
 )
-from giskardpy.middleware.ros2.feedback_publisher import ActionFeedbackPublisher
 from giskardpy.middleware.ros2.cycle_counter import CycleCounter
 from semantic_digital_twin.input_synchronization import WorldStateInputs
 from giskardpy.middleware.ros2.world_updates import (
-    ClientWorldUpdates,
     IncomingWorldUpdates,
-    OutgoingWorldUpdates,
 )
 from giskardpy.motion_statechart.graph_node import EndMotion
 from cramph.monitors import CountSimulationTimeSeconds
 from cramph.statechart import Statechart
 from giskardpy.qp.qp_controller_config import QPControllerConfig
-from krrood.adapters.json_serializer import to_json
 from krrood_synchronization.messages import MessageOrigin, Sender, StreamPosition
 from semantic_digital_twin.adapters.ros.world_synchronizer import WorldSynchronizer
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
@@ -52,10 +44,7 @@ from giskardpy.motion_control import MotionControl
 from cramph.context import StatechartContext
 from cramph.executor import StatechartExecutor
 
-from .test_motion_server import (
-    giskard_node_states_publisher,
-    giskard_statechart_synchronizer,
-)
+from ...cramph_test.dataset.statechart_run_mimics import NeverInterrupted
 
 # %% mimics of the synchronizers
 
@@ -102,7 +91,7 @@ class BufferingSynchronizerMimic:
         self.applied_message_batches += 1
         self.buffered_model_modification = False
 
-    def has_applied(self, *, position: StreamPosition) -> bool:
+    def has_caught_up_with(self, *, position: StreamPosition) -> bool:
         """
         Remember the position it was asked about.
 
@@ -110,46 +99,6 @@ class BufferingSynchronizerMimic:
         """
         self.asked_about_positions.append(position)
         return self.caught_up
-
-
-@dataclass(kw_only=True)
-class PublishingSynchronizerMimic:
-    """
-    Stands in for the synchronizer of a client: it publishes the changes of that world
-    and reports how far it caught up with another publisher.
-    """
-
-    published_sequence_number: int = 0
-    """
-    Position of the change this world published last.
-    """
-
-    origin: MessageOrigin = field(
-        default_factory=lambda: MessageOrigin(
-            sender=Sender(node_name="client", process_id=0)
-        )
-    )
-    """
-    The publisher the positions of this world belong to.
-    """
-
-    applied_sequence_number: int = 0
-    """
-    The position this world caught up with, for every publisher it is asked about.
-    """
-
-    @property
-    def latest_published_position(self) -> StreamPosition:
-        return StreamPosition(
-            origin=self.origin, sequence_number=self.published_sequence_number
-        )
-
-    def has_applied(self, *, position: StreamPosition) -> bool:
-        """
-        :return: Whether ``position`` is not after the position this world caught up with,
-            whatever its publisher.
-        """
-        return self.applied_sequence_number >= position.sequence_number
 
 
 @dataclass(kw_only=True)
@@ -255,18 +204,18 @@ class TestCatchingUp:
             sequence_number=7,
         )
 
-        assert world_updates.has_applied(position=position)
+        assert world_updates.has_caught_up_with(position=position)
         assert world_synchronizer.asked_about_positions == [position]
 
     def test_a_position_that_was_not_reached_is_reported_as_such(self):
         """
-        A change the synchronizer did not apply yet is not reported as applied.
+        A change the synchronizer did not apply yet is not reported as caught up with.
         """
         world_updates = IncomingWorldUpdates(
             world_synchronizer=BufferingSynchronizerMimic(caught_up=False)
         )
 
-        assert not world_updates.has_applied(
+        assert not world_updates.has_caught_up_with(
             position=StreamPosition(
                 origin=MessageOrigin(
                     sender=Sender(node_name="publisher", process_id=1)
@@ -276,119 +225,25 @@ class TestCatchingUp:
         )
 
 
-# %% the world of a client around a goal
-
-
-class TestClientWorldUpdates:
-    """
-    A goal is built against a world the client may just have changed, and running it
-    changes that world again, so both sides are told what to catch up with.
-    """
-
-    def test_a_world_that_published_nothing_requires_nothing(self):
-        world_updates = ClientWorldUpdates(
-            world_synchronizer=PublishingSynchronizerMimic()
-        )
-
-        assert world_updates.required_position() is None
-
-    def test_a_goal_requires_the_last_change_of_this_world(self):
-        synchronizer = PublishingSynchronizerMimic(published_sequence_number=4)
-        world_updates = ClientWorldUpdates(world_synchronizer=synchronizer)
-
-        assert world_updates.required_position() == StreamPosition(
-            origin=synchronizer.origin, sequence_number=4
-        )
-
-    def test_a_result_without_changes_is_not_waited_for(self):
-        world_updates = ClientWorldUpdates(
-            world_synchronizer=PublishingSynchronizerMimic(), timeout=timedelta(0)
-        )
-
-        world_updates.wait_for_the_changes_of_a_goal(result={})
-
-    def test_the_changes_of_a_goal_are_waited_for(self):
-        """
-        Waiting for the changes of a goal ends once the position its result reports was
-        applied.
-        """
-        synchronizer = PublishingSynchronizerMimic(applied_sequence_number=9)
-        world_updates = ClientWorldUpdates(
-            world_synchronizer=synchronizer,
-            timeout=timedelta(0),
-            poll_interval=timedelta(0),
-        )
-
-        world_updates.wait_for_the_changes_of_a_goal(
-            result={
-                "published_position": to_json(
-                    StreamPosition(
-                        origin=MessageOrigin(
-                            sender=Sender(node_name="giskard", process_id=1)
-                        ),
-                        sequence_number=9,
-                    )
-                )
-            }
-        )
-
-    def test_changes_that_never_arrive_are_reported(self):
-        """
-        A reported change that is not applied within the timeout is raised, naming the
-        position that was awaited.
-        """
-        world_updates = ClientWorldUpdates(
-            world_synchronizer=PublishingSynchronizerMimic(applied_sequence_number=8),
-            timeout=timedelta(seconds=0.05),
-            poll_interval=timedelta(seconds=0.01),
-        )
-
-        with pytest.raises(GiskardWorldUpdateNotReceivedError) as raised:
-            world_updates.wait_for_the_changes_of_a_goal(
-                result={
-                    "published_position": to_json(
-                        StreamPosition(
-                            origin=MessageOrigin(
-                                sender=Sender(node_name="giskard", process_id=1)
-                            ),
-                            sequence_number=9,
-                        )
-                    )
-                }
-            )
-
-        assert raised.value.awaited_sequence_number == 9
-
-
 # %% against a real synchronizer
 
 
-@dataclass(kw_only=True)
-class GoalQueueStub:
+def test_a_change_giskard_published_itself_counts_as_caught_up_with(
+    init_background_node,
+) -> None:
     """
-    Stands in for the action server of a control loop that is never canceled.
+    A peer's world contains the changes it applied of Giskard's world, so an offer can
+    require one of them; Giskard's world contains it already.
     """
+    world = World(name="publishing")
+    synchronizer = WorldSynchronizer(node=background_node.get_node(), _world=world)
+    add_moving_connection(world)
+    world_updates = IncomingWorldUpdates(world_synchronizer=synchronizer)
 
-    action_name: str = "world_updates"
-    """
-    Name reported in cancel exceptions.
-    """
-
-    goal_id: int = 0
-    """
-    Id of the running goal.
-    """
-
-    feedback_messages: list[Any] = field(default_factory=list)
-    """
-    Every feedback message that was published.
-    """
-
-    def is_cancel_requested(self) -> bool:
-        return False
-
-    def send_feedback(self, *, message: Any) -> None:
-        self.feedback_messages.append(message)
+    assert world_updates.has_caught_up_with(
+        position=synchronizer.latest_published_position
+    )
+    synchronizer.close()
 
 
 @dataclass(kw_only=True)
@@ -460,7 +315,7 @@ def add_moving_connection(world: World) -> None:
 @pytest.fixture()
 def control_loop(init_background_node) -> ControlLoopFixture:
     """
-    :return: A control loop running a motion goal in a world that follows a remote
+    :return: A control loop running a motion in a world that follows a remote
         world and defers the updates it receives from it.
     """
     controlled_world = World(name="controlled")
@@ -505,24 +360,10 @@ def control_loop(init_background_node) -> ControlLoopFixture:
             context=executor.context,
         )
     )
-    action_server = GoalQueueStub()
     world_updates = IncomingWorldUpdates(world_synchronizer=controlled_synchronizer)
     fixture = ControlLoopFixture(
         control_loop=ControlLoop(
             executor=executor,
-            action_server=action_server,
-            client_watchdog=ClientWatchdog(
-                presence=HeartbeatPresence(node=background_node.get_node())
-            ),
-            feedback_publisher=ActionFeedbackPublisher(
-                executor=executor,
-                action_server=action_server,
-                outgoing_world_updates=OutgoingWorldUpdates(
-                    world_synchronizer=controlled_synchronizer
-                ),
-                node_states_publisher=giskard_node_states_publisher(),
-                statechart_synchronizer=giskard_statechart_synchronizer(),
-            ),
             inputs=WorldStateInputs(world=controlled_world),
             cycle_counter=CycleCounter(),
             world_updates=world_updates,
@@ -557,7 +398,7 @@ class TestRealWorldUpdatesDuringAMotion:
         control_loop.remote_world.notify_state_change()
         assert control_loop.wait_until_buffered(count=1)
 
-        control_loop.control_loop.run_cycle()
+        control_loop.control_loop.run_cycle(interruption=NeverInterrupted())
 
         assert control_loop.moving_connection.position == pytest.approx(
             0.42, abs=1e-9
@@ -572,7 +413,7 @@ class TestRealWorldUpdatesDuringAMotion:
         """
         with control_loop.controlled_world.modify_world():
             with pytest.raises(WorldModelModifiedDuringMotionError):
-                control_loop.control_loop.run_cycle()
+                control_loop.control_loop.run_cycle(interruption=NeverInterrupted())
 
     def test_a_model_modification_terminates_the_motion_before_it_is_applied(
         self, *, control_loop: ControlLoopFixture
@@ -595,7 +436,7 @@ class TestRealWorldUpdatesDuringAMotion:
         )
 
         with pytest.raises(WorldModelModifiedDuringMotionError):
-            control_loop.control_loop.run()
+            control_loop.control_loop.run(interruption=NeverInterrupted())
 
         assert (
             len(control_loop.controlled_world.kinematic_structure_entities)
@@ -654,22 +495,8 @@ def local_control_loop(init_background_node) -> ControlLoop:
     )
     motion_statechart.add_node(node=EndMotion.when_true(node=counter))
     executor.compile(statechart=motion_statechart)
-    action_server = GoalQueueStub()
     return ControlLoop(
         executor=executor,
-        action_server=action_server,
-        client_watchdog=ClientWatchdog(
-            presence=HeartbeatPresence(node=background_node.get_node())
-        ),
-        feedback_publisher=ActionFeedbackPublisher(
-            executor=executor,
-            action_server=action_server,
-            outgoing_world_updates=OutgoingWorldUpdates(
-                world_synchronizer=PublishingSynchronizerMimic()
-            ),
-            node_states_publisher=giskard_node_states_publisher(),
-            statechart_synchronizer=giskard_statechart_synchronizer(),
-        ),
         inputs=WorldStateInputs(world=world),
         cycle_counter=CycleCounter(),
         world_updates=IncomingWorldUpdates(
@@ -697,6 +524,6 @@ class TestModelChangesOfTheMotionItself:
                 connection=FixedConnection(parent=world.root, child=carried_body)
             )
 
-        local_control_loop.run_cycle()
+        local_control_loop.run_cycle(interruption=NeverInterrupted())
 
         assert publisher.calls == [CommandPublisherRecordingCalls.publish.__name__]

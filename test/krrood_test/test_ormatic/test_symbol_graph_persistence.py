@@ -7,7 +7,7 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from krrood.symbol_graph.symbol_graph import SymbolGraph
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from ..dataset.example_classes import KRROODPosition
 
 
@@ -22,7 +22,7 @@ def test_symbol_graph_persistence(session, database):
     p1 = KRROODPosition(x=1, y=2, z=3)
 
     symbol_graph = SymbolGraph()
-    symbol_graph_dao = to_dao(symbol_graph)
+    symbol_graph_dao = to_data_access_object(source_object=symbol_graph)
 
     session.add(symbol_graph_dao)
     session.commit()
@@ -34,5 +34,5 @@ def test_symbol_graph_persistence(session, database):
     assert p1.y == queried_p1.y
     assert p1.z == queried_p1.z
 
-    p1_reconstructed = queried_p1.from_dao()
+    p1_reconstructed = queried_p1.from_data_access_object()
     assert p1 == p1_reconstructed

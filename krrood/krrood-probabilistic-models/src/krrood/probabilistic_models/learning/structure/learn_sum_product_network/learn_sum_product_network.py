@@ -8,7 +8,6 @@ that a cluster may hold a share of a row.
 from __future__ import annotations
 
 # %% imports
-from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from functools import cached_property
 
@@ -17,7 +16,6 @@ import numpy.typing as npt
 from krrood.random_events.variable import Continuous, Integer, Symbolic, Variable
 from scipy.sparse import csr_array
 from scipy.sparse.csgraph import connected_components
-from scipy.stats import chi2
 from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.adapters.circuit_representations import (
@@ -33,9 +31,8 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
     SampleLevels,
     SampleRows,
     VariableIndices,
-    VariablePairValues,
+    VariablePairMask,
 )
-from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
 from krrood.probabilistic_models.learning.structure.exceptions import (
     UnsupportedStructureVariableError,
 )
@@ -48,6 +45,22 @@ from krrood.probabilistic_models.learning.structure.learn_sum_product_network.ex
 from krrood.probabilistic_models.learning.structure.discrete_leaf_fitting import (
     DiscreteLeafFitting,
 )
+from krrood.probabilistic_models.learning.structure.continuous_leaf_fitting import (
+    ContinuousLeafFitting,
+    MaximumLikelihoodGaussianLeafFitting,
+)
+from krrood.probabilistic_models.learning.structure.dependence_tests import (
+    GTest,
+    PairwiseDependenceTest,
+)
+from krrood.probabilistic_models.learning.structure.row_clustering import (
+    LevelClustering,
+    RowClustering,
+)
+from krrood.probabilistic_models.learning.structure.training_rows import (
+    RowSample,
+    TrainingRows,
+)
 from krrood.probabilistic_models.learning.structure.top_down import (
     SubcircuitToLearn,
     TopDownStructureLearning,
@@ -57,10 +70,6 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
     ProductUnit,
     SumUnit,
     Unit,
-    leaf,
-)
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.gaussian_layer import (
-    GaussianLayer,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
@@ -71,7 +80,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probab
 
 
 @dataclass(kw_only=True)
-class HardIncrementalExpectationMaximization:
+class HardIncrementalExpectationMaximization(LevelClustering):
     """
     Clusters rows of discrete levels by hard incremental expectation maximization
     :cite:`neal1998view` over a naive Bayes mixture, with the prior
@@ -88,12 +97,9 @@ class HardIncrementalExpectationMaximization:
     posterior.
     """
 
-    most_rows_clustered: int | None = None
+    row_sample: RowSample = field(default_factory=RowSample)
     """
-    The most rows the restarts visit, drawn without replacement from more; the other
-    rows join their most probable cluster.
-
-    Every row is visited if ``None``.
+    The rows the restarts visit; the other rows join their most probable cluster.
     """
 
     pseudocount: float = 0.1
@@ -134,15 +140,9 @@ class HardIncrementalExpectationMaximization:
         mixture = NaiveBayesMixture.from_levels(
             levels=levels, pseudocount=self.pseudocount
         )
-        visited = (
-            np.arange(len(levels))
-            if self.most_rows_clustered is None
-            or len(levels) <= self.most_rows_clustered
-            else np.sort(
-                random_number_generator.choice(
-                    len(levels), size=self.most_rows_clustered, replace=False
-                )
-            )
+        visited = self.row_sample.drawn(
+            rows=np.arange(len(levels)),
+            random_number_generator=random_number_generator,
         )
         sample = mixture.restricted_to_rows(rows=visited)
         every_sampled_row = np.arange(sample.number_of_rows)
@@ -163,6 +163,22 @@ class HardIncrementalExpectationMaximization:
         if len(visited) == len(levels):
             return best_labels
         return mixture.most_probable_clusters(rows=visited, labels=best_labels)
+
+    def level_memberships(
+        self,
+        *,
+        levels: SampleLevels,
+        weights: HostSampleValues,
+        random_number_generator: np.random.Generator,
+    ) -> SampleClusterValues:
+        """
+        Every row belongs wholly to its cluster of :meth:`cluster`; the weights are not
+        read.
+        """
+        labels = self.cluster(
+            levels=levels, random_number_generator=random_number_generator
+        )
+        return np.eye(int(labels.max()) + 1)[labels]
 
     def restart(
         self,
@@ -598,13 +614,14 @@ class RowsAndVariablesToLearn(SubcircuitToLearn):
 
 @dataclass(kw_only=True)
 class SumProductNetworkLearning(
-    TopDownStructureLearning[RowsAndVariablesToLearn], DependsOnSeedSequence, ABC
+    TopDownStructureLearning[RowsAndVariablesToLearn], DependsOnSeedSequence
 ):
     """
     Learns a tree-shaped circuit top down from rows weighing one each: a single variable
-    becomes a leaf fitted to the weighted rows, independent groups of variables the
-    factors of a product, and otherwise clusters that share the weight of every row the
-    children of a sum, each weighted by its share of the weight.
+    becomes a leaf fitted to the weighted rows, the groups of variables the
+    :attr:`dependence_test` finds independent the factors of a product, and otherwise
+    the clusters of the :attr:`clustering` the children of a sum, each weighted by its
+    share of the weight.
     """
 
     variables: SortedSet
@@ -612,10 +629,19 @@ class SumProductNetworkLearning(
     The variables, one per column of the data.
     """
 
-    significance_level: float = 0.0015
+    dependence_test: PairwiseDependenceTest
     """
-    The p-value of the test of pairwise independence below which two variables count as
-    dependent.
+    The test of which pairs of variables the rows below a product show dependent.
+    """
+
+    clustering: RowClustering
+    """
+    The clustering of the rows below a sum.
+    """
+
+    continuous_leaf_fitting: ContinuousLeafFitting
+    """
+    The fitting of the leaves of continuous variables.
     """
 
     discrete_leaf_fitting: DiscreteLeafFitting = field(
@@ -626,12 +652,18 @@ class SumProductNetworkLearning(
     are the values the training rows hold.
     """
 
-    mutual_information: BinnedMutualInformation = field(
+    minimum_rows: int = 0
+    """
+    The fewest rows whose variables are split by dependence rather than fully
+    factorized.
+    """
+
+    discretization: BinnedMutualInformation = field(
         default_factory=BinnedMutualInformation
     )
     """
-    The discretization of the rows that the test of pairwise independence and the
-    clustering count in, and the counting of their levels.
+    The discretization of the training rows into the levels that tests and clusterings
+    on discretized rows count in.
     """
 
     circuit: ProbabilisticCircuit = field(init=False, repr=False, compare=False)
@@ -639,29 +671,17 @@ class SumProductNetworkLearning(
     The circuit being learned.
     """
 
-    data: HostSampleArray = field(init=False, repr=False, compare=False)
+    training_rows: TrainingRows = field(init=False, repr=False, compare=False)
     """
-    The training rows, encoded as the circuits read them.
-    """
-
-    levels: SampleLevels = field(init=False, repr=False, compare=False)
-    """
-    The training rows, discretized.
+    The rows the circuit is learned from.
     """
 
-    integer_candidates: dict[int, npt.NDArray[np.float64]] = field(
+    random_number_generator: np.random.Generator = field(
         init=False, repr=False, compare=False
     )
     """
-    The sorted values the training rows hold, per integer column.
-    """
-
-    clustering_random_number_generator: np.random.Generator = field(
-        init=False, repr=False, compare=False
-    )
-    """
-    The source of the randomness of the clustering, started anew from the seed sequence
-    by every :meth:`build_circuit`.
+    The source of the randomness of the tests and the clustering, started anew from the
+    seed sequence by every :meth:`build_circuit`.
     """
 
     def build_circuit(self, *, data: HostSampleArray) -> LayeredProbabilisticCircuit:
@@ -669,19 +689,7 @@ class SumProductNetworkLearning(
         :param data: The rows, encoded as the circuits read them.
         :return: The learned circuit with numpy parameters.
         """
-        self.circuit = ProbabilisticCircuit()
-        self.data = data
-        self.levels = self.mutual_information.discretize_rows(
-            variables=self.variables, data=data
-        )
-        self.integer_candidates = {
-            column: np.unique(data[:, column])
-            for column, variable in enumerate(self.variables)
-            if isinstance(variable, Integer)
-        }
-        self.clustering_random_number_generator = (
-            self.seed_sequence.random_number_generator()
-        )
+        self.start_learning(data=data)
         self.learn_structure(
             root=RowsAndVariablesToLearn(
                 rows=np.arange(len(data)),
@@ -692,6 +700,20 @@ class SumProductNetworkLearning(
         return CircuitRepresentations().convert(
             circuit=self.circuit, representation=LayeredProbabilisticCircuit
         )
+
+    def start_learning(self, *, data: HostSampleArray) -> None:
+        """
+        Starts a new circuit learned from the rows.
+
+        :param data: The rows, encoded as the circuits read them.
+        """
+        self.circuit = ProbabilisticCircuit()
+        self.training_rows = TrainingRows(
+            data=data,
+            variables=self.variables,
+            mutual_information=self.discretization,
+        )
+        self.random_number_generator = self.seed_sequence.random_number_generator()
 
     def expand(
         self, *, subcircuit_to_learn: RowsAndVariablesToLearn
@@ -704,20 +726,36 @@ class SumProductNetworkLearning(
         if len(columns) == 1:
             subcircuit_to_learn.attach(
                 unit=self.leaf_unit(
-                    values=self.data[rows, columns[0]],
+                    values=self.training_rows.data[rows, columns[0]],
                     column=int(columns[0]),
                     weights=weights,
                 )
             )
             return []
-        groups = self.independent_groups(
-            levels=self.levels, rows=rows, columns=columns, weights=weights
+        if len(rows) < self.minimum_rows:
+            return self.factors(
+                subcircuit_to_learn=subcircuit_to_learn,
+                groups=[columns[[index]] for index in range(len(columns))],
+            )
+        groups = self.connected_groups(
+            dependent=self.dependence_test.dependent_pairs(
+                training_rows=self.training_rows,
+                rows=rows,
+                columns=columns,
+                weights=weights,
+                random_number_generator=self.random_number_generator,
+            ),
+            columns=columns,
         )
         if len(groups) > 1:
             return self.factors(subcircuit_to_learn=subcircuit_to_learn, groups=groups)
         routed_weights = (
-            self.row_memberships(
-                levels=self.levels[np.ix_(rows, columns)], weights=weights
+            self.clustering.memberships(
+                training_rows=self.training_rows,
+                rows=rows,
+                columns=columns,
+                weights=weights,
+                random_number_generator=self.random_number_generator,
             )
             * weights[:, None]
         )
@@ -770,62 +808,20 @@ class SumProductNetworkLearning(
             for group in groups
         ]
 
-    def independent_groups(
-        self,
-        *,
-        levels: SampleLevels,
-        rows: SampleRows,
-        columns: VariableIndices,
-        weights: HostSampleValues | None = None,
+    @staticmethod
+    def connected_groups(
+        *, dependent: VariablePairMask, columns: VariableIndices
     ) -> list[VariableIndices]:
         """
-        :param levels: All rows, discretized.
-        :param rows: The indices of the rows.
+        :param dependent: Whether every pair of the variables counts as dependent.
         :param columns: The indices of the variables.
-        :param weights: The weight of each of the rows, one each if ``None``.
-        :return: The connected components of the graph that joins every pair of
-            variables the test of pairwise independence finds dependent.
+        :return: The connected components of the graph that joins every dependent pair
+            of variables.
         """
-        subset = levels[np.ix_(rows, columns)]
-        statistic = self.pairwise_dependence_statistics(
-            levels=subset,
-            weights=np.ones(len(rows)) if weights is None else weights,
-        )
-        observed_levels = np.array([len(np.unique(column)) for column in subset.T])
-        freedom = np.outer(observed_levels - 1, observed_levels - 1)
-        dependent = (freedom > 0) & (
-            chi2.sf(statistic, np.maximum(freedom, 1)) < self.significance_level
-        )
-        np.fill_diagonal(dependent, False)
         number_of_components, labels = connected_components(
-            csr_array(dependent), directed=False
+            csr_array(dependent & ~np.eye(len(columns), dtype=bool)), directed=False
         )
         return [columns[labels == label] for label in range(number_of_components)]
-
-    @abstractmethod
-    def pairwise_dependence_statistics(
-        self, *, levels: SampleLevels, weights: HostSampleValues
-    ) -> VariablePairValues:
-        """
-        :param levels: The rows, discretized.
-        :param weights: The weight of every row.
-        :return: The symmetric matrix of the statistic of the test of independence of
-            every pair of variables, chi-square distributed with the product of their
-            numbers of observed levels less one as degrees of freedom if independent.
-        """
-        raise NotImplementedError
-
-    @abstractmethod
-    def row_memberships(
-        self, *, levels: SampleLevels, weights: HostSampleValues
-    ) -> SampleClusterValues:
-        """
-        :param levels: The rows, discretized.
-        :param weights: The weight of every row.
-        :return: The share of every row in every cluster, one row per row and one
-            column per cluster, every row summing to one.
-        """
-        raise NotImplementedError
 
     def leaf_unit(
         self,
@@ -839,8 +835,8 @@ class SumProductNetworkLearning(
         :param column: The index of the variable.
         :param weights: The weight of every value.
         :return: The leaf of the smoothed weighted frequencies of a symbolic or integer
-            variable's values, or the Gaussian leaf of the weighted mean and the
-            :meth:`gaussian_scale` of a continuous variable's values.
+            variable's values, or the subcircuit the :attr:`continuous_leaf_fitting`
+            fits to a continuous variable's values.
         :raises UnsupportedStructureVariableError: If the variable is neither symbolic,
             integer nor continuous.
         """
@@ -857,41 +853,18 @@ class SumProductNetworkLearning(
                 circuit=self.circuit,
                 variable=variable,
                 values=values,
-                candidates=self.integer_candidates[column],
+                candidates=self.training_rows.integer_candidates[column],
                 weights=weights,
             )
         if isinstance(variable, Continuous):
-            location = float(np.average(values, weights=weights))
-            return leaf(
-                GaussianDistribution(
-                    variable=variable,
-                    location=location,
-                    scale=max(
-                        self.gaussian_scale(
-                            values=values, weights=weights, location=location
-                        ),
-                        GaussianLayer.minimum_scale,
-                    ),
-                ),
-                self.circuit,
+            return self.continuous_leaf_fitting.leaf(
+                circuit=self.circuit,
+                training_rows=self.training_rows,
+                column=column,
+                values=values,
+                weights=weights,
             )
         raise UnsupportedStructureVariableError(variable=variable)
-
-    @abstractmethod
-    def gaussian_scale(
-        self,
-        *,
-        values: HostSampleValues,
-        weights: HostSampleValues,
-        location: float,
-    ) -> float:
-        """
-        :param values: The values of a continuous variable.
-        :param weights: The weight of every value.
-        :param location: The weighted mean of the values.
-        :return: The estimated standard deviation of the values.
-        """
-        raise NotImplementedError
 
 
 # %% learning sum product networks by hard clustering
@@ -905,39 +878,21 @@ class LearnSumProductNetwork(SumProductNetworkLearning):
     maximum likelihood scale.
     """
 
-    clustering: HardIncrementalExpectationMaximization = field(
+    dependence_test: PairwiseDependenceTest = field(default_factory=GTest)
+    """
+    The test of which pairs of variables the rows below a product show dependent.
+    """
+
+    clustering: RowClustering = field(
         default_factory=HardIncrementalExpectationMaximization
     )
     """
     The clustering of the rows below a sum.
     """
 
-    def pairwise_dependence_statistics(
-        self, *, levels: SampleLevels, weights: HostSampleValues
-    ) -> VariablePairValues:
-        # the G statistic is twice the number of rows times the mutual information in nats
-        return (
-            2
-            * weights.sum()
-            * self.mutual_information.estimate_from_levels(
-                levels=levels, row_counts=weights
-            )
-        )
-
-    def row_memberships(
-        self, *, levels: SampleLevels, weights: HostSampleValues
-    ) -> SampleClusterValues:
-        labels = self.clustering.cluster(
-            levels=levels,
-            random_number_generator=self.clustering_random_number_generator,
-        )
-        return np.eye(int(labels.max()) + 1)[labels]
-
-    def gaussian_scale(
-        self,
-        *,
-        values: HostSampleValues,
-        weights: HostSampleValues,
-        location: float,
-    ) -> float:
-        return float(np.sqrt(np.average((values - location) ** 2, weights=weights)))
+    continuous_leaf_fitting: ContinuousLeafFitting = field(
+        default_factory=MaximumLikelihoodGaussianLeafFitting
+    )
+    """
+    The fitting of the leaves of continuous variables.
+    """

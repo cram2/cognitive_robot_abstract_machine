@@ -12,15 +12,11 @@ import numpy as np
 import pytest
 from krrood.random_events.variable import Continuous
 from scipy.special import logsumexp
-from scipy.stats import chi2_contingency
 from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.learning.structure.learn_sum_product_network.learn_sum_product_network import (
     NaiveBayesMixture,
     RowsAndVariablesToLearn,
-)
-from krrood.probabilistic_models.learning.structure.mutual_information import (
-    BinnedMutualInformation,
 )
 from krrood.probabilistic_models.learning.structure.soft_learn_sum_product_network.exceptions import (
     NoClustersError,
@@ -37,9 +33,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
     SampleLevels,
     SampleValues,
 )
-from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
-    ProbabilisticCircuit,
-)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
     SumLayer,
 )
@@ -53,15 +46,6 @@ def bits() -> DependentBits:
     Six binary variables in three pairs that copy each other, drawn from a mixture.
     """
     return DependentBits()
-
-
-@pytest.fixture
-def independent_pairs() -> DependentBits:
-    """
-    Six binary variables in three pairs that copy each other, every pair independent of
-    the others.
-    """
-    return DependentBits(component_probabilities=(0.5,))
 
 
 @pytest.fixture
@@ -88,7 +72,7 @@ class FixedShares(SoftRowClustering):
     The share of every row in every cluster.
     """
 
-    def memberships(
+    def level_memberships(
         self,
         *,
         levels: SampleLevels,
@@ -108,7 +92,7 @@ def test_soft_clustering_shares_every_row_wholly(two_groups, clustering):
     """
     The shares of every row in the clusters sum to one.
     """
-    shares = clustering.memberships(
+    shares = clustering.level_memberships(
         levels=two_groups,
         weights=np.ones(len(two_groups)),
         random_number_generator=np.random.default_rng(0),
@@ -127,7 +111,7 @@ def test_soft_clustering_gives_most_of_every_row_to_the_cluster_of_its_group(
     """
     Rows of two distant groups have most of their weight in one cluster per group.
     """
-    shares = clustering.memberships(
+    shares = clustering.level_memberships(
         levels=two_groups,
         weights=np.ones(len(two_groups)),
         random_number_generator=np.random.default_rng(0),
@@ -147,12 +131,12 @@ def test_weighted_expectation_maximization_counts_a_row_of_weight_two_twice(
     clustering = WeightedExpectationMaximization()
     weights = np.ones(len(two_groups))
     weights[0] = 2.0
-    shares = clustering.memberships(
+    shares = clustering.level_memberships(
         levels=two_groups,
         weights=weights,
         random_number_generator=np.random.default_rng(0),
     )
-    duplicated_shares = clustering.memberships(
+    duplicated_shares = clustering.level_memberships(
         levels=np.vstack([two_groups[:1], two_groups]),
         weights=np.ones(len(two_groups) + 1),
         random_number_generator=np.random.default_rng(0),
@@ -199,7 +183,7 @@ def test_k_means_starts_from_centroids_of_distinct_rows():
     """
     levels = np.vstack([np.zeros((99, 4), dtype=np.int64), np.ones((1, 4), np.int64)])
 
-    shares = WeightedKMeans().memberships(
+    shares = WeightedKMeans().level_memberships(
         levels=levels,
         weights=np.ones(len(levels)),
         random_number_generator=np.random.default_rng(0),
@@ -215,135 +199,6 @@ def test_soft_clustering_without_clusters_is_refused():
     """
     with pytest.raises(NoClustersError):
         WeightedExpectationMaximization(number_of_clusters=0)
-
-
-# %% independence test
-
-
-def test_pearson_statistic_of_unit_weights_is_that_of_the_contingency_table(bits):
-    """
-    With rows of weight one, the statistic of a pair of variables is Pearson's chi-
-    square statistic of their contingency table.
-    """
-    learner = SoftLearnSumProductNetwork(variables=bits.variables)
-    levels = bits.rows().astype(np.int64)
-
-    statistics = learner.pairwise_dependence_statistics(
-        levels=levels, weights=np.ones(len(levels))
-    )
-
-    table = np.zeros((2, 2))
-    np.add.at(table, (levels[:, 0], levels[:, 1]), 1.0)
-    expected, *_ = chi2_contingency(table, correction=False)
-    assert statistics[0, 1] == pytest.approx(expected, rel=1e-5)
-    assert statistics[1, 0] == pytest.approx(expected, rel=1e-5)
-    np.testing.assert_array_equal(np.diag(statistics), 0.0)
-
-
-def test_pearson_statistic_counts_a_row_of_weight_two_twice(bits):
-    """
-    A row of weight two adds to the weighted contingency tables as two copies of it.
-    """
-    learner = SoftLearnSumProductNetwork(variables=bits.variables)
-    levels = bits.rows().astype(np.int64)
-    weights = np.ones(len(levels))
-    weights[:10] = 2.0
-
-    weighted = learner.pairwise_dependence_statistics(levels=levels, weights=weights)
-    duplicated = learner.pairwise_dependence_statistics(
-        levels=np.vstack([levels[:10], levels]), weights=np.ones(len(levels) + 10)
-    )
-
-    np.testing.assert_allclose(weighted, duplicated, rtol=1e-5)
-
-
-def test_pearson_statistic_of_fractional_weights_is_that_of_the_weighted_table(bits):
-    """
-    Rows of large fractional weights that are nearly independent give the small
-    statistic of the contingency table of their weights.
-    """
-    learner = SoftLearnSumProductNetwork(variables=bits.variables)
-    levels = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
-    weights = np.array([250000.3, 250040.7, 250040.1, 250000.9])
-
-    statistics = learner.pairwise_dependence_statistics(levels=levels, weights=weights)
-
-    expected, *_ = chi2_contingency(weights.reshape(2, 2), correction=False)
-    assert statistics[0, 1] == pytest.approx(expected, rel=1e-2)
-
-
-def test_independent_groups_are_the_pairs_that_copy_each_other(independent_pairs):
-    """
-    The chi-square test finds every pair dependent within and independent of the others.
-    """
-    learner = SoftLearnSumProductNetwork(variables=independent_pairs.variables)
-    levels = BinnedMutualInformation().discretize_rows(
-        variables=independent_pairs.variables, data=independent_pairs.rows()
-    )
-
-    groups = learner.independent_groups(
-        levels=levels,
-        rows=np.arange(len(levels)),
-        columns=np.arange(independent_pairs.number_of_variables),
-    )
-
-    assert {frozenset(group.tolist()) for group in groups} == (
-        independent_pairs.copied_pairs
-    )
-
-
-# %% leaves
-
-
-def test_gaussian_scale_is_the_unbiased_weighted_standard_deviation():
-    """
-    The scale of a Gaussian leaf is the square root of the weighted sum of squared
-    deviations times the sum of the weights over its square less the summed squared
-    weights.
-    """
-    learner = SoftLearnSumProductNetwork(variables=SortedSet([Continuous(name="x")]))
-    values = np.array([1.0, 2.0, 4.0, 7.0])
-    weights = np.array([0.5, 1.0, 0.25, 2.0])
-    location = float(np.average(values, weights=weights))
-
-    scale = learner.gaussian_scale(values=values, weights=weights, location=location)
-
-    total = weights.sum()
-    assert scale == pytest.approx(
-        np.sqrt(
-            total
-            / (total**2 - (weights**2).sum())
-            * (weights * (values - location) ** 2).sum()
-        )
-    )
-
-
-def test_gaussian_scale_of_unit_weights_is_the_sample_standard_deviation():
-    """
-    With rows of weight one the scale is the standard deviation with Bessel's
-    correction.
-    """
-    learner = SoftLearnSumProductNetwork(variables=SortedSet([Continuous(name="x")]))
-    values = np.array([1.0, 2.0, 4.0, 7.0])
-
-    scale = learner.gaussian_scale(
-        values=values, weights=np.ones(len(values)), location=float(values.mean())
-    )
-
-    assert scale == pytest.approx(values.std(ddof=1))
-
-
-def test_gaussian_scale_of_a_single_row_is_zero():
-    """
-    A single row has no spread to estimate.
-    """
-    learner = SoftLearnSumProductNetwork(variables=SortedSet([Continuous(name="x")]))
-
-    scale = learner.gaussian_scale(
-        values=np.array([3.0]), weights=np.array([0.4]), location=3.0
-    )
-
-    assert scale == 0.0
 
 
 # %% sums
@@ -363,10 +218,7 @@ def test_sum_shares_the_weight_of_every_row_among_its_children():
     learner = SoftLearnSumProductNetwork(
         variables=bits.variables, clustering=FixedShares(shares=shares)
     )
-    learner.circuit = ProbabilisticCircuit()
-    learner.data = rows
-    learner.levels = rows.astype(np.int64)
-    learner.clustering_random_number_generator = np.random.default_rng(0)
+    learner.start_learning(data=rows)
     weights = np.linspace(0.5, 1.5, len(rows))
 
     children = learner.expand(

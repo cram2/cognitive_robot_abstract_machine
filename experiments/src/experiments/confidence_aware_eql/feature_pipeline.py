@@ -64,7 +64,7 @@ def extract_feature_dataframe(objects: list[Any]) -> pd.DataFrame:
     """
     extractor = FeatureExtractor.from_instances(instances=objects)
     extracted = extractor.create_dataframe(instances=objects)
-    extracted = extractor.preprocess_dataframe(df=extracted)
+    extracted = extractor.preprocess_dataframe(dataframe=extracted)
 
     mass_column = next(name for name in extracted.columns if name.endswith(".mass"))
     dataframe = pd.DataFrame(

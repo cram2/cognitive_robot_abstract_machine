@@ -25,11 +25,13 @@ from krrood.probabilistic_models.distributions.truncated_multivariate_gaussian i
     MomentIntegration,
     TruncatedMultivariateGaussianDistribution,
 )
-from krrood.probabilistic_models.exceptions import (
+from krrood.probabilistic_models.distributions.exceptions import (
     EventIsNotABoxError,
     InvalidMomentOrderError,
-    NoClosedFormError,
     ProbabilisticCircuitRequiredError,
+)
+from krrood.probabilistic_models.exceptions import (
+    NoClosedFormError,
     ShapeMismatchError,
     VariableNotInDistributionError,
 )

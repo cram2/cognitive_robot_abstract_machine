@@ -81,7 +81,7 @@ thread = threading.Thread(target=executor.spin, daemon=True, name="rclpy-executo
 thread.start()
 
 if controls_real_robot:
-    # 300s matches giskardpy's own client (giskardpy/middleware/ros2/giskard_client_executor.py), which waits
+    # 300s matches giskardpy's own peer (giskardpy/middleware/ros2/giskard_peer_executor.py), which waits
     # this long for the same race: this demo's giskard/world-fetcher server is still parsing the URDF
     # and starting up when the client's default 10s budget would otherwise expire.
     world = join_shared_world(node=node, timeout_seconds=300)

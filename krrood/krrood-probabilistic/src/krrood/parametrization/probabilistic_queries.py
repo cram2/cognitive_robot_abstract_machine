@@ -24,10 +24,8 @@ from krrood.entity_query_language.exceptions import (
 )
 from krrood.entity_query_language.factories import and_, count, entity
 from krrood.parametrization.exceptions import JointQueryAcrossClassesNotSupported
-from krrood.parametrization.parameterizer import (
-    ConditionParameters,
-    UnderspecifiedParameters,
-)
+from krrood.parametrization.model_query_parameters import ConditionParameters
+from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )

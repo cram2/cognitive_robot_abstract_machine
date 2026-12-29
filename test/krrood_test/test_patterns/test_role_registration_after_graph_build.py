@@ -31,7 +31,7 @@ def test_role_registers_when_class_defined_after_symbol_graph_built():
     @dataclass(kw_only=True, eq=False)
     class RoleDefinedAfterGraph(Role[PersistentEntityDefinedBeforeGraph]): ...
 
-    role = RoleDefinedAfterGraph(role_taker=entity)
+    role = RoleDefinedAfterGraph(associated_object=entity)
 
     assert Role.has_role(role_taker=entity, role_types=RoleDefinedAfterGraph)
     assert role in Role.roles_for(role_taker=entity, role_type=RoleDefinedAfterGraph)

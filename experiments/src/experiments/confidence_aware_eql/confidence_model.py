@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from krrood.entity_query_language.query.unstated_fields import UnstatedFieldTreatment
-from krrood.parametrization.parameterizer import RandomVariableGeneration
+from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 from krrood.entity_query_language.factories import a
 from krrood.entity_query_language.query.match import Match
 from krrood.exceptions import DataclassException
@@ -164,7 +164,9 @@ class PerClassConfidenceModel:
         dataframe = self.circuit.feature_extractor.create_dataframe(
             instances=[instance]
         )
-        dataframe = self.circuit.feature_extractor.preprocess_dataframe(df=dataframe)
+        dataframe = self.circuit.feature_extractor.preprocess_dataframe(
+            dataframe=dataframe
+        )
         variable_names = [variable.name for variable in grounded.variables]
         event = np.full((1, len(variable_names)), np.nan)
         for index, name in enumerate(variable_names):

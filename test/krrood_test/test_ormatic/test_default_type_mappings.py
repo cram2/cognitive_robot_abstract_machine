@@ -22,7 +22,7 @@ from krrood.ormatic.custom_types import NumpyType, ZoneInfoType
 from krrood.ormatic.default_type_mappings import DefaultTypeMapping
 from krrood.ormatic.data_access_objects.helper import (
     get_data_access_object_class,
-    to_dao,
+    to_data_access_object,
 )
 from krrood.ormatic.exceptions import ZoneInfoWithoutKey
 from krrood.ormatic.helper import OrmaticInterfaceInformation
@@ -41,13 +41,13 @@ def store_and_load(original, session):
     :param session: The session to store it with.
     :return: The object rebuilt from the database row.
     """
-    session.add(to_dao(original))
+    session.add(to_data_access_object(source_object=original))
     session.commit()
     session.expire_all()
     return (
         session.scalars(select(get_data_access_object_class(type(original))))
         .one()
-        .from_dao()
+        .from_data_access_object()
     )
 
 

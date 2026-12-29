@@ -127,21 +127,6 @@ class AncestralGraph(EdgeMarkedGraph):
     # %% whether the graph is a valid ancestral graph
 
     @cached_property
-    def directed_part(self) -> DirectedAcyclicGraph[GraphNode]:
-        """
-        :return: The graph's directed edges, over all of its nodes, each from its
-            parent to its child.
-        """
-        directed = DirectedAcyclicGraph()
-        directed.add_nodes_from(nodes=self.nodes())
-        directed.add_edges_from(
-            edges=(
-                (edge.parent, edge.child) for edge in self.edges() if edge.is_directed
-            )
-        )
-        return directed
-
-    @cached_property
     def has_selection_bias_edge(self) -> bool:
         """
         :return: Whether an edge says the rows were selected by a variable both its

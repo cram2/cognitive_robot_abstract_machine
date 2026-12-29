@@ -20,6 +20,10 @@ import semantic_digital_twin
 import semantic_digital_twin.orm.model
 
 import semantic_digital_twin.adapters.procthor.procthor_resolver
+from semantic_digital_twin.collision_checking.pybullet_collision_detector import (
+    CheckedGeometry,
+    PlacedGeometry,
+)
 from semantic_digital_twin.adapters.usd.parser import (
     USDComponent,
     USDJointedLinks,
@@ -37,7 +41,22 @@ from semantic_digital_twin.spatial_computations.forward_kinematics import (
     ForwardKinematicsManager,
 )
 from semantic_digital_twin.testing import StateChangeCounter
-from semantic_digital_twin.spatial_computations.raytracer import RayTracer
+from semantic_digital_twin.spatial_computations.raytracer import (
+    RayTracer,
+    TracedShape,
+)
+from semantic_digital_twin.spatial_computations.sphere_approximation import (
+    SphereApproximationLossTerm,
+    MeshSamples,
+    NearestSphereDistances,
+    SphereApproximation,
+    SphereApproximationFocus,
+    SphereApproximationLoss,
+    SphereApproximationLossWeights,
+    SphereApproximationQuality,
+    SphereSet,
+    ResidualPenalty,
+)
 from semantic_digital_twin.world import (
     ResetStateContextManager,
     WorldEntityRebinding,
@@ -55,7 +74,20 @@ ignore_classes = {
     StateChangeCounter,
     ForwardKinematicsManager,
     RayTracer,
+    TracedShape,
+    CheckedGeometry,
+    PlacedGeometry,
     MeshFileStorage,
+    SphereApproximationLossTerm,
+    MeshSamples,
+    NearestSphereDistances,
+    SphereApproximation,
+    SphereApproximationFocus,
+    SphereApproximationLoss,
+    SphereApproximationLossWeights,
+    SphereApproximationQuality,
+    SphereSet,
+    ResidualPenalty,
     semantic_digital_twin.adapters.procthor.procthor_resolver.ProcthorResolver,
     SemanticDirection,
     # What a USD parser builds while it reads a stage, not something a world stores.

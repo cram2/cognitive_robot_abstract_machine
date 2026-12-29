@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 
+import sqlalchemy
 import sqlalchemy.inspection
 import sqlalchemy.orm
 from sqlalchemy.orm import MANYTOMANY, ONETOMANY
@@ -34,16 +35,19 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True, frozen=True)
 class DataAccessObjectSchema:
     """
-    Precomputed, class-level metadata used by the to_dao/from_dao hot paths.
+    Class-level metadata of a DAO class that the conversions to and from DAOs use,
+    derived from its SQLAlchemy mapper and generic arguments and computed once per
+    class.
+    """
 
-    All information in here is derived from the SQLAlchemy mapper and the generic
-    arguments of a DAO class. Computing it once per class avoids repeated mapper
-    introspection, relationship classification and MRO walks per converted instance.
+    data_columns: tuple[sqlalchemy.Column, ...]
+    """
+    All data columns (no primary keys, foreign keys or polymorphic markers).
     """
 
     data_column_names: tuple[str, ...]
     """
-    Names of all data columns (no primary keys, foreign keys or polymorphic markers).
+    The names of the :attr:`data_columns`.
     """
 
     single_relationships: tuple[SingleRelationship, ...]
@@ -82,6 +86,14 @@ class DataAccessObjectSchema:
     """
     Whether the DAO class itself maps to an AlternativeMapping.
     """
+
+    @property
+    def schemas_of_all_tables(self) -> tuple[DataAccessObjectSchema, ...]:
+        """
+        This schema and those of the :attr:`part_classes`, which together describe every
+        field stored of an object.
+        """
+        return (self, *(get_dao_schema(part_class) for part_class in self.part_classes))
 
 
 @lru_cache(maxsize=None)
@@ -124,10 +136,10 @@ def get_dao_schema(dao_class: type[DataAccessObject]) -> DataAccessObjectSchema:
                     )
                 )
 
+    data_columns = tuple(column for column in mapper.columns if is_data_column(column))
     return DataAccessObjectSchema(
-        data_column_names=tuple(
-            column.name for column in mapper.columns if is_data_column(column)
-        ),
+        data_columns=data_columns,
+        data_column_names=tuple(column.name for column in data_columns),
         single_relationships=tuple(single_relationships),
         collection_relationships=tuple(collection_relationships),
         relationship_keys=tuple(

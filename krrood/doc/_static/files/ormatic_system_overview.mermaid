@@ -21,11 +21,11 @@ flowchart TB
 
     %% Relationships & Layout Constraints
     definitions -->|"generate_orm()"| interface
-    data -- "to_dao()" -->instances
+    data -- "to_data_access_object()" -->instances
     instances <-->|"SQLAlchemy Session"| db
 
 
     %% Internal Structure Hints
     definitions -.->|"Defines structure"| data
     interface -.->|"Defines structure"| instances
-    instances -- "from_dao()" --> data
+    instances -- "from_data_access_object()" --> data

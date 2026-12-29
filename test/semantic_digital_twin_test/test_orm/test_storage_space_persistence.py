@@ -10,7 +10,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from semantic_digital_twin.predefined_maps.kitchen_environment import KitchenEnvironment
 from semantic_digital_twin.semantic_annotations.mixins import IsStorageSpace
 from semantic_digital_twin.world import World
@@ -41,11 +41,11 @@ def test_storage_spaces_keep_objects_of_other_annotation_classes(
     annotations whose primary class is not the type the storage space lists them as.
     """
     world = KitchenEnvironment().create_world()
-    stored_world = to_dao(world)
+    stored_world = to_data_access_object(source_object=world)
     with in_memory_session_maker() as session:
         session.add(stored_world)
         session.commit()
         session.expunge_all()
-        restored = session.scalar(select(type(stored_world))).from_dao()
+        restored = session.scalar(select(type(stored_world))).from_data_access_object()
 
     assert held_objects(restored) == held_objects(world)

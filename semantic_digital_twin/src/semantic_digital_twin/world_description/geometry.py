@@ -14,7 +14,7 @@ import shutil
 import weakref
 from abc import ABC, abstractmethod
 from copy import deepcopy
-from dataclasses import dataclass, field, fields, Field
+from dataclasses import dataclass, field, fields, Field, replace
 from enum import StrEnum, auto
 from functools import cached_property
 from pathlib import Path
@@ -412,14 +412,27 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
         }
 
     @classmethod
-    def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
-        return cls(
-            **{
-                field_.name: from_json(data[field_.name], **kwargs)
-                for field_ in cls._serialized_fields()
-                if field_.name in data
-            }
-        )
+    def _serialized_field_values(
+        cls, *, data: dict[str, Any], **kwargs: Any
+    ) -> dict[str, Any]:
+        """
+        :return: The values of the fields of :meth:`_serialized_fields` that *data*
+            holds, by field name.
+        """
+        return {
+            field_.name: from_json(data[field_.name], **kwargs)
+            for field_ in cls._serialized_fields()
+            if field_.name in data
+        }
+
+    @classmethod
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
+        """
+        Overrides :meth:`SubclassJSONSerializer._from_json` to build the shape from the
+        fields of :meth:`_serialized_fields` that *data* holds; the others keep their
+        defaults.
+        """
+        return cls(**cls._serialized_field_values(data=data, **kwargs))
 
     def __eq__(self, other: Shape) -> bool:
         """
@@ -701,7 +714,7 @@ class Mesh(Shape):
     def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Mesh:
         """
         Overrides :meth:`Shape._from_json` to read a mesh either from its package URI or
-        from its serialized geometry.
+        from its serialized geometry, with every field of :meth:`_serialized_fields`.
         """
         if "package_uri" in data:
             mesh = super()._from_json(data=data, **kwargs)
@@ -716,11 +729,9 @@ class Mesh(Shape):
             vertex_colors=geometry.vertex_colors,
             process=False,
         )
-        return cls.from_trimesh(
-            mesh=mesh,
-            origin=from_json(data["origin"], **kwargs),
-            scale=from_json(data["scale"], **kwargs),
-            finish=from_json(data.get("finish"), **kwargs),
+        return replace(
+            cls.from_trimesh(mesh=mesh),
+            **cls._serialized_field_values(data=data, **kwargs),
         )
 
     @classmethod

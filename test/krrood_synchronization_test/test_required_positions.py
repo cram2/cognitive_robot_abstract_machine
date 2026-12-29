@@ -204,3 +204,43 @@ def test_any_participant_may_have_caught_up_with_a_required_position(
     held_back.hold(received=message)
 
     assert release_every_ready_message(held_back=held_back) == [message]
+
+
+# %% processes keeping only some of the models
+
+
+def test_a_message_does_not_wait_for_a_model_no_participant_keeps_if_told_not_to(
+    sender: CounterPeer, receiver: CounterPeer, other_stream: CounterPeer
+) -> None:
+    """
+    A process that observes a model without the models it builds on never catches up
+    with their positions.
+    """
+    required = other_stream.read_counter(reading=1)
+    held_back = HeldBackMessages(participants=[receiver], waits_for_unkept_models=False)
+    message = received(reading=reading_building_on(sender=sender, required=required))
+
+    held_back.hold(received=message)
+
+    assert release_every_ready_message(held_back=held_back) == [message]
+
+
+def test_a_message_still_waits_for_a_model_a_participant_keeps(
+    sender: CounterPeer, receiver: CounterPeer
+) -> None:
+    copy_elsewhere = CounterPeer(
+        own_origin=MessageOrigin(
+            sender=Sender(node_name="elsewhere", process_id=4),
+            model_id=receiver.origin.model_id,
+        )
+    )
+    required = copy_elsewhere.read_counter(reading=1)
+    held_back = HeldBackMessages(participants=[receiver], waits_for_unkept_models=False)
+    message = received(reading=reading_building_on(sender=sender, required=required))
+    held_back.hold(received=message)
+
+    released_before = release_every_ready_message(held_back=held_back)
+    receiver.record_applied(position=required.position)
+
+    assert released_before == []
+    assert release_every_ready_message(held_back=held_back) == [message]

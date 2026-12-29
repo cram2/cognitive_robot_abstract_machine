@@ -5,9 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "krrood-development-tools"
 dynamic = ["version"]
-description = "The krrood command: formatting, rule checks and generated agent instructions, and the CI test jobs a change needs."
+description = "The krrood command: formatting, the shipped rules, generated skills and issue forms, and the CI test jobs a change needs."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = "BSD-3-Clause"
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -15,8 +15,6 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Scientific/Engineering",
@@ -26,10 +24,12 @@ authors = [
     {name = "Tom Schierenbeck", email = "tom_sch@uni-bremen.de"}
 ]
 dependencies = [
-    "krrood-core==26.11.0",
-    "krrood-serialization==26.11.0",
-    "krrood-code-generation==26.11.0",
-    "krrood-eql==26.11.0",
+    "krrood-core==26.12.1",
+    "krrood-serialization==26.12.1",
+    "krrood-code-generation==26.12.1",
+    "krrood-eql==26.12.1",
+    "basstler-core>=7.10.0",
+    "basstler-rules>=7.10.0",
     "ruff==0.17.2",
     "docformatter==1.7.8",
     "tqdm",

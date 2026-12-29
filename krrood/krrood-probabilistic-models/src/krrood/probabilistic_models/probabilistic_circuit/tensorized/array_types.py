@@ -278,6 +278,11 @@ VariablePairValues: TypeAlias = npt.NDArray[np.float64]
 One value per pair of some variables of a circuit, shape (#variables, #variables).
 """
 
+VariablePairMask: TypeAlias = npt.NDArray[np.bool_]
+"""
+One boolean per pair of variables, shape (#variables, #variables).
+"""
+
 SampleLevels: TypeAlias = npt.NDArray[np.int64]
 """
 The level of the value of every one of some variables in a set of samples, counted from
@@ -302,6 +307,11 @@ ClusterLevelValues: TypeAlias = npt.NDArray[np.float64]
 """
 One value per cluster of a clustering of samples and level of some variables, the levels
 of all the variables one after another, shape (#clusters, #levels of all variables).
+"""
+
+SampleFeatureValues: TypeAlias = npt.NDArray[np.float64]
+"""
+One value per sample and feature computed from the samples, shape (#samples, #features).
 """
 
 EdgeMask: TypeAlias = npt.NDArray[np.bool_]

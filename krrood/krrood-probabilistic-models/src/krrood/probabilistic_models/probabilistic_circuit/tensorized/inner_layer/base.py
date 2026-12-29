@@ -39,6 +39,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.forward_sample
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     EdgeMatrix,
+    ReadChildNodes,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.inner_layer_edge import (
     InnerLayerEdge,
@@ -292,6 +293,51 @@ class Layer(DataclassDeepcopyMixin, Interface):
         return copies[id(self)]
 
     # %% queries
+
+    def log_likelihood_of_read_nodes(
+        self, *, read_nodes: ReadChildNodes, events: SampleArray, cache: QueryCache
+    ) -> SampleNodeValues:
+        """
+        :param read_nodes: The nodes of this layer a parent layer reads.
+        :param events: The events, as :meth:`log_likelihood_of_nodes` takes them.
+        :param cache: The results of the pass.
+        :return: :meth:`log_likelihood_of_nodes` of only the read nodes.
+        """
+        return read_nodes.values_of_read_nodes(
+            values=self.log_likelihood_of_nodes(events=events, cache=cache)
+        )
+
+    def log_likelihood_of_products(
+        self, *, products: EdgeMatrix, events: SampleArray, cache: QueryCache
+    ) -> SampleNodeValues | None:
+        """
+        :param products: The edges from products into their factors, the nodes of this
+            layer, which are the columns.
+        :param events: The events, as :meth:`log_likelihood_of_nodes` takes them.
+        :param cache: The results of the pass.
+        :return: The log-likelihood of every product, ``None`` if this layer computes
+            it only from :meth:`log_likelihood_of_nodes`.
+        """
+        return None
+
+    def log_likelihood_of_mixtures(
+        self,
+        *,
+        mixtures: EdgeMatrix,
+        log_weights: BackendArray,
+        events: SampleArray,
+        cache: QueryCache,
+    ) -> SampleNodeValues | None:
+        """
+        :param mixtures: The edges from mixtures into their components, the nodes of
+            this layer, which are the columns.
+        :param log_weights: The logarithm of the weight of every edge of ``mixtures``.
+        :param events: The events, as :meth:`log_likelihood_of_nodes` takes them.
+        :param cache: The results of the pass.
+        :return: The log-likelihood of every mixture, ``None`` if this layer computes
+            it only from :meth:`log_likelihood_of_nodes`.
+        """
+        return None
 
     @property
     def log_normalization_constants(self) -> NodeValues:

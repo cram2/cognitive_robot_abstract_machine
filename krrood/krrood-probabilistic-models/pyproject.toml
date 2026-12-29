@@ -24,7 +24,7 @@ keywords=["probabilistic models", "probabilistic machine learning", "probability
 license = "BSD-3-Clause"
 dynamic = ["version"]
 dependencies = [
-    "krrood-random-events==26.11.0",
+    "krrood-random-events==26.12.1",
     "krrood_compute_resources>=26.11.0",
     "networkx",
     "plotly",
@@ -45,11 +45,11 @@ dependencies = [
     "dnutils",
     "arff",
     "deprecated",
-    "krrood-core==26.11.0",
-    "krrood-serialization==26.11.0",
-    "krrood-eql==26.11.0",
-    "krrood-ormatic==26.11.0",
-    "krrood-probabilistic==26.11.0",
+    "krrood-core==26.12.1",
+    "krrood-serialization==26.12.1",
+    "krrood-eql==26.12.1",
+    "krrood-ormatic==26.12.1",
+    "krrood-probabilistic==26.12.1",
     "causal-learn",
     "array-api-compat>=1.15",
     "array-api-extra>=0.11",
@@ -90,14 +90,14 @@ dev = [
     "pandas>=2.2.3",
     "graphviz",
     "matplotlib>=3.10.1",
-    "krrood-random-events==26.11.0",
+    "krrood-random-events==26.12.1",
     "typing_extensions>=4.13.2",
     "pytest-qt",
     "pytest-xvfb",
     "krrood-probabilistic-models[gui]",
 ]
 
-[tool.krrood.core-boundary]
+[tool.basstler.core-boundary]
 # The modules a plain `pip install krrood-probabilistic-models` must be able to load; training
 # with jax and with torch and the GUI need the extras jax, torch and gui.
 core = [
@@ -106,10 +106,12 @@ core = [
     "krrood.probabilistic_models.bayesian_network",
     "krrood.probabilistic_models.causal_structure",
     "krrood.probabilistic_models.constants",
+    "krrood.probabilistic_models.contingency_counts",
         "krrood.probabilistic_models.distributions",
     "krrood.probabilistic_models.exceptions",
     "krrood.probabilistic_models.graph",
     "krrood.probabilistic_models.interfaces",
+    "krrood.probabilistic_models.learning.exceptions",
     "krrood.probabilistic_models.learning.learning_method",
     "krrood.probabilistic_models.learning.parameters.circuit_parameter_learning",
     "krrood.probabilistic_models.learning.parameters.exceptions",

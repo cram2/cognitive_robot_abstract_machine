@@ -28,26 +28,10 @@ class NoInstancesProvidedError(InputError):
 
 
 @dataclass(kw_only=True)
-class MissingFieldNameError(InputError):
-    """
-    Raised when :attr:`~krrood.parametrization.feature_extraction.aggregations.Aggregati
-    onStatistic.field_name` is ``None`` but :attr:`~krrood.parametrization.feature_extra
-    ction.aggregations.AggregationStatistic.aggregation_features` or a method that
-    depends on it is accessed.
-    """
-
-    def error_message(self) -> str:
-        return "field_name must be set to access aggregation_features."
-
-    def suggest_correction(self) -> str:
-        return "Construct the AggregationStatistic with the field_name of the exchangeable-part field."
-
-
-@dataclass(kw_only=True)
 class InvalidAggregatedFieldError(InputError):
     """
-    Raised when :func:`~krrood.parametrization.feature_extraction.aggregations.aggregati
-    on_statistic` is given something other than a direct attribute of a variable.
+    Raised when :func:`~krrood.parametrization.feature_extraction.feature_definition.agg
+    regation_statistic` is given something other than a direct attribute of a variable.
     """
 
     aggregated_field: Any
@@ -60,6 +44,33 @@ class InvalidAggregatedFieldError(InputError):
 
     def suggest_correction(self) -> str:
         return "Pass an attribute of a variable, e.g. @aggregation_statistic(variable(Shelf).layers)."
+
+
+@dataclass(kw_only=True)
+class InvalidExcludedFeatureError(InputError):
+    """
+    Raised when a feature definition excludes something other than a field of the class
+    it describes.
+    """
+
+    definition: type
+    """
+    The feature definition that excludes it.
+    """
+
+    excluded_feature: Any
+    """
+    What the definition excludes.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"{self.definition.__name__} excludes {self.excluded_feature!r}, which is "
+            f"not a field of the class it describes."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Return attributes of the described class, e.g. [cls.symbolic_object.serial_number]."
 
 
 @dataclass(kw_only=True)

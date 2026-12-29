@@ -156,6 +156,7 @@ class StatechartCompiler:
         statechart.state_history.append(
             next_item=StateHistoryItem(
                 tick_count=0,
+                time=statechart.context.clock(),
                 life_cycle_state=statechart.life_cycle_state,
                 observation_state=statechart.observation_state,
             )
@@ -217,19 +218,24 @@ class StatechartCompiler:
         """
         Completes `nodes`, builds them, or every node if the kinematic structure of the
         world changed since the nodes were built, then compiles the tick over every
-        node.
+        node. Only the nodes the framework of the context ticks are built, the others
+        are set up, see :meth:`~cramph.node.StatechartNode.set_up_ticked_elsewhere`.
 
         :param nodes: The nodes no compile covered yet.
         """
         goals = [node for node in nodes if isinstance(node, CompositeNode)]
         for goal in goals:
             goal.check_children()
+        framework = self.statechart.context.framework
         self.statechart.check_context_holds(
-            nodes=nodes,
+            nodes=[node for node in nodes if node.is_ticked_by(framework=framework)],
             required_extensions_of=lambda compiled_node: (
                 compiled_node.required_context_extensions
             ),
         )
+        for node in nodes:
+            if not node.is_ticked_by(framework=framework):
+                node.set_up_ticked_elsewhere()
         if self._world_structure_changed():
             nodes_to_build = self.statechart.nodes
         else:
@@ -343,7 +349,8 @@ class StatechartCompiler:
         """
         Builds `node`, recursively building the nodes it depends on and, if it is a
         :class:`~cramph.node.CompositeNode`, its children first, then stores the
-        resulting :class:`~cramph.node.NodeArtifacts` on the node.
+        resulting :class:`~cramph.node.NodeArtifacts` on the node, unless another
+        framework than that of the context ticks it.
 
         Already-built nodes (tracked via `built_node_indices`) are skipped.
 
@@ -369,7 +376,8 @@ class StatechartCompiler:
                     dependency_chain=chain,
                 )
         built_node_indices.add(node.index)
-        node.apply_artifacts(artifacts=node.build())
+        if node.is_ticked_by(framework=self.statechart.context.framework):
+            node.apply_artifacts(artifacts=node.build())
 
     @staticmethod
     def _check_no_dependency_cycle(

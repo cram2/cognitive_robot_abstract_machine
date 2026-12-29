@@ -31,7 +31,10 @@ from giskardpy.motion_statechart.tasks.drive_tasks import (
     DifferentialDriveBaseGoal,
     HolonomicBaseGoal,
 )
-from giskardpy.motion_statechart.mixins import HasThresholdParameter
+from giskardpy.motion_statechart.mixins import (
+    HasOrientationThresholdParameter,
+    HasPositionThresholdParameter,
+)
 from giskardpy.motion_statechart.monitors.joint_monitors import (
     JointPositionReached,
 )
@@ -58,15 +61,23 @@ from semantic_digital_twin.world_description.kinematic_chain import KinematicCha
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class DrivesBase(Action, HasThresholdParameter, ABC):
+class DrivesBase(
+    Action, HasPositionThresholdParameter, HasOrientationThresholdParameter, ABC
+):
     """
     Base class for the actions that move the robot's base to a pose.
     """
 
-    threshold: float = DifferentialDriveBaseGoal.threshold
+    position_threshold: float = DifferentialDriveBaseGoal.position_threshold
     """
-    How far the base may be from a pose it drives to, in meters and in radians, to count
-    as arrived.
+    How far the base may be from the position of a pose it drives to, in meters, to
+    count as arrived.
+    """
+
+    orientation_threshold: float = DifferentialDriveBaseGoal.orientation_threshold
+    """
+    How far the base may be turned from the orientation of a pose it drives to, in
+    radians, to count as arrived.
     """
 
     base_goal_type: type[MobileBasePoseGoal] = field(
@@ -88,7 +99,8 @@ class NavigateAction(DrivesBase, GoalAction, HasPlanarGoalPoseParameter):
         return self.base_goal_type.moving_base_of(
             robot=self.robot,
             goal_pose=self.robot.mobile_base.pose_facing(heading=self.planar_goal_pose),
-            threshold=self.threshold,
+            position_threshold=self.position_threshold,
+            orientation_threshold=self.orientation_threshold,
         )
 
 
@@ -194,7 +206,10 @@ class PathPlanningNavigateAction(
     def create_steps(self) -> list[StatechartNode]:
         return [
             self.base_goal_type.moving_base_of(
-                robot=self.robot, goal_pose=waypoint.pose, threshold=self.threshold
+                robot=self.robot,
+                goal_pose=waypoint.pose,
+                position_threshold=self.position_threshold,
+                orientation_threshold=self.orientation_threshold,
             )
             for waypoint in self._path()
         ]

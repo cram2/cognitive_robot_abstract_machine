@@ -45,7 +45,7 @@ def test_the_grid_has_one_learner_per_penalty_and_significance_level(
     learners = small_grid.candidates(dataset=dataset)
 
     assert [
-        (learner.clustering.cluster_penalty, learner.significance_level)
+        (learner.clustering.cluster_penalty, learner.dependence_test.significance_level)
         for learner in learners
     ] == [
         (penalty, level)

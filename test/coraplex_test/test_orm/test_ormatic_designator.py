@@ -6,7 +6,7 @@ import pytest
 
 from krrood.ormatic.data_access_objects.helper import (
     get_data_access_object_class,
-    to_dao,
+    to_data_access_object,
 )
 from sqlalchemy import select
 from krrood.ormatic.exceptions import QueryCannotBePersisted
@@ -54,12 +54,12 @@ def _stored_and_loaded(session, plan: StatechartNode) -> StatechartNode:
     """
     :return: `plan`, written to the database and read back.
     """
-    dao = to_dao(plan)
+    dao = to_data_access_object(source_object=plan)
     session.add(dao)
     session.commit()
     database_id = dao.database_id
     session.expunge_all()
-    return session.get(type(dao), database_id).from_dao()
+    return session.get(type(dao), database_id).from_data_access_object()
 
 
 def _executed(plan: StatechartNode, extensions: list[ContextExtension]) -> None:
@@ -188,6 +188,6 @@ def test_a_plan_whose_transport_still_holds_queries_cannot_be_stored(
     )
 
     with pytest.raises(QueryCannotBePersisted) as failure:
-        to_dao(transport)
+        to_data_access_object(source_object=transport)
 
     assert failure.value.query in (transport.pick_up, transport.place)

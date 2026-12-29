@@ -7,16 +7,17 @@ from __future__ import annotations
 import copy
 import enum
 import itertools
+import logging
 from dataclasses import dataclass, field, replace
 
 import numpy as np
 from krrood.entity_query_language.query.unstated_field_generation import (
     UnstatedFieldGeneration,
 )
-from krrood.parametrization.parameterizer import RandomVariableGeneration
+from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 from krrood.random_events.product_algebra import Event
 from sortedcontainers import SortedSet
-from typing_extensions import TYPE_CHECKING, Any, Generic, TypeVar
+from typing_extensions import TYPE_CHECKING, Any, Generic, Sequence, TypeVar
 
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.probabilistic_models.probabilistic_model import PartialPointType
@@ -42,10 +43,11 @@ from krrood.random_events.variable import Variable
 if TYPE_CHECKING:
     from krrood.entity_query_language.query.match import Match
     from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
-        ExchangeableDistributionTemplate,
+        CollectionDistributionTemplate,
         RelationalProbabilisticCircuit,
     )
 
+logger = logging.getLogger(__name__)
 
 CircuitType = TypeVar("CircuitType", bound=GroundableCircuit)
 """
@@ -200,7 +202,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
     The working class circuit.
     """
 
-    template: ExchangeableDistributionTemplate
+    template: CollectionDistributionTemplate
     """
     The fitted template whose exchangeable relation is being grounded.
     """
@@ -615,7 +617,9 @@ class RelationalGrounding:
         :param query: An underspecified, resolved query whose structure determines which
             parts are grounded and how many child objects every exchangeable relation
             contains; its unstated fields are left to :attr:`field_generation`.
-        :return: The grounded circuit over all variables implied by the query.
+        :return: The grounded circuit over all variables implied by the query, given the
+            structure of each of its relations as far as the circuit models it, with a
+            warning for every relation of which it does not.
         :raises CircuitNotFittedError: If the relational circuit is not fitted.
         """
         relational_circuit = self.relational_circuit
@@ -623,44 +627,107 @@ class RelationalGrounding:
             raise CircuitNotFittedError()
         self.field_generation.state_fields_to_generate(expression=query)
         circuit = copy.deepcopy(relational_circuit.class_probabilistic_circuit)
-        if not relational_circuit.exchangeable_distribution_templates:
+        if not relational_circuit.collection_distribution_templates:
             return circuit
-        instance = query.construct_instance()
-        for (
-            exchangeable_part_name,
-            template,
-        ) in relational_circuit.exchangeable_distribution_templates.items():
+        for template in relational_circuit.collection_distribution_templates.values():
+            self.condition_on_stated_structure(
+                circuit=circuit, template=template, query=query
+            )
+        for template in relational_circuit.collection_distribution_templates.values():
             self.part_grounder(
                 circuit=circuit,
-                exchangeable_part_name=exchangeable_part_name,
                 template=template,
                 query=query,
-                instance=instance,
             ).ground(grounding_mode=self.grounding_mode)
         return circuit
+
+    def condition_on_stated_structure(
+        self,
+        *,
+        circuit: GroundableCircuit,
+        template: CollectionDistributionTemplate,
+        query: Match,
+    ) -> None:
+        """
+        Condition the circuit in place on the structure the query states for a relation,
+        and warn if the circuit gives it no probability or has no position for a part.
+
+        :param circuit: The copy of the fitted class circuit that is grounded.
+        :param template: The fitted template of the relation.
+        :param query: A query that states every part of the relation.
+        """
+        relation = template.relation
+        part_classes = relation.part_classes_stated_in(query=query)
+        is_possible = circuit.condition_on_point_in_place(
+            point=self.stated_structure_of_relation(
+                circuit=circuit, template=template, part_classes=part_classes
+            )
+        )
+        part_class_names = ", ".join(part_class.__name__ for part_class in part_classes)
+        if not is_possible:
+            logger.warning(
+                "The circuit gives the parts [%s] of %s no probability, so the "
+                "grounded circuit is not conditioned on them.",
+                part_class_names,
+                relation.qualified_field_name,
+            )
+            return
+        if not template.has_position_for_every_part(part_classes=part_classes):
+            logger.warning(
+                "The circuit has no position for every part of [%s] of %s, since no "
+                "training instance held as many parts or a part of that class, so the "
+                "grounded circuit is not conditioned on their positions.",
+                part_class_names,
+                relation.qualified_field_name,
+            )
+
+    @staticmethod
+    def stated_structure_of_relation(
+        *,
+        circuit: GroundableCircuit,
+        template: CollectionDistributionTemplate,
+        part_classes: Sequence[type],
+    ) -> PartialPointType:
+        """
+        :param circuit: The copy of the fitted class circuit that is grounded.
+        :param template: The fitted template of the relation.
+        :param part_classes: The class of every part stated for the relation, in order.
+        :return: How often each counted succession of part classes occurs among them,
+            and, if there is a position for every part, the class of the part at every
+            position, keyed by their variables.
+        """
+        variables_by_name = {variable.name: variable for variable in circuit.variables}
+        succession_counts = {
+            variables_by_name[name]: count
+            for name, count in template.relation.succession_counts_of_part_classes(
+                part_classes=part_classes
+            ).items()
+        }
+        if not template.has_position_for_every_part(part_classes=part_classes):
+            return succession_counts
+        return {
+            **succession_counts,
+            **template.position_values(part_classes=part_classes),
+        }
 
     def part_grounder(
         self,
         *,
         circuit: GroundableCircuit,
-        exchangeable_part_name: str,
-        template: ExchangeableDistributionTemplate,
+        template: CollectionDistributionTemplate,
         query: Match,
-        instance: Any,
     ) -> ExchangeablePartGrounder:
         """
-        :param circuit: The working class circuit.
-        :param exchangeable_part_name: Field name of the exchangeable relation.
+        :param circuit: The copy of the fitted class circuit that is grounded.
         :param template: The fitted template of the relation.
         :param query: The grounding query.
-        :param instance: The instance constructed from the query.
         :return: The grounder of the part, with the templates of its child objects
             grounded.
         """
         determined_statistics = {
             variable: value
             for variable, value in template.aggregation_statistic_values(
-                instance=instance
+                query=query
             ).items()
             if self._is_concrete_statistic(variable=variable, value=value)
         }
@@ -673,7 +740,7 @@ class RelationalGrounding:
             circuit=circuit,
             template=template,
             part_templates=template.grounded_templates_of_parts(
-                parts=query._kwargs_[exchangeable_part_name],
+                parts=template.relation.stated_parts_in(query=query),
                 ground=lambda part: self.ground_part(template=template, part=part),
             ),
             determined_statistics=determined_statistics,
@@ -682,7 +749,7 @@ class RelationalGrounding:
         )
 
     def ground_part(
-        self, *, template: ExchangeableDistributionTemplate, part: Match
+        self, *, template: CollectionDistributionTemplate, part: Match
     ) -> GroundableCircuit:
         """
         :param template: The fitted template of the relation the part is in.

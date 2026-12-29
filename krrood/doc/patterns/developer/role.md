@@ -32,7 +32,7 @@ choose it over subclassing or association. The design optimises for four propert
 4. **Transparent attribute reads.** A consumer of a role that does not know which attributes belong
    to the role and which belong to the taker should be able to read all of them through the role
    instance without special handling. Writes are deliberately not transparent: an assignment always
-   targets the role, so changing the taker is an explicit operation through `role.role_taker`. This
+   targets the role, so changing the taker is an explicit operation through `role.associated_object`. This
    keeps writes unambiguous and prevents mutating a shared entity as a side effect of writing
    through one of its roles.
 
@@ -53,8 +53,8 @@ membership uses the `RoleRegistry` and persistence uses the role's own ORM mappi
 needs to be a graph node. Role *classes* still take part in the class diagram, which is built from
 `Symbol` subclasses, not from cached instances.
 
-**`role_taker`** is the keyword-only field, declared once on `Role[T]` and inherited by every role
-class, that holds the entity the role is attached to (see *Fixed-Name Discovery of the Role Taker*).
+**`associated_object`** is the keyword-only field, declared once on `DataclassAssociationWithDelegation[T]`
+and inherited by every role class, that holds the entity the role is attached to (see *Fixed-Name Discovery of the Role Taker*).
 
 **`RoleRegistry`** (`role_registry.py`) is the runtime inverse index from a taker to its roles that
 backs all role lookup (see *The Role Registry*).
@@ -86,8 +86,8 @@ transformations.
 
 ### Fixed-Name Discovery of the Role Taker
 
-The role taker is the inherited `role_taker` field, so it is identified by its fixed name
-(`role_taker_field_name()`) on any `Role` subclass. The taker *type* comes from the role's
+The role taker is the inherited `associated_object` field, so it is identified by that fixed name
+on any `Role` subclass, as the associated object of every derived association is. The taker *type* comes from the role's
 `Role[Taker]` generic argument, resolved by `get_role_taker_type()` (a bounded `TypeVar`
 resolves to its bound). The class diagram derives the role-taker association from that generic
 argument because the inherited field's own annotation is the unbound generic parameter.
@@ -126,15 +126,15 @@ The mechanics (read delegation via `__getattr__`, write-local via `__setattr__`)
 {doc}`user guide <../role>`. The design decision worth recording here is the deliberate **asymmetry**:
 reads are transparent so a consumer need not know which attributes belong to the role and which to
 the taker, but writes are not — an assignment always targets the role and rejects any undeclared
-name with `RoleAttributeNotDeclaredError`. That asymmetry is what prevents a write through a role
+name with `AssociationFieldNotDeclaredError`. That asymmetry is what prevents a write through a role
 from mutating the shared taker as a side effect or silently shadowing one of its attributes; changing
-the taker is therefore the explicit `role.role_taker` operation rather than an implicit consequence
+the taker is therefore the explicit `role.associated_object` operation rather than an implicit consequence
 of assignment.
 
 ## Role-Taker Associations and Property Descriptors
 
 For every role, the class diagram infers an `AssociationThroughRoleTaker` (in
-`krrood.class_diagrams.class_diagram`): an association that connects the role class to each target
+`krrood.patterns.role`, which adds it to every class diagram through the `InfersRelations` hook): an association that connects the role class to each target
 reachable through its role taker's associations, transitively along the taker chain. This is how a
 role participates in the class model in the associations its taker already has, without inheriting
 from the taker.
@@ -150,10 +150,10 @@ the class diagram and the property descriptors.
 
 ## Source References
 
-- `krrood/krrood-core/src/krrood/patterns/role.py` — `Role` (and its inherited `role_taker` field)
+- `krrood/krrood-core/src/krrood/patterns/role.py` — `Role` (and its inherited `associated_object` field)
 - `krrood/krrood-core/src/krrood/patterns/role_registry.py` — `RoleRegistry`
 - `krrood/krrood-core/src/krrood/patterns/exceptions.py` — `DelegatedFactoryMethodError`,
-  `RoleAttributeNotDeclaredError`
+  `AssociationFieldNotDeclaredError`
 - `krrood/krrood-core/src/krrood/patterns/subclass_safe_generic.py` — `SubClassSafeGeneric`
 - `krrood/krrood-core/src/krrood/symbol_graph/symbol_graph.py` — `Symbol`
 - `test/krrood_test/test_patterns/test_role.py` — behavioural tests for the role pattern

@@ -94,16 +94,36 @@ def test_shape(table, probabilities):
     assert table.number_of_states == probabilities.shape[1]
 
 
-def test_log_probabilities_of_states(table, probabilities):
+def test_log_probabilities_of_columns(table, probabilities):
     """
-    Every table reads the log-probability of each state index, and minus infinity for an
-    index that is no state.
+    Every table reads the log-probability of each state, minus infinity for a value that
+    is no state and zero for an unknown value.
     """
-    indices = np.array([2, 3, -1, 0, 2, 4])
-    expected = log_of(probabilities)[:, np.where(indices >= 0, indices, 0)].T
-    expected[indices < 0] = -np.inf
+    states = np.array([2, 3, 0, 2, 4])
+    columns = np.concatenate(
+        [states, [table.no_state_column, table.unknown_value_column]]
+    )
+    impossible = np.full((1, table.number_of_nodes), -np.inf)
+    certain = np.zeros((1, table.number_of_nodes))
+    expected = np.concatenate([log_of(probabilities)[:, states].T, impossible, certain])
     np.testing.assert_allclose(
-        table.log_probabilities_of_states(indices=indices), expected
+        table.log_probabilities_of_columns(columns=columns), expected
+    )
+
+
+def test_log_probabilities_of_groups(table):
+    """
+    The nodes of a group read the same columns as if every node were given its own.
+    """
+    group = table.concatenate(tables=[table, table])
+    columns = np.array(
+        [[0, 3], [2, table.no_state_column], [table.unknown_value_column, 1]]
+    )
+    np.testing.assert_allclose(
+        group.log_probabilities_of_groups(columns=columns),
+        group.log_probabilities_of_columns(
+            columns=np.repeat(columns, table.number_of_nodes, axis=1)
+        ),
     )
 
 

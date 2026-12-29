@@ -1,2 +1,0 @@
-class IndexedArm:
-    pass

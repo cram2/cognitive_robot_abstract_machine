@@ -110,12 +110,9 @@ poetry install
 ## Browser visualization
 
 [CRAMERA](https://github.com/AICOR-Solutions/cramera) provides live 3D visualization,
-recorded playback, EQL questions and plan/statechart inspection in the browser. The
-viewer, its protocol and its plugins live in that repository; its CRAM side,
-[cramera-bridge](cramera_bridge/README.md), is a package of this workspace, which
-installs the viewer and the protocol from the cramera repository at the commit
-`pyproject.toml` names. cramera's `scripts/install_stack.py` installs its plugins
-together with this workspace; with it installed, start `cramera` from the activated environment, then
+recorded playback, EQL questions and plan/statechart inspection in the browser. It
+lives in its own repository, whose `scripts/install_stack.py` installs it together with
+this workspace; with it installed, start `cramera` from the activated environment, then
 add a `LiveVisualization` to the executor of the demo you want to follow.
 
 ## To run tests
@@ -133,16 +130,6 @@ pytest test/<package>_test
 ```
 
 e.g. `pytest test/coraplex_test`
-
-## Developer / Agent Tooling
-
-`.claude/` holds configuration for AI coding agents (Claude Code) working in
-this repository.
-
-- **[`.claude/skills/local-code-review/`](.claude/skills/local-code-review/SKILL.md)** -
-  reviews the current branch against upstream `main` for bugs and
-  `AGENTS.md` adherence, then hands back an approval-gated plan to fix every
-  finding (including adding missing tests) before you push.
 
 ## Contribution
 

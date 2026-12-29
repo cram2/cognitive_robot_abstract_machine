@@ -86,7 +86,9 @@ print(f"plan: {plan.life_cycle_state.name}")
 `Statechart.draw` renders the structure of the statechart and its transition conditions with
 graphviz. `Statechart.plot_gantt_chart` renders the recorded history with two bars per node,
 coloured by its life cycle state and by its observation in every tick. Pass a context with a
-`tick_duration` to label the x-axis in seconds instead of ticks. `Statechart.visualize` opens an
+`tick_duration` to label the x-axis in seconds instead of ticks, or `uses_clock_time=True` to
+place every snapshot at the time it was taken, which suits a statechart several processes
+ticked at different rates. `Statechart.visualize` opens an
 interactive drawing of the nodes that follows their life cycle states while the statechart
 ticks.
 

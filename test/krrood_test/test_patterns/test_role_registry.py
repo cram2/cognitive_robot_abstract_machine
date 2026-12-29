@@ -33,7 +33,7 @@ class RoleOverRole(Role[RoleOverEntity]): ...
 def test_a_registered_role_is_retrievable_by_its_taker():
     registry = RoleRegistry()
     entity = PersistentEntityWithValueEquality(name="entity")
-    role = RoleOverEntity(role_taker=entity)
+    role = RoleOverEntity(associated_object=entity)
 
     registry.register(role=role)
 
@@ -43,8 +43,8 @@ def test_a_registered_role_is_retrievable_by_its_taker():
 def test_a_role_is_retrievable_by_every_taker_in_its_chain():
     registry = RoleRegistry()
     entity = PersistentEntityWithValueEquality(name="entity")
-    inner = RoleOverEntity(role_taker=entity)
-    outer = RoleOverRole(role_taker=inner)
+    inner = RoleOverEntity(associated_object=entity)
+    outer = RoleOverRole(associated_object=inner)
 
     registry.register(role=outer)
 
@@ -58,7 +58,7 @@ def test_roles_are_keyed_by_taker_identity_not_equality():
     second_entity = PersistentEntityWithValueEquality(name="same")
     assert first_entity == second_entity and first_entity is not second_entity
 
-    role = RoleOverEntity(role_taker=first_entity)
+    role = RoleOverEntity(associated_object=first_entity)
     registry.register(role=role)
 
     assert role in set(registry.roles_of(role_taker=first_entity))
@@ -68,7 +68,7 @@ def test_roles_are_keyed_by_taker_identity_not_equality():
 def test_dead_roles_are_pruned_from_the_index():
     registry = RoleRegistry()
     entity = PersistentEntityWithValueEquality(name="entity")
-    role = RoleOverEntity(role_taker=entity)
+    role = RoleOverEntity(associated_object=entity)
     registry.register(role=role)
     assert list(registry.roles_of(role_taker=entity))
 
@@ -82,6 +82,6 @@ def test_a_fresh_registry_shares_no_state_with_the_role_default():
     isolated_registry = RoleRegistry()
     entity = PersistentEntityWithValueEquality(name="entity")
 
-    RoleOverEntity(role_taker=entity)
+    RoleOverEntity(associated_object=entity)
 
     assert list(isolated_registry.roles_of(role_taker=entity)) == []

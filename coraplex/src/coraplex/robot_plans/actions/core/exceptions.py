@@ -15,6 +15,8 @@ if TYPE_CHECKING:
     from coraplex.robot_plans.actions.core.misc import DetectAction
     from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
     from semantic_digital_twin.robots.robot_part_mixins import HasTwoFingers
+    from semantic_digital_twin.semantic_annotations.mixins import IsGraspable
+    from semantic_digital_twin.world_description.world_entity import Body
 
 # %% detecting
 
@@ -107,3 +109,71 @@ class NavigationGoalOutsideFreeSpace(PlanFailure):
             "choose a goal farther from furniture and walls, or a smaller obstacle "
             "clearance."
         )
+
+
+# %% screwing
+
+
+@dataclass(kw_only=True)
+class MissingHelicalScrewConnection(DataclassException):
+    """
+    Raised when a screw body has no helical
+    :class:`~semantic_digital_twin.world_description.connections.ScrewAxisConnection`
+    ancestor to drive.
+    """
+
+    body: Body
+    """
+    The body expected to hang from a helical
+    :class:`~semantic_digital_twin.world_description.connections.ScrewAxisConnection`.
+    """
+
+    def error_message(self) -> str:
+        return f"{self.body.name} has no helical ScrewAxisConnection ancestor to drive."
+
+    def suggest_correction(self) -> str:
+        return (
+            "connect the screw body to its counterpart with a helical "
+            "ScrewAxisConnection."
+        )
+
+
+@dataclass(kw_only=True)
+class NegativeScrewTurns(DataclassException):
+    """
+    Raised when a non-negative revolution count for screwing inwards is given as
+    negative.
+    """
+
+    turns: float
+    """
+    The negative revolution count that was given.
+    """
+
+    def error_message(self) -> str:
+        return f"turns must not be negative, got {self.turns}."
+
+    def suggest_correction(self) -> str:
+        return "pass non-negative turns, or pass a signed travel_distance."
+
+
+@dataclass(kw_only=True)
+class NonToolGraspForScrewing(DataclassException):
+    """
+    Raised when a screwing action receives a tool grasp whose graspable is not a
+    :class:`~semantic_digital_twin.semantic_annotations.semantic_annotations.Tool`.
+    """
+
+    graspable: IsGraspable
+    """
+    The graspable passed as the held tool.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"Expected tool_grasp.graspable to be a Tool, got "
+            f"{type(self.graspable).__name__}."
+        )
+
+    def suggest_correction(self) -> str:
+        return "pass a GraspCandidate on a Tool such as a Screwdriver."

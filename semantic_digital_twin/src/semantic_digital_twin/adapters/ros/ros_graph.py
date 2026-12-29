@@ -26,6 +26,7 @@ from typing_extensions import Any, TypeAlias
 from semantic_digital_twin.adapters.ros.exceptions import (
     AmbiguousTopicError,
     NoMessageReceivedError,
+    ServiceNotAnsweredError,
     ServiceUnavailableError,
     TopicNotFoundError,
 )
@@ -314,25 +315,43 @@ class RosGraph:
         service_name: str,
         request: Any,
         wait_timeout: timedelta = timedelta(seconds=10),
+        response_timeout: timedelta = timedelta(seconds=2),
+        attempts: int = 5,
     ) -> Any:
         """
-        Call a service and wait for its response.
+        Call a service and wait for its response, sending the request again whenever its
+        response does not arrive in time.
 
         :param service_type: The type of the service.
         :param service_name: The name of the service.
         :param request: The request to send.
         :param wait_timeout: How long to wait for the service to become available.
+        :param response_timeout: How long to wait for the response to one request.
+        :param attempts: How often the request is sent at most.
         :return: The response of the service.
         :raises ServiceUnavailableError: If the service does not become available in
             time.
+        :raises ServiceNotAnsweredError: If the service answers none of the requests.
         """
         client = self.node.create_client(service_type, service_name)
         self.node.get_logger().info(f"Waiting for the service {service_name}.")
         if not client.wait_for_service(timeout_sec=wait_timeout.total_seconds()):
             self.node.destroy_client(client)
             raise ServiceUnavailableError(service_name=service_name)
-        response = client.call(request)
+        responses = (
+            client.call(request, timeout_sec=response_timeout.total_seconds())
+            for _ in range(attempts)
+        )
+        response = next(
+            (received for received in responses if received is not None), None
+        )
         self.node.destroy_client(client)
+        if response is None:
+            raise ServiceNotAnsweredError(
+                service_name=service_name,
+                attempts=attempts,
+                response_timeout=response_timeout,
+            )
         return response
 
     def get_parameters(

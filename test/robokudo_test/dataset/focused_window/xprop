@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stands in for xprop: a window of the pipeline "FocusedPipeline" has the focus.
+if [ "$1" = "-root" ]; then
+    echo '_NET_ACTIVE_WINDOW(WINDOW): window id # 0x1'
+else
+    echo 'WM_NAME(STRING) = "RoboKudo/FocusedPipeline"'
+fi

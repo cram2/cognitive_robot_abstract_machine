@@ -191,16 +191,21 @@ def linear_gaussian_network(row_count: int = 300, seed: int = 0) -> pd.DataFrame
 # %% several regimes
 
 
-def regime_chain(row_count: int = 10000, seed: int = 0) -> pd.DataFrame:
+def regime_chain(
+    row_count: int = 10000,
+    seed: int = 0,
+    cause_probabilities: tuple[float, float, float] = (0.1, 0.5, 0.9),
+) -> pd.DataFrame:
     """
+    :param cause_probabilities: The probability that X turns on in each regime.
     :return: Rows of R → X → Y, all discrete: X turns on with a probability its regime
         R sets, and Y is a noisy copy of X, the same in every regime.
     """
     random_state = np.random.default_rng(seed)
     regime = random_state.integers(0, 3, row_count)
-    cause = (random_state.random(row_count) < np.array([0.1, 0.5, 0.9])[regime]).astype(
-        int
-    )
+    cause = (
+        random_state.random(row_count) < np.array(cause_probabilities)[regime]
+    ).astype(int)
     return pd.DataFrame(
         {"R": regime, "X": cause, "Y": noisy_copy(cause, 0.2, random_state)}
     )
@@ -264,3 +269,19 @@ def nonlinear_hidden_confounder_of_a_child(
     b = np.sin(2 * a) + hidden**2 + 0.3 * random_state.standard_normal(row_count)
     c = np.tanh(2 * hidden) + 0.3 * random_state.standard_normal(row_count)
     return pd.DataFrame({"A": a, "B": b, "C": c})
+
+
+# %% deterministic relations
+
+
+def linear_deterministic_collider(row_count: int = 2000, seed: int = 0) -> pd.DataFrame:
+    """
+    :return: Rows of A → C ← B, C → D, C the sum of A and B without noise and the
+        others Gaussian.
+    """
+    random_state = np.random.default_rng(seed)
+    a, b = random_state.standard_normal((2, row_count))
+    c = a + b
+    return pd.DataFrame(
+        {"A": a, "B": b, "C": c, "D": 0.8 * c + random_state.standard_normal(row_count)}
+    )

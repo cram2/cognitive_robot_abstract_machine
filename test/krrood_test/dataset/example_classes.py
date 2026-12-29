@@ -39,15 +39,15 @@ logger = logging.getLogger(__name__)
 
 try:
     from krrood.random_events.interval import Bound, SimpleInterval
-    from krrood.parametrization.feature_extraction.aggregations import (
-        AggregationStatistic,
+    from krrood.parametrization.feature_extraction.feature_definition import (
+        FeatureDefinition,
         aggregation_statistic,
     )
 except ImportError as e:
     # Was added to allow this to work on Windows which random_events does not support.
     logger.debug(f"Could not import random_events: {e}")
 
-    class AggregationStatistic(MockedClass, Generic[T]): ...
+    class FeatureDefinition(MockedClass, Generic[T]): ...
 
     aggregation_statistic = lambda *args: lambda *args2: args2
     Bound = NoneType
@@ -931,7 +931,7 @@ TSceneObjectHolder = TypingTypeVar("TSceneObjectHolder", bound=object)
 
 
 @dataclass(kw_only=True, eq=False)
-class SceneObjectAggregationBase(AggregationStatistic[TSceneObjectHolder]):
+class SceneObjectAggregationBase(FeatureDefinition[TSceneObjectHolder]):
     """
     Abstract base providing shared aggregation statistics over a
     ``objects: List[SceneObject]`` field.
@@ -1025,7 +1025,7 @@ class SceneBuilding:
 
 
 @dataclass(kw_only=True, eq=False)
-class SceneFloorAggregations(AggregationStatistic[SceneFloor]):
+class SceneFloorAggregations(FeatureDefinition[SceneFloor]):
     """
     Aggregation statistics for :class:`SceneFloor` over its ``rooms`` field.
     """
@@ -1040,7 +1040,7 @@ class SceneFloorAggregations(AggregationStatistic[SceneFloor]):
 
 
 @dataclass(kw_only=True, eq=False)
-class SceneBuildingAggregations(AggregationStatistic[SceneBuilding]):
+class SceneBuildingAggregations(FeatureDefinition[SceneBuilding]):
     """
     Aggregation statistics for :class:`SceneBuilding` over its ``floors`` field.
     """
@@ -1094,7 +1094,7 @@ class PickingRobot:
 
 
 @dataclass(kw_only=True, eq=False)
-class PickingRobotAggregations(AggregationStatistic[PickingRobot]):
+class PickingRobotAggregations(FeatureDefinition[PickingRobot]):
     """
     Aggregation statistics for :class:`PickingRobot` over its ``attempts`` field.
     """
@@ -1150,7 +1150,7 @@ class StationedPickingRobot:
 
 
 @dataclass(kw_only=True, eq=False)
-class StationedPickingRobotAggregations(AggregationStatistic[StationedPickingRobot]):
+class StationedPickingRobotAggregations(FeatureDefinition[StationedPickingRobot]):
     """
     Aggregation statistics for :class:`StationedPickingRobot` over its ``attempts``
     field.
@@ -1232,7 +1232,7 @@ class ConfoundedPour:
 
 
 @dataclass(kw_only=True, eq=False)
-class ConfoundedPourAggregations(AggregationStatistic[ConfoundedPour]):
+class ConfoundedPourAggregations(FeatureDefinition[ConfoundedPour]):
     """
     Aggregation statistics for :class:`ConfoundedPour` over its ``drops`` field.
     """

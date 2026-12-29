@@ -66,6 +66,13 @@ class NodeCountQueryCache(QueryCache):
     query of the layer.
     """
 
+    @property
+    def reads_known_rows(self) -> bool:
+        """
+        :attr:`QueryCache.reads_known_rows` for node counts, which do.
+        """
+        return True
+
     def stored_result(self, *, key: QueryCacheKey, result: Any) -> Any:
         """
         The result shifted by the offsets of its layer, if it is the log-likelihood of a
@@ -80,6 +87,12 @@ class NodeCountQueryCache(QueryCache):
             return result + offset
         namespace = array_namespace(result)
         return result + namespace.where(known, offset, namespace.zeros_like(offset))
+
+    def changes_result(self, *, key: QueryCacheKey) -> bool:
+        """
+        :meth:`QueryCache.changes_result` for the layers with offsets.
+        """
+        return key in self.node_offsets
 
 
 @dataclass(kw_only=True)

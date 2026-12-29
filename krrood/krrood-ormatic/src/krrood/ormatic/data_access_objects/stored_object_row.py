@@ -183,13 +183,15 @@ class StoredObjectRow:
             ),
         )
 
-    def from_dao(self, *, state: FromDataAccessObjectState | None = None) -> Any:
+    def from_data_access_object(
+        self, *, state: FromDataAccessObjectState | None = None
+    ) -> Any:
         """
         :param state: The conversion state.
         :return: The object this row belongs to, converted from its DAO as
-            :meth:`DataAccessObject.from_dao` converts it.
+            :meth:`DataAccessObject.from_data_access_object` converts it.
         """
-        return self.object_dao.from_dao(state=state)
+        return self.object_dao.from_data_access_object(state=state)
 
     @classmethod
     @called_positionally
@@ -298,9 +300,12 @@ class StoredObjectRow:
         if isinstance(new_object, cls):
             owner = new_object.object_dao_in_memory
             return [] if owner is None else [owner]
-        if isinstance(new_object, StoredObjectRowHolder) and new_object.parts_in_memory:
-            return list(new_object.parts_in_memory.values())
-        return []
+        if not isinstance(new_object, StoredObjectRowHolder):
+            return []
+        return [
+            *(new_object.parts_in_memory or {}).values(),
+            *(new_object.associations_in_memory or []),
+        ]
 
     @staticmethod
     def _delete_rows_of_deleted_objects(*, session: sqlalchemy.orm.Session) -> None:
@@ -345,6 +350,12 @@ class StoredObjectRowHolder:
     """
     The parts of the DAO's object by their classes, once created or loaded; None for a
     part that the object does not have.
+    """
+
+    associations_in_memory: list[DataAccessObject] | None = None
+    """
+    The DAOs of the derived associations stored alongside the DAO's object, which refer
+    to it while it refers to none of them.
     """
 
     @classproperty

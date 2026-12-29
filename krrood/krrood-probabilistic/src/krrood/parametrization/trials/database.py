@@ -71,7 +71,9 @@ class DatabaseTrialStore(TrialStore[TrialTypeVar], ABC):
         :attr:`starting_state_id`.
         """
         trial.starting_state_id = self.starting_state_id
-        self.session.add(self.data_access_object_class.to_dao(source_object=trial))
+        self.session.add(
+            self.data_access_object_class.to_data_access_object(source_object=trial)
+        )
         self.session.commit()
 
     def stored_trials(self) -> list[TrialTypeVar]:
@@ -85,4 +87,6 @@ class DatabaseTrialStore(TrialStore[TrialTypeVar], ABC):
             .where(trial_class.starting_state_id == self.starting_state_id)
             .order_by(trial_class.database_id)
         )
-        return [stored.from_dao() for stored in self.session.scalars(query)]
+        return [
+            stored.from_data_access_object() for stored in self.session.scalars(query)
+        ]

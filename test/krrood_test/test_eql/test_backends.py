@@ -49,7 +49,7 @@ from krrood.entity_query_language.factories import (
     flat_variable,
     variable_from,
 )
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.entity_query_language.core.variable import Variable as KRROODVariable
 from krrood.parametrization.model_registries import DictRegistry
 from krrood.patterns.role import Role
@@ -128,7 +128,10 @@ def test_selective_query_multiple_backends(session, database):
 
     python_domain = [first_pose, second_pose]
 
-    daos = [to_dao(first_pose), to_dao(second_pose)]
+    daos = [
+        to_data_access_object(source_object=first_pose),
+        to_data_access_object(source_object=second_pose),
+    ]
     session.add_all(daos)
     session.commit()
     session_maker = sessionmaker(session.bind)
@@ -162,7 +165,7 @@ def test_the_collections_of_objects_the_database_backend_returns_stay_readable(
         positions=[KRROODPosition(x=1, y=0, z=0), KRROODPosition(x=0, y=1, z=0)],
         some_strings=["a"],
     )
-    session.add(to_dao(positions))
+    session.add(to_data_access_object(source_object=positions))
     session.commit()
     positions_variable = variable(KRROODPositions, domain=None)
 
@@ -738,7 +741,7 @@ def test_a_sampled_row_is_a_role_of_the_operation_result_of_its_bindings(
 ):
     query = a(Rectangle)
     row = next(rectangle_backend.sample_bindings(expression=query))
-    assert isinstance(row.role_taker, OperationResult)
+    assert isinstance(row.associated_object, OperationResult)
     assert Role.roles_for(
-        role_taker=row.role_taker, role_type=ProbabilisticOperationResult
+        role_taker=row.associated_object, role_type=ProbabilisticOperationResult
     ) == [row]

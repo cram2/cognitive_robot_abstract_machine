@@ -15,6 +15,7 @@ from krrood.entity_query_language.exceptions import (
 )
 from krrood.entity_query_language.factories import a, flat_variable, variable
 
+from ...dataset.counted_readings import CountedInstrument
 from ...dataset.semantic_world_like_classes import Cabinet, Container, Drawer, Handle
 
 # %% following a chain of one-to-one mappings
@@ -49,6 +50,24 @@ def test_chain_through_an_index_by_a_value_reaches_its_value(
         chain.apply_mapping_on_external_root(instance=cabinet)
         == cabinet.drawers[0].handle.name
     )
+
+
+def test_chains_sharing_a_prefix_reach_it_once_with_the_values_reached():
+    alone = CountedInstrument()
+    variable(
+        CountedInstrument, domain=[alone]
+    ).reading.low.apply_mapping_on_external_root(instance=alone)
+    instrument = CountedInstrument()
+    root = variable(CountedInstrument, domain=[instrument])
+    reached_values = {}
+    values = [
+        chain.apply_mapping_on_external_root(
+            instance=instrument, reached_values=reached_values
+        )
+        for chain in (root.reading.low, root.reading.high)
+    ]
+    assert values == [1.0, 2.0]
+    assert instrument.times_read == alone.times_read
 
 
 # %% a step that maps one value to several

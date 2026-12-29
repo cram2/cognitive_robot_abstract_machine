@@ -15,7 +15,7 @@ from krrood.entity_query_language.exceptions import (
     MisplacedEllipsis,
     SequencePatternForUnorderedCollection,
 )
-from krrood.entity_query_language.factories import a
+from krrood.entity_query_language.factories import a, variable
 from krrood.entity_query_language.operators.logical_quantifiers import (
     DistinctElementAssignment,
 )
@@ -28,6 +28,7 @@ from ..dataset.set_patterns import (
     LightRack,
     LightRow,
     LightShelf,
+    LightSwitch,
     SortedLightRack,
 )
 
@@ -155,3 +156,23 @@ def test_a_generative_backend_builds_a_set_for_a_set_pattern():
     assert {tuple(light.colour for light in rack.lights) for rack in racks} == {
         (colour,) for colour in LightColour
     }
+
+
+# %% elements that are falsy
+
+
+def test_a_falsy_element_is_matched():
+    of_the_first_light = LightSwitch(light_numbers={0})
+    of_two_lights = LightSwitch(light_numbers={0, 1})
+    of_the_second_light = LightSwitch(light_numbers={1})
+    switches = [of_the_first_light, of_two_lights, of_the_second_light]
+    first_light = variable(int, domain=[0])
+
+    alone = a(LightSwitch)(light_numbers={first_light})
+    among_others = a(LightSwitch)(light_numbers={first_light, ...})
+
+    assert list(alone.from_(domain=switches).evaluate()) == [of_the_first_light]
+    assert list(among_others.from_(domain=switches).evaluate()) == [
+        of_the_first_light,
+        of_two_lights,
+    ]

@@ -127,6 +127,8 @@ class AllowCollisionRule(CollisionRule, ABC):
         collision_matrix.remove_collision_checks(
             collision_checks=self.allowed_collision_pairs
         )
+        if not self.allowed_collision_bodies:
+            return
         collision_matrix.collision_checks = {
             collision_check
             for collision_check in collision_matrix.collision_checks
@@ -299,12 +301,19 @@ class AllowCollisionForBodies(AllowCollisionRule):
     Removes all collision checks that include one of the given bodies from the collision matrix.
     """
 
-    allowed_collision_bodies: set[Body] = field(default_factory=set)
+    bodies: set[Body]
     """
-    The set of bodies for which all collisions should be allowed.
+    The bodies that may collide with anything.
     """
 
-    def _update(self, *, world: World) -> None: ...
+    def __post_init__(self) -> None:
+        """
+        Allow the collisions of :attr:`bodies` before the first update.
+        """
+        self.allowed_collision_bodies = set(self.bodies)
+
+    def _update(self, *, world: World) -> None:
+        self.allowed_collision_bodies = set(self.bodies)
 
 
 @dataclass(kw_only=True)
@@ -965,9 +974,7 @@ class SelfCollisionMatrixRule(AllowCollisionRule, SubclassJSONSerializer):
         rule.update(world=robot._world)
         rule.apply_to_collision_matrix(collision_matrix=collision_matrix)
 
-        rule = AllowCollisionForBodies(
-            allowed_collision_bodies=self.allowed_collision_bodies
-        )
+        rule = AllowCollisionForBodies(bodies=self.allowed_collision_bodies)
         rule.apply_to_collision_matrix(collision_matrix=collision_matrix)
 
         # %%

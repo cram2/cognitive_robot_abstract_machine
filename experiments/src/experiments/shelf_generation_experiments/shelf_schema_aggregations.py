@@ -16,15 +16,15 @@ from experiments.shelf_generation_experiments.shelf_schema import (
     RelationalCircuitExperimentShelfLayer,
 )
 from krrood.entity_query_language.factories import count, variable
-from krrood.parametrization.feature_extraction.aggregations import (
-    AggregationStatistic,
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
     aggregation_statistic,
 )
 
 
 @dataclass(eq=False, kw_only=True)
 class RelationalCircuitExperimentShelfLayerAggregations(
-    AggregationStatistic[RelationalCircuitExperimentShelfLayer]
+    FeatureDefinition[RelationalCircuitExperimentShelfLayer]
 ):
     """
     Aggregation statistics over the objects on an RelationalCircuitExperimentShelfLayer.
@@ -48,7 +48,7 @@ class RelationalCircuitExperimentShelfLayerAggregations(
 
 @dataclass(eq=False, kw_only=True)
 class RelationalCircuitExperimentShelfAggregations(
-    AggregationStatistic[RelationalCircuitExperimentShelf]
+    FeatureDefinition[RelationalCircuitExperimentShelf]
 ):
     """
     Aggregation statistics over the layers of an RelationalCircuitExperimentShelf.

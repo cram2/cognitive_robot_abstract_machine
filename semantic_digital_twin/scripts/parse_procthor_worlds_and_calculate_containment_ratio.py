@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 
 import semantic_digital_twin.adapters.procthor.procthor_resolver
 from krrood.symbol_graph.symbol_graph import SymbolGraph
-from krrood.ormatic.dao import to_dao, ToDAOState
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
+from krrood.ormatic.data_access_objects.to_dao import ToDataAccessObjectState
 from krrood.ormatic.utils import classes_of_module, create_engine
 from semantic_digital_twin.adapters.procthor.procthor_parser import ProcTHORParser
 from semantic_digital_twin.adapters.procthor.procthor_resolver import (
@@ -80,10 +81,10 @@ def parse_procthor_worlds_and_calculate_containment_ratio():
                         semantic_annotation=resolved(body=body), skip_duplicates=True
                     )
 
-        state = ToDAOState()
+        state = ToDataAccessObjectState()
         daos = []
 
-        world_dao = to_dao(world, state=state)
+        world_dao = to_data_access_object(source_object=world, state=state)
         procthor_experiments_session.add(world_dao)
 
         for kse, other in itertools.product(
@@ -92,7 +93,7 @@ def parse_procthor_worlds_and_calculate_containment_ratio():
             if kse != other:
                 is_inside = InsideOf(body=kse, other=other)
                 if is_inside.compute_containment_ratio() > 0.0:
-                    dao = to_dao(is_inside, state=state)
+                    dao = to_data_access_object(source_object=is_inside, state=state)
                     daos.append(dao)
 
         procthor_experiments_session.add_all(daos)

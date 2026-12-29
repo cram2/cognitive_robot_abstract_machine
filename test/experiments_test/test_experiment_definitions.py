@@ -268,6 +268,35 @@ def test_table_presented_to_a_reader_carries_its_caption():
     assert "caption: [What the experiment measured.]" in figure
 
 
+def test_table_presented_to_a_reader_is_markup_inside_the_figure():
+    """
+    The arguments of a Typst function are code, where the ``#`` the table starts with is
+    not valid, so the figure holds the table in a content block, which is markup again.
+    """
+    renderer = TypstRenderer(experiments_table=ExperimentsTable(experiments=[row()]))
+
+    figure = renderer.render_figure(caption="What the experiment measured.")
+
+    assert f"[{renderer.render_table()}]" in figure
+
+
+def test_table_presented_to_a_reader_compiles_as_typst(tmp_path: pathlib.Path):
+    """
+    The figure a reader is shown is markup Typst accepts.
+    """
+    typst = pytest.importorskip("typst")
+    renderer = TypstRenderer(experiments_table=ExperimentsTable(experiments=[row()]))
+    source_path = tmp_path / "figure.typ"
+    source_path.write_text(
+        renderer.render_figure(caption="What the experiment measured.")
+    )
+    output_path = tmp_path / "figure.pdf"
+
+    typst.compile(source_path, output=output_path)
+
+    assert output_path.exists()
+
+
 def test_count_keeps_its_exact_value():
     """
     A count is exact, so it is written as it is rather than as a rounded quantity.

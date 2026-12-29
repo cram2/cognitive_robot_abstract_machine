@@ -9,7 +9,7 @@ from sqlalchemy import select
 from krrood.ormatic.data_access_objects.alternative_mappings import ExceptionMapping
 from krrood.ormatic.data_access_objects.helper import (
     get_data_access_object_class,
-    to_dao,
+    to_data_access_object,
 )
 
 from ..dataset.chained_exceptions import ExceptionWithOwnField
@@ -41,13 +41,13 @@ def reloaded_exception(
     """
     from ..dataset.ormatic_interface import ExceptionWithOwnFieldDAO
 
-    session.add(to_dao(chained_exception))
+    session.add(to_data_access_object(source_object=chained_exception))
     session.commit()
     session.expunge_all()
     query = select(ExceptionWithOwnFieldDAO).where(
         ExceptionWithOwnFieldDAO.offending_value == chained_exception.offending_value
     )
-    return session.scalars(query).one().from_dao()
+    return session.scalars(query).one().from_data_access_object()
 
 
 # %% round trip
@@ -97,7 +97,7 @@ def test_every_exception_is_a_row(
     """
     Storing an exception stores its context and its chain of causes too, one row each.
     """
-    session.add(to_dao(chained_exception))
+    session.add(to_data_access_object(source_object=chained_exception))
     session.commit()
     chain = [
         chained_exception,

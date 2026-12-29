@@ -169,18 +169,35 @@ class RegimeMechanism(DiscreteNodeMechanism):
 
 class NoiseDistribution(StrEnum):
     """
-    The distribution of a continuous node's noise, each of unit variance.
+    The distribution of a continuous node's noise, each of unit variance but
+    :attr:`ABSENT`.
     """
 
     GAUSSIAN = "gaussian"
+    """
+    Normal noise.
+    """
+
     UNIFORM = "uniform"
+    """
+    Uniform noise on an interval around zero.
+    """
+
     LAPLACE = "laplace"
+    """
+    Laplace noise, heavier in its tails than normal noise.
+    """
+
+    ABSENT = "absent"
+    """
+    No noise, so that the node is a function of its parents.
+    """
 
     def sample(self, *, generator: np.random.Generator, count: int) -> npt.NDArray:
         """
         :param generator: The source of randomness.
         :param count: How many values to draw.
-        :return: Draws of zero mean and unit variance.
+        :return: Draws of zero mean and unit variance; zeros for :attr:`ABSENT`.
         """
         match self:
             case NoiseDistribution.GAUSSIAN:
@@ -189,6 +206,8 @@ class NoiseDistribution(StrEnum):
                 return generator.uniform(-np.sqrt(3.0), np.sqrt(3.0), count)
             case NoiseDistribution.LAPLACE:
                 return generator.laplace(0.0, 1.0 / np.sqrt(2.0), count)
+            case NoiseDistribution.ABSENT:
+                return np.zeros(count)
 
 
 @dataclass(kw_only=True)
@@ -246,7 +265,7 @@ class ParentFunction(StrEnum):
 @dataclass(kw_only=True)
 class AdditiveMechanism(NodeMechanism):
     """
-    A sum of one weighted nonlinear function per parent plus Gaussian noise.
+    A sum of one weighted nonlinear function per parent plus noise.
     """
 
     weights: list[float]
@@ -257,6 +276,11 @@ class AdditiveMechanism(NodeMechanism):
     functions: list[ParentFunction]
     """
     The function of each parent.
+    """
+
+    noise: NoiseDistribution = NoiseDistribution.GAUSSIAN
+    """
+    The distribution of the noise.
     """
 
     def sample(
@@ -273,7 +297,7 @@ class AdditiveMechanism(NodeMechanism):
                     self.weights, self.functions, parent_values
                 )
             ),
-            NoiseDistribution.GAUSSIAN.sample(generator=generator, count=count),
+            self.noise.sample(generator=generator, count=count),
         )
 
 

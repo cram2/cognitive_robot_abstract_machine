@@ -409,6 +409,64 @@ def test_a_static_version_of_a_package_holding_no_other_is_left_alone(
     assert unversioned.read_text() == before
 
 
+# %% a family released at a version of its own
+@pytest.fixture
+def family_release(family_workspace) -> sync_version.Repository:
+    """
+    :return: The family workspace whose ``family`` directory holds a ``VERSION`` of its
+        own, newer than the repository's, synchronized.
+    """
+    (family_workspace.root / "family" / sync_version.RepositoryFile.VERSION).write_text(
+        "30.2.0\n"
+    )
+    family_workspace.synchronize()
+    return family_workspace
+
+
+def test_a_family_with_a_version_of_its_own_carries_it(family_release):
+    packages = {
+        package.distribution_name: package
+        for package in family_release.versioned_packages()
+    }
+
+    for name in ("family-core", "family-extra"):
+        assert packages[name].version_file.read_text() == packages[
+            name
+        ].version_module_text(version="30.2.0")
+    family = tomllib.loads(packages["family"].pyproject_file.read_text())
+    assert family["project"]["version"] == "30.2.0"
+
+
+def test_a_package_outside_the_family_keeps_the_repository_version(family_release):
+    (loner,) = (
+        package
+        for package in family_release.versioned_packages()
+        if package.distribution_name == "loner"
+    )
+
+    assert loner.version_file.read_text() == loner.version_module_text(
+        version=family_release.version
+    )
+
+
+def test_a_dependency_requires_the_version_of_the_package_it_names(family_release):
+    """
+    A bound follows the release of the package depended on, not of the one depending.
+    """
+    dependencies = {
+        package.distribution_name: dependencies_of(package.pyproject_file)
+        for package in family_release.versioned_packages()
+    }
+
+    assert dependencies["loner"]["family-core"].specifier == SpecifierSet(">=30.2.0")
+    assert dependencies["family-extra"]["family-core"].specifier == SpecifierSet(
+        "==30.2.0"
+    )
+    assert dependencies["family-extra"]["loner"].specifier == SpecifierSet(
+        f">={family_release.version}"
+    )
+
+
 # %% bounding the optional dependencies on other packages
 @pytest.fixture
 def family_core_optional_dependencies(family_workspace) -> dict[str, Requirement]:
@@ -524,5 +582,7 @@ def test_every_dependency_on_another_package_of_this_repository_requires_its_ver
                 if released_together
                 else sync_version.VersionOperator.AT_LEAST
             )
-            expected = SpecifierSet(f"{operator}{repository.version}")
+            expected = SpecifierSet(
+                f"{operator}{repository.version_of(package=packages[name])}"
+            )
             assert requirement.specifier == expected, (package.directory, name)

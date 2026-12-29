@@ -14,7 +14,7 @@ from enum import StrEnum
 from importlib.resources import files
 from itertools import product
 from pathlib import Path
-from typing_extensions import Any, Callable
+from typing_extensions import Any, Callable, Hashable, Self
 from uuid import UUID, uuid5
 
 import giskardpy_bullet_bindings as bullet
@@ -450,6 +450,67 @@ def create_objects_from_collision_spheres(
     ]
 
 
+@dataclass(frozen=True, kw_only=True)
+class PlacedGeometry:
+    """
+    The geometry of a shape and where it lies on its body, comparable by content.
+    """
+
+    geometry_key: Hashable
+    """
+    Identifies the Bullet shape built for the geometry, see :func:`_geometry_cache_key`.
+    """
+
+    body_T_geometry: bytes
+    """
+    The numbers of the pose of the geometry in the frame of its body.
+    """
+
+    @classmethod
+    def from_shape(cls, *, shape: Shape) -> Self:
+        """
+        :param shape: A shape of a body.
+        """
+        return cls(
+            geometry_key=_geometry_cache_key(shape),
+            body_T_geometry=shape.origin.to_np().tobytes(),
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class CheckedGeometry:
+    """
+    Everything the Bullet collision objects of a body are built from, so two equal ones
+    give the same objects.
+    """
+
+    consists_of_collision_spheres: bool
+    """
+    Whether the body is checked by its collision spheres instead of its exact shape.
+    """
+
+    placed_geometries: tuple[PlacedGeometry, ...]
+    """
+    The geometries the body is checked by.
+    """
+
+    @classmethod
+    def from_body(cls, *, body: Body) -> Self:
+        """
+        :param body: A body with collision.
+        """
+        consists_of_collision_spheres = len(body.collision_spheres) > 0
+        shapes = (
+            body.collision_spheres if consists_of_collision_spheres else body.collision
+        )
+        return cls(
+            consists_of_collision_spheres=consists_of_collision_spheres,
+            placed_geometries=tuple(
+                PlacedGeometry.from_shape(shape=shape) for shape in shapes
+            ),
+        )
+
+
 @dataclass(eq=False, kw_only=True)
 class BulletCollisionDetector(CollisionDetector):
     """
@@ -469,6 +530,13 @@ class BulletCollisionDetector(CollisionDetector):
     """
     Maps semdt world bodies to the bullet collision objects they are checked by: one per
     collision sphere of a body that has any, otherwise one for its exact shape.
+    """
+
+    _checked_geometries: dict[Body, CheckedGeometry] = field(
+        default_factory=dict, init=False
+    )
+    """
+    What the objects of :attr:`body_to_bullet_objects` were built from.
     """
 
     _ordered_bullet_objects: list[bullet.CollisionObject] = field(
@@ -502,16 +570,41 @@ class BulletCollisionDetector(CollisionDetector):
     """
 
     def sync_world_model(self) -> None:
+        """
+        Overrides :meth:`CollisionDetector.sync_world_model`: a body whose collision
+        geometry is unchanged keeps its Bullet objects.
+        """
         self.reset_cache()
-        self.clear()
-        self.body_to_bullet_objects = {}
-        self._ordered_bullet_objects = []
-        self._body_indices = np.empty(0, dtype=int)
-        self._body_of_object = {}
-        if self._world.is_empty():
-            return
-        for body in self._world.bodies_with_collision:
-            self.add_body(body=body)
+        bodies = self._world.bodies_with_collision
+        checked_geometries = {
+            body: CheckedGeometry.from_body(body=body) for body in bodies
+        }
+        previous_objects = self.body_to_bullet_objects
+        kept_bodies = {
+            body
+            for body in previous_objects
+            if checked_geometries.get(body) == self._checked_geometries[body]
+        }
+        # Bullet takes objects of the same name for the same object, so the outdated
+        # objects of a changed body leave before its new ones are added.
+        for body in previous_objects.keys() - kept_bodies:
+            for collision_object in previous_objects[body]:
+                self.kineverse_world.remove_collision_object(collision_object)
+
+        self.body_to_bullet_objects = {
+            body: (
+                previous_objects[body]
+                if body in kept_bodies
+                else self._add_bullet_objects(body=body)
+            )
+            for body in bodies
+        }
+        self._checked_geometries = checked_geometries
+        self._body_of_object = {
+            collision_object.name: body
+            for body, collision_objects in self.body_to_bullet_objects.items()
+            for collision_object in collision_objects
+        }
         self._ordered_bullet_objects = [
             collision_object
             for collision_objects in self.body_to_bullet_objects.values()
@@ -522,10 +615,6 @@ class BulletCollisionDetector(CollisionDetector):
             [len(objects) for objects in self.body_to_bullet_objects.values()],
         )
 
-    def clear(self):
-        for o in self.kineverse_world.collision_objects:
-            self.kineverse_world.remove_collision_object(o)
-
     def sync_world_state(self) -> None:
         if not self._ordered_bullet_objects:
             return
@@ -535,18 +624,26 @@ class BulletCollisionDetector(CollisionDetector):
             root_T_bodies[self._body_indices].reshape(-1, 4),
         )
 
-    def add_body(self, *, body: Body) -> None:
+    def _add_bullet_objects(self, *, body: Body) -> list[bullet.CollisionObject]:
         """
-        Add the bullet collision objects of the body to the Bullet world: one per
-        collision sphere if it has any, otherwise one for its exact shape.
+        Add the bullet collision objects of the body to the Bullet world, at the pose of
+        the body: one per collision sphere if it has any, otherwise one for its exact
+        shape.
+
+        :return: The added objects.
         """
         collision_objects = create_objects_from_collision_spheres(body=body) or [
             create_shape_from_body(body=body, mesh_decomposer=self.mesh_decomposer)
         ]
+        root_T_body = bullet.Transform.from_np(
+            self._world.compute_forward_kinematics_np(root=self._world.root, tip=body)
+        )
         for collision_object in collision_objects:
+            # Bullet records every pair of overlapping objects, so objects added at the
+            # origin first would all be paired with each other.
+            collision_object.transform = root_T_body
             self.kineverse_world.add_collision_object(collision_object)
-            self._body_of_object[collision_object.name] = body
-        self.body_to_bullet_objects[body] = collision_objects
+        return collision_objects
 
     def reset_cache(self):
         clear_memoization_cache(self)
@@ -571,13 +668,26 @@ class BulletCollisionDetector(CollisionDetector):
             )
         }
 
+    @memoize
+    def prepare_bullet_query(
+        self, *, collision_matrix: CollisionMatrix
+    ) -> bullet.PreparedDistanceQuery:
+        """
+        :param collision_matrix: The checks to perform.
+        :return: The checks of :meth:`collision_matrix_to_bullet_query`, converted for
+            Bullet once so that every collision check can reuse them.
+        """
+        return bullet.PreparedDistanceQuery(
+            self.collision_matrix_to_bullet_query(collision_matrix=collision_matrix)
+        )
+
     def check_collisions(
         self, *, collision_matrix: CollisionMatrix
     ) -> CollisionCheckingResult:
 
-        query = self.collision_matrix_to_bullet_query(collision_matrix=collision_matrix)
-        result: list[bullet.Collision] = (
-            self.kineverse_world.get_closest_filtered_map_batch(query)
+        query = self.prepare_bullet_query(collision_matrix=collision_matrix)
+        result: list[bullet.Collision] = self.kineverse_world.get_closest_prepared(
+            query
         )
         return CollisionCheckingResult(
             contacts=[

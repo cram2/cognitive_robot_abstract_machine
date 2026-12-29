@@ -154,7 +154,7 @@ class CourtsInADatabase(StateStore[Court]):
     def add(self, *, state: Court) -> int:
         from .ormatic_interface import CourtDAO
 
-        court = CourtDAO.to_dao(source_object=state)
+        court = CourtDAO.to_data_access_object(source_object=state)
         self.session.add(court)
         self.session.commit()
         return court.database_id
@@ -166,7 +166,7 @@ class CourtsInADatabase(StateStore[Court]):
         """
         from .ormatic_interface import CourtDAO
 
-        return self.session.get(CourtDAO, database_id).from_dao()
+        return self.session.get(CourtDAO, database_id).from_data_access_object()
 
 
 @dataclass(kw_only=True)

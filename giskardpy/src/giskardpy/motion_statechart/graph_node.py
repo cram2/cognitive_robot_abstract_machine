@@ -15,7 +15,7 @@ import numpy as np
 from typing_extensions import Self
 
 import krrood.symbolic_math.symbolic_math as sm
-from giskardpy.ticked_node import GiskardTickedNode
+from giskardpy.ticked_node import GiskardTickedNode, GiskardTickedEnd
 from giskardpy.motion_statechart.binding_policy import GoalBindingPolicy
 from giskardpy.motion_statechart.forward_kinematics_binding import (
     ForwardKinematicsBinding,
@@ -51,7 +51,7 @@ from semantic_digital_twin.world_description.world_entity import (
     KinematicStructureEntity,
 )
 
-from cramph.node import NodeArtifacts, EndStatechart
+from cramph.node import NodeArtifacts
 from semantic_digital_twin.world_description.kinematic_chain import KinematicChain
 from cramph.world_access import WorldAccess
 
@@ -532,7 +532,7 @@ class BindsGoalReferenceFrame(GiskardTickedNode, HasGoalBindingPolicyParameter, 
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class EndMotion(EndStatechart):
+class EndMotion(GiskardTickedEnd):
     """
     Ends the motion once the world has settled.
     """
