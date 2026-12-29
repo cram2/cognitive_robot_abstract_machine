@@ -60,7 +60,7 @@ from giskardpy.motion_statechart.weights import (
     DefaultWeights,
 )
 from giskardpy.qp.qp_controller_config import QPControllerConfig
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.utils import create_engine
 from krrood.patterns.called_positionally import called_positionally
 from krrood_image.color import Color
@@ -1887,11 +1887,11 @@ def test_violated_body_pairs_survive_storing_the_history(
 
     session = Session(create_engine("sqlite:///:memory:"))
     Base.metadata.create_all(bind=session.bind)
-    session.add(to_dao(statechart))
+    session.add(to_data_access_object(source_object=statechart))
     session.commit()
     session.expunge_all()
     statechart_read_back = (
-        session.scalars(select(StatechartMappingDAO)).one().from_dao()
+        session.scalars(select(StatechartMappingDAO)).one().from_data_access_object()
     )
     read_back = statechart_read_back.state_history.latest_item.cancellation_error
 

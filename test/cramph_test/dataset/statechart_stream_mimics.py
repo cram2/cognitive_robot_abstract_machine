@@ -12,9 +12,16 @@ from datetime import timedelta
 from functools import cached_property
 from uuid import UUID
 
+import krrood.symbolic_math.symbolic_math as sm
+from cramph.node import NodeArtifacts, StatechartNode, SucceedsOnObservingTrue
 from cramph.statechart import Statechart
-from cramph.statechart_stream import StatechartSynchronizer
+from cramph.statechart_stream import (
+    StatechartSynchronizer,
+    TickedStatechartSynchronizer,
+)
 from krrood.adapters.json_serializer import JSONData, to_json
+from krrood.patterns.field_metadata import JSONMetadata
+from krrood.symbolic_math.symbolic_math import FloatVariable, FloatVariableTracker
 from krrood_synchronization.messages import (
     Message,
     MessageOrigin,
@@ -27,10 +34,10 @@ from krrood_synchronization.stream_participants import StreamParticipant
 
 
 @dataclass(kw_only=True)
-class SynchronizerPublishingIntoList(StatechartSynchronizer):
+class TickedSynchronizerPublishingIntoList(TickedStatechartSynchronizer):
     """
-    Publishes the updates of a copy of a statechart into a list, as the JSON a topic
-    carries.
+    Publishes the updates of the copy of a statechart its executor ticks into a list, as
+    the JSON a topic carries.
     """
 
     published: list[JSONData] = field(default_factory=list)
@@ -135,3 +142,87 @@ class StatechartIdReplacingTheStatechart:
 
     def __hash__(self) -> int:
         return hash(self.statechart_id)
+
+
+# %% float variables a node of one peer writes and a node of the other reads
+
+
+@dataclass(kw_only=True)
+class FloatVariableTrackerOfAnotherProcess(FloatVariableTracker):
+    """
+    Reads the float variables of a document as a process that holds none of them does,
+    so that a copy read in the process of the original has variables of its own.
+    """
+
+    @classmethod
+    def _keyword(cls) -> str:
+        return FloatVariableTracker._keyword()
+
+    def _has_untracked(self, *, key: UUID) -> bool:
+        return False
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class NodeSettingAGoalWhenItStarts(SucceedsOnObservingTrue, StatechartNode):
+    """
+    Plays a plan step that measures a goal when it starts, which a motion step of
+    another framework moves to.
+    """
+
+    goal: FloatVariable = field(
+        init=False, metadata=JSONMetadata(serialize=True).as_dict()
+    )
+    """
+    The goal, :attr:`goal_when_started` once this node started.
+    """
+
+    goal_when_started: float = 1.0
+    """
+    The value :attr:`goal` takes when this node starts.
+    """
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self.goal = FloatVariable(name=f"{self.name}/goal")
+
+    @property
+    def written_variables(self) -> list[FloatVariable]:
+        return [self.goal]
+
+    def set_up(self) -> None:
+        self.context.float_variable_data.register_expression(expression=self.goal)
+
+    def build_artifacts(self) -> NodeArtifacts:
+        return NodeArtifacts(observation=sm.Scalar.const_true())
+
+    def on_start(self) -> None:
+        self.context.float_variable_data.set_value(
+            expression=self.goal, value=self.goal_when_started
+        )
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
+class NodeReachingAGoal(SucceedsOnObservingTrue, StatechartNode):
+    """
+    Plays a motion step that observes True once its goal has the value it expects.
+    """
+
+    goal: sm.Scalar
+    """
+    The goal this node moves to.
+    """
+
+    expected_goal: float
+    """
+    The value of :attr:`goal` at which this node observes True.
+    """
+
+    def build_artifacts(self) -> NodeArtifacts:
+        return NodeArtifacts(
+            observation=sm.if_eq(
+                self.goal,
+                self.expected_goal,
+                sm.Scalar.const_true(),
+                sm.Scalar.const_false(),
+            )
+        )

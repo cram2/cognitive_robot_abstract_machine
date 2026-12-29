@@ -13,7 +13,7 @@ import sys
 import traceback
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from enum import Enum, StrEnum
+from enum import StrEnum
 from pathlib import Path
 from typing_extensions import Callable, Iterator
 
@@ -51,6 +51,9 @@ from semantic_digital_twin.collision_checking.collision_rules import (
     SelfCollisionMatrixRule,
 )
 from semantic_digital_twin.adapters.srdf import CollisionSRDF
+from semantic_digital_twin.collision_checking.srdf_disabled_pairs import (
+    DisableCollisionReason,
+)
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.robots.robot_parts import AbstractRobot
 from semantic_digital_twin.robots.minimal_robot import MinimalRobot
@@ -61,18 +64,6 @@ from semantic_digital_twin.world_description.world_entity import Body
 from krrood.patterns.called_positionally import called_positionally
 
 logger = logging.getLogger(__name__)
-
-
-class DisableCollisionReason(Enum):
-    """
-    Enum for reasons why two bodies are disabled from colliding.
-    """
-
-    Unknown = -1
-    Never = 1
-    Adjacent = 2
-    Default = 3
-    AlmostAlways = 4
 
 
 reason_color_map = {
@@ -126,7 +117,7 @@ class SelfCollisionMatrixInterface:
         """
         robot_world = URDFParser.from_file(file_path=urdf_path).create_world()
         self.self_collision_matrix_rule = SelfCollisionMatrixRule()
-        self._reset_reasons()
+        self._replace_reasons(reasons={})
         with self.world.modify_world():
             self.world.clear()
             self.world.add_body(body=(map_body := Body(name=PrefixedName(name="map"))))
@@ -199,16 +190,18 @@ class SelfCollisionMatrixInterface:
         self, *, progress_bar: Callable[[int, str], None], **kwargs: float
     ) -> None:
         """
-        Replace the matrix by one computed from sampled configurations of the robot.
+        Replace the disabled pairs and their reasons with ones computed from sampled
+        configurations of the robot.
 
         :param progress_bar: Called with the progress in percent and a description.
         :param kwargs: The parameters of
             :meth:`SelfCollisionMatrixRule.compute_self_collision_matrix`.
         """
-        self.self_collision_matrix_rule.compute_self_collision_matrix(
-            robot=self.robot, progress_callback=progress_bar, **kwargs
+        self._replace_reasons(
+            reasons=self.self_collision_matrix_rule.compute_self_collision_matrix(
+                robot=self.robot, progress_callback=progress_bar, **kwargs
+            )
         )
-        self._reset_reasons()
 
     def load_srdf(self, *, srdf_path: str) -> None:
         """
@@ -219,21 +212,26 @@ class SelfCollisionMatrixInterface:
         """
         collision_srdf = CollisionSRDF(srdf_file=Path(srdf_path))
         loaded_rule = collision_srdf.load_self_collision_matrix(world=self.world)
+        loaded_reasons = collision_srdf.load_disabled_pair_reasons(world=self.world)
         with self.world.modify_world():
             collision_srdf.load_collision_spheres(bodies=self.robot.bodies)
         self.self_collision_matrix_rule = loaded_rule
-        self._reset_reasons()
+        self._replace_reasons(reasons=loaded_reasons)
 
-    def _reset_reasons(self) -> None:
+    def _replace_reasons(
+        self, *, reasons: dict[CollisionCheck, DisableCollisionReason]
+    ) -> None:
         """
-        Give exactly the pairs the matrix allows a reason, which is unknown.
+        Forget the reasons of all pairs, and give these pairs these reasons.
+
+        :param reasons: The reason of each pair.
         """
         self._reasons = {}
-        for collision_check in self.self_collision_matrix_rule.allowed_collision_pairs:
+        for collision_check, reason in reasons.items():
             self.set_reason_for_pair(
                 body_a=collision_check.body_a,
                 body_b=collision_check.body_b,
-                reason=DisableCollisionReason.Unknown,
+                reason=reason,
             )
 
     def safe_srdf(self, *, file_path: str) -> None:
@@ -243,27 +241,19 @@ class SelfCollisionMatrixInterface:
         :param file_path: The SRDF file to write. If it exists, its matrix and its spheres
             are replaced.
         """
-        self._sync_reasons_to_collision_pairs()
+        reasons = {
+            CollisionCheck.create_and_validate(body_a=body_a, body_b=body_b): reason
+            for (body_a, body_b), reason in self._reasons.items()
+            if reason is not None
+        }
+        self.self_collision_matrix_rule.allowed_collision_pairs = set(reasons)
         collision_srdf = CollisionSRDF(srdf_file=Path(file_path))
         collision_srdf.save_self_collision_matrix(
-            rule=self.self_collision_matrix_rule, robot_name=self.robot.name.name
+            rule=self.self_collision_matrix_rule,
+            reasons=reasons,
+            robot_name=self.robot.name.name,
         )
         collision_srdf.save_collision_spheres(bodies=self.robot.bodies)
-
-    def _sync_reasons_to_collision_pairs(self):
-        """
-        Synchronizes the _reasons dictionary back into allowed_collision_pairs.
-        This ensures UI changes are persisted when saving the SRDF.
-        """
-        self.self_collision_matrix_rule.allowed_collision_pairs.clear()
-        for (body_a, body_b), reason in self._reasons.items():
-            if reason is not None:
-                collision_check = CollisionCheck.create_and_validate(
-                    body_a=body_a, body_b=body_b
-                )
-                self.self_collision_matrix_rule.allowed_collision_pairs.add(
-                    collision_check
-                )
 
     def add_body(self, *, body: Body):
         self.self_collision_matrix_rule.allowed_collision_bodies.discard(body)

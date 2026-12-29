@@ -11,7 +11,7 @@ from krrood.exceptions import DataclassException
 from krrood.random_events.variable import Variable
 
 if TYPE_CHECKING:
-    from krrood.random_events.product_algebra import Event, SimpleEvent
+    from krrood.random_events.product_algebra import SimpleEvent
 
     from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 
@@ -77,53 +77,6 @@ class UndefinedOperationError(ProbabilisticModelException):
 
     def suggest_correction(self) -> str:
         return ""
-
-
-@dataclass(kw_only=True)
-class ProbabilisticCircuitRequiredError(ProbabilisticModelException):
-    """
-    Exception raised when a distribution is asked for something whose answer only a
-    probabilistic circuit can represent.
-    """
-
-    model: ProbabilisticModel
-    """
-    The distribution that was asked.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"{self.model} cannot answer this with a distribution of its own, since the "
-            f"answer needs a probabilistic circuit."
-        )
-
-    def suggest_correction(self) -> str:
-        return "Wrap the distribution into a probabilistic circuit and ask the circuit."
-
-
-@dataclass(kw_only=True)
-class EventIsNotABoxError(ProbabilisticCircuitRequiredError):
-    """
-    Exception raised when a model is asked to confine itself to something other than a
-    single box.
-
-    A box is one simple interval per variable. Anything wider leaves a shape no single
-    truncated distribution describes.
-    """
-
-    event: Event
-    """
-    What it was asked to confine itself to.
-    """
-
-    def error_message(self) -> str:
-        return f"{self.event} is not one box, so {self.model} cannot be confined to it."
-
-    def suggest_correction(self) -> str:
-        return (
-            "Confine it to one simple interval per variable, or wrap the distribution "
-            "into a probabilistic circuit and confine the circuit."
-        )
 
 
 @dataclass(kw_only=True)
@@ -221,25 +174,6 @@ class NoClosedFormError(ProbabilisticModelException, NotImplementedError):
 
     def suggest_correction(self) -> str:
         return "Ask the query before truncating, or approximate it by sampling."
-
-
-@dataclass(kw_only=True)
-class InvalidMomentOrderError(ProbabilisticModelException, ValueError):
-    """
-    Exception raised when a moment is asked for an order that is not a whole number or
-    is negative.
-    """
-
-    order: Any
-    """
-    The order that was asked for.
-    """
-
-    def error_message(self) -> str:
-        return f"There is no moment of order {self.order}."
-
-    def suggest_correction(self) -> str:
-        return "Ask for an order that is a whole number and not negative."
 
 
 @dataclass(kw_only=True)

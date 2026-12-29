@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
 from semantic_digital_twin.semantic_annotations.qualities.quality import (
     MassDensity,
@@ -274,12 +274,14 @@ def test_the_defaults_of_a_whole_and_its_parts_survive_the_database(
                     name=part_type.__name__, world=world
                 )
             )
-    stored_world = to_dao(world)
+    stored_world = to_data_access_object(source_object=world)
     with in_memory_session_maker() as session:
         session.add(stored_world)
         session.commit()
         session.expunge_all()
-        loaded_world = session.scalar(select(type(stored_world))).from_dao()
+        loaded_world = session.scalar(
+            select(type(stored_world))
+        ).from_data_access_object()
     [loaded_whole] = loaded_world.get_semantic_annotations_by_type(
         semantic_annotation_type=whole_type
     )

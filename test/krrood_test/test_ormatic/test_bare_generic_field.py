@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from sqlalchemy import select, inspect
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from ..dataset.classes_with_generic import (
     BareGenericFieldHolder,
     SubClassGenericThatUpdatesGenericTypeToBuiltInType,
@@ -47,7 +47,7 @@ def test_bare_generic_field_round_trips_to_concrete_subclass(session, database):
     )
     holder = BareGenericFieldHolder(item=concrete)
 
-    dao: BareGenericFieldHolderDAO = to_dao(holder)
+    dao: BareGenericFieldHolderDAO = to_data_access_object(source_object=holder)
     session.add(dao)
     session.commit()
     session.expunge_all()
@@ -57,7 +57,7 @@ def test_bare_generic_field_round_trips_to_concrete_subclass(session, database):
         queried.item, SubClassGenericThatUpdatesGenericTypeToBuiltInTypeDAO
     )
 
-    reconstructed = queried.from_dao()
+    reconstructed = queried.from_data_access_object()
     assert (
         type(reconstructed.item) is SubClassGenericThatUpdatesGenericTypeToBuiltInType
     )

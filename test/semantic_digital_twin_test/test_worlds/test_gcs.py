@@ -311,7 +311,7 @@ def test_constrain_to_free_space_adds_a_where_condition(table_world: World):
         world=table_world, search_space=search_space
     )
 
-    query = a(Point3Dimensional)(x=..., y=..., z=..., reference_frame=None)
+    query = a(Point3Dimensional)(reference_frame=None)
 
     condition = graph_of_convex_sets.constrain_to_free_space(
         variable=query._get_expression_()

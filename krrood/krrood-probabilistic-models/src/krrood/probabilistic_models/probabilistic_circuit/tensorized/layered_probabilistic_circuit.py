@@ -88,6 +88,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.moment_query i
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
     QueryCache,
+    ReleasingQueryCache,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     EdgeMatrix,
@@ -456,7 +457,9 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
     # %% queries
 
     def log_likelihood(self, *, events: SampleArray) -> SampleValues:
-        return self.root.log_likelihood_of_nodes(events=events)[:, 0]
+        return self.root.log_likelihood_of_nodes(
+            events=events, cache=ReleasingQueryCache.from_root(root=self.root)
+        )[:, 0]
 
     def cumulative_distribution_function(self, *, events: SampleArray) -> SampleValues:
         """

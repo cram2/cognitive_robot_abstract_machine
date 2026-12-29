@@ -51,7 +51,7 @@ class FromDataAccessObjectConversion:
     finishing their containers, and calling their ``__post_init__``.
     """
 
-    def from_dao(
+    def from_data_access_object(
         self,
         *,
         state: FromDataAccessObjectState | None = None,
@@ -68,14 +68,14 @@ class FromDataAccessObjectConversion:
             return state.resolve_result(result=state.get(source=self))
 
         if not state.is_processing:
-            result = self._perform_from_dao_conversion(state=state)
+            result = self._perform_from_data_access_object_conversion(state=state)
 
             # if the instance that started this whole process is alternatively mapped, finally convert it
             return state.resolve_result(result=result)
 
         return self._register_for_conversion(state=state)
 
-    def _perform_from_dao_conversion(
+    def _perform_from_data_access_object_conversion(
         self, *, state: FromDataAccessObjectState
     ) -> DomainObject:
         """
@@ -130,7 +130,7 @@ class FromDataAccessObjectConversion:
             discovery_order.append(work_item)
             if isinstance(work_item.domain_object, AlternativeMapping):
                 collected_types.add(type(work_item.domain_object))
-            work_item.dao_instance._fill_from_dao(
+            work_item.dao_instance._fill_from_data_access_object(
                 domain_object=work_item.domain_object, state=state
             )
 
@@ -154,7 +154,7 @@ class FromDataAccessObjectConversion:
         """
         for work_item in discovery_order:
             if not state.is_initialized(dao_instance=work_item.dao_instance):
-                work_item.dao_instance._populate_relationships_and_scalars_from_dao(
+                work_item.dao_instance._populate_relationships_and_scalars_from_data_access_object(
                     domain_object=work_item.domain_object, state=state
                 )
 
@@ -174,7 +174,7 @@ class FromDataAccessObjectConversion:
             state.push_work_item(dao_instance=self, domain_object=domain_object)
         return state.get(source=self)
 
-    def _populate_relationships_and_scalars_from_dao(
+    def _populate_relationships_and_scalars_from_data_access_object(
         self, *, domain_object: DomainObject, state: FromDataAccessObjectState
     ) -> None:
         """
@@ -257,7 +257,7 @@ class FromDataAccessObjectConversion:
                 domain_object=domain_object, relationship=relationship, state=state
             )
 
-    def _fill_from_dao(
+    def _fill_from_data_access_object(
         self, *, domain_object: DomainObject, state: FromDataAccessObjectState
     ) -> DomainObject:
         """
@@ -270,8 +270,8 @@ class FromDataAccessObjectConversion:
         if state.discovery_mode:
             return self._trigger_discovery(domain_object=domain_object, state=state)
 
-        # Fallback for when _fill_from_dao is called directly (not during Phase 1)
-        self._populate_relationships_and_scalars_from_dao(
+        # Fallback for when _fill_from_data_access_object is called directly (not during Phase 1)
+        self._populate_relationships_and_scalars_from_data_access_object(
             domain_object=domain_object, state=state
         )
         return domain_object
@@ -322,7 +322,7 @@ class FromDataAccessObjectConversion:
         for relationship in plan.single_relationships:
             value = read_single_relationship(self, relationship)
             if value is not None:
-                value.from_dao(state=state)
+                value.from_data_access_object(state=state)
 
         for relationship in plan.collection_relationships:
             value = getattr(self, relationship.key)
@@ -333,10 +333,10 @@ class FromDataAccessObjectConversion:
                     for referenced in self._objects_of_association_row(
                         row=row, relationship=relationship
                     ):
-                        referenced.from_dao(state=state)
+                        referenced.from_data_access_object(state=state)
             else:
                 for item in value:
-                    item.from_dao(state=state)
+                    item.from_data_access_object(state=state)
 
     def _populate_single_relationship(
         self,
@@ -450,7 +450,7 @@ class FromDataAccessObjectConversion:
         :param state: The conversion state.
         :return: The corresponding domain object.
         """
-        return dao_instance.from_dao(state=state)
+        return dao_instance.from_data_access_object(state=state)
 
     def _alternative_parent(
         self, *, state: FromDataAccessObjectState
@@ -474,7 +474,9 @@ class FromDataAccessObjectConversion:
             state.synthetic_parent_daos[cache_key] = self._create_filled_parent_dao(
                 base_clazz=plan.alternative_base
             )
-        return state.synthetic_parent_daos[cache_key].from_dao(state=state)
+        return state.synthetic_parent_daos[cache_key].from_data_access_object(
+            state=state
+        )
 
     def _create_filled_parent_dao(
         self, *, base_clazz: type[DataAccessObject]

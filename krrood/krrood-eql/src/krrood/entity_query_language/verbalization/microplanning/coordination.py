@@ -21,13 +21,14 @@ import operator
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from typing_extensions import Callable, List, Tuple, TypeAlias, TypeVar
+from typing_extensions import Callable, Generic, List, Tuple, TypeAlias, TypeVar
 
 from krrood.entity_query_language.core.base_expressions import SymbolicExpression
 from krrood.entity_query_language.core.mapped_variable import Attribute, MappedVariable
 from krrood.entity_query_language.core.variable import Literal, Variable
 from krrood.entity_query_language.operators.comparator import Comparator
 from krrood.entity_query_language.core.expression_structure import walk_chain
+from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.entity_query_language.verbalization.fragments.base import (
     oxford_comma,
     PhraseFragment,
@@ -582,11 +583,27 @@ def fold_coindexed_groups(
 _Item = TypeVar("_Item")
 _Payload = TypeVar("_Payload")
 
-#: Classify a sibling item for owner-grouping: ``(owner, payload)`` when the item belongs to an
-#: owner (the owner is identified by its ``_id_``), or ``None`` when it does not group.
-OwnerClassifier: TypeAlias = Callable[
-    [_Item], Tuple["SymbolicExpression", _Payload] | None
-]
+
+@dataclass(kw_only=True)
+class OwnedPayload(Generic[_Payload], SubClassSafeGeneric):
+    """
+    What an item contributes to owner grouping, together with the owner it belongs to.
+    """
+
+    owner: SymbolicExpression
+    """
+    The owner the item belongs to, identified by its ``_id_``.
+    """
+
+    payload: _Payload
+    """
+    What the item contributes to its owner's group.
+    """
+
+
+#: Classify a sibling item for owner-grouping: its :class:`OwnedPayload` when the item belongs
+#: to an owner, or ``None`` when it does not group.
+OwnerClassifier: TypeAlias = Callable[[_Item], OwnedPayload | None]
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -613,38 +630,31 @@ def group_by_owner(
 ) -> tuple[list[OwnerGroup], list[_Item]]:
     """
     Group *items* by their owner's id — all items of one owner together, owners in first-seen order
-    — partitioning out the items that do not classify.
-
-    Used by the match planner: a construction pattern's single-hop equalities aggregate per object
-    (``position.x/y/z`` group under ``position``), while multi-hop / non-equality conditions fall to
-    the ungrouped remainder.
+    — partitioning out the items that do not classify, as a match's single-hop equalities
+    aggregate per object (``position.x/y/z`` under ``position``).
 
     :param items: The sibling items to group.
-    :param classify: Maps an item to ``(owner, payload)`` or ``None`` (does not group).
+    :param classify: Maps an item to its :class:`OwnedPayload` or ``None`` (does not group).
     :return: ``(groups, ungrouped)`` — the owner groups and the items that did not classify.
 
     >>> employee = variable(Employee, [])
-    >>> groups, ungrouped = group_by_owner(["department", "salary"], lambda item: (employee, item))
+    >>> groups, ungrouped = group_by_owner(
+    ...     ["department", "salary"], lambda item: OwnedPayload(owner=employee, payload=item)
+    ... )
     >>> groups[0].items, ungrouped
     (['department', 'salary'], [])
     """
-    builders: dict[object, tuple[SymbolicExpression, list[object]]] = {}
-    order: list[object] = []
+    groups: dict[object, OwnerGroup] = {}
     ungrouped: list[_Item] = []
     for item in items:
-        decomposed = classify(item)
-        if decomposed is None:
+        owned = classify(item)
+        if owned is None:
             ungrouped.append(item)
             continue
-        owner, payload = decomposed
-        if owner._id_ not in builders:
-            builders[owner._id_] = (owner, [])
-            order.append(owner._id_)
-        builders[owner._id_][1].append(payload)
-    groups = [
-        OwnerGroup(owner=builders[key][0], items=builders[key][1]) for key in order
-    ]
-    return groups, ungrouped
+        if owned.owner._id_ not in groups:
+            groups[owned.owner._id_] = OwnerGroup(owner=owned.owner, items=[])
+        groups[owned.owner._id_].items.append(owned.payload)
+    return list(groups.values()), ungrouped
 
 
 def group_consecutive_by_owner(
@@ -660,12 +670,14 @@ def group_consecutive_by_owner(
     relational terminal, is said on its own.
 
     :param items: The sibling items, in order.
-    :param classify: Maps an item to ``(owner, payload)`` or ``None`` (not foldable).
+    :param classify: Maps an item to its :class:`OwnedPayload` or ``None`` (not foldable).
     :return: The items with each consecutive same-owner run of length ≥ 2 replaced by an
         ``OwnerGroup``; everything else passes through unchanged.
 
     >>> employee = variable(Employee, [])
-    >>> folded = group_consecutive_by_owner(["department", "salary"], lambda item: (employee, item))
+    >>> folded = group_consecutive_by_owner(
+    ...     ["department", "salary"], lambda item: OwnedPayload(owner=employee, payload=item)
+    ... )
     >>> folded[0].items
     ['department', 'salary']
     """
@@ -681,22 +693,22 @@ def group_consecutive_by_owner(
             result.extend(run_items)
 
     for item in items:
-        decomposed = classify(item)
-        if decomposed is not None and (
-            run_owner is None or decomposed[0]._id_ == run_owner._id_
+        owned = classify(item)
+        if owned is not None and (
+            run_owner is None or owned.owner._id_ == run_owner._id_
         ):
-            run_owner, payload = decomposed
+            run_owner = owned.owner
             run_items.append(item)
-            run_payloads.append(payload)
+            run_payloads.append(owned.payload)
             continue
         flush()
-        if decomposed is None:
+        if owned is None:
             result.append(item)
             run_owner, run_items, run_payloads = None, [], []
         else:
-            run_owner = decomposed[0]
+            run_owner = owned.owner
             run_items = [item]
-            run_payloads = [decomposed[1]]
+            run_payloads = [owned.payload]
     flush()
     return result
 

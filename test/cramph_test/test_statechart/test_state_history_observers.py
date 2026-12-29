@@ -97,6 +97,7 @@ def append_snapshot(chart: Statechart) -> StateHistoryItem:
     """
     snapshot = StateHistoryItem(
         tick_count=len(chart.state_history),
+        time=chart.context.clock(),
         life_cycle_state=chart.life_cycle_state,
         observation_state=chart.observation_state,
     )

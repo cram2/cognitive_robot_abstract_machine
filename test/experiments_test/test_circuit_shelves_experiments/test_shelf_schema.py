@@ -18,7 +18,7 @@ from experiments.shelf_generation_experiments.shelf_schema import (
     RelationalCircuitExperimentShelfLayer,
 )
 from experiments.shelf_generation_experiments.utils import MeshCandidate, ObjectType
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.utils import create_engine
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
@@ -239,12 +239,12 @@ def test_theme_dominant_type_survives_a_database_round_trip() -> None:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(bind=engine)
     session = Session(engine)
-    session.add(to_dao(shelf))
+    session.add(to_data_access_object(source_object=shelf))
     session.commit()
     session.expunge_all()
 
     [stored] = session.query(RelationalCircuitExperimentShelfDAO).all()
-    restored = stored.from_dao()
+    restored = stored.from_data_access_object()
 
     assert restored.theme_dominant_type is ObjectType.BOOK
     assert [layer.theme_dominant_type for layer in restored.layers] == [ObjectType.BOOK]

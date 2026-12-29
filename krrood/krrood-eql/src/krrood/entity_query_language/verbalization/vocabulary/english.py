@@ -221,13 +221,16 @@ class Directive(VocabEnum):
 
 class Logicals(VocabEnum):
     """
-    Logical connectives (NOT, FOR ALL, THERE EXISTS, EITHER).
+    Logical connectives (NOT, FOR ALL, THERE EXISTS, THERE EXIST DISTINCT ELEMENTS OF, EITHER).
     """
 
     NOT = LogicalWord(text="not")
     EITHER = LogicalWord(text="either")
     FOR_ALL = LogicalWord(text="for all")
     THERE_EXISTS = LogicalWord(text="there exists")
+    THERE_EXIST_DISTINCT_ELEMENTS_OF = LogicalWord(
+        text="there exist distinct elements of"
+    )
 
 
 class Aggregations(VocabEnum):

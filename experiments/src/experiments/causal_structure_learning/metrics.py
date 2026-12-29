@@ -26,6 +26,7 @@ from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import
     DomainCausalKnowledge,
 )
 from krrood.probabilistic_models.causal_structure.graph import (
+    CausalGraph,
     EdgeMarkedGraph,
     GraphNode,
 )
@@ -50,6 +51,10 @@ from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit imp
     MarginalDeterminismTreeNode,
 )
 
+from experiments.causal_structure_learning.adjustment_distance import (
+    AdjustmentIdentificationDistance,
+    IdentificationStrategy,
+)
 from experiments.causal_structure_learning.learners import BenchmarkLearner
 from experiments.causal_structure_learning.structural_causal_models import (
     StructuralCausalModel,
@@ -171,6 +176,75 @@ class GraphScores(ExperimentResult):
         if hits + misses == 0:
             return None
         return float(hits / (hits + misses))
+
+
+# %% adjustment identification distances
+
+
+@dataclass(kw_only=True)
+class AdjustmentDistances(ExperimentResult):
+    """
+    The adjustment identification distances of a learned graph from the true graph
+    :cite:p:`henckel2024adjustment`, one per strategy: the share of ordered pairs of
+    nodes whose effect the learned graph infers wrongly.
+    """
+
+    parent_adjustment_distance: float | None
+    """
+    The share where the learned graph adjusts for the cause's parents; ``None`` for a
+    graph of another kind than a causal graph, or a truth with hidden nodes or a
+    context.
+    """
+
+    ancestor_adjustment_distance: float | None
+    """
+    The share where the learned graph adjusts for the cause's ancestors.
+    """
+
+    optimal_adjustment_distance: float | None
+    """
+    The share where the learned graph adjusts for the optimal set.
+    """
+
+    @classmethod
+    def between(
+        cls, *, learned: EdgeMarkedGraph, truth: GraphTruth
+    ) -> AdjustmentDistances:
+        """
+        :param learned: The learned graph.
+        :param truth: The truth of the dataset it was learned from.
+        :return: The distances, absent for a graph of another kind than a causal graph,
+            or a truth with hidden nodes or a context.
+        """
+        if (
+            not isinstance(learned, CausalGraph)
+            or truth.observed_graph is None
+            or truth.context_name is not None
+        ):
+            return cls.absent()
+        distance = AdjustmentIdentificationDistance(truth=truth)
+        return cls(
+            parent_adjustment_distance=distance.distance(
+                learned=learned, strategy=IdentificationStrategy.PARENT
+            ),
+            ancestor_adjustment_distance=distance.distance(
+                learned=learned, strategy=IdentificationStrategy.ANCESTOR
+            ),
+            optimal_adjustment_distance=distance.distance(
+                learned=learned, strategy=IdentificationStrategy.OPTIMAL
+            ),
+        )
+
+    @classmethod
+    def absent(cls) -> AdjustmentDistances:
+        """
+        :return: The distances of a run that measured none.
+        """
+        return cls(
+            parent_adjustment_distance=None,
+            ancestor_adjustment_distance=None,
+            optimal_adjustment_distance=None,
+        )
 
 
 # %% identified effects against the true graph

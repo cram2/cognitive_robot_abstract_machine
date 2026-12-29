@@ -9,7 +9,6 @@ from giskardpy.qp.enforcement_strategy import (
     SystemDynamicsStrategy,
     IntegralStrategy,
     VelocityStrategy,
-    ExpressionEnforcementStrategy,
 )
 from giskardpy.qp.exceptions import (
     MismatchedLimitLengthsError,
@@ -445,27 +444,6 @@ def test_inequality_bounds_on_equality_strategy_raise(prismatic_bot2):
         strategy.create_lower_bounds()
     with pytest.raises(ConstraintTypeMismatchError):
         strategy.create_upper_bounds()
-
-
-def test_system_dynamics_strategy_is_not_an_expression_strategy(prismatic_bot2):
-    strategy = SystemDynamicsStrategy(
-        degrees_of_freedom=prismatic_bot2.active_degrees_of_freedom,
-        constraints=[],
-        qp_controller_config=QPControllerConfig(
-            target_frequency=20, prediction_horizon=10
-        ),
-    )
-    assert not isinstance(strategy, ExpressionEnforcementStrategy)
-    assert isinstance(
-        IntegralStrategy(
-            degrees_of_freedom=prismatic_bot2.active_degrees_of_freedom,
-            constraints=[],
-            qp_controller_config=QPControllerConfig(
-                target_frequency=20, prediction_horizon=10
-            ),
-        ),
-        ExpressionEnforcementStrategy,
-    )
 
 
 def test_qp_data_symbolic(prismatic_bot2):

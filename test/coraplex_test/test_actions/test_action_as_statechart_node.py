@@ -1,6 +1,6 @@
 """
-Tests of actions as nodes of a statechart: how they expand into steps and goals and
-how they end.
+Tests of actions as nodes of a statechart: how they expand into steps and goals and how
+they end.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from coraplex.robot_plans.actions.core.robot_body import (
     MoveTorsoAction,
 )
 from cramph.composites import Parallel, Sequence
-from cramph.data_types import LifeCycleValue, ObservationStateValue
+from cramph.data_types import Framework, LifeCycleValue, ObservationStateValue
 from cramph.exceptions import (
     CompositeNodeWithoutChildrenError,
     NodesMissingContextExtensionsError,
@@ -175,8 +175,8 @@ def _run_until(statechart: Statechart, end: EndStatechart) -> None:
 
 def test_a_sequential_action_is_the_sequence_of_its_steps(simple_pr2_context) -> None:
     """
-    The steps of an action are its own children, without a sequence between them and
-    the action.
+    The steps of an action are its own children, without a sequence between them and the
+    action.
     """
     _, _, extensions = simple_pr2_context
     steps = [_succeeding("first"), _succeeding("second")]
@@ -270,8 +270,8 @@ def test_an_action_whose_body_its_owner_decides_waits_while_the_body_is_away(
     simple_pr2_context,
 ) -> None:
     """
-    A task that has not arrived yet observes False, which is not a failure of the
-    action running it.
+    A task that has not arrived yet observes False, which is not a failure of the action
+    running it.
     """
     _, _, extensions = simple_pr2_context
     task = NodeObservingAFixedValue(
@@ -293,8 +293,8 @@ def test_a_parallel_action_ends_itself_once_all_its_steps_are_at_their_goals(
     simple_pr2_context,
 ) -> None:
     """
-    A parallel on its own leaves ending it to its owner; as an action it ends itself,
-    so it can be a step of another one.
+    A parallel on its own leaves ending it to its owner; as an action it ends itself, so
+    it can be a step of another one.
     """
     _, _, extensions = simple_pr2_context
     steps = [
@@ -538,8 +538,7 @@ def test_the_name_of_an_action_is_not_a_parameter() -> None:
 @dataclass(eq=False, repr=False, kw_only=True)
 class ActionLettingAGripperTouch(ActionRunningHandedInSteps):
     """
-    An action running the steps handed to it while a gripper may touch its
-    surroundings.
+    An action running the steps handed to it while a gripper may touch its surroundings.
     """
 
     end_effector: EndEffector
@@ -635,7 +634,8 @@ def test_an_aborted_run_takes_the_collision_allowances_of_a_running_action_out(
     simple_pr2_context,
 ) -> None:
     """
-    A run that raises while an action runs ends it neither by ending nor by resetting it.
+    A run that raises while an action runs ends it neither by ending nor by resetting
+    it.
     """
     _, robot, extensions = simple_pr2_context
     end_effector = robot.left_arm.end_effector
@@ -708,7 +708,8 @@ def test_a_place_lets_the_gripper_holding_its_object_touch(
     pr2_apartment_context,
 ) -> None:
     """
-    The allowance covers the gripper of the arm the place is given, and the place declares it rather than running a node of its own for it.
+    The allowance covers the gripper of the arm the place is given, and the place
+    declares it rather than running a node of its own for it.
     """
     world, robot, extensions = pr2_apartment_context
     milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
@@ -823,6 +824,22 @@ def test_a_pick_up_grasps_reattaches_and_lifts_as_its_own_steps(
     assert type(_goal_moving_the_tool(lifting)) is CartesianPose
 
 
+def test_giskard_moves_the_object_a_pick_up_reattaches(pr2_apartment_context) -> None:
+    """
+    The step of a pick-up that moves the object under the gripper is ticked by Giskard.
+    """
+    world, robot, extensions = pr2_apartment_context
+    milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
+    pick_up = PickUpAction(
+        grasp_candidate=milk.grasp_candidates()[0], arm=robot.left_arm
+    )
+
+    _expanded(pick_up, extensions)
+
+    _, reattaching, _ = pick_up.nodes
+    assert reattaching.ticking_framework == Framework.GISKARDPY
+
+
 def test_a_pick_up_lifts_from_where_the_hand_closed_however_the_object_turned_in_it(
     pr2_apartment_context,
 ) -> None:
@@ -858,7 +875,8 @@ def test_a_place_reattaches_and_retracts_as_its_own_steps(
     pr2_apartment_context,
 ) -> None:
     """
-    Putting the object back under the world and retracting are the last two steps directly below the place, not a sequence nested inside it.
+    Putting the object back under the world and retracting are the last two steps
+    directly below the place, not a sequence nested inside it.
     """
     world, robot, extensions = pr2_apartment_context
     milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
@@ -880,3 +898,44 @@ def test_a_place_reattaches_and_retracts_as_its_own_steps(
     assert reattaching.new_parent is world.root
     assert type(_goal_moving_the_tool(retracting)) is CartesianPose
     assert not any(type(node) is Sequence for node in place.descendants)
+
+
+def test_a_place_that_was_not_expanded_writes_no_variables(
+    pr2_apartment_context,
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+    milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
+
+    place = PlaceAction(
+        arm=robot.left_arm,
+        graspable=milk,
+        goal_pose=Pose3Dimensional.from_xyz_rpy(
+            x=0.8, y=-1.9, z=0.7, reference_frame=world.root
+        ),
+    )
+
+    assert (place.variable_poses, place.written_variables) == ([], [])
+
+
+def test_an_expanded_place_writes_the_variables_of_the_three_poses_it_releases_at(
+    pr2_apartment_context,
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+    milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
+    pick_up = PickUpAction(
+        grasp_candidate=milk.grasp_candidates()[0], arm=robot.left_arm
+    )
+    place = PlaceAction(
+        arm=robot.left_arm,
+        graspable=milk,
+        goal_pose=Pose3Dimensional.from_xyz_rpy(
+            x=0.8, y=-1.9, z=0.7, reference_frame=world.root
+        ),
+    )
+
+    statechart_of(simulated_executor(extensions), Sequence(nodes=[pick_up, place]))
+
+    assert len(place.variable_poses) == 3
+    assert len(place.written_variables) == 3 * len(
+        place.variable_poses[0].free_variables()
+    )

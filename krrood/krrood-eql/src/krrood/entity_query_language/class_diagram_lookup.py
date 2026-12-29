@@ -3,10 +3,9 @@ Lookups of a class's wrapped fields and their types in the symbol graph's class 
 """
 
 import inspect
-from dataclasses import is_dataclass, fields
 from types import NoneType
 
-from typing_extensions import Any, TypeVar
+from typing_extensions import TypeVar
 
 import logging
 
@@ -19,13 +18,10 @@ except ImportError as e:
     SymbolicScalar = NoneType
     logger.debug(f"SymbolicScalar is not available, importing it raised an error : {e}")
 
-from krrood.class_diagrams.class_diagram import WrappedClass, ParseError
 from krrood.class_diagrams.exceptions import (
-    ClassIsUnMappedInClassDiagram,
     CouldNotResolveType,
 )
 from krrood.class_diagrams.utils import get_type_hints_of_object
-from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.symbol_graph.symbol_graph import SymbolGraph
 
 
@@ -60,7 +56,9 @@ def get_field_type_endpoint(owner_class: type, field_name: str) -> type | None:
         owner_class = owner_class.__bound__
         if owner_class is None:
             return None
-    wrapped_field = get_wrapped_field(owner_class, field_name)
+    wrapped_field = SymbolGraph().class_diagram.find_field(
+        clazz=owner_class, name=field_name
+    )
     if wrapped_field is None:
         # Static (non-triggering) lookup across the MRO, so a property inherited from a
         # base class resolves the same as one declared directly on ``owner_class``.
@@ -87,54 +85,3 @@ def get_field_type_endpoint(owner_class: type, field_name: str) -> type | None:
         return wrapped_field.type_endpoint
     except (AttributeError, RuntimeError):
         return None
-
-
-def get_wrapped_field(owner_class: type, field_name: str) -> WrappedField | None:
-    """
-    :param owner_class: The class of that owns the field.
-    :param field_name: The name of the field.
-    :return: The wrapped field of the class from the symbol graph if it exists, otherwise create a new
-    wrapped field instance for it.
-    """
-    wrapped_class = get_wrapped_class(owner_class)
-    if wrapped_class is None:
-        return None
-    try:
-        _ = wrapped_class.fields
-        return wrapped_class._wrapped_field_name_map_.get(field_name, None)
-    except ParseError:
-        data_class_field = get_dataclass_field(owner_class, field_name)
-        return (
-            WrappedField(clazz=wrapped_class, field=data_class_field)
-            if data_class_field
-            else None
-        )
-
-
-def get_dataclass_field(owner_class: type, field_name: str) -> Any | None:
-    """
-    :param owner_class: The class of that owns the field.
-    :param field_name: The name of the field.
-    :return: The dataclass field of the class if it exists, otherwise None.
-    """
-    if not is_dataclass(owner_class):
-        return None
-    return next(
-        (f for f in fields(owner_class) if f.name == field_name),
-        None,
-    )
-
-
-def get_wrapped_class(owner_class: type) -> WrappedClass | None:
-    """
-    :return: The wrapped owner class of the class from the symbol graph if it exists, otherwise create a new
-    wrapped class instance for it.
-    """
-    if not is_dataclass(owner_class):
-        return None
-    try:
-        return SymbolGraph().class_diagram.get_wrapped_class(clazz=owner_class)
-    except ClassIsUnMappedInClassDiagram:
-        wrapped_cls = WrappedClass(clazz=owner_class)
-        wrapped_cls._class_diagram = SymbolGraph().class_diagram
-        return wrapped_cls

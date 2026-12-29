@@ -49,7 +49,7 @@ class DistributionRule(PhraseRule):
 
         >>> from krrood.entity_query_language.factories import a
         >>> from krrood.entity_query_language.factories import distribution_of
-        >>> match = a(Robot)(name="R2", battery=...)
+        >>> match = a(Robot)(name="R2")
         >>> verbalize_expression(distribution_of(match))
         "The distribution over a Robot given that its name is 'R2'"
         >>> verbalize_expression(distribution_of(match, marginalize_for=(match.battery,)))

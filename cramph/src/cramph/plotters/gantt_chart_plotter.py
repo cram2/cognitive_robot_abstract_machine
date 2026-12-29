@@ -16,6 +16,7 @@ import numpy as np
 from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue, ObservationStateValue
 from cramph.node import StatechartNode
+from cramph.state_history import StateHistoryItem
 from krrood_image.color import Color
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class StateSpan:
     """
-    A stretch of ticks over which a node kept one state.
+    A stretch of the time axis over which a node kept one state.
     """
 
     state: LifeCycleValue | ObservationStateValue
@@ -38,15 +39,15 @@ class StateSpan:
     The state the node kept.
     """
 
-    start_tick: int
+    start: float
     """
-    The tick of the first snapshot showing the node in :attr:`state`.
-    """
+    Where on the time axis the first snapshot showing the node in
+    :attr:`state` lies."""
 
-    end_tick: int
+    end: float
     """
-    The tick of the snapshot showing the node's next state, or the last recorded tick if
-    the node kept :attr:`state` until then.
+    Where on the time axis the snapshot showing the node's next state lies, or the end
+    of the axis if the node kept :attr:`state` until then.
     """
 
 
@@ -56,17 +57,11 @@ class StateSpan:
 @dataclass(kw_only=True)
 class HistoryGanttChartPlotter:
     """
-    Plot a hierarchy of a Statechart as a Gantt chart.
+    Plot a hierarchy of a Statechart as a Gantt chart, one row per node in preorder with
+    tree glyphs for the parent-child relationships.
 
-    Each node is represented by two horizontal bars:
-        Top bar is life cycle state.
-        Bottom bar is observation state.
-    At the end, there is a final short bar plot highlighting the final state of each node,
-    because they may be difficult to see otherwise.
-
-    Shows parent-child relationships of Goals by ordering rows in
-    preorder and by prefixing labels with tree glyphs (├─, └─, │).
-    Optional background bands and goal outlines emphasize grouping.
+    A row has a top bar for the life cycle state and a bottom bar for the observation
+    state, and a short final bar showing the final state of the node.
     """
 
     statechart: Statechart
@@ -96,6 +91,13 @@ class HistoryGanttChartPlotter:
     Horizontal gap between the main timeline and the final state column.
     """
 
+    uses_clock_time: bool = False
+    """
+    Whether the time axis shows the seconds since the first snapshot, on the clocks of
+    the peers that took them, rather than ticks; for a statechart several peers ticked,
+    whose ticks count differently.
+    """
+
     @property
     def x_width_per_tick(self) -> float:
         """
@@ -105,6 +107,26 @@ class HistoryGanttChartPlotter:
         if self.context is None:
             return 1
         return self.context.require_tick_duration()
+
+    @property
+    def axis_length(self) -> float:
+        """
+        :return: The length of the time axis: the seconds the history spans on the
+            clock, or else the ticks it covers, in seconds if a context is given.
+        """
+        if self.uses_clock_time:
+            return max(item.time for item in self.statechart.state_history.items) - (
+                self.statechart.state_history.items[0].time
+            )
+        return self.total_ticks * self.x_width_per_tick
+
+    def axis_position(self, *, snapshot: StateHistoryItem) -> float:
+        """
+        :return: Where on the time axis `snapshot` lies.
+        """
+        if self.uses_clock_time:
+            return snapshot.time - self.statechart.state_history.items[0].time
+        return snapshot.tick_count * self.x_width_per_tick
 
     @property
     def total_ticks(self) -> int:
@@ -128,7 +150,7 @@ class HistoryGanttChartPlotter:
         """
         snapshots = self.statechart.state_history.items_recording(node=node)
         return self._merge_into_spans(
-            ticks=[snapshot.tick_count for snapshot in snapshots],
+            positions=[self.axis_position(snapshot=snapshot) for snapshot in snapshots],
             states=[snapshot.life_cycle_state[node] for snapshot in snapshots],
         )
 
@@ -140,54 +162,59 @@ class HistoryGanttChartPlotter:
         """
         snapshots = self.statechart.state_history.items_recording(node=node)
         return self._merge_into_spans(
-            ticks=[snapshot.tick_count for snapshot in snapshots],
+            positions=[self.axis_position(snapshot=snapshot) for snapshot in snapshots],
             states=[snapshot.observation_state[node] for snapshot in snapshots],
         )
 
     def _merge_into_spans(
         self,
         *,
-        ticks: list[int],
+        positions: list[float],
         states: list[LifeCycleValue] | list[ObservationStateValue],
     ) -> list[StateSpan]:
         """
-        :param ticks: The tick of every snapshot recording a node, in order.
+        :param positions: Where on the time axis every snapshot recording a node lies,
+            in the order the snapshots were recorded.
         :param states: The state of that node in each of those snapshots.
         :return: One span per run of equal consecutive states, the last one reaching
-            the last recorded tick.
+            the end of the axis.
         """
         change_indices = [
             index
             for index in range(len(states))
             if index == 0 or states[index] != states[index - 1]
         ]
-        end_ticks = [ticks[index] for index in change_indices[1:]] + [self.total_ticks]
+        ends = [positions[index] for index in change_indices[1:]] + [self.axis_length]
         return [
-            StateSpan(state=states[index], start_tick=ticks[index], end_tick=end_tick)
-            for index, end_tick in zip(change_indices, end_ticks)
+            StateSpan(state=states[index], start=positions[index], end=end)
+            for index, end in zip(change_indices, ends)
         ]
 
     @property
     def use_seconds_for_x_axis(self) -> bool:
-        return self.context is not None
+        """
+        :return: Whether the time axis is in seconds, of the ticks' duration or of the
+            clock, rather than in ticks.
+        """
+        return self.context is not None or self.uses_clock_time
 
     @property
     def figure_height(self) -> float:
+        """
+        :return: The height of the figure in inches, growing with the rows.
+        """
         return 0.7 + self.num_bars * 0.25
 
     @property
     def figure_width(self) -> float:
+        """
+        :return: The width of the figure in inches, growing with the time axis.
+        """
         if not self.use_seconds_for_x_axis:
             return 0.5 * float((self.total_ticks or 0) + 1)
         # 1 inch = 2.54 cm; map seconds to figure width via second_length_in_cm
         inches_per_second = self.second_width_in_cm / 2.54
-        return inches_per_second * self.time_span_seconds
-
-    @property
-    def time_span_seconds(self) -> float | None:
-        return (
-            self.total_ticks * self.x_width_per_tick if self.x_width_per_tick else None
-        )
+        return inches_per_second * self.axis_length
 
     def plot_gantt_chart(self, *, file_name: Path) -> None:
         """
@@ -257,9 +284,7 @@ class HistoryGanttChartPlotter:
         # Build figure so that axes widths are fixed in physical units (inches)
         # Main axis width = length_in_units * second_width_in_cm; Final axis width = fixed value independent of second_width_in_cm
         inches_per_unit = self.second_width_in_cm / 2.54
-        length_in_units = (
-            self.time_span_seconds if self.use_seconds_for_x_axis else self.total_ticks
-        )
+        length_in_units = self.axis_length
         main_w_inches = inches_per_unit * float(length_in_units)
         final_w_inches = (
             self.final_state_band_height_in_cm * inches_per_unit
@@ -382,8 +407,8 @@ class HistoryGanttChartPlotter:
             self._draw_block(
                 axis=axis,
                 node_idx=node_idx,
-                block_start=span.start_tick * self.x_width_per_tick,
-                block_width=(span.end_tick - span.start_tick) * self.x_width_per_tick,
+                block_start=span.start,
+                block_width=span.end - span.start,
                 color=span.state.color,
                 top=top,
             )
@@ -431,15 +456,9 @@ class HistoryGanttChartPlotter:
         main_axis: plt.Axes,
         final_state_axis: plt.Axes,
         ordered_nodes: list[StatechartNode],
-    ):
+    ) -> None:
         """
-        Configure and format axes for visualizing statechart nodes.
-
-        This function modifies the provided matplotlib axes to display a timeline and
-        statechart information for a simulation or experiment. Additionally, it prepares
-        the axes to show details such as time units, tick labels, final-state
-        configurations, and node-specific labels, enabling clear visual representation
-        of the statechart.
+        Configure the time axis, the final-state axis and the node labels of the chart.
 
         :param main_axis: Matplotlib Axes object used for the main timeline display.
         :param final_state_axis: Matplotlib Axes object used for the final-state
@@ -450,8 +469,8 @@ class HistoryGanttChartPlotter:
         # Configure x-axis for main timeline
         if self.use_seconds_for_x_axis:
             main_axis.set_xlabel("Time [s]")
-            base_ticks = np.arange(0.0, self.time_span_seconds + 1e-9, 0.5).tolist()
-            main_axis.set_xlim(0, self.time_span_seconds)
+            base_ticks = np.arange(0.0, self.axis_length + 1e-9, 0.5).tolist()
+            main_axis.set_xlim(0, self.axis_length)
         else:
             main_axis.set_xlabel("Tick")
             step = max(int(self.x_width_per_tick), 1)

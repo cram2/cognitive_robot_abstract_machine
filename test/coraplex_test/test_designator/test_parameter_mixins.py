@@ -318,7 +318,8 @@ def test_navigation_actions_take_the_same_goal():
         (GraspingAction, MoveFingers, HasTolerateFingerStallParameter),
         (GraspingAction, MoveFingers, HasFingerStallMinimumTimeParameter),
         (ParkArmsAction, MoveFingers, HasMaxJointVelocityParameter),
-        (DrivesBase, DrivenBaseGoal, HasThresholdParameter),
+        (DrivesBase, DrivenBaseGoal, HasPositionThresholdParameter),
+        (DrivesBase, DrivenBaseGoal, HasOrientationThresholdParameter),
         (MoveManipulatorAction, CartesianPose, HasGoalPoseParameter),
     ],
 )

@@ -7,6 +7,7 @@ trainers raise the log-likelihood of their data that way.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -38,6 +39,7 @@ from krrood.probabilistic_models.learning.structure.region_graph.region_graph im
     RegionGraph,
 )
 from krrood.probabilistic_models.learning.parameters.jax_circuit_parameter_learning import (
+    CompiledStep,
     CompilerOption,
     CompilerVariable,
 )
@@ -603,6 +605,42 @@ def test_a_jax_step_reports_its_loss_as_a_jax_array(jax_circuit):
     assert isinstance(training.step_on_batch(batch=training.arguments), jax.Array)
 
 
+def test_jax_training_on_one_device_compiles_its_step_once(
+    jax_circuit, caplog: pytest.LogCaptureFixture
+):
+    """
+    A circuit and data placed on one device train with a single compilation of the step,
+    over several epochs whose learning rate a schedule sets.
+    """
+    [device, *others] = jax.devices()
+    if others:
+        pytest.skip("needs a single training device")
+    data = np.random.default_rng(0).uniform(size=(8, len(jax_circuit.variables)))
+    training = JaxGradientDescent(
+        layer=jax_circuit.root.copy_with_circuit_parameters(
+            parameters=jax.device_put(jax_circuit.root.circuit_parameters, device)
+        ),
+        loss=AverageNegativeLogLikelihood(),
+        optimizer=optax.inject_hyperparams(optax.adam)(learning_rate=1e-2),
+        learning_rate_plateau=LearningRatePlateau(),
+    ).start_training(
+        arguments=(jax.device_put(jnp.asarray(data), device),),
+        mini_batches=MiniBatches(batch_size=4),
+    )
+
+    with jax.log_compiles(), caplog.at_level(logging.WARNING, logger="jax"):
+        for _ in range(3):
+            training.finish_epoch(average_loss=training.train_one_epoch())
+
+    compilations = [
+        record
+        for record in caplog.records
+        if record.getMessage().startswith("Compiling")
+        and CompiledStep.step_on_gathered_rows.__name__ in record.getMessage()
+    ]
+    assert len(compilations) == 1
+
+
 def test_a_torch_step_reports_its_loss_as_a_tensor(mixture_of_products_case):
     """
     A step of torch training reports the loss of its batch as a tensor without a
@@ -676,7 +714,9 @@ def torch_parameters_after_training(
             arguments=(data,), random_number_generator=training.row_order_generator
         ):
             if takes_steps_one_by_one:
-                trainer.step(optimizer=training.optimizer, arguments=batch)
+                trainer.step(
+                    optimizer=training.optimizer, arguments=batch, random_numbers=None
+                )
             else:
                 training.step_on_batch(batch=batch)
     return [parameter.detach().cpu().numpy() for parameter in trainer.parameters]

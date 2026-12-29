@@ -19,7 +19,11 @@ from krrood.entity_query_language.operators.core_logical_operators import (
     Not,
     flatten_operands,
 )
-from krrood.entity_query_language.operators.logical_quantifiers import Exists, ForAll
+from krrood.entity_query_language.operators.logical_quantifiers import (
+    Exists,
+    ExistsDistinctElements,
+    ForAll,
+)
 from krrood.entity_query_language.verbalization.attribute_predicates import (
     resolve_boolean_predicate,
 )
@@ -675,6 +679,31 @@ class ExistsRule(PhraseRule):
                 variable_fragment,
                 Keywords.SUCH_THAT.as_fragment(),
                 condition_fragment,
+            ]
+        )
+
+
+class ExistsDistinctElementsRule(PhraseRule):
+    """
+    *"there exist distinct elements of <collection> such that <conditions>"*, for the
+    elements a set pattern states.
+    """
+
+    construct = ExistsDistinctElements
+
+    def build(
+        self, *, node: ExistsDistinctElements, context: RuleContext
+    ) -> VerbalizationFragment:
+        """
+        Say *"there exist distinct elements of <collection> such that <conditions>"*;
+        the collection and the conditions come from the recursion.
+        """
+        return PhraseFragment(
+            parts=[
+                Logicals.THERE_EXIST_DISTINCT_ELEMENTS_OF.as_fragment(),
+                context.child(node=node.variable),
+                Keywords.SUCH_THAT.as_fragment(),
+                context.child(node=node.condition),
             ]
         )
 

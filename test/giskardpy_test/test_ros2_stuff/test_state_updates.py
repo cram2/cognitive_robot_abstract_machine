@@ -1,44 +1,26 @@
 """
-Tests of applying the states Giskard reports to the statechart of a client.
+Tests of applying the states Giskard publishes to the statechart of the peer that
+offered it.
 """
 
-import json
 from dataclasses import dataclass, field
 
-import numpy as np
-import pytest
-
-from cramph.composites import ChildChooserAccess
 from cramph.context import StatechartContext
 from cramph.data_types import LifeCycleValue
 from cramph.monitors import CountSimulationTimeSeconds
 from cramph.node import StatechartNode
-from cramph.reported_statechart import NodeStatesReceiver
 from cramph.state_history import StateHistory, StateHistoryObserver
 from cramph.statechart import Statechart
-from giskardpy.middleware.ros2.action_server import GoalOutcome
-from giskardpy.middleware.ros2.child_choices import (
-    ChildChoiceClient,
-    ChildChoiceMessage,
-    ChildSentByClient,
-)
-from giskardpy.middleware.ros2.motion_goal import MotionGoal
+from cramph.statechart_stream import StatechartSynchronizer
 from giskardpy.motion_statechart.graph_node import EndMotion
-from krrood_synchronization.messages import Sender
 from semantic_digital_twin.input_synchronization import InputSynchronizer
 from semantic_digital_twin.world import World
 
-from .test_child_choices import (
-    ChooserAnsweringInTurn,
-    ChoosingGoal,
-    client_world_updates,
+from ...cramph_test.dataset.statechart_stream_mimics import (
+    TickedSynchronizerPublishingIntoList,
 )
-from .test_motion_server import (
-    GoalQueueMimic,
-    MotionServerFixture,
-    feedback_data,
-    motion_server,
-)
+from ...cramph_test.test_statechart.test_statechart_stream import deliver
+from .test_motion_server import MotionServerFixture, motion_server
 
 # %% mimics
 
@@ -73,77 +55,35 @@ class ObserverRecordingLifeCycles(StateHistoryObserver):
 
 
 @dataclass(kw_only=True)
-class ClientFollowingTheStates(InputSynchronizer):
+class InitiatorFollowingTheUpdates(InputSynchronizer):
     """
-    Stands in for a client that follows the states of the running goal in every
-    feedback, and answers the nodes waiting for a child after that, as the client of
-    Giskard does, from inside the control loop.
-    """
-
-    statechart: Statechart | None = None
-    """
-    The client's copy of the statechart sent as the goal.
+    Stands in for the initiator of a run, which follows the updates Giskard publishes of
+    the running statechart, from inside the control loop.
     """
 
-    action_server: GoalQueueMimic | None = None
+    publisher: TickedSynchronizerPublishingIntoList
     """
-    The action server whose feedback is read.
-    """
-
-    child_choice_client: ChildChoiceClient | None = None
-    """
-    Decides the children to send, None for a goal without nodes choosing a child.
+    Publishes the updates of Giskard's copy of the statechart.
     """
 
-    server_chooser: ChildSentByClient | None = None
+    follower: StatechartSynchronizer
     """
-    The server side the choices are sent to.
-    """
-
-    node_states_receiver: NodeStatesReceiver = field(
-        default_factory=NodeStatesReceiver, init=False
-    )
-    """
-    Takes over the node states of the feedback, as the client of Giskard does.
-    """
-
-    _read_feedback_count: int = field(default=0, init=False)
-    """
-    How many feedback messages were followed so far.
+    Keeps the initiator's copy of the offered statechart in step.
     """
 
     def apply(self) -> bool:
-        messages = self.action_server.feedback_messages
-        for message in messages[self._read_feedback_count :]:
-            self._follow(feedback=feedback_data(message))
-        self._read_feedback_count = len(messages)
+        deliver(publisher=self.publisher, receiver=self.follower)
         return False
 
-    def _follow(self, *, feedback: dict) -> None:
-        """
-        :param feedback: One feedback of the running goal.
-        """
-        self.node_states_receiver.take_over_node_states(
-            payload=feedback, statechart=self.statechart
-        )
-        if self.child_choice_client is None:
-            return
-        for choice in self.child_choice_client.answer(feedback=feedback):
-            self.server_chooser.receive(
-                message=ChildChoiceMessage.from_json(
-                    data=json.loads(json.dumps(choice.to_json()))
-                )
-            )
+
+# %% following a running statechart
 
 
-# %% following a running goal
-
-
-def test_the_client_sees_a_node_run_before_the_goal_ends(
+def test_the_initiator_sees_a_node_run_before_the_run_ends(
     motion_server: MotionServerFixture,
 ) -> None:
     """
-    A client following a goal sees a node running while the statechart has not ended
+    The initiator following a run sees a node running while the statechart has not ended
     yet, and ended at last.
     """
     statechart = Statechart(context=StatechartContext(world=World()))
@@ -151,69 +91,19 @@ def test_the_client_sees_a_node_run_before_the_goal_ends(
     statechart.add_node(node=EndMotion.when_true(node=counter))
     observer = ObserverRecordingLifeCycles(node=counter)
     statechart.state_history.add_observer(observer=observer)
-    following = ClientFollowingTheStates(
+    follower = StatechartSynchronizer(sender=motion_server.plan_side.sender)
+    follower.start_synchronizing(statechart=statechart)
+    following = InitiatorFollowingTheUpdates(
         world=motion_server.executor.context.world,
-        statechart=statechart,
-        action_server=motion_server.action_server,
+        publisher=motion_server.statechart_synchronizer,
+        follower=follower,
     )
     motion_server.control_loop.inputs.synchronizers.append(following)
-    motion_server.action_server.goal_json = json.dumps(
-        MotionGoal.from_motion_statechart(
-            motion_statechart=statechart,
-            client=Sender(node_name="unwatched_client", process_id=0),
-        ).to_json()
-    )
 
-    motion_server.motion_server.run_idle_cycle()
+    motion_server.run_offered(statechart=statechart)
     following.apply()
 
     assert (LifeCycleValue.RUNNING, False) in zip(
         observer.life_cycle_states, observer.statechart_ended
     )
     assert observer.statechart_ended[-1]
-
-
-def test_the_client_follows_a_child_it_chose_once_giskard_runs_it(
-    motion_server: MotionServerFixture,
-) -> None:
-    """
-    The life cycle states of a client that chose a child end equal to those of Giskard.
-    """
-    motion_server.executor.context.add_extension(
-        extension=ChildChooserAccess(
-            choosers=[
-                ChildSentByClient(
-                    world_updates=motion_server.world_updates,
-                    action_server=motion_server.action_server,
-                )
-            ]
-        )
-    )
-    goal = ChoosingGoal.ending_when(end_node_factory=EndMotion.when_true)
-    child = CountSimulationTimeSeconds(seconds=0.1)
-    following = ClientFollowingTheStates(
-        world=motion_server.executor.context.world,
-        statechart=goal.statechart,
-        action_server=motion_server.action_server,
-        child_choice_client=ChildChoiceClient(
-            statechart=goal.statechart,
-            child_chooser_access=ChildChooserAccess(
-                choosers=[ChooserAnsweringInTurn(children=[child])]
-            ),
-            world_updates=client_world_updates(),
-        ),
-        server_chooser=motion_server.executor.context.require_extension(
-            extension_type=ChildChooserAccess
-        ).choosers[0],
-    )
-    motion_server.control_loop.inputs.synchronizers.append(following)
-    motion_server.action_server.goal_json = goal.goal_json()
-
-    motion_server.motion_server.run_idle_cycle()
-    following.apply()
-
-    assert motion_server.action_server.outcome == GoalOutcome.SUCCEEDED
-    assert np.array_equal(
-        goal.statechart.life_cycle_state.data,
-        motion_server.executor.statechart.life_cycle_state.data,
-    )

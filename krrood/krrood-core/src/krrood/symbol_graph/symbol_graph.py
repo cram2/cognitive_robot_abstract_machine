@@ -37,6 +37,10 @@ from krrood.patterns.dataclass_field_descriptor import DataclassFieldDescriptorO
 from typing_extensions import Generic
 from krrood.singleton import SingletonMeta
 from krrood.utils import recursive_subclasses
+from krrood.class_diagrams.utils import T
+from krrood.patterns.dataclass_association_with_delegation import (
+    DataclassAssociationWithDelegation,
+)
 
 
 class GraphType(StrEnum):
@@ -275,13 +279,35 @@ class SymbolGraph(metaclass=SingletonMeta):
         if self._class_diagram is None:
             self._class_diagram = self._build_class_diagram()
 
-    def _collect_symbol_classes(self) -> list[type]:
-        """Collect the ``Symbol`` subclasses that belong in the class diagram, honouring the
-        configured package filter."""
+    def _collect_classes(self) -> list[type]:
+        """
+        :return: The classes that belong in the class diagram, honouring the configured
+            package filter: the ``Symbol`` subclasses, the association classes, and the
+            classes they extend with their subclasses.
+        """
+        association_classes = recursive_subclasses(DataclassAssociationWithDelegation)
+        extended_classes = [
+            association_class.get_type_of_generic_parameter(parameter=T)
+            for association_class in association_classes
+            if association_class.binds_generic_parameter(parameter=T)
+        ]
+        candidates = dict.fromkeys(
+            [
+                *recursive_subclasses(Symbol),
+                *association_classes,
+                *extended_classes,
+                *(
+                    subclass
+                    for extended_class in extended_classes
+                    if isinstance(extended_class, type)
+                    for subclass in recursive_subclasses(extended_class)
+                ),
+            ]
+        )
         return [
             cls
-            for cls in recursive_subclasses(Symbol)
-            if hasattr(cls, "__module__")
+            for cls in candidates
+            if isinstance(cls, type)
             and (cls.__module__ in sys.modules)
             and (
                 (not self.packages)
@@ -295,12 +321,12 @@ class SymbolGraph(metaclass=SingletonMeta):
         ]
 
     def _build_class_diagram(self) -> ClassDiagram:
-        """Build a class diagram from the currently known ``Symbol`` subclasses."""
+        """Build a class diagram from the classes :meth:`_collect_classes` collects."""
         from krrood.ontomatic.property_descriptor.attribute_introspector import (
             DescriptorAwareIntrospector,
         )
 
-        classes = self._collect_symbol_classes()
+        classes = self._collect_classes()
         return ClassDiagram(classes=classes, introspector=DescriptorAwareIntrospector())
 
     @property

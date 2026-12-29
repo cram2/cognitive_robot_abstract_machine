@@ -185,11 +185,12 @@ def assert_drives_differentially_to(
 ) -> None:
     """
     Check that `goal` drives the differential drive of `robot` to where `action` puts
-    the base, within the threshold of `action`.
+    the base, within the thresholds of `action`.
     """
     assert type(goal) is DifferentialDriveBaseGoal
     assert goal.mobile_base is robot.mobile_base
-    assert goal.threshold == action.threshold
+    assert goal.position_threshold == action.position_threshold
+    assert goal.orientation_threshold == action.orientation_threshold
     np.testing.assert_allclose(
         goal.goal_pose.to_np(),
         robot.mobile_base.pose_facing(heading=action.planar_goal_pose).to_np(),
@@ -227,35 +228,44 @@ def test_stretch_drives_with_its_differential_drive_whatever_the_plan_adaptation
     assert_drives_differentially_to(action.goal, action, robot)
 
 
-def test_the_differential_drive_goal_takes_the_threshold_of_the_action(
+def test_the_differential_drive_goal_takes_the_thresholds_of_the_action(
     stretch_apartment_context,
 ) -> None:
     """
-    A Stretch drives to a navigation's goal with its differential drive, at the
-    threshold the navigation was given.
+    A Stretch drives to a navigation's goal with its differential drive, at the position
+    and orientation thresholds the navigation was given.
     """
     world, robot, extensions = stretch_apartment_context
     default_action = navigation_to(world)
 
     action = prepared(
-        navigation_to(world, threshold=10 * default_action.threshold),
+        navigation_to(
+            world,
+            position_threshold=10 * default_action.position_threshold,
+            orientation_threshold=20 * default_action.orientation_threshold,
+        ),
         robot_executor(extensions),
     )
 
-    assert action.threshold != default_action.threshold
+    assert action.position_threshold != default_action.position_threshold
+    assert action.orientation_threshold != default_action.orientation_threshold
     assert_drives_differentially_to(action.goal, action, robot)
 
 
-def test_the_base_pose_threshold_defaults_to_the_one_of_the_differential_drive_goal(
+def test_the_base_pose_thresholds_default_to_those_of_the_differential_drive_goal(
     stretch_apartment_context,
 ) -> None:
     """
-    A navigation given no threshold takes the default threshold of the differential
+    A navigation given no thresholds takes the default thresholds of the differential
     drive goal.
     """
     world, robot, extensions = stretch_apartment_context
+    action = navigation_to(world)
 
-    assert navigation_to(world).threshold == (DifferentialDriveBaseGoal.threshold)
+    assert action.position_threshold == DifferentialDriveBaseGoal.position_threshold
+    assert (
+        action.orientation_threshold == DifferentialDriveBaseGoal.orientation_threshold
+    )
 
 
 def test_stretch_drives_every_leg_of_a_path_with_its_differential_drive(
@@ -263,7 +273,7 @@ def test_stretch_drives_every_leg_of_a_path_with_its_differential_drive(
 ) -> None:
     """
     A Stretch drives every leg of a planned path with its differential drive, at the
-    navigation's threshold, the last leg ending at the target.
+    navigation's thresholds, the last leg ending at the target.
     """
     world, robot, extensions = stretch_apartment_context
     target = Pose2Dimensional.from_xy_yaw(x=2.0, y=2.0, reference_frame=world.root)
@@ -282,7 +292,11 @@ def test_stretch_drives_every_leg_of_a_path_with_its_differential_drive(
         unchanged.nodes
     )
     assert all(leg.mobile_base is robot.mobile_base for leg in legs)
-    assert all(leg.threshold == action.threshold for leg in legs)
+    assert all(
+        leg.position_threshold == action.position_threshold
+        and leg.orientation_threshold == action.orientation_threshold
+        for leg in legs
+    )
     np.testing.assert_allclose(legs[-1].goal_pose.to_np(), target.pose.to_np())
 
 
@@ -355,7 +369,7 @@ def test_a_simulated_stretch_arrives_driving_with_its_differential_drive(
     np.testing.assert_allclose(
         robot.root.global_pose.to_np(),
         robot.mobile_base.pose_facing(heading=action.planar_goal_pose).to_np(),
-        atol=2 * action.threshold,
+        atol=2 * max(action.position_threshold, action.orientation_threshold),
     )
 
 

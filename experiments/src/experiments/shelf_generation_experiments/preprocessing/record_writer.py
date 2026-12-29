@@ -10,7 +10,7 @@ from typing_extensions import Any
 
 from sqlalchemy.orm import Session
 
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 
 
 # %% batched record writing
@@ -50,7 +50,7 @@ class BatchedRecordWriter:
 
         :param record: The processed record to persist.
         """
-        self.session.add(to_dao(record))
+        self.session.add(to_data_access_object(source_object=record))
         self.stored_count += 1
         if self.stored_count % self.commit_batch_size == 0:
             self._commit()

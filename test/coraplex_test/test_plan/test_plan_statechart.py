@@ -5,12 +5,21 @@ Tests for running a plan as one statechart, see
 
 import pytest
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from dataclasses import dataclass, field
+from datetime import timedelta
 
-from typing_extensions import Iterator
+from typing_extensions import Any, Iterator
 
-from coraplex.exceptions import MotionDidNotFinish
+from cramph.exceptions import MissingRunInitiatorError
+from coraplex.exceptions import (
+    MotionDidNotFinish,
+    PlanContextOfAnotherFrameworkError,
+)
 from coraplex.locations.base import Location
+from coraplex.plans.executors import RealRobotPlanExecutor
 from coraplex.plans.failures import EmptyUnderspecified
 from coraplex.robot_plans.actions.composite.facing import FaceAndLookAtAction
 from coraplex.robot_plans.actions.core.navigation import (
@@ -24,7 +33,6 @@ from coraplex.robot_plans.actions.core.robot_body import (
     MoveTorsoAction,
     SetGripperAction,
 )
-from coraplex.plans import executors
 from cramph.composites import (
     StatementNode,
     ChildChooser,
@@ -33,21 +41,35 @@ from cramph.composites import (
     PausedUntilTrue,
     Sequence,
 )
-from cramph.context import StatechartContext
-from cramph.data_types import LifeCycleValue, ObservationStateValue
+from cramph.context import ContextExtension, StatechartContext
+from cramph.data_types import Framework, LifeCycleValue, ObservationStateValue
+from cramph.exceptions import DuplicateContextExtensionError
 from cramph.executor import StatechartExecutor
-from cramph.nodes_for_testing import ConstTrueNode, NodeFailingOnObservingFalse
+from cramph.nodes_for_testing import (
+    ConstTrueNode,
+    NodeFailingOnObservingFalse,
+    NodeObservingAFixedValue,
+)
 from cramph.statechart import Statechart
+from cramph.statechart_run import (
+    FrameworkRunOptions,
+    StatechartRunInitiator,
+    TickingParticipant,
+)
 from cramph.world_modification_nodes import MoveBranch
 from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.graph_node import EndMotion
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a, variable
+from krrood_synchronization.messages import Sender
 from semantic_digital_twin.adapters.world_entity_kwargs_tracker import (
     WorldEntityWithIDKwargsTracker,
 )
+from semantic_digital_twin.collision_checking.collision_rules import (
+    AllowCollisionForEndEffector,
+)
 from semantic_digital_twin.datastructures.definitions import GripperState, TorsoState
-from semantic_digital_twin.robots.robot_parts import AbstractRobot
+from semantic_digital_twin.robots.robot_parts import AbstractRobot, EndEffector
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Milk
 from krrood_spatial_math.spatial_types import Pose3Dimensional
 from krrood_spatial_math.spatial_types_2_dimensional import Pose2Dimensional
@@ -58,8 +80,21 @@ from ...plan_running import (
     run_plan,
     simulated_executor,
     statechart_of,
+    world_of,
 )
 from ...statechart_json_round_trip import StatechartSentThroughJSON
+from ...cramph_test.dataset.statechart_run_mimics import (
+    ChannelOnBus,
+    PresenceNamingDepartedPeers,
+    StatechartRunBus,
+    StatechartUpdateBus,
+    TickedSynchronizerOnBus,
+)
+from ...cramph_test.dataset.statechart_stream_mimics import (
+    TickedSynchronizerPublishingIntoList,
+)
+from ...krrood_synchronization_test.dataset.waiting import wait_until
+from ..test_actions.test_action_as_statechart_node import ActionLettingAGripperTouch
 
 # %% helpers
 
@@ -264,39 +299,51 @@ def test_a_place_below_a_pausing_composite_finds_the_pick_up_before_that(
 # %% running on the robot
 
 
+def peers_of_the_plan() -> dict[str, Any]:
+    """
+    :return: The fields every initiator mimic of the plan is built with: the plan side
+        as peer, alone on a bus of its own.
+    """
+    plan = Sender(node_name="plan", process_id=1)
+    return dict(
+        sender=plan,
+        channel=ChannelOnBus(bus=StatechartRunBus()),
+        presence=PresenceNamingDepartedPeers(),
+        synchronizer=TickedSynchronizerPublishingIntoList(sender=plan),
+    )
+
+
 @dataclass(kw_only=True)
-class GiskardRecordingTheGoal:
+class InitiatorRecordingTheRun(StatechartRunInitiator):
     """
-    Stands in for the connection to Giskard, recording what it is asked to execute.
-    """
-
-    compiled: Statechart | None = None
-    """
-    The statechart handed over last.
+    Stands in for the initiator of the runs of the plans, recording what it is asked to
+    run.
     """
 
-    executed: list[Statechart] = field(default_factory=list)
+    runs: list[Statechart] = field(default_factory=list)
     """
-    Every statechart sent, in order.
+    Every statechart run, in order.
     """
 
     child_choosers: list[ChildChooser] = field(default_factory=list)
     """
-    The chooser of the context every sent statechart was built in.
+    The chooser of the context every run statechart was built in.
     """
 
     closed: bool = False
     """
-    Whether the connection was closed.
+    Whether the initiator was closed.
     """
 
-    def compile(self, *, statechart: Statechart) -> None:
-        self.compiled = statechart
-
-    def execute(self) -> None:
-        self.executed.append(self.compiled)
+    def run(
+        self,
+        *,
+        executor: StatechartExecutor,
+        run_options: list[FrameworkRunOptions] | None = None,
+    ) -> None:
+        self.runs.append(executor.statechart)
         self.child_choosers.extend(
-            self.compiled.context.require_extension(
+            executor.statechart.context.require_extension(
                 extension_type=ChildChooserAccess
             ).choosers
         )
@@ -350,7 +397,7 @@ def test_an_underspecified_node_is_sent_as_a_node_choosing_its_child(
     itself, and not the statement it is grounded from.
     """
     world, robot, extensions = pr2_apartment_context
-    node = StatementNode(statement=a(NavigateAction)(planar_goal_pose=...))
+    node = StatementNode(statement=a(NavigateAction))
 
     received = from_json(json.loads(json.dumps(to_json(node))))
 
@@ -358,18 +405,15 @@ def test_an_underspecified_node_is_sent_as_a_node_choosing_its_child(
     assert received.name == node.name
 
 
-def test_a_plan_on_the_robot_is_sent_once_with_the_chooser_grounding_its_actions(
-    pr2_apartment_context, monkeypatch
+def test_a_plan_on_the_robot_is_run_once_with_the_chooser_grounding_its_actions(
+    pr2_apartment_context,
 ) -> None:
     """
-    A plan run on the robot is sent once, with the executor's chooser grounding its
+    A plan run on the robot is offered once, with the executor's chooser grounding its
     actions.
     """
     world, robot, extensions = pr2_apartment_context
-    giskard = GiskardRecordingTheGoal()
-    monkeypatch.setattr(
-        executors, "GiskardClientExecutor", lambda node_handle, context: giskard
-    )
+    initiator = InitiatorRecordingTheRun(**peers_of_the_plan())
     plan = Sequence(
         nodes=[
             MoveTorsoAction(torso_state=TorsoState.HIGH),
@@ -383,29 +427,41 @@ def test_a_plan_on_the_robot_is_sent_once_with_the_chooser_grounding_its_actions
             ),
         ]
     )
-    executor = robot_executor(extensions)
+    executor = robot_executor(extensions, initiator=initiator)
 
     executor.compile(statechart=statechart_of(executor, plan))
     executor.execute()
 
-    [statechart] = giskard.executed
+    [statechart] = initiator.runs
     assert plan.statechart is statechart
-    [chooser] = giskard.child_choosers
+    [chooser] = initiator.child_choosers
     assert chooser is executor.child_chooser
 
 
-def test_plans_run_one_after_another_share_one_connection_to_giskard(
-    pr2_apartment_context, monkeypatch
+def test_a_plan_prepared_on_the_robot_is_not_shared_before_it_runs(
+    pr2_apartment_context,
+) -> None:
+    """
+    Its plan transformations may still change the children of the nodes another
+    framework ticks, such as the motion nodes.
+    """
+    world, robot, extensions = pr2_apartment_context
+    executor = robot_executor(
+        extensions, initiator=InitiatorRecordingTheRun(**peers_of_the_plan())
+    )
+    statechart = statechart_of(executor, MoveTorsoAction(torso_state=TorsoState.HIGH))
+
+    executor.prepare(statechart=statechart)
+
+    assert not statechart.is_shared
+
+
+def test_plans_run_one_after_another_are_run_by_one_initiator(
+    pr2_apartment_context,
 ) -> None:
     world, robot, extensions = pr2_apartment_context
-    connections = []
-
-    def connect(node_handle, context) -> GiskardRecordingTheGoal:
-        connections.append(GiskardRecordingTheGoal())
-        return connections[-1]
-
-    monkeypatch.setattr(executors, "GiskardClientExecutor", connect)
-    executor = robot_executor(extensions)
+    initiator = InitiatorRecordingTheRun(**peers_of_the_plan())
+    executor = robot_executor(extensions, initiator=initiator)
     plans = [
         MoveTorsoAction(torso_state=TorsoState.HIGH),
         MoveTorsoAction(torso_state=TorsoState.LOW),
@@ -415,21 +471,13 @@ def test_plans_run_one_after_another_share_one_connection_to_giskard(
         executor.compile(statechart=statechart_of(executor, plan))
         executor.execute()
 
-    [connection] = connections
-    assert [statechart.top_level_nodes[0] for statechart in connection.executed] == (
-        plans
-    )
+    assert [statechart.top_level_nodes[0] for statechart in initiator.runs] == plans
 
 
-def test_closing_the_executor_closes_its_connection_to_giskard(
-    pr2_apartment_context, monkeypatch
-) -> None:
+def test_closing_the_executor_closes_its_initiator(pr2_apartment_context) -> None:
     world, robot, extensions = pr2_apartment_context
-    giskard = GiskardRecordingTheGoal()
-    monkeypatch.setattr(
-        executors, "GiskardClientExecutor", lambda node_handle, context: giskard
-    )
-    executor = robot_executor(extensions)
+    initiator = InitiatorRecordingTheRun(**peers_of_the_plan())
+    executor = robot_executor(extensions, initiator=initiator)
     executor.compile(
         statechart=statechart_of(executor, MoveTorsoAction(torso_state=TorsoState.HIGH))
     )
@@ -437,65 +485,283 @@ def test_closing_the_executor_closes_its_connection_to_giskard(
 
     executor.close()
 
-    assert giskard.closed
+    assert initiator.closed
 
 
-def test_an_executor_that_never_ran_a_plan_connects_to_nothing(
-    pr2_apartment_context, monkeypatch
+def test_an_executor_without_peers_to_run_a_plan_with_says_so(
+    pr2_apartment_context,
 ) -> None:
     world, robot, extensions = pr2_apartment_context
-    connections = []
-    monkeypatch.setattr(
-        executors,
-        "GiskardClientExecutor",
-        lambda node_handle, context: connections.append(GiskardRecordingTheGoal()),
+    executor = robot_executor(extensions)
+    executor.compile(
+        statechart=statechart_of(executor, MoveTorsoAction(torso_state=TorsoState.HIGH))
     )
+
+    with pytest.raises(MissingRunInitiatorError):
+        executor.execute()
+
+
+def test_an_executor_ticking_the_nodes_of_coraplex_names_coraplex_on_its_context(
+    pr2_apartment_context,
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+
+    executor = robot_executor(extensions)
+
+    assert executor.context.framework == Framework.CORAPLEX
+
+
+def test_an_executor_gives_a_context_naming_no_tick_duration_its_own(
+    pr2_apartment_context,
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+
+    executor = robot_executor(extensions)
+
+    assert executor.context.tick_duration == executor.tick_duration.total_seconds()
+
+
+def test_an_executor_keeps_the_tick_duration_its_context_names(
+    pr2_apartment_context,
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+    context = StatechartContext.with_extensions(
+        world=world_of(extensions), extensions=extensions
+    )
+    context.set_tick_duration(tick_duration=0.2)
+
+    executor = RealRobotPlanExecutor(context=context)
+
+    assert executor.context.tick_duration == 0.2
+
+
+def test_an_executor_refuses_a_context_naming_another_framework(
+    pr2_apartment_context,
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+    context = StatechartContext.with_extensions(
+        world=world_of(extensions), extensions=extensions
+    )
+    context.framework = Framework.GISKARDPY
+
+    with pytest.raises(PlanContextOfAnotherFrameworkError) as raised:
+        RealRobotPlanExecutor(context=context)
+
+    assert raised.value.framework == Framework.GISKARDPY
+
+
+def test_an_executor_refused_a_context_another_executor_runs_on_leaves_it_as_it_was(
+    pr2_apartment_context,
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+    other = simulated_executor(extensions)
+    framework_before = other.context.framework
+    tick_duration_before = other.context.tick_duration
+
+    with pytest.raises(DuplicateContextExtensionError):
+        RealRobotPlanExecutor(context=other.context)
+
+    assert (other.context.framework, other.context.tick_duration) == (
+        framework_before,
+        tick_duration_before,
+    )
+
+
+def test_closing_an_executor_without_an_initiator_does_nothing(
+    pr2_apartment_context,
+) -> None:
+    world, robot, extensions = pr2_apartment_context
     executor = robot_executor(extensions)
 
     executor.close()
 
-    assert connections == []
+    assert executor.initiator is None
 
 
 @dataclass(kw_only=True)
-class GiskardTickingTheGoalUntilItEnded:
+class GiskardOnABus:
     """
-    Stands in for Giskard, ticking what it is asked to execute until the statechart
-    ended, which is the only way Giskard's control loop finishes a goal by itself.
-    """
-
-    tick_limit: int = 50
-    """
-    The number of ticks after which a statechart that did not end is given up on.
+    Stands in for Giskard, taking part in the runs offered on a bus of its own and
+    ticking their motion nodes, on a thread of its own.
     """
 
-    compiled: Statechart | None = None
+    world: World
     """
-    The statechart handed over last.
+    The world Giskard moves the robot in.
     """
 
-    def compile(self, *, statechart: Statechart) -> None:
-        self.compiled = statechart
+    run_bus: StatechartRunBus = field(default_factory=StatechartRunBus)
+    """
+    Carries the offers to Giskard and its answers.
+    """
 
-    def execute(self) -> None:
-        giskard = StatechartExecutor(
-            context=self.compiled.context, extensions=[MotionControl()]
+    update_bus: StatechartUpdateBus = field(default_factory=StatechartUpdateBus)
+    """
+    Carries the updates of the copies.
+    """
+
+    stopped: threading.Event = field(default_factory=threading.Event)
+    """
+    Set to stop Giskard taking part in runs.
+    """
+
+    def __post_init__(self) -> None:
+        giskard = Sender(node_name="giskard", process_id=0)
+        synchronizer = TickedSynchronizerOnBus(sender=giskard, bus=self.update_bus)
+        participant = TickingParticipant(
+            sender=giskard,
+            framework=Framework.GISKARDPY,
+            channel=ChannelOnBus(bus=self.run_bus),
+            presence=PresenceNamingDepartedPeers(),
+            executor=StatechartExecutor(
+                context=StatechartContext(
+                    world=self.world, framework=Framework.GISKARDPY
+                ),
+                extensions=[MotionControl(), synchronizer],
+            ),
+            synchronizer=synchronizer,
         )
-        giskard.compile(statechart=self.compiled)
-        giskard.tick_until_end(timeout=self.tick_limit)
+        threading.Thread(
+            target=participant.serve,
+            kwargs=dict(stopped=self.stopped, poll_interval=timedelta(seconds=0.01)),
+            daemon=True,
+        ).start()
+
+    def initiator(self) -> StatechartRunInitiator:
+        """
+        :return: An initiator offering the plans to this Giskard.
+        """
+        plan = Sender(node_name="plan", process_id=1)
+        return StatechartRunInitiator(
+            sender=plan,
+            channel=ChannelOnBus(bus=self.run_bus),
+            presence=PresenceNamingDepartedPeers(),
+            synchronizer=TickedSynchronizerOnBus(sender=plan, bus=self.update_bus),
+            answer_timeout=timedelta(seconds=10),
+            end_timeout=timedelta(seconds=10),
+        )
+
+
+@pytest.fixture
+def giskard_on_a_bus(pr2_apartment_context) -> Iterator[GiskardOnABus]:
+    """
+    :return: Giskard taking part in the runs of the plans in the apartment, stopped
+        after the test.
+    """
+    world, robot, extensions = pr2_apartment_context
+    giskard = GiskardOnABus(world=world)
+    yield giskard
+    giskard.stopped.set()
+
+
+@pytest.fixture
+def giskard_in_a_world_of_its_own(pr2_apartment_context) -> Iterator[GiskardOnABus]:
+    """
+    :return: Giskard taking part in the runs of the plans in the apartment in a copy of
+        its world, as Giskard does in a process of its own, stopped after the test.
+    """
+    world, robot, extensions = pr2_apartment_context
+    giskard = GiskardOnABus(world=deepcopy(world))
+    yield giskard
+    giskard.stopped.set()
+
+
+def _allows_only(*, world: World, end_effector: EndEffector) -> bool:
+    """
+    :return: Whether the only temporary collision rule in force in `world` lets the end
+        effector of the same name as `end_effector` touch its surroundings.
+    """
+    return [
+        (type(rule), rule.end_effector.name)
+        for rule in world.collision_manager.temporary_rules
+    ] == [(AllowCollisionForEndEffector, end_effector.name)]
+
+
+def _start_an_action_letting_a_gripper_touch(
+    *,
+    extensions: list[ContextExtension],
+    giskard: GiskardOnABus,
+    end_effector: EndEffector,
+    pool: ThreadPoolExecutor,
+) -> RealRobotPlanExecutor:
+    """
+    Start running, on the robot with `giskard`, an action letting `end_effector` touch
+    its surroundings whose step never arrives, so it runs until it is cancelled.
+
+    :return: The executor running it.
+    """
+    action = ActionLettingAGripperTouch(
+        steps=[
+            NodeObservingAFixedValue(
+                name="step", observation=ObservationStateValue.FALSE
+            )
+        ],
+        end_effector=end_effector,
+    )
+    executor = robot_executor(extensions, initiator=giskard.initiator())
+    executor.compile(statechart=statechart_of(executor, action))
+    pool.submit(executor.execute)
+    return executor
+
+
+def test_giskard_keeps_the_collision_allowances_of_a_running_action_in_force(
+    pr2_apartment_context, giskard_in_a_world_of_its_own: GiskardOnABus
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+    end_effector = robot.left_arm.end_effector
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        executor = _start_an_action_letting_a_gripper_touch(
+            extensions=extensions,
+            giskard=giskard_in_a_world_of_its_own,
+            end_effector=end_effector,
+            pool=pool,
+        )
+
+        allowed = wait_until(
+            condition=lambda: _allows_only(
+                world=giskard_in_a_world_of_its_own.world, end_effector=end_effector
+            ),
+            timeout=timedelta(seconds=20),
+        )
+        executor.initiator.cancel()
+
+    assert allowed
+
+
+def test_giskard_takes_the_collision_allowances_of_a_cancelled_action_out(
+    pr2_apartment_context, giskard_in_a_world_of_its_own: GiskardOnABus
+) -> None:
+    world, robot, extensions = pr2_apartment_context
+    end_effector = robot.left_arm.end_effector
+    giskard_world = giskard_in_a_world_of_its_own.world
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        executor = _start_an_action_letting_a_gripper_touch(
+            extensions=extensions,
+            giskard=giskard_in_a_world_of_its_own,
+            end_effector=end_effector,
+            pool=pool,
+        )
+        allowed = wait_until(
+            condition=lambda: _allows_only(
+                world=giskard_world, end_effector=end_effector
+            ),
+            timeout=timedelta(seconds=20),
+        )
+
+        executor.initiator.cancel()
+
+    assert allowed
+    assert wait_until(
+        condition=lambda: giskard_world.collision_manager.temporary_rules == []
+    )
 
 
 def test_a_plan_that_fails_on_the_robot_raises_motion_did_not_finish(
-    pr2_apartment_context, monkeypatch
+    pr2_apartment_context, giskard_on_a_bus: GiskardOnABus
 ) -> None:
     world, robot, extensions = pr2_apartment_context
-    monkeypatch.setattr(
-        executors,
-        "GiskardClientExecutor",
-        lambda node_handle, context: GiskardTickingTheGoalUntilItEnded(),
-    )
     plan = NodeFailingOnObservingFalse(observation=ObservationStateValue.FALSE)
-    executor = robot_executor(extensions)
+    executor = robot_executor(extensions, initiator=giskard_on_a_bus.initiator())
     executor.compile(statechart=statechart_of(executor, plan))
 
     with pytest.raises(MotionDidNotFinish) as failure:
@@ -506,24 +772,19 @@ def test_a_plan_that_fails_on_the_robot_raises_motion_did_not_finish(
 
 
 def test_an_underspecified_action_out_of_candidates_on_the_robot_says_it_is_empty(
-    pr2_apartment_context, monkeypatch
+    pr2_apartment_context, giskard_on_a_bus: GiskardOnABus
 ) -> None:
     """
     An underspecified action left without candidates on the robot fails, naming itself
     as empty.
     """
     world, robot, extensions = pr2_apartment_context
-    monkeypatch.setattr(
-        executors,
-        "GiskardClientExecutor",
-        lambda node_handle, context: GiskardTickingTheGoalUntilItEnded(),
-    )
     plan = StatementNode(
         statement=a(NavigateAction)(
             planar_goal_pose=variable(Pose2Dimensional, domain=[])
         )
     )
-    executor = robot_executor(extensions)
+    executor = robot_executor(extensions, initiator=giskard_on_a_bus.initiator())
     executor.compile(statechart=statechart_of(executor, plan))
 
     with pytest.raises(EmptyUnderspecified) as failure:

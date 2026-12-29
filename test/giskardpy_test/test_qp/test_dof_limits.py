@@ -89,9 +89,14 @@ def _directional_bounds_at(
         ),
         prediction_horizon=profiler.prediction_horizon,
     )
+    coasting_velocity = (
+        degree_of_freedom.variables.velocity
+        + degree_of_freedom.variables.acceleration * time_step.total_seconds()
+    )
     lower_bound = profiler._directional_velocity_bound(
         braking_profile=braking_profile,
         position_error=lower_limits.position - degree_of_freedom.variables.position,
+        coasting_velocity=coasting_velocity,
         jerk_limit=upper_limits.jerk,
         velocity_limit=velocity_limit,
         direction=BoundDirection.LOWER,
@@ -99,6 +104,7 @@ def _directional_bounds_at(
     upper_bound = profiler._directional_velocity_bound(
         braking_profile=braking_profile,
         position_error=upper_limits.position - degree_of_freedom.variables.position,
+        coasting_velocity=coasting_velocity,
         jerk_limit=upper_limits.jerk,
         velocity_limit=velocity_limit,
         direction=BoundDirection.UPPER,
@@ -459,6 +465,86 @@ def test_final_braking_step_uses_exactly_the_jerk_limit(prismatic_bot):
     reachable_velocity = final_braking_velocity + stopping.upper.jerk[0]
 
     assert reachable_velocity >= stopping.lower.velocity[0]
+
+
+@pytest.mark.parametrize("drift_velocity", [0.0, 1e-6], ids=["at_rest", "drifting"])
+def test_joint_past_its_upper_limit_has_room_on_its_first_step_back(
+    prismatic_bot, drift_velocity
+):
+    """
+    A degree of freedom resting past its upper position limit, or drifting further out
+    with sensor noise, reaches the velocity that moves it back on the first step with
+    room to spare, so the first step is not confined to a single point.
+    """
+    profiler = _profiler()
+    limits = profiler.resolve_limits(degree_of_freedom=_single_dof(prismatic_bot))
+    position_range = limits.upper.position - limits.lower.position
+    past_the_limit = _horizon_bounds_at(
+        profiler,
+        prismatic_bot,
+        distance_to_lower_limit=position_range + 0.1,
+        velocity=drift_velocity,
+    )
+
+    lowest_reachable_velocity = drift_velocity + past_the_limit.lower.jerk[0]
+    room = past_the_limit.upper.velocity[0] - lowest_reachable_velocity
+
+    assert room == pytest.approx(
+        (1 - profiler.returning_jerk_fraction) * past_the_limit.upper.jerk[0]
+    )
+
+
+def _moving_out_of_upper_limit_slightly_faster_than_one_jerk_step(
+    profiler: DegreeOfFreedomLimitProfiler, world: World
+) -> tuple[float, DegreeOfFreedomLimits]:
+    """
+    Evaluates the horizon bounds of the single degree of freedom of ``world`` past its
+    upper position limit, moving further out by less than the relaxation tolerance
+    faster than one step at the jerk limit can reverse.
+
+    :return: The velocity the degree of freedom moves with, and its horizon bounds.
+    """
+    limits = profiler.resolve_limits(degree_of_freedom=_single_dof(world))
+    position_range = limits.upper.position - limits.lower.position
+    one_jerk_step = limits.upper.jerk * profiler.time_step.total_seconds() ** 2
+    velocity = one_jerk_step + 5e-6
+    return velocity, _horizon_bounds_at(
+        profiler,
+        world,
+        distance_to_lower_limit=position_range + 0.1,
+        velocity=velocity,
+    )
+
+
+def test_joint_moving_out_of_its_upper_limit_reaches_its_first_step_bound(
+    prismatic_bot,
+):
+    """
+    A degree of freedom past its upper position limit that one step at the jerk limit
+    cannot reverse gets a relaxed jerk limit that reaches the first step's bound, even
+    when the shortfall is below the relaxation tolerance.
+    """
+    velocity, past_the_limit = (
+        _moving_out_of_upper_limit_slightly_faster_than_one_jerk_step(
+            _profiler(), prismatic_bot
+        )
+    )
+
+    lowest_reachable_velocity = velocity + past_the_limit.lower.jerk[0]
+
+    assert lowest_reachable_velocity <= past_the_limit.upper.velocity[0]
+
+
+def test_joint_moving_out_of_its_upper_limit_may_not_move_further_out(prismatic_bot):
+    """
+    A degree of freedom past its upper position limit that is still moving outward is
+    not allowed to move further out on its first step.
+    """
+    _, past_the_limit = _moving_out_of_upper_limit_slightly_faster_than_one_jerk_step(
+        _profiler(), prismatic_bot
+    )
+
+    assert past_the_limit.upper.velocity[0] == 0.0
 
 
 # %% objective weights

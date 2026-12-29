@@ -13,6 +13,7 @@ from functools import cached_property
 from inspect import isclass
 
 from typing_extensions import (
+    TYPE_CHECKING,
     Any,
     Iterable,
     Union as TypingUnion,
@@ -60,6 +61,9 @@ from krrood.entity_query_language._monitoring import (
 )
 from krrood.patterns.classproperty import classproperty
 from krrood.symbol_graph.symbol_graph import SymbolGraph
+
+if TYPE_CHECKING:
+    from krrood.entity_query_language.query.match import Match
 
 DomainType = Iterable[T] | HasSymbolicOperations
 """
@@ -343,6 +347,15 @@ class Variable(CanHaveDomainSource[T]):
         if isinstance(self._values_domain_, ExpressionDomain):
             return self._values_domain_.expression
         return None
+
+    def _values_stated_by_pattern_(self, *, pattern: Match) -> list[Any]:
+        """
+        Overrides :meth:`SymbolicExpression._values_stated_by_pattern_`: the elements
+        the pattern states for the collection this variable reads its values from.
+        """
+        if self._expression_read_from_ is None:
+            return []
+        return pattern._elements_stated_at_(expression=self._expression_read_from_)
 
     def _replace_child_field_(
         self, *, old_child: SymbolicExpression, new_child: SymbolicExpression

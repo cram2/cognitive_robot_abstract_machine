@@ -79,8 +79,7 @@ class Sage10kOpenDoor(SequentialAction):
 
         reach_query = a(MoveToReach)(
             target_pose_offset_robot=a(Pose2Dimensional)(
-                position=a(Point2Dimensional)(x=..., y=..., reference_frame=None),
-                yaw=...,
+                position=a(Point2Dimensional)(reference_frame=None),
                 reference_frame=None,
             ),
             hip_rotation=0.0,

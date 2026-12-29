@@ -1,3 +1,7 @@
+"""
+Verbalizing entity query language expressions into natural-language text.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -129,8 +133,9 @@ class VerbalizationPipeline:
         :param services: Shared verbalization state; created automatically when omitted.  Pass the
             same services across calls so repeated mentions corefer (a Robot … the Robot).
         :param backend: The backend the expression would be evaluated with. When given it decides
-            the opening verb (generative → *"Generate"*, selective → *"Find"*); when omitted the
-            verb is derived from the query type as before.
+            the opening verb (generative → *"Generate"*, selective → *"Find"*), and a generative
+            one leaves the fields a pattern does not state to be generated, which are then said as
+            predicted; when omitted the verb is derived from the query type as before.
         :return: Formatted natural-language string (plain, ANSI, or HTML, per the renderer).
 
         It runs the full path — build the fragment tree, then render it — whereas
@@ -139,9 +144,8 @@ class VerbalizationPipeline:
         >>> VerbalizationPipeline.plain().verbalize(expression=a(entity(variable(Robot, []))))
         'Find a Robot'
         """
-        # Match/Distribution/Probability all resolve, via _get_expression_, to the
-        # underlying SymbolicExpression that actually needs building -- only a Query
-        # has anything to build.
+        if backend is not None:
+            backend.state_fields_to_generate(expression=expression)
         target = expression._get_expression_()
         if isinstance(target, Query):
             target.build()

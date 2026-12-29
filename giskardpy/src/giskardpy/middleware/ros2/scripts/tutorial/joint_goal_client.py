@@ -1,11 +1,11 @@
 #!/usr/bin/env python
 """
-Tutorial client that sends Giskard a joint goal for a Universal Robots arm.
+Tutorial client that runs a joint goal for a Universal Robots arm with Giskard.
 """
 
 from cramph.statechart import Statechart
 from semantic_digital_twin.adapters.ros import background_node
-from giskardpy.middleware.ros2.giskard_client_executor import GiskardClientExecutor
+from giskardpy.middleware.ros2.giskard_peer_executor import GiskardPeerExecutor
 from giskardpy.motion_statechart.graph_node import EndMotion
 from giskardpy.motion_statechart.tasks.joint_tasks import JointPositionList, JointState
 from semantic_digital_twin.datastructures.definitions import JointName
@@ -30,7 +30,7 @@ def main() -> None:
     Move two joints of the arm to a goal and wait until the motion ends.
     """
     background_node.init_node("giskard_client")
-    giskard = GiskardClientExecutor(node_handle=background_node.get_node())
+    giskard = GiskardPeerExecutor.from_node(node=background_node.get_node())
     goal_positions_in_radians = {
         UniversalRobotJoint.SHOULDER_PAN: 0.5,
         UniversalRobotJoint.ELBOW: 1.0,
@@ -41,7 +41,7 @@ def main() -> None:
         node=(
             joint_goal := JointPositionList(
                 goal_state=JointState.from_str_dict(
-                    mapping=goal_positions_in_radians, world=giskard.world
+                    mapping=goal_positions_in_radians, world=giskard.context.world
                 )
             )
         )
@@ -50,6 +50,7 @@ def main() -> None:
     giskard.compile(statechart=motion_statechart)
     giskard.execute()
 
+    giskard.close()
     background_node.shutdown()
 
 

@@ -19,6 +19,7 @@ from krrood.bounds import Bounds
 from krrood.probabilistic_models.causal_structure.domain_causal_knowledge import (
     DomainCausalKnowledge,
 )
+from krrood.probabilistic_models.causal_structure.graph import GraphNode
 from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
     DirectedGraphWithHiddenNodes,
 )
@@ -31,8 +32,10 @@ from experiments.causal_structure_learning.networks import (
     BayesianNetworkName,
 )
 from experiments.causal_structure_learning.exceptions import (
+    DeterministicNodesNeedRandomContinuousGraphs,
     NoGraphWithEnoughHiddenCauses,
     RegimesNeedRandomDiscreteGraphs,
+    TooFewNodesWithParents,
 )
 from experiments.causal_structure_learning.structural_causal_models import (
     AdditiveMechanism,
@@ -144,6 +147,24 @@ class DatasetSpecification:
     nodes differ between regimes, and the regime is a column named :attr:`context_name`.
     """
 
+    deterministic_count: int = 0
+    """
+    How many observed nodes with parents are functions of them without noise, chosen at
+    random once the graph and its mechanisms are drawn.
+
+    .. note::
+        A graph with too few nodes with parents is drawn again, and such a node draws no
+        noise, so datasets that differ only in this count need not share their graph or
+        the other nodes' noise.
+    """
+
+    column_order_seed_sequence: ComparableSeedSequence | None = None
+    """
+    The seed sequence that, with the dataset's own, shuffles the order the columns are
+    handed to a learner in; ``None`` hands them in the order of their names. The graph,
+    its mechanisms and its rows stay the same.
+    """
+
     @classproperty
     def context_name(cls) -> str:
         """
@@ -159,6 +180,13 @@ class DatasetSpecification:
         seed = "-".join(str(word) for word in self.seed_sequence.entropy)
         if self.regime_count > 1:
             seed = f"{seed}.regimes{self.regime_count}"
+        if self.deterministic_count > 0:
+            seed = f"{seed}.deterministic{self.deterministic_count}"
+        if self.column_order_seed_sequence is not None:
+            order = "-".join(
+                str(word) for word in self.column_order_seed_sequence.entropy
+            )
+            seed = f"{seed}.order{order}"
         if self.network is not None:
             return (
                 f"{self.network.value}.hidden{self.hidden_count}"
@@ -187,6 +215,27 @@ class DatasetSpecification:
         if self.regime_count > 1:
             entropy.append(self.regime_count)
         return ComparableSeedSequence(entropy=tuple(entropy))
+
+    def learning_order(self, *, nodes: list[GraphNode]) -> list[GraphNode]:
+        """
+        :param nodes: The nodes of the columns, in the order of their names.
+        :return: The nodes in the order a learner is handed their columns: unchanged
+            without a column order seed sequence, else shuffled by it and the dataset's
+            own.
+        """
+        if self.column_order_seed_sequence is None:
+            return nodes
+        order = (
+            ComparableSeedSequence(
+                entropy=(
+                    *self.seed_sequence.entropy,
+                    *self.column_order_seed_sequence.entropy,
+                )
+            )
+            .random_number_generator()
+            .permutation(len(nodes))
+        )
+        return [nodes[index] for index in order]
 
     def rows_seed_sequence(self) -> ComparableSeedSequence:
         """
@@ -232,7 +281,8 @@ class DatasetGenerator:
 
     maximum_graph_attempts: int = 1000
     """
-    How many graphs are drawn at most to find one with enough nodes that can be hidden.
+    How many graphs are drawn at most to find one with enough nodes that can be hidden,
+    and enough observed nodes with parents to be made deterministic.
     """
 
     network_cache_directory: Path = field(
@@ -255,14 +305,20 @@ class DatasetGenerator:
         """
         :return: An Erdős–Rényi graph over nodes in a random order, of
             :attr:`DatasetSpecification.expected_parent_count` parents per node on
-            average, whose hidden nodes each have at least two observed children.
-        :raises NoGraphWithEnoughHiddenCauses: If no graph drawn has enough such nodes.
+            average, whose hidden nodes each have at least two observed children and
+            which has at least :attr:`DatasetSpecification.deterministic_count`
+            observed nodes with parents.
+        :raises NoGraphWithEnoughHiddenCauses: If no graph drawn has enough nodes to
+            hide.
+        :raises TooFewNodesWithParents: If every graph drawn with enough nodes to hide
+            has too few observed nodes with parents.
         """
         names = [f"V{index}" for index in range(specification.node_count)]
         edge_probability = min(
             1.0,
             2 * specification.expected_parent_count / (specification.node_count - 1),
         )
+        found_hidden = False
         for _ in range(self.maximum_graph_attempts):
             order = [str(name) for name in generator.permutation(names)]
             directed = [
@@ -276,10 +332,18 @@ class DatasetGenerator:
                 count=specification.hidden_count,
                 generator=generator,
             )
-            if hidden is not None:
+            if hidden is None:
+                continue
+            found_hidden = True
+            with_parents = {child for _, child in directed} - set(hidden)
+            if len(with_parents) >= specification.deterministic_count:
                 return DirectedGraphWithHiddenNodes(
                     directed=directed, hidden=hidden, isolated=names
                 )
+        if found_hidden:
+            raise TooFewNodesWithParents(
+                specification=specification, attempts=self.maximum_graph_attempts
+            )
         raise NoGraphWithEnoughHiddenCauses(
             hidden_count=specification.hidden_count,
             node_count=specification.node_count,
@@ -382,11 +446,21 @@ class DatasetGenerator:
         :raises NoGraphWithEnoughHiddenCauses: If a network has too few nodes to hide.
         :raises RegimesNeedRandomDiscreteGraphs: If several regimes are asked for from a
             network or with a continuous mechanism.
+        :raises DeterministicNodesNeedRandomContinuousGraphs: If deterministic nodes are
+            asked for from a network or with a discrete mechanism.
+        :raises TooFewNodesWithParents: If no random graph drawn has enough observed
+            nodes with parents to make deterministic.
         """
         if specification.regime_count > 1 and (
             specification.network is not None or not specification.mechanism.is_discrete
         ):
             raise RegimesNeedRandomDiscreteGraphs(specification=specification)
+        if specification.deterministic_count > 0 and (
+            specification.network is not None or specification.mechanism.is_discrete
+        ):
+            raise DeterministicNodesNeedRandomContinuousGraphs(
+                specification=specification
+            )
         generator = specification.model_seed_sequence().random_number_generator()
         if specification.network is not None:
             return self.network_model(specification=specification, generator=generator)
@@ -404,11 +478,42 @@ class DatasetGenerator:
                 for name in graph.names
             },
         )
+        if specification.deterministic_count > 0:
+            model = self.make_deterministic(
+                model=model, specification=specification, generator=generator
+            )
         if specification.regime_count == 1:
             return model
         return self.add_regimes(
             model=model, specification=specification, generator=generator
         )
+
+    @staticmethod
+    def make_deterministic(
+        *,
+        model: StructuralCausalModel,
+        specification: DatasetSpecification,
+        generator: np.random.Generator,
+    ) -> StructuralCausalModel:
+        """
+        :return: The model with :attr:`DatasetSpecification.deterministic_count` of its
+            observed nodes with parents, drawn at random, left without noise; its graph
+            has at least that many, as :meth:`graph` draws it.
+        """
+        candidates = sorted(
+            name
+            for name in model.graph.observed_names
+            if model.mechanisms[name].parents
+        )
+        chosen = generator.choice(
+            candidates, size=specification.deterministic_count, replace=False
+        )
+        mechanisms = dict(model.mechanisms)
+        for name in chosen:
+            mechanisms[str(name)] = replace(
+                model.mechanisms[str(name)], noise=NoiseDistribution.ABSENT
+            )
+        return StructuralCausalModel(graph=model.graph, mechanisms=mechanisms)
 
     def add_regimes(
         self,
@@ -597,10 +702,23 @@ class Dataset:
             determination of a node from all others grows :cite:p:`reisach2023scale`,
             over every node, hidden ones included.
         """
-        precision = np.linalg.inv(
-            np.corrcoef(self.all_rows[self.model.graph.names].to_numpy().T)
-        )
-        return self.sortability(scores=1.0 - 1.0 / np.diag(precision))
+        return self.sortability(scores=self.coefficients_of_determination())
+
+    def coefficients_of_determination(self) -> npt.NDArray[np.floating]:
+        """
+        :return: For every node, hidden ones included, in the order of their names, the
+            share of its variance a linear regression on all other nodes explains; one
+            for a node the others determine without noise.
+        """
+        columns = self.all_rows[self.model.graph.names].to_numpy()
+        columns = (columns - columns.mean(axis=0)) / columns.std(axis=0)
+        coefficients = []
+        for index in range(columns.shape[1]):
+            others = np.delete(columns, index, axis=1)
+            weights, *_ = np.linalg.lstsq(others, columns[:, index], rcond=None)
+            residual = columns[:, index] - others @ weights
+            coefficients.append(1.0 - residual.var() / columns[:, index].var())
+        return np.array(coefficients)
 
     def sortability(
         self, *, scores: npt.NDArray, tolerance: float = 1e-9

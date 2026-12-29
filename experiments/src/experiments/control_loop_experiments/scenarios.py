@@ -24,7 +24,7 @@ from experiments.control_loop_experiments.control_loop_profiler import (
 )
 from giskardpy.middleware.ros2.giskard import Giskard
 from giskardpy.middleware.ros2.giskard_tester import GiskardTester
-from giskardpy.middleware.ros2.motion_goal import DebugOutput
+from giskardpy.middleware.ros2.debug_output import DebugOutput
 from giskardpy.middleware.ros2.robot_interface_config import (
     StandAloneRobotInterfaceConfig,
 )
@@ -96,7 +96,7 @@ class PlotterMode(StrEnum):
     @property
     def debug_output(self) -> DebugOutput:
         """
-        :return: What the measured goal asks Giskard to produce to debug it.
+        :return: What the measured run asks Giskard to produce to debug it.
         """
         return DebugOutput(plots_trajectory=self is PlotterMode.DEBUG)
 
@@ -237,7 +237,7 @@ class BenchmarkRobot(GiskardTester):
         :param name: Name of the kinematic structure entity in the world.
         :return: The entity registered under that name.
         """
-        return self.api.world.get_kinematic_structure_entity_by_name(name=name)
+        return self.client_world.get_kinematic_structure_entity_by_name(name=name)
 
     def teleport_to_configuration(self, *, joint_state: dict[str, float]) -> None:
         """
@@ -249,7 +249,7 @@ class BenchmarkRobot(GiskardTester):
         :param joint_state: Target position for each connection, by connection name.
         """
         connections = {
-            self.api.world.get_connection_by_name(name=name): target
+            self.client_world.get_connection_by_name(name=name): target
             for name, target in joint_state.items()
         }
         motion_statechart = Statechart(context=self.api.context)
@@ -263,7 +263,7 @@ class BenchmarkRobot(GiskardTester):
             odometry = SetOdometry(
                 name="initial pose",
                 base_pose=HomogeneousTransformationMatrix3Dimensional(
-                    reference_frame=self.api.world.root
+                    reference_frame=self.client_world.root
                 ),
             )
             motion_statechart.add_node(node=odometry)
@@ -435,13 +435,13 @@ class CollisionAvoidanceScenario(BenchmarkScenario):
                     AvoidExternalCollisions(
                         buffer_zone_distance=0.1,
                         violated_distance=0.0,
-                        robot=robot.api.robot,
+                        robot=robot.client_robot,
                     )
                 ]
             )
         )
         motion_statechart.add_node(
-            node=ExternalCollisionAvoidance(robot=robot.api.robot)
+            node=ExternalCollisionAvoidance(robot=robot.client_robot)
         )
         motion_statechart.add_node(node=(local_minimum := LocalMinimumReached()))
         motion_statechart.add_node(node=EndMotion.when_true(node=local_minimum))
@@ -469,7 +469,7 @@ class ApartmentDrivingScenario(BenchmarkScenario):
             name="iai_apartment",
             package_path="package://iai_apartment/urdf/apartment.urdf",
             pose=HomogeneousTransformationMatrix3Dimensional.from_xyz_rpy(
-                x=1.5, y=1.4, yaw=np.pi, reference_frame=robot.api.world.root
+                x=1.5, y=1.4, yaw=np.pi, reference_frame=robot.client_world.root
             ),
         )
 
@@ -514,7 +514,7 @@ class KitchenPointingScenario(BenchmarkScenario):
             name="iai_kitchen",
             package_path="package://iai_kitchen/urdf_obj/iai_kitchen_python.urdf.xacro",
             pose=HomogeneousTransformationMatrix3Dimensional(
-                reference_frame=robot.api.world.root
+                reference_frame=robot.client_world.root
             ),
         )
 
@@ -522,7 +522,7 @@ class KitchenPointingScenario(BenchmarkScenario):
         camera = robot.get_kinematic_structure_entity(name="head_mount_kinect_rgb_link")
         map_frame = robot.get_kinematic_structure_entity(name="map")
         pointing_axis = Vector3Dimensional.X(reference_frame=camera)
-        handle_point = robot.api.world.compute_forward_kinematics(
+        handle_point = robot.client_world.compute_forward_kinematics(
             root=map_frame,
             tip=robot.get_kinematic_structure_entity(name="iai_fridge_door_handle"),
         ).position
@@ -568,7 +568,7 @@ class KitchenPointingScenario(BenchmarkScenario):
                                 ),
                                 JointPositionList(
                                     goal_state=JointState.from_str_dict(
-                                        mapping=arm_pose, world=robot.api.world
+                                        mapping=arm_pose, world=robot.client_world
                                     )
                                 ),
                             ]
@@ -622,7 +622,9 @@ class LongSequenceScenario(BenchmarkScenario):
         ]
         motion_statechart = Statechart(context=robot.api.context)
         motion_statechart.add_node(node=(sequence := Sequence(nodes=waypoints)))
-        motion_statechart.add_node(node=SelfCollisionAvoidance(robot=robot.api.robot))
+        motion_statechart.add_node(
+            node=SelfCollisionAvoidance(robot=robot.client_robot)
+        )
         motion_statechart.add_node(node=EndMotion.when_true(node=sequence))
         return motion_statechart
 
@@ -807,14 +809,14 @@ class ScenarioRunner:
         :param robot: The robot the motion is executed on.
         :param motion_statechart: The motion that is executed.
         """
-        debug_output = self.plotter_mode.debug_output
+        robot.api.run_options = [self.plotter_mode.debug_output.to_run_options()]
         if self.python_profiler is None:
             robot.api.compile(statechart=motion_statechart)
-            robot.api.execute(debug_output=debug_output)
+            robot.api.execute()
             return
         self.python_profiler.enable()
         try:
             robot.api.compile(statechart=motion_statechart)
-            robot.api.execute(debug_output=debug_output)
+            robot.api.execute()
         finally:
             self.python_profiler.disable()

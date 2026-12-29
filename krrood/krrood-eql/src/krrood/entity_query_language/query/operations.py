@@ -31,6 +31,10 @@ from krrood.entity_query_language.core.base_expressions import (
 from krrood.entity_query_language.exceptions import (
     UnsupportedAggregationOfAGroupedByVariable,
 )
+from krrood.entity_query_language.operators.core_logical_operators import (
+    AND,
+    flatten_operands,
+)
 from krrood.entity_query_language.operators.set_operations import (
     MultiArityExpressionThatPerformsACartesianProduct,
 )
@@ -56,6 +60,27 @@ class Where(Filter, UnaryExpression):
     @property
     def condition(self) -> SymbolicExpression:
         return self._child_
+
+    @property
+    def conjuncts(self) -> list[SymbolicExpression]:
+        """
+        The condition, split into the operands of its conjunctions.
+        """
+        return self.split_conjunctions(conditions=(self.condition,))
+
+    @staticmethod
+    def split_conjunctions(
+        *, conditions: Iterable[SymbolicExpression]
+    ) -> list[SymbolicExpression]:
+        """
+        :param conditions: Conditions that hold together.
+        :return: The conditions, with every conjunction split into its operands.
+        """
+        return [
+            conjunct
+            for condition in conditions
+            for conjunct in flatten_operands(condition, AND)
+        ]
 
     def _evaluate__(self, *, sources: OperationResult) -> Iterator[OperationResult]:
         yield from (

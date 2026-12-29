@@ -17,22 +17,11 @@ from krrood.probabilistic_models.causal_structure.graph import (
     EdgeMarkedGraph,
     GraphEdge,
     GraphNode,
+    HiddenCommonCause,
 )
 from krrood.probabilistic_models.graph import DirectedAcyclicGraph
 
 # %% the graph
-
-
-@dataclass(frozen=True, kw_only=True)
-class HiddenCommonCause:
-    """
-    A hidden variable that causes the two ends of a bidirected edge and nothing else.
-    """
-
-    edge: GraphEdge
-    """
-    The bidirected edge it stands for.
-    """
 
 
 @dataclass(eq=False, kw_only=True)
@@ -136,21 +125,6 @@ class AncestralGraph(EdgeMarkedGraph):
         }
 
     # %% whether the graph is a valid ancestral graph
-
-    @cached_property
-    def directed_part(self) -> DirectedAcyclicGraph[GraphNode]:
-        """
-        :return: The graph's directed edges, over all of its nodes, each from its
-            parent to its child.
-        """
-        directed = DirectedAcyclicGraph()
-        directed.add_nodes_from(nodes=self.nodes())
-        directed.add_edges_from(
-            edges=(
-                (edge.parent, edge.child) for edge in self.edges() if edge.is_directed
-            )
-        )
-        return directed
 
     @cached_property
     def has_selection_bias_edge(self) -> bool:

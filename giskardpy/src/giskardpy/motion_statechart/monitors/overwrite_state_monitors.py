@@ -80,12 +80,17 @@ class SetOdometry(MotionStatechartNode, SucceedsOnObservingTrue, MobileBasePoseG
 
     @classmethod
     def moving_base_of(
-        cls, *, robot: AbstractRobot, goal_pose: Pose3Dimensional, threshold: float
+        cls,
+        *,
+        robot: AbstractRobot,
+        goal_pose: Pose3Dimensional,
+        position_threshold: float,
+        orientation_threshold: float,
     ) -> Self:
         """
         Differs from :meth:`MobileBasePoseGoal.moving_base_of` in setting the odometry
         of the drive attaching `robot` to its parent, which puts the base exactly at
-        `goal_pose` at once, so `threshold` is ignored.
+        `goal_pose` at once, so the thresholds are ignored.
         """
         return cls(
             base_pose=goal_pose.to_coordinate_change(),

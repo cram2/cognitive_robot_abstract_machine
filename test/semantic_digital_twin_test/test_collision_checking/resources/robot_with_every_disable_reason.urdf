@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<robot name="robot_with_every_disable_reason">
+  <link name="base">
+    <collision><geometry><box size="0.2 0.2 0.2"/></geometry></collision>
+  </link>
+
+  <!-- The top turns 2 mm above the base, which is not its parent. -->
+  <link name="neck">
+    <collision><geometry><box size="0.02 0.02 0.02"/></geometry></collision>
+  </link>
+  <joint name="base_to_neck" type="revolute">
+    <parent link="base"/>
+    <child link="neck"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1" upper="1" velocity="1" effort="1"/>
+  </joint>
+  <link name="top">
+    <collision><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+  </link>
+  <joint name="neck_to_top" type="revolute">
+    <origin xyz="0 0 0.152"/>
+    <parent link="neck"/>
+    <child link="top"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1" upper="1" velocity="1" effort="1"/>
+  </joint>
+
+  <!-- The carriage starts inside the post and reaches the stopper only at one end. -->
+  <link name="carriage">
+    <collision><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+  </link>
+  <joint name="base_to_carriage" type="prismatic">
+    <origin xyz="0 1 0"/>
+    <parent link="base"/>
+    <child link="carriage"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="0" upper="1" velocity="1" effort="1"/>
+  </joint>
+  <link name="post">
+    <collision><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+  </link>
+  <joint name="base_to_post" type="fixed">
+    <origin xyz="0.5 1 0"/>
+    <parent link="base"/>
+    <child link="post"/>
+  </joint>
+  <link name="stopper">
+    <collision><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+  </link>
+  <joint name="base_to_stopper" type="fixed">
+    <origin xyz="0.9 1 0"/>
+    <parent link="base"/>
+    <child link="stopper"/>
+  </joint>
+</robot>

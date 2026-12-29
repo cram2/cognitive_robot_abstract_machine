@@ -121,3 +121,30 @@ class LatentStatesMismatchError(ProbabilisticModelException, ValueError):
             "Give one latent state per row and variable, below the number of hidden "
             "states."
         )
+
+
+@dataclass(kw_only=True)
+class ValueOutsideDomainError(ProbabilisticModelException, ValueError):
+    """
+    Exception raised when a row holds a symbolic value that is not in the domain of its
+    variable, so no state of the variable holds it.
+    """
+
+    variable: Variable
+    """
+    The variable.
+    """
+
+    row: int
+    """
+    The first row holding a value outside the domain.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"Row {self.row} holds a value of {self.variable.name} that is not in its "
+            f"domain."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Include every value of every split in the domain of its variable."

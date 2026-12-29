@@ -38,9 +38,7 @@ def test_an_entity_carrying_an_enum_keeps_that_enums_members_as_its_domain():
     enum has to come from the value standing there; without it the variable describing
     the entity's kind has no members to be conditioned on.
     """
-    action = an(ApproachSceneObject)(
-        target=SceneObject(type=SceneObjectType.TABLE), speed=...
-    )
+    action = an(ApproachSceneObject)(target=SceneObject(type=SceneObjectType.TABLE))
 
     parameters = UnderspecifiedParameters(statement=action)
 
@@ -77,8 +75,8 @@ def scenario():
 def test_features_extraction():
     action = a(NestedAction)(
         pose=a(KRROODPose)(
-            position=a(KRROODPosition)(x=2.0, y=..., z=...),
-            orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
+            position=a(KRROODPosition)(x=2.0),
+            orientation=a(KRROODOrientation),
         ),
         obj=Body(name="body"),
     )
@@ -116,9 +114,9 @@ def test_feature_extraction_with_aggregations(scenario):
     relational_probabilistic_circuit.fit(instances=[room, room2])
 
     room_query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
-        objects=[a(SceneObject)(type=...) for _ in range(4)],
+        position=a(KRROODPosition),
+        orientation=a(KRROODOrientation),
+        objects=[a(SceneObject) for _ in range(4)],
     )
     room_query.resolve()
     model = relational_probabilistic_circuit.ground(query=room_query)
@@ -155,7 +153,7 @@ def test_aggregation_features_flatten_the_features_of_every_exchangeable_part(
 def test_dataframe_preprocessing(scenario):
     room, room2, feature_extractor = scenario
     dataframe = feature_extractor.create_dataframe(instances=[room, room2])
-    preprocessed_df = feature_extractor.preprocess_dataframe(df=dataframe)
+    preprocessed_df = feature_extractor.preprocess_dataframe(dataframe=dataframe)
     assert preprocessed_df.shape == (2, len(feature_extractor.features))
     assert preprocessed_df.columns.tolist() == feature_extractor.features
     assert preprocessed_df.iloc[0, 0] == room.type_in_need_of_preprocessing
@@ -184,8 +182,8 @@ def test_feature_extractor_on_non_compatible_attribute_types():
 
 def test_iterable_literal_with_enum_feature_uses_symbolic_variable():
     query = a(SceneRoom)(
-        position=a(KRROODPosition)(x=..., y=..., z=...),
-        orientation=a(KRROODOrientation)(x=..., y=..., z=..., w=...),
+        position=a(KRROODPosition),
+        orientation=a(KRROODOrientation),
         objects=[SceneObject(type=SceneObjectType.TABLE)],
     )
     parameters = UnderspecifiedParameters(statement=query)

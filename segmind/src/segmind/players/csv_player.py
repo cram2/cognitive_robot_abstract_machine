@@ -90,6 +90,7 @@ class CSVEpisodePlayer(FilePlayer):
                 quat_y=obj_orientation[1],
                 quat_z=obj_orientation[2],
                 quat_w=obj_orientation[3],
+                reference_frame=self.world.root,
             )
             obj_pose.timestamp = current_time
 

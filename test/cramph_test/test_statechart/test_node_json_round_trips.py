@@ -200,7 +200,7 @@ def _cases() -> list[NodeRoundTripCase]:
         ),
         NodeRoundTripCase(
             node_type=StatementNode,
-            build_nodes=lambda world: [StatementNode(statement=a(ConstTrueNode)())],
+            build_nodes=lambda world: [StatementNode(statement=a(ConstTrueNode))],
         ),
         NodeRoundTripCase(
             node_type=RepeatUntil,

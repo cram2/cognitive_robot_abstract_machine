@@ -61,6 +61,11 @@ class StatechartChangeJSONKey(StrEnum):
     The changes of a block, in the order they are applied.
     """
 
+    RAN_OUT_OF_CHILDREN = "ran_out_of_children"
+    """
+    Whether a node choosing its child was told that no child is left.
+    """
+
 
 class ChangeApplicationOrder(IntEnum):
     """
@@ -388,9 +393,35 @@ class ChosenChildrenChange(ChangeNamingChildren):
     leaves the stand-in as it is, since a stand-in chooses nothing.
     """
 
+    ran_out_of_children: bool = False
+    """
+    Whether the node was told that no child is left, see
+    :meth:`~cramph.composites.CompositeNodeChoosingItsChild.give_up`.
+    """
+
     @classproperty
     def application_order(cls) -> ChangeApplicationOrder:
         return ChangeApplicationOrder.CHOSEN_CHILDREN_CHANGE
+
+    def to_json(self, **kwargs: Any) -> dict[str, Any]:
+        """
+        Also writes whether the node ran out of children, see
+        :meth:`ChangeNamingChildren.to_json`.
+        """
+        return {
+            **super().to_json(**kwargs),
+            StatechartChangeJSONKey.RAN_OUT_OF_CHILDREN: self.ran_out_of_children,
+        }
+
+    @classmethod
+    def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Self:
+        """
+        Also reads whether the node ran out of children, see
+        :meth:`ChangeNamingChildren._from_json`.
+        """
+        change = super()._from_json(data=data, **kwargs)
+        change.ran_out_of_children = data[StatechartChangeJSONKey.RAN_OUT_OF_CHILDREN]
+        return change
 
     @classproperty
     def is_kept_in_structure_copies(cls) -> bool:
@@ -402,7 +433,9 @@ class ChosenChildrenChange(ChangeNamingChildren):
     def apply(self, *, statechart: Statechart) -> None:
         if not isinstance(self.node, CompositeNodeChoosingItsChild):
             return
-        self.node.restore_chosen_children(children=self.children)
+        self.node.restore_chosen_children(
+            children=self.children, ran_out_of_children=self.ran_out_of_children
+        )
 
 
 @dataclass(kw_only=True)
@@ -550,7 +583,7 @@ class PendingChildrenChange(PendingChange):
 @dataclass(kw_only=True, eq=False)
 class PendingChosenChildrenChange(PendingChange):
     """
-    A node choosing its child chose another child.
+    A node choosing its child chose another child, or ran out of them.
     """
 
     node: CompositeNodeChoosingItsChild
@@ -563,7 +596,11 @@ class PendingChosenChildrenChange(PendingChange):
         return self.node.chosen_children
 
     def create_change(self) -> ChosenChildrenChange:
-        return ChosenChildrenChange(node=self.node, children=self.node.chosen_children)
+        return ChosenChildrenChange(
+            node=self.node,
+            children=self.node.chosen_children,
+            ran_out_of_children=self.node.ran_out_of_children,
+        )
 
 
 @dataclass(kw_only=True, eq=False)
@@ -647,13 +684,12 @@ class StatechartChangeBlock(SubclassJSONSerializer):
         :param statechart: A statechart holding the same nodes as the one the changes
             were made to, before they were made.
         """
-        change_blocks = statechart.structure_change_recorder.change_blocks
-        block_count = len(change_blocks)
+        takes_them_in_alone = statechart._open_modifications == 0
         with statechart.modify():
             for change in self.changes:
                 change.apply(statechart=statechart)
-        for received_block in change_blocks[block_count:]:
-            received_block.was_received = True
+            if takes_them_in_alone:
+                statechart.structure_change_recorder.mark_open_block_received()
 
     def create_structure_copy(self) -> StatechartChangeBlock:
         """

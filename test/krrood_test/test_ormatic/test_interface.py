@@ -15,7 +15,7 @@ from krrood.ormatic.data_access_objects.alternative_mappings import (
 from krrood.ormatic.data_access_objects.relationship_loading import selectin_loading
 from krrood.ormatic.data_access_objects.from_dao import FromDataAccessObjectState
 from krrood.ormatic.data_access_objects.helper import (
-    to_dao,
+    to_data_access_object,
     get_data_access_object_class,
 )
 from krrood.ormatic.data_access_objects.to_dao import ToDataAccessObjectState
@@ -41,7 +41,7 @@ def test_position(session, database):
 
     p1 = KRROODPosition(x=1, y=2, z=3)
 
-    p1dao: KRROODPositionDAO = to_dao(p1)
+    p1dao: KRROODPositionDAO = to_data_access_object(source_object=p1)
     assert p1.x == p1dao.x
     assert p1.y == p1dao.y
     assert p1.z == p1dao.z
@@ -56,7 +56,7 @@ def test_position(session, database):
     assert p1.y == queried_p1.y
     assert p1.z == queried_p1.z
 
-    p1_reconstructed = queried_p1.from_dao()
+    p1_reconstructed = queried_p1.from_data_access_object()
     assert p1 == p1_reconstructed
 
 
@@ -69,7 +69,7 @@ def test_position4d(session, database):
 
     p4d = KRROODPosition4D(x=1.0, y=2.0, z=3.0, w=4.0)
 
-    p4d_dao = to_dao(p4d)
+    p4d_dao = to_data_access_object(source_object=p4d)
     assert p4d.x == p4d_dao.x
     assert p4d.y == p4d_dao.y
     assert p4d.z == p4d_dao.z
@@ -87,7 +87,7 @@ def test_position4d(session, database):
     assert p4d.z == queried_p4d.z
     assert p4d.w == queried_p4d.w
 
-    p4d_reconstructed = queried_p4d.from_dao()
+    p4d_reconstructed = queried_p4d.from_data_access_object()
     assert p4d == p4d_reconstructed
 
 
@@ -99,7 +99,7 @@ def test_orientation(session, database):
 
     o1 = KRROODOrientation(x=1.0, y=2.0, z=3.0, w=None)
 
-    o1dao = to_dao(o1)
+    o1dao = to_data_access_object(source_object=o1)
     assert o1.x == o1dao.x
     assert o1.y == o1dao.y
     assert o1.z == o1dao.z
@@ -116,7 +116,7 @@ def test_orientation(session, database):
     assert o1.z == queried_o1.z
     assert o1.w == queried_o1.w
 
-    o1_reconstructed = queried_o1.from_dao()
+    o1_reconstructed = queried_o1.from_data_access_object()
     assert o1 == o1_reconstructed
 
 
@@ -134,7 +134,7 @@ def test_pose(session, database):
     o1 = KRROODOrientation(x=1.0, y=2.0, z=3.0, w=None)
     pose = KRROODPose(position=p1, orientation=o1)
 
-    posedao = to_dao(pose)
+    posedao = to_data_access_object(source_object=pose)
     assert isinstance(posedao.position, KRROODPositionDAO)
     assert isinstance(posedao.orientation, KRROODOrientationDAO)
 
@@ -145,7 +145,7 @@ def test_pose(session, database):
     assert queried.position is not None
     assert queried.orientation is not None
     assert queried == posedao
-    queried = queried.from_dao()
+    queried = queried.from_data_access_object()
     assert pose == queried
 
 
@@ -156,7 +156,7 @@ def test_atom(session, database):
     from ..dataset.ormatic_interface import AtomDAO
 
     atom = Atom(element=Element.C, type=1, charge=2.0)
-    atomdao = to_dao(atom)
+    atomdao = to_data_access_object(source_object=atom)
     assert atomdao.element == Element.C
 
     session.add(atomdao)
@@ -165,7 +165,7 @@ def test_atom(session, database):
     queried = session.scalars(select(AtomDAO)).one()
     assert isinstance(queried.element, Element)
 
-    atom_from_session = queried.from_dao()
+    atom_from_session = queried.from_data_access_object()
     assert atom == atom_from_session
 
 
@@ -179,8 +179,8 @@ def test_entity_and_derived(session, database):
     entity = Entity(name="TestEntity")
     derived = DerivedEntity(name="DerivedEntity")
 
-    entity_dao = to_dao(entity)
-    derived_dao = to_dao(derived)
+    entity_dao = to_data_access_object(source_object=entity)
+    derived_dao = to_data_access_object(source_object=derived)
 
     session.add(entity_dao)
     session.add(derived_dao)
@@ -194,8 +194,8 @@ def test_entity_and_derived(session, database):
     assert derived.name == queried_derived.overwritten_name
     assert derived.description == queried_derived.description
 
-    entity_reconstructed = queried_entity.from_dao()
-    derived_reconstructed = queried_derived.from_dao()
+    entity_reconstructed = queried_entity.from_data_access_object()
+    derived_reconstructed = queried_derived.from_data_access_object()
 
     assert isinstance(entity_reconstructed, Entity)
     assert isinstance(derived_reconstructed, DerivedEntity)
@@ -216,8 +216,8 @@ def test_parent_and_child(session, database):
     child_mapped = ChildMapped(name="ChildMapped", attribute1=42)
     child_not_mapped = ChildNotMapped(name="a", attribute2=2, unparseable={})
 
-    parent_dao = to_dao(parent)
-    child_dao = to_dao(child_mapped)
+    parent_dao = to_data_access_object(source_object=parent)
+    child_dao = to_data_access_object(source_object=child_mapped)
 
     assert parent.name == parent_dao.name
     assert child_mapped.name == child_dao.name
@@ -238,8 +238,8 @@ def test_parent_and_child(session, database):
     assert child_mapped.name == queried_child[0].name
     assert child_mapped.attribute1 == queried_child[0].attribute1
 
-    parent_reconstructed = queried_parent[0].from_dao()
-    child_reconstructed = queried_child[0].from_dao()
+    parent_reconstructed = queried_parent[0].from_data_access_object()
+    child_reconstructed = queried_child[0].from_data_access_object()
 
     assert parent.name == parent_reconstructed.name
     assert child_mapped.name == child_reconstructed.name
@@ -257,7 +257,7 @@ def test_node(session, database):
     n2 = TreeNode(parent=n1)
     n3 = TreeNode(parent=n1)
 
-    n2dao = to_dao(n2)
+    n2dao = to_data_access_object(source_object=n2)
 
     session.add(n2dao)
     session.commit()
@@ -273,7 +273,7 @@ def test_position_type_wrapper(session, database):
     from ..dataset.ormatic_interface import KRROODPositionTypeWrapperDAO
 
     wrapper = KRROODPositionTypeWrapper(position_type=KRROODPosition)
-    dao = to_dao(wrapper)
+    dao = to_data_access_object(source_object=wrapper)
     assert dao.position_type == wrapper.position_type
     session.add(dao)
     session.commit()
@@ -291,13 +291,13 @@ def test_a_collection_of_classes_survives_a_round_trip(session, database):
     wrapper = KRROODPositionTypesWrapper(
         position_types=[KRROODPosition, KRROODPosition4D]
     )
-    session.add(to_dao(wrapper))
+    session.add(to_data_access_object(source_object=wrapper))
     session.commit()
     session.expunge_all()
 
     result = session.scalars(select(KRROODPositionTypesWrapperDAO)).one()
 
-    assert result.from_dao().position_types == wrapper.position_types
+    assert result.from_data_access_object().position_types == wrapper.position_types
 
 
 def test_positions(session, database):
@@ -310,7 +310,7 @@ def test_positions(session, database):
     p1 = KRROODPosition(x=1, y=2, z=3)
     p2 = KRROODPosition(x=2, y=3, z=4)
     positions = KRROODPositions(positions=[p1, p2], some_strings=["a", "b", "c"])
-    dao = to_dao(positions)
+    dao = to_data_access_object(source_object=positions)
     assert len(dao.positions) == 2
 
     session.add(dao)
@@ -336,7 +336,7 @@ def test_positions_with_duplicated_entry_in_list(session, database):
 
     p1 = KRROODPosition(x=1, y=2, z=3)
     positions = KRROODPositions(positions=[p1, p1], some_strings=["a", "b", "c"])
-    dao: KRROODPositionsDAO = to_dao(positions)
+    dao: KRROODPositionsDAO = to_data_access_object(source_object=positions)
     assert len(dao.positions) == 2
     session.add(dao)
     session.commit()
@@ -365,7 +365,7 @@ def test_double_position_aggregator(session, database):
         KRROODPosition(x=3, y=4, z=5),
     )
     dpa = DoubleKRROODPositionAggregator(positions1=[p1, p2], positions2=[p1, p3])
-    dpa_dao = to_dao(dpa)
+    dpa_dao = to_data_access_object(source_object=dpa)
     session.add(dpa_dao)
     session.commit()
 
@@ -387,7 +387,7 @@ def test_kinematic_chain_and_torso(session, database):
     k1 = KRROODKinematicChain(name="a")
     k2 = KRROODKinematicChain(name="b")
     torso = KRROODTorso(name="t", kinematic_chains=[k1, k2])
-    torso_dao = to_dao(torso)
+    torso_dao = to_data_access_object(source_object=torso)
 
     session.add(torso_dao)
     session.commit()
@@ -403,7 +403,7 @@ def test_custom_types(session, database):
     from ..dataset.ormatic_interface import OriginalSimulatedObjectDAO
 
     ogs = OriginalSimulatedObject(concept=KRROODBowl(), placeholder=1)
-    ogs_dao = to_dao(ogs)
+    ogs_dao = to_data_access_object(source_object=ogs)
     assert ogs.concept == ogs_dao.concept
 
     session.add(ogs_dao)
@@ -423,7 +423,7 @@ def test_inheriting_from_explicit_mapping(session, database):
 
     entity: DerivedEntity = DerivedEntity(name="TestEntity")
 
-    entity_dao = to_dao(entity)
+    entity_dao = to_data_access_object(source_object=entity)
     assert isinstance(entity_dao, DerivedEntityDAO)
     session.add(entity_dao)
     session.commit()
@@ -434,7 +434,7 @@ def test_inheriting_from_explicit_mapping(session, database):
     assert queried_entity.overwritten_name is not None
     assert queried_entity in queried_entities_og
 
-    reconstructed = queried_entity.from_dao()
+    reconstructed = queried_entity.from_data_access_object()
     assert reconstructed == entity
 
 
@@ -448,7 +448,7 @@ def test_entity_association(session, database):
     entity = Entity(name="TestEntity")
     association = EntityAssociation(entity=entity, a=["a"])
 
-    association_dao = to_dao(association)
+    association_dao = to_data_access_object(source_object=association)
 
     assert isinstance(association_dao, EntityAssociationDAO)
     assert isinstance(association_dao.entity, EntityMappingDAO)
@@ -458,14 +458,14 @@ def test_entity_association(session, database):
 
     queried_association = session.scalars(select(EntityAssociationDAO)).one()
     assert queried_association.entity.overwritten_name == entity.name
-    reconstructed = queried_association.from_dao()
+    reconstructed = queried_association.from_data_access_object()
     assert reconstructed == association
 
 
 def test_assertion(session, database):
     p = NotMappedParent()
     with pytest.raises(NoDAOFoundError):
-        to_dao(p)
+        to_data_access_object(source_object=p)
 
 
 def test_KRROODPositionsSubclassWithAnotherKRROODPosition(session, database):
@@ -473,7 +473,9 @@ def test_KRROODPositionsSubclassWithAnotherKRROODPosition(session, database):
     obj = KRROODPositionsSubclassWithAnotherKRROODPosition(
         positions=[position], some_strings=["a", "b", "c"], positions2=position
     )
-    dao: KRROODPositionsSubclassWithAnotherKRROODPositionDAO = to_dao(obj)
+    dao: KRROODPositionsSubclassWithAnotherKRROODPositionDAO = to_data_access_object(
+        source_object=obj
+    )
 
     session.add(dao)
     session.commit()
@@ -493,8 +495,8 @@ def test_inheriting_from_inherited_class(session, database):
     position_5d = KRROODPosition5D(x=1, y=2, z=3, w=4, v=5)
     position_4d = KRROODPosition4D(x=1, y=2, z=3, w=4)
 
-    position_4d_dao = to_dao(position_4d)
-    position_5d_dao = to_dao(position_5d)
+    position_4d_dao = to_data_access_object(source_object=position_4d)
+    position_5d_dao = to_data_access_object(source_object=position_5d)
 
     session.add(position_4d_dao)
     session.commit()
@@ -521,10 +523,10 @@ def test_backreference_with_mapping(session, database):
     ref = Reference(value=0, backreference=back_ref)
     back_ref.reference = ref
 
-    dao = to_dao(ref)
+    dao = to_data_access_object(source_object=ref)
     session.add(dao)
     session.commit()
-    reconstructed = dao.from_dao()
+    reconstructed = dao.from_data_access_object()
 
     assert isinstance(reconstructed, Reference)
     # Check individual properties instead of comparing entire objects
@@ -548,7 +550,7 @@ def test_alternative_mapping_aggregator(session, database):
     e3 = Entity(name="E3")
 
     ama = AlternativeMappingAggregator(entities1=[e1, e2], entities2=[e2, e3])
-    dao = to_dao(ama)
+    dao = to_data_access_object(source_object=ama)
 
     assert dao.entities1[1].target is dao.entities2[0].target
 
@@ -556,7 +558,7 @@ def test_alternative_mapping_aggregator(session, database):
     session.commit()
 
     queried = session.scalars(select(AlternativeMappingAggregatorDAO)).one()
-    reconstructed = queried.from_dao()
+    reconstructed = queried.from_data_access_object()
     assert reconstructed.entities1[1] is reconstructed.entities2[0]
 
 
@@ -574,7 +576,7 @@ def test_container_item(session, database):
     i2 = ItemWithBackreference(value=1)
     container = ContainerGeneration(items=[i1, i2])
 
-    dao = to_dao(container)
+    dao = to_data_access_object(source_object=container)
     session.add(dao)
     session.commit()
 
@@ -584,7 +586,7 @@ def test_container_item(session, database):
     queried_container = session.scalar(select(ContainerGenerationDAO))
     assert queried_container is queried_items[0].container
 
-    reconstructed_item = queried_items[0].from_dao()
+    reconstructed_item = queried_items[0].from_data_access_object()
     assert len(reconstructed_item.container.items) == 2
 
 
@@ -609,7 +611,7 @@ def test_nested_mappings(session, database):
     )
     shapes = Shapes(shapes=[shape_1, shape_2, shape_3])
     more_shapes = MoreShapes(shapes=[shapes, shapes])
-    dao = to_dao(more_shapes)
+    dao = to_data_access_object(source_object=more_shapes)
     session.add(dao)
     session.commit()
 
@@ -623,13 +625,13 @@ def test_vector_mapped(session, database):
 
     vector = KRROODVector(x=1.0)
     vector_mapped = KRROODVectorsWithProperty(_vectors=[vector])
-    dao = to_dao(vector_mapped)
+    dao = to_data_access_object(source_object=vector_mapped)
 
     session.add(dao)
     session.commit()
 
     queried = session.scalars(select(KRROODVectorsWithPropertyMappedDAO)).one()
-    reconstructed = queried.from_dao()
+    reconstructed = queried.from_data_access_object()
 
     assert reconstructed.vectors[0].x == vector.x
 
@@ -646,8 +648,8 @@ def test_test_classes(session, database):
     parent_mapping = ParentBaseMapping(name="x")
     child_mapping = ChildBaseMapping(name="y")
 
-    parent_dao = to_dao(parent_mapping)
-    child_dao = to_dao(child_mapping)
+    parent_dao = to_data_access_object(source_object=parent_mapping)
+    child_dao = to_data_access_object(source_object=child_mapping)
 
     session.add_all([parent_dao, child_dao])
     session.commit()
@@ -655,19 +657,19 @@ def test_test_classes(session, database):
     child_result_dao = session.scalars(select(ChildBaseMappingDAO)).one()
     parent_result_dao = session.scalars(select(ParentBaseMappingDAO)).first()
 
-    child_from_dao = child_result_dao.from_dao()
-    parent_from_dao = parent_result_dao.from_dao()
+    child_from_data_access_object = child_result_dao.from_data_access_object()
+    parent_from_data_access_object = parent_result_dao.from_data_access_object()
 
     assert child_result_dao == child_dao
     assert parent_result_dao == parent_dao
-    assert child_from_dao == child
-    assert parent_from_dao == parent
+    assert child_from_data_access_object == child
+    assert parent_from_data_access_object == parent
 
 
 def test_private_factories(session, database):
     obj = PrivateDefaultFactory()
-    dao = to_dao(obj)
-    reconstructed: PrivateDefaultFactory = dao.from_dao()
+    dao = to_data_access_object(source_object=obj)
+    reconstructed: PrivateDefaultFactory = dao.from_data_access_object()
     assert reconstructed._private_list == []
 
 
@@ -679,12 +681,12 @@ def test_relationship_overloading(session, database):
     from ..dataset.ormatic_interface import RelationshipParentDAO
 
     obj = RelationshipChild(positions=KRROODPosition(x=1, y=2, z=3))
-    dao = to_dao(obj)
+    dao = to_data_access_object(source_object=obj)
     session.add(dao)
     session.commit()
 
     queried = session.scalars(select(RelationshipParentDAO)).one()
-    reconstructed = queried.from_dao()
+    reconstructed = queried.from_data_access_object()
     assert reconstructed.positions == KRROODPosition(x=1, y=2, z=3)
 
 
@@ -709,7 +711,7 @@ def test_inheritance_mapper_args(session, database):
     assert InheritanceBaseWithoutSymbolButAlternativelyMappedMappingDAO.__mapper_args__
 
 
-def test_to_dao_alternatively_mapped_parent(session, database):
+def test_to_data_access_object_alternatively_mapped_parent(session, database):
     """
     A normally mapped class below an alternatively mapped parent stores the parent's
     related objects through the parent's mapping.
@@ -726,7 +728,7 @@ def test_to_dao_alternatively_mapped_parent(session, database):
         level_one_attribute=2,
         level_two_attribute=3,
     )
-    ch2_dao: ChildLevel2NormallyMappedDAO = to_dao(ch2)
+    ch2_dao: ChildLevel2NormallyMappedDAO = to_data_access_object(source_object=ch2)
 
     result_by_hand = ChildLevel2NormallyMappedDAO(
         derived_attribute="1",
@@ -793,10 +795,10 @@ def test_callable_mapping(session, database):
     obj = CallableWrapper(func=module_level_function)
     assert obj.func() == 1
 
-    dao = to_dao(obj)
+    dao = to_data_access_object(source_object=obj)
 
-    from_dao = dao.from_dao()
-    assert from_dao.func() == 1
+    reconstructed = dao.from_data_access_object()
+    assert reconstructed.func() == 1
 
 
 def test_uuid(session, database):
@@ -806,7 +808,7 @@ def test_uuid(session, database):
     from ..dataset.ormatic_interface import UUIDWrapperDAO
 
     obj = UUIDWrapper(identification=uuid.uuid4())
-    dao = to_dao(obj)
+    dao = to_data_access_object(source_object=obj)
     session.add(dao)
     session.commit()
 
@@ -823,7 +825,7 @@ def test_list_of_custom_type(session, database):
     obj = UUIDWrapper(
         identification=uuid.uuid4(), other_identifications=[uuid.uuid4(), uuid.uuid4()]
     )
-    dao = to_dao(obj)
+    dao = to_data_access_object(source_object=obj)
 
     session.add(dao)
     session.commit()
@@ -843,12 +845,12 @@ def test_json_integration(session, database):
         json_serializable_object=JSONSerializableClass(a=1, b=2),
         more_objects=[JSONSerializableClass(a=3, b=4)],
     )
-    dao = to_dao(obj)
+    dao = to_data_access_object(source_object=obj)
     session.add(dao)
     session.commit()
 
     queried = session.scalars(select(JSONWrapperDAO)).one()
-    reconstructed = queried.from_dao()
+    reconstructed = queried.from_data_access_object()
     assert reconstructed == obj
 
 
@@ -862,12 +864,12 @@ def test_custom_type_from_foreign_package(session, database):
     from ..dataset.ormatic_interface import HolderOfSimpleIntervalDAO
 
     obj = HolderOfSimpleInterval()
-    dao = to_dao(obj)
+    dao = to_data_access_object(source_object=obj)
     session.add(dao)
     session.commit()
 
     queried = session.scalars(select(HolderOfSimpleIntervalDAO)).one()
-    reconstructed = queried.from_dao()
+    reconstructed = queried.from_data_access_object()
     assert reconstructed == obj
 
 
@@ -885,8 +887,8 @@ def test_many_to_many_with_same_type(session, database):
     ps1 = KRROODPositions(positions=[position], some_strings=["a"])
     ps2 = KRROODPositions(positions=[position], some_strings=["a"])
 
-    ps1_dao = to_dao(ps1, state)
-    ps2_dao = to_dao(ps2, state)
+    ps1_dao = to_data_access_object(source_object=ps1, state=state)
+    ps2_dao = to_data_access_object(source_object=ps2, state=state)
 
     session.add_all([ps1_dao, ps2_dao])
     session.commit()
@@ -911,12 +913,12 @@ def test_multiple_inheritance(session, database):
     obj = MultipleInheritance(
         primary_attribute="p", mixin_attribute="m", extra_attribute="e"
     )
-    dao = to_dao(obj)
+    dao = to_data_access_object(source_object=obj)
     session.add(dao)
     session.commit()
 
     queried = session.scalars(select(MultipleInheritanceDAO)).one()
-    reconstructed = queried.from_dao()
+    reconstructed = queried.from_data_access_object()
     assert reconstructed == obj
 
 
@@ -929,13 +931,13 @@ def test_list_of_enum(session, database):
     obj = ListOfEnum(
         list_of_enum=[TestEnum.OPTION_A, TestEnum.OPTION_B, TestEnum.OPTION_C]
     )
-    dao = to_dao(obj)
+    dao = to_data_access_object(source_object=obj)
 
     session.add(dao)
     session.commit()
 
     queried = session.scalars(select(ListOfEnumDAO)).one()
-    reconstructed = queried.from_dao()
+    reconstructed = queried.from_data_access_object()
     assert reconstructed == obj
     assert reconstructed.list_of_enum == [
         TestEnum.OPTION_A,
@@ -954,7 +956,7 @@ def test_persons(session, database):
     p2 = Person(name="Bob")
     p1.knows.append(p2)
 
-    dao = to_dao(p1)
+    dao = to_data_access_object(source_object=p1)
     session.add(dao)
     session.commit()
 
@@ -980,18 +982,19 @@ def test_position_set(session, database):
 
     p1, p2 = KRROODPosition(x=1, y=2, z=3), KRROODPosition(x=2, y=3, z=4)
     obj = TestKRROODPositionSet(positions={p1, p2})
-    dao = to_dao(obj)
+    dao = to_data_access_object(source_object=obj)
     session.add(dao)
     session.commit()
 
     r = session.scalars(select(TestKRROODPositionSetDAO)).one()
-    reconstructed = r.from_dao()
+    reconstructed = r.from_data_access_object()
     assert reconstructed == obj
 
 
 def test_post_init_and_circular_reference(session, database):
     """
-    Test the 4-phase from_dao logic with __post_init__ and circular references.
+    Test the 4-phase from_data_access_object logic with __post_init__ and circular
+    references.
     """
     from ..dataset.ormatic_interface import (
         ContainerGenerationDAO,
@@ -1019,7 +1022,7 @@ def test_post_init_and_circular_reference(session, database):
     queried_c1_dao = session.scalars(select(ContainerGenerationDAO)).one()
 
     # Reconstruct domain object
-    c1 = queried_c1_dao.from_dao()
+    c1 = queried_c1_dao.from_data_access_object()
 
     assert isinstance(c1, ContainerGeneration)
     assert len(c1.items) == 2
@@ -1043,7 +1046,12 @@ def test_polymorphic_enum(session, database):
     v3 = PolymorphicEnumAssociation(value=ChildEnum2.B)
     v4 = PolymorphicEnumAssociation(value=ChildEnum2.C)
 
-    dao_1, dao_2, dao_3, dao_4 = to_dao(v1), to_dao(v2), to_dao(v3), to_dao(v4)
+    dao_1, dao_2, dao_3, dao_4 = (
+        to_data_access_object(source_object=v1),
+        to_data_access_object(source_object=v2),
+        to_data_access_object(source_object=v3),
+        to_data_access_object(source_object=v4),
+    )
 
     session.add_all([dao_1, dao_2, dao_3, dao_4])
     session.commit()
@@ -1051,10 +1059,10 @@ def test_polymorphic_enum(session, database):
     statement = select(PolymorphicEnumAssociationDAO)
     r1, r2, r3, r4 = session.scalars(statement).all()
 
-    assert r1.from_dao() == v1
-    assert r2.from_dao() == v2
-    assert r3.from_dao() == v3
-    assert r4.from_dao() == v4
+    assert r1.from_data_access_object() == v1
+    assert r2.from_data_access_object() == v2
+    assert r3.from_data_access_object() == v3
+    assert r4.from_data_access_object() == v4
 
     statement = select(PolymorphicEnumAssociationDAO).where(
         PolymorphicEnumAssociationDAO.value == ChildEnum1.B
@@ -1103,7 +1111,7 @@ def test_generic_class(session, database):
         associated_value_not_parametrized=generic_position,
         associated_value_not_parametrized_list=[GenericClass(value=2.0)],
     )
-    dao: GenericClassAssociationDAO = to_dao(obj)
+    dao: GenericClassAssociationDAO = to_data_access_object(source_object=obj)
     assert isinstance(dao.associated_value, GenericClass_floatDAO)
     assert dao.associated_value.value == 1
 
@@ -1119,7 +1127,7 @@ def test_generic_class(session, database):
     q = session.scalar(select(GenericClassAssociationDAO))
     assert q.associated_value.value == 1
 
-    reconstructed: GenericClassAssociation = q.from_dao()
+    reconstructed: GenericClassAssociation = q.from_data_access_object()
     assert reconstructed.associated_value == obj.associated_value
     assert len(reconstructed.associated_value_list) == 2
     assert reconstructed.associated_value_list == obj.associated_value_list
@@ -1154,8 +1162,12 @@ def test_shared_parametrization_resolves_the_same_whichever_field_reaches_it_fir
     )
 
     state = ToDataAccessObjectState()
-    bare_first_dao = to_dao(reached_through_bare_field, state)
-    parametrized_second_dao = to_dao(reached_through_parametrized_field, state)
+    bare_first_dao = to_data_access_object(
+        source_object=reached_through_bare_field, state=state
+    )
+    parametrized_second_dao = to_data_access_object(
+        source_object=reached_through_parametrized_field, state=state
+    )
 
     shared_dao = bare_first_dao.associated_value_not_parametrized
     assert isinstance(shared_dao, GenericClass_KRROODPositionDAO)
@@ -1188,13 +1200,13 @@ def test_class_dependencies(session, database):
     a1 = BuildFirstAssociation(build_first=b1)
 
     instance = Entrypoint(build_first=b2, build_first_association=a1)
-    dao = to_dao(instance)
+    dao = to_data_access_object(source_object=instance)
     session.add(dao)
     session.commit()
 
     queried_dao = session.scalars(select(EntryPointMappingDAO)).one()
     state = FromDataAccessObjectState()
-    reconstructed = queried_dao.from_dao(state=state)
+    reconstructed = queried_dao.from_data_access_object(state=state)
 
     assert set(state._class_dependencies.nodes()) == {
         BuildFirstMapping,
@@ -1218,12 +1230,12 @@ def test_path_custom_type(session, database):
 
     path = PathAssociation(path=Path.home())
 
-    dao = to_dao(path)
+    dao = to_data_access_object(source_object=path)
     session.add(dao)
     session.commit()
 
     queried = session.scalars(select(PathAssociationDAO)).one()
-    reconstructed = queried.from_dao()
+    reconstructed = queried.from_data_access_object()
     assert isinstance(reconstructed.path, Path)
     assert reconstructed == path
 
@@ -1236,12 +1248,12 @@ def test_duration_keeps_sub_second_resolution(session, database):
 
     duration = DurationAssociation(duration=timedelta(seconds=3, microseconds=12500))
 
-    dao = to_dao(duration)
+    dao = to_data_access_object(source_object=duration)
     session.add(dao)
     session.commit()
 
     queried = session.scalars(select(DurationAssociationDAO)).one()
-    assert queried.from_dao() == duration
+    assert queried.from_data_access_object() == duration
 
 
 def test_selectin_loading_preloads_relationships(session, database):
@@ -1255,7 +1267,7 @@ def test_selectin_loading_preloads_relationships(session, database):
     p1 = KRROODPosition(x=1, y=2, z=3)
     p2 = KRROODPosition(x=2, y=3, z=4)
     positions = KRROODPositions(positions=[p1, p2], some_strings=["a"])
-    session.add(to_dao(positions))
+    session.add(to_data_access_object(source_object=positions))
     session.commit()
     session.expunge_all()
 
@@ -1274,11 +1286,13 @@ def test_selectin_loading_preloads_relationships(session, database):
     assert len(dao_lazy.positions) == 2
 
 
-def test_selectin_loading_reduces_queries_during_from_dao(session, database):
+def test_selectin_loading_reduces_queries_during_from_data_access_object(
+    session, database
+):
     """
     All relationships are bulk-fetched in O(1) queries during the initial read (mapper-
-    level lazy='selectin'), so from_dao() makes zero additional DB round-trips, with or
-    without the selectin_loading() context manager.
+    level lazy='selectin'), so from_data_access_object() makes zero additional DB round-
+    trips, with or without the selectin_loading() context manager.
     """
     from ..dataset.ormatic_interface import KRROODPositionsDAO
 
@@ -1289,7 +1303,7 @@ def test_selectin_loading_reduces_queries_during_from_dao(session, database):
         ],
         some_strings=["s"],
     )
-    session.add(to_dao(positions))
+    session.add(to_data_access_object(source_object=positions))
     session.commit()
     session.expunge_all()
 
@@ -1305,22 +1319,22 @@ def test_selectin_loading_reduces_queries_during_from_dao(session, database):
         # bulk-fetches all relationships during the initial query.
         dao_lazy = session.scalars(select(KRROODPositionsDAO)).one()
         query_count[0] = 0
-        dao_lazy.from_dao()
+        dao_lazy.from_data_access_object()
         queries_without = query_count[0]
 
         session.expunge_all()
 
         # With selectin_loading: all relationships are bulk-fetched during the
-        # initial query; from_dao() afterwards hits the DB zero times.
+        # initial query; from_data_access_object() afterwards hits the DB zero times.
         with selectin_loading(session):
             dao_eager = session.scalars(select(KRROODPositionsDAO)).one()
         query_count[0] = 0
-        dao_eager.from_dao()
+        dao_eager.from_data_access_object()
         queries_with = query_count[0]
     finally:
         sa_event.remove(engine, "after_cursor_execute", _count)
 
-    # from_dao() must issue no queries at all in either case.
+    # from_data_access_object() must issue no queries at all in either case.
     assert queries_without == 0, (
         f"Expected 0 queries without selectin_loading but got {queries_without}"
     )

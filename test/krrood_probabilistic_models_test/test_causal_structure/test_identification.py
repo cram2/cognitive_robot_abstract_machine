@@ -41,6 +41,7 @@ from .graphs import (
     proxied_confounder,
     two_step_back_door,
     undirected_cause_and_effect,
+    undirected_chain,
     undirected_parent,
     without_member_graphs,
 )
@@ -262,6 +263,17 @@ def test_graph_whose_directed_edges_form_a_cycle_leaves_the_effect_unidentified(
 
     assert identification == UnidentifiedEffect(
         reason=UnidentifiedReason.NO_MEMBER_GRAPH
+    )
+
+
+def test_too_many_member_graphs_leave_the_effect_unidentified():
+    graph = undirected_chain(3)
+    graph.maximum_member_graphs = len(graph.nodes()) - 1
+
+    identification = identify(graph, {"N1", "N2"}, cause="N0", effect="N3")
+
+    assert identification == UnidentifiedEffect(
+        reason=UnidentifiedReason.TOO_MANY_MEMBER_GRAPHS
     )
 
 

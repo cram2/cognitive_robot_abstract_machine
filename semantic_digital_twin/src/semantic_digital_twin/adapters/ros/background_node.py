@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import functools
 import traceback
+from contextlib import suppress
 from threading import RLock, Thread
 from time import sleep
 
 import rclpy
 from rclpy.action import ActionClient
+from rclpy.exceptions import InvalidHandle
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from semantic_digital_twin.adapters.ros.node_registry import ROSNodeRegistry
@@ -57,14 +59,19 @@ def get_node() -> Node:
 def spinner_thread_target(node: Node, own_executor: MultiThreadedExecutor) -> None:
     """
     Thread that runs a multithreaded executor in the background, until ROS is shut down
-    or :func:`shutdown` takes the executor away.
+    or :func:`shutdown` takes the executor away. An entity destroyed while the executor
+    waits on it does not end the thread.
 
     :param node: The node registered for shared access.
-    :param own_executor: The executor that spins the node, registered as :data:`executor`.
+    :param own_executor: The executor that spins the node, registered as
+        :data:`executor`.
     """
     try:
         while rclpy.ok() and executor is own_executor:
-            own_executor.spin_once(timeout_sec=0.1)
+            # InvalidHandle means another thread destroyed an entity of the node while the
+            # executor built its wait set; the next spin no longer sees that entity.
+            with suppress(InvalidHandle):
+                own_executor.spin_once(timeout_sec=0.1)
             # Needed: without this pause the threads start choking and everything becomes
             # slower. Do not remove it, not even to raise the callback throughput.
             sleep(0.001)

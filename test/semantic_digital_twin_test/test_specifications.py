@@ -43,7 +43,7 @@ from semantic_digital_twin.predefined_maps.kitchen_environment import (
     KitchenEnvironment,
 )
 from semantic_digital_twin.world_source import WorldSource
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 
 from .test_adapters.test_mjcf import VISUAL_ONLY_GEOM_SCENE
 from .test_adapters.test_urdf import VISUAL_ONLY_LINK_URDF
@@ -1191,7 +1191,9 @@ def test_a_robot_specification_survives_orm_round_trip():
         localization_connection_type=Connection6DoF,
     )
 
-    reconstructed = to_dao(specification).from_dao()
+    reconstructed = to_data_access_object(
+        source_object=specification
+    ).from_data_access_object()
 
     assert (
         reconstructed.localization_connection_type
@@ -1720,7 +1722,11 @@ def test_connection_T_child_survives_orm_round_trip(empty_world):
         ),
     )
 
-    door = to_dao(specification).from_dao().spawn(world=empty_world)
+    door = (
+        to_data_access_object(source_object=specification)
+        .from_data_access_object()
+        .spawn(world=empty_world)
+    )
 
     np.testing.assert_allclose(
         door.root.parent_connection.connection_T_child_expression.to_np(),
@@ -2764,14 +2770,18 @@ def _drawer_specification_with_handle() -> SemanticAnnotationWithRootSpecificati
 def test_part_bindings_survive_orm_round_trip():
     # The parts a specification declares are part of what is persisted: the annotation
     # type and the part-whole fields the parts were bound to come back unchanged.
-    reconstructed = to_dao(_drawer_specification_with_handle()).from_dao()
+    reconstructed = to_data_access_object(
+        source_object=_drawer_specification_with_handle()
+    ).from_data_access_object()
 
     assert reconstructed.semantic_annotation_type is Drawer
     assert [binding.field_name for binding in reconstructed.part_bindings] == ["handle"]
 
 
 def test_annotation_specification_survives_orm_round_trip(empty_world):
-    reconstructed = to_dao(_drawer_specification_with_handle()).from_dao()
+    reconstructed = to_data_access_object(
+        source_object=_drawer_specification_with_handle()
+    ).from_data_access_object()
 
     drawer = reconstructed.spawn(world=empty_world)
     assert isinstance(drawer, Drawer)

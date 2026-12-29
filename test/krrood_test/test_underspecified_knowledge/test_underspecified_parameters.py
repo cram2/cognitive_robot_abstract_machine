@@ -10,7 +10,9 @@ from krrood.parametrization.exceptions import (
     ValueOutsideVariableDomain,
 )
 from krrood.parametrization.model_registries import FullyFactorizedRegistry
+from ..dataset.derived_attributes import Rectangle
 from ..dataset.semantic_world_like_classes import Body
+from krrood.entity_query_language.exceptions import UnstatedFieldCannotBeGenerated
 from krrood.entity_query_language.factories import (
     variable,
     a,
@@ -37,36 +39,35 @@ def test_enum_domain():
     """
     Test that a KRROOD variable with an Enum domain is correctly handled.
     """
-    prob_q = an(EnumAction)(
+    query = an(EnumAction)(
         obj=Body(name="body"),
         enum=variable(
             TestEnum, [TestEnum.OPTION_A, TestEnum.OPTION_B, TestEnum.OPTION_C]
         ),
     )
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    parameters = UnderspecifiedParameters(statement=query)
     variables = parameters.variables
 
     assert len(variables) == 2
     assert len(parameters.truncation_assignments_from_krrood_variables) == 1
 
 
-def test_invalid_ellipsis():
-    prob_q = an(EnumAction)(
-        obj=...,
+def test_an_unstated_field_that_cannot_be_drawn_raises():
+    query = an(EnumAction)(
         enum=variable(
             TestEnum, [TestEnum.OPTION_A, TestEnum.OPTION_B, TestEnum.OPTION_C]
-        ),
+        )
     )
-    with pytest.raises(InvalidEllipsis):
-        parameters = UnderspecifiedParameters(statement=prob_q)
+    with pytest.raises(UnstatedFieldCannotBeGenerated):
+        parameters = UnderspecifiedParameters(statement=query)
 
 
 def test_assignments_for_conditioning():
     """
     Test that assignments_for_conditioning returns only literal facts.
     """
-    prob_q = a(KRROODPosition)(x=1.0, y=..., z=variable(float, domain=[2.0, 3.0]))
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    query = a(KRROODPosition)(x=1.0, z=variable(float, domain=[2.0, 3.0]))
+    parameters = UnderspecifiedParameters(statement=query)
     assignments = parameters.conditioning_assignments_from_literal_values
 
     variables = parameters.variables
@@ -79,20 +80,20 @@ def test_assignments_for_conditioning():
 
 
 def test_union_types_easy():
-    prob_q = a(KRROODPosition)(x=..., y=..., z=...)
-    prob_q.where(
-        prob_q.x < 5.0,
+    query = a(KRROODPosition)
+    query.where(
+        query.x < 5.0,
     )
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    parameters = UnderspecifiedParameters(statement=query)
     variables = parameters.variables
     assert variables["KRROODPosition.x"].domain == reals()
 
 
 def test_union_types():
-    prob_q = a(KRROODPosition)(x=..., y=..., z=variable(int, domain=[10, 20]))
-    prob_q.where(prob_q.x < 5.0)
+    query = a(KRROODPosition)(z=variable(int, domain=[10, 20]))
+    query.where(query.x < 5.0)
 
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    parameters = UnderspecifiedParameters(statement=query)
     variables = parameters.variables
     assert variables["KRROODPosition.x"].domain == reals()
 
@@ -105,10 +106,10 @@ def test_domain_object_with_exchangeable_parts_but_no_aggregation_mixin_is_skipp
     """
     container = Container(name="container")
     cabinet = Cabinet(container=container)
-    prob_q = an(ActionWithMissingAggregationsMixin)(
+    query = an(ActionWithMissingAggregationsMixin)(
         domain_object=variable(Cabinet, [cabinet])
     )
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    parameters = UnderspecifiedParameters(statement=query)
     assert not any("drawers" in name for name in parameters.variables)
 
 
@@ -134,8 +135,8 @@ def test_iterable_of_primitives_produces_indexed_variables():
     class FloatMeasurements:
         readings: list[Any]
 
-    prob_q = a(FloatMeasurements)(readings=[1.0, 2.0, 3.0])
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    query = a(FloatMeasurements)(readings=[1.0, 2.0, 3.0])
+    parameters = UnderspecifiedParameters(statement=query)
 
     assert "FloatMeasurements.readings[0]" in parameters.variables
     assert "FloatMeasurements.readings[1]" in parameters.variables
@@ -155,8 +156,8 @@ def test_list_of_enum_field_produces_indexed_variables():
     assigning a list to the former raised ``TypeError`` instead of forwarding to
     ``_extract_variables_from_iterable_literal``.
     """
-    prob_q = a(ListOfEnum)(list_of_enum=[TestEnum.OPTION_A, TestEnum.OPTION_B])
-    parameters = UnderspecifiedParameters(statement=prob_q)
+    query = a(ListOfEnum)(list_of_enum=[TestEnum.OPTION_A, TestEnum.OPTION_B])
+    parameters = UnderspecifiedParameters(statement=query)
 
     assert "ListOfEnum.list_of_enum[0]" in parameters.variables
     assert "ListOfEnum.list_of_enum[1]" in parameters.variables
@@ -168,7 +169,7 @@ def test_list_of_enum_field_produces_indexed_variables():
 def test_variable_of_nested_attribute_is_the_variable_its_literal_conditions():
     x = 1.0
     y = 2.0
-    pose = a(KRROODPose)(position=a(KRROODPosition)(x=x, y=y, z=...))
+    pose = a(KRROODPose)(position=a(KRROODPosition)(x=x, y=y))
     parameters = UnderspecifiedParameters(statement=pose)
     conditions = parameters.conditioning_assignments_from_literal_values
 
@@ -177,18 +178,18 @@ def test_variable_of_nested_attribute_is_the_variable_its_literal_conditions():
 
 
 def test_variable_of_attribute_missing_from_the_pattern_raises():
-    position = a(KRROODPosition)(x=1.0, y=...)
-    parameters = UnderspecifiedParameters(statement=position)
+    rectangle = a(Rectangle)(width=1.0)
+    parameters = UnderspecifiedParameters(statement=rectangle)
 
     with pytest.raises(AttributeNotParameterized):
-        parameters.variable_of(attribute=position.z)
+        parameters.variable_of(attribute=rectangle.perimeter)
 
 
 # %% translating between model samples and bindings
 
 
 def test_model_sample_from_bindings_inverts_bindings_from_model_samples():
-    query = an(EnumAction)(obj=Body(name="body"), enum=...)
+    query = an(EnumAction)(obj=Body(name="body"))
     parameters = UnderspecifiedParameters(statement=query)
     model = parameters.resolve_conditioned_and_truncated_model(
         model=FullyFactorizedRegistry().get_model(parameters=parameters)
@@ -206,7 +207,7 @@ def test_model_sample_from_bindings_inverts_bindings_from_model_samples():
 
 
 def test_model_sample_from_bindings_rejects_an_unbound_model_variable():
-    query = an(EnumAction)(obj=Body(name="body"), enum=...)
+    query = an(EnumAction)(obj=Body(name="body"))
     parameters = UnderspecifiedParameters(statement=query)
     model = FullyFactorizedRegistry().get_model(parameters=parameters)
     with pytest.raises(ModelVariableNotBound):
@@ -318,7 +319,7 @@ def test_model_sample_from_bindings_refuses_a_feature_of_an_object_outside_the_d
 
 
 def test_model_sample_from_bindings_refuses_a_value_that_is_no_element_of_a_symbolic_variable():
-    query = an(EnumAction)(obj=Body(name="body"), enum=...)
+    query = an(EnumAction)(obj=Body(name="body"))
     parameters = UnderspecifiedParameters(statement=query)
     enum = parameters.variables["EnumAction.enum"]
     with pytest.raises(ValueOutsideVariableDomain) as error:

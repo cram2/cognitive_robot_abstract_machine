@@ -7,11 +7,10 @@ a CUDA graph and replayed.
 from __future__ import annotations
 
 # %% imports
-import gc
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import StrEnum
-from types import MethodType, TracebackType
+from types import MethodType
 
 import torch
 from krrood_compute_resources.devices import Device
@@ -26,6 +25,9 @@ from krrood.probabilistic_models.learning.parameters.circuit_parameter_learning 
 )
 from krrood.probabilistic_models.learning.parameters.exceptions import (
     UnmeasurableHostStepMemoryError,
+)
+from krrood.probabilistic_models.torch_recorded_computation import (
+    RecordedComputation,
 )
 
 # %% learning
@@ -131,7 +133,7 @@ class TorchCircuitParameterTraining(CircuitParameterTraining[LayerType], ABC):
     :attr:`TorchCircuitParameterLearning.replays_recorded_steps`.
     """
 
-    recorded_steps: dict[RecordedStepKey, RecordedTrainingStep] = field(
+    recorded_steps: dict[RecordedStepKey, RecordedComputation] = field(
         default_factory=dict, init=False
     )
     """
@@ -161,8 +163,10 @@ class TorchCircuitParameterTraining(CircuitParameterTraining[LayerType], ABC):
             step_function=step.__func__, batch_shape=BatchShape.from_batch(batch=batch)
         )
         if key not in self.recorded_steps:
-            self.recorded_steps[key] = RecordedTrainingStep()
-        return self.recorded_steps[key].take(step=step, batch=batch)
+            self.recorded_steps[key] = RecordedComputation()
+        return self.recorded_steps[key].compute(
+            computation=lambda arguments: step(batch=arguments), arguments=batch
+        )
 
     def trained_root(self) -> LayerType:
         return self.learning.layer.copy_with_circuit_parameters(
@@ -209,130 +213,6 @@ class RecordedStepKey:
     """
     The shape of the batches it takes.
     """
-
-
-@dataclass(kw_only=True)
-class RecordedTrainingStep:
-    """
-    The training step on batches of one shape, taken operation by operation for
-    :attr:`warm_up_steps` steps, then recorded as a CUDA graph and replayed.
-    """
-
-    warm_up_steps: int = 3
-    """
-    The steps taken operation by operation before the step is recorded, which lets torch
-    and the optimizer create their lazily created state.
-    """
-
-    steps_taken: int = 0
-    """
-    The steps taken operation by operation so far.
-    """
-
-    graph: torch.cuda.CUDAGraph | None = None
-    """
-    The recorded step, ``None`` before it is recorded.
-    """
-
-    batch: tuple[torch.Tensor, ...] = ()
-    """
-    The arrays the recorded step reads its batch from.
-    """
-
-    loss: torch.Tensor | None = None
-    """
-    The tensor the recorded step writes the loss of its batch to.
-    """
-
-    def take(
-        self,
-        *,
-        step: Callable[..., torch.Tensor],
-        batch: tuple[torch.Tensor, ...],
-    ) -> torch.Tensor:
-        """
-        :param step: The step operation by operation, called with ``batch=`` and
-            returning the loss of the batch before the step.
-        :param batch: The same rows of every training array, of the shape of this step.
-        :return: The loss of the batch before the step.
-        """
-        if self.steps_taken < self.warm_up_steps:
-            self.steps_taken += 1
-            return self.take_on_side_stream(step=step, batch=batch)
-        if self.graph is None:
-            self.record(step=step, batch=batch)
-        for recorded, array in zip(self.batch, batch):
-            recorded.copy_(array)
-        self.graph.replay()
-        return self.loss.clone()
-
-    @staticmethod
-    def take_on_side_stream(
-        *,
-        step: Callable[..., torch.Tensor],
-        batch: tuple[torch.Tensor, ...],
-    ) -> torch.Tensor:
-        """
-        Take the step operation by operation on a stream of its own, as recording a CUDA
-        graph needs of the steps before it.
-
-        :return: The loss of the batch before the step.
-        """
-        side_stream = torch.cuda.Stream()
-        side_stream.wait_stream(torch.cuda.current_stream())
-        with torch.cuda.stream(side_stream):
-            loss = step(batch=batch)
-        torch.cuda.current_stream().wait_stream(side_stream)
-        return loss
-
-    def record(
-        self,
-        *,
-        step: Callable[..., torch.Tensor],
-        batch: tuple[torch.Tensor, ...],
-    ) -> None:
-        """
-        Record the step on copies of the arrays of a batch as :attr:`graph`, without
-        taking it.
-        """
-        self.batch = tuple(array.clone() for array in batch)
-        self.graph = torch.cuda.CUDAGraph()
-        # freeing another recorded graph during the recording invalidates it
-        with PausedGarbageCollection(), torch.cuda.graph(self.graph):
-            self.loss = step(batch=self.batch)
-
-
-@dataclass(kw_only=True)
-class PausedGarbageCollection:
-    """
-    Keeps the garbage collector from running automatically inside the context, and lets
-    it run afterwards if it did before.
-    """
-
-    was_enabled: bool = field(default=False, init=False)
-    """
-    Whether the garbage collector ran automatically before the context was entered.
-    """
-
-    def __enter__(self) -> PausedGarbageCollection:
-        """
-        Stop the garbage collector from running automatically.
-        """
-        self.was_enabled = gc.isenabled()
-        gc.disable()
-        return self
-
-    def __exit__(
-        self,
-        exception_type: type[BaseException] | None,
-        exception: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        """
-        Let the garbage collector run automatically again if it did before.
-        """
-        if self.was_enabled:
-            gc.enable()
 
 
 # %% device memory

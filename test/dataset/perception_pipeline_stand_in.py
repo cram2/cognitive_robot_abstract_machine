@@ -83,10 +83,7 @@ class CannedDetectionPipeline:
 
 def main() -> None:
     """
-    Serve queries until interrupted.
-
-    SIGINT stops the executor rather than raising out of the spin, so the process exits
-    cleanly when the test that launched it is done.
+    Serve queries until SIGINT ends the process.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -108,7 +105,7 @@ def main() -> None:
     )
     executor = SingleThreadedExecutor()
     executor.add_node(node)
-    signal.signal(signal.SIGINT, lambda signal_number, frame: executor.shutdown())
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
     executor.spin()
 
 

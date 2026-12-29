@@ -173,8 +173,8 @@ class Distribution(ProbabilisticQuery):
     """
     The distribution a :class:`~krrood.entity_query_language.query.match.Match`'s
     conditions describe: literal-valued keyword arguments condition the model,
-    ``.where(...)`` conditions truncate it, and underspecified (``...``) fields are its
-    free variables, e.g. ``distribution_of(a(Pick)(arm=0.3, outcome=...))``.
+    ``.where(...)`` conditions truncate it, and the fields it does not state are its
+    free variables, e.g. ``distribution_of(a(Pick)(arm=0.3))``.
     """
 
     match: Match

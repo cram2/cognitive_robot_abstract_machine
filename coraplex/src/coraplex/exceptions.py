@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing_extensions import TYPE_CHECKING
 
 from krrood.exceptions import DataclassException
+from cramph.data_types import Framework
 from coraplex.plans.failures import PlanFailure
 
 if TYPE_CHECKING:
@@ -374,3 +375,25 @@ class NotOnASingleLevelException(DataclassException):
 
     def suggest_correction(self) -> str:
         return f"Move the robot to a recognized level"
+
+
+@dataclass(kw_only=True)
+class PlanContextOfAnotherFrameworkError(DataclassException):
+    """
+    A plan executor that ticks the nodes of coraplex is given a context naming another
+    framework, whose nodes it would tick instead.
+    """
+
+    framework: Framework
+    """
+    The framework the context names.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The context of a plan executor names {self.framework}, not "
+            f"{Framework.CORAPLEX}."
+        )
+
+    def suggest_correction(self) -> str:
+        return "Give the plan executor a context naming coraplex or no framework."

@@ -28,7 +28,7 @@ from krrood.ormatic.stored_object import StoredObjectDAO
 from krrood.symbol_graph.symbol_graph import GarbageCollectionPause
 from krrood.ormatic.data_access_objects.helper import (
     get_mapping_data_access_object_class,
-    to_dao,
+    to_data_access_object,
 )
 from krrood.ormatic.eql_interface import eql_to_sql
 from ..dataset.multiple_inheritance import (
@@ -109,7 +109,7 @@ def test_an_object_has_one_row_in_the_table_of_every_base_class(session, databas
     )
 
     closet = InspectedCloset(label="hall", leg_count=4, shelf_count=2, inspector="Ada")
-    dao = to_dao(closet)
+    dao = to_data_access_object(source_object=closet)
     session.add(dao)
     session.commit()
 
@@ -150,11 +150,13 @@ def test_fields_typed_with_any_base_class_round_trip(session, database):
         tagged_frame=TaggedFurnishing(label="shelf", leg_count=2),
     )
 
-    session.add(to_dao(inventory))
+    session.add(to_data_access_object(source_object=inventory))
     session.commit()
     session.expunge_all()
 
-    reconstructed = session.scalars(select(InventoryDAO)).one().from_dao()
+    reconstructed = (
+        session.scalars(select(InventoryDAO)).one().from_data_access_object()
+    )
 
     assert reconstructed == inventory
     assert reconstructed.frames[1] is reconstructed.frame
@@ -175,11 +177,13 @@ def test_a_subclass_inherits_the_rows_of_its_parents_secondary_bases(session, da
         hinges=[Hinge(stiffness=3.0)],
     )
 
-    session.add(to_dao(closet))
+    session.add(to_data_access_object(source_object=closet))
     session.commit()
     session.expunge_all()
 
-    reconstructed = session.scalars(select(WalkInClosetDAO)).one().from_dao()
+    reconstructed = (
+        session.scalars(select(WalkInClosetDAO)).one().from_data_access_object()
+    )
 
     assert reconstructed == closet
 
@@ -190,13 +194,13 @@ def test_the_row_of_every_stored_object_loads_the_object(session, database):
     class.
     """
     closet = InspectedCloset(label="hall", leg_count=4, shelf_count=2, inspector="Ada")
-    dao = to_dao(closet)
+    dao = to_data_access_object(source_object=closet)
     session.add(dao)
     session.commit()
     database_id = dao.database_id
     session.expunge_all()
 
-    reconstructed = session.get(StoredObjectDAO, database_id).from_dao()
+    reconstructed = session.get(StoredObjectDAO, database_id).from_data_access_object()
 
     assert reconstructed == closet
 
@@ -219,7 +223,7 @@ def test_the_rows_of_stored_objects_load_their_daos_in_batches_and_in_order(
     )
 
     assert [dao.database_id for dao in daos] == [row.database_id for row in rows]
-    assert sorted(dao.from_dao().label for dao in daos) == sorted(
+    assert sorted(dao.from_data_access_object().label for dao in daos) == sorted(
         item.label for item in items
     )
 
@@ -232,7 +236,7 @@ def test_only_one_row_is_kept_per_object_of_the_root_table(session, database):
     furnishing_frame = FramedFurnishing(label="desk", leg_count=4)
     inventory = Inventory(frame=furnishing_frame, frames=[furnishing_frame])
 
-    session.add(to_dao(inventory))
+    session.add(to_data_access_object(source_object=inventory))
     session.commit()
 
     assert session.scalar(select(func.count()).select_from(StoredObjectDAO)) == 2
@@ -249,8 +253,8 @@ def test_a_detached_dao_refuses_to_convert_without_its_parts(session, database):
     from ..dataset.ormatic_interface import ClosetDAO
 
     session.add(
-        to_dao(
-            Closet(
+        to_data_access_object(
+            source_object=Closet(
                 label="bedroom",
                 leg_count=4,
                 shelf_count=3,
@@ -265,7 +269,7 @@ def test_a_detached_dao_refuses_to_convert_without_its_parts(session, database):
     session.expunge(dao)
 
     with pytest.raises(PartOfDetachedObjectNotLoadedError):
-        dao.from_dao()
+        dao.from_data_access_object()
 
 
 # %% deletion
@@ -284,8 +288,10 @@ def test_deleting_an_object_deletes_its_rows_in_every_table(session, database):
     )
 
     session.add(
-        to_dao(
-            InspectedCloset(label="hall", leg_count=4, shelf_count=2, inspector="Ada")
+        to_data_access_object(
+            source_object=InspectedCloset(
+                label="hall", leg_count=4, shelf_count=2, inspector="Ada"
+            )
         )
     )
     session.commit()
@@ -313,15 +319,17 @@ def store_closets_and_plain_hinged_items(session) -> None:
     :param session: The session to store them with.
     """
     session.add(
-        to_dao(
-            Inventory(
+        to_data_access_object(
+            source_object=Inventory(
                 hinged=Closet(
                     label="bedroom", leg_count=4, shelf_count=3, hinge_count=4
                 )
             )
         )
     )
-    session.add(to_dao(HasHinges(label="gate", hinge_count=1)))
+    session.add(
+        to_data_access_object(source_object=HasHinges(label="gate", hinge_count=1))
+    )
     session.commit()
 
 
@@ -338,7 +346,7 @@ def test_a_query_for_a_base_class_finds_objects_of_other_primary_classes(
 
     result = eql_to_sql(query, session).evaluate()
 
-    assert [dao.from_dao() for dao in result] == [
+    assert [dao.from_data_access_object() for dao in result] == [
         Closet(label="bedroom", leg_count=4, shelf_count=3, hinge_count=4)
     ]
 
@@ -367,7 +375,7 @@ def test_a_query_follows_a_field_typed_with_a_secondary_base_class(session, data
 
     result = eql_to_sql(query, session).evaluate()
 
-    assert [dao.from_dao().hinged.label for dao in result] == ["bedroom"]
+    assert [dao.from_data_access_object().hinged.label for dao in result] == ["bedroom"]
 
 
 def test_conditions_on_one_path_share_its_join(session, database):
@@ -386,7 +394,9 @@ def test_conditions_on_one_path_share_its_join(session, database):
     translator = eql_to_sql(query, session)
 
     assert str(translator.sql_query).count('"HasHingesDAO" AS') == 1
-    assert [dao.from_dao().hinged.label for dao in translator.evaluate()] == ["bedroom"]
+    assert [
+        dao.from_data_access_object().hinged.label for dao in translator.evaluate()
+    ] == ["bedroom"]
 
 
 # %% result loading
@@ -422,7 +432,7 @@ def store_items_of_one_hierarchy(session) -> list:
         Furnishing(label="stool", leg_count=3),
     ]
     for item in items:
-        session.add(to_dao(item))
+        session.add(to_data_access_object(source_object=item))
     session.commit()
     return items
 
@@ -441,7 +451,7 @@ def test_every_result_loading_loads_the_objects_of_a_primary_root_as_their_class
 
     result = eql_to_sql(query, session, result_loading=result_loading).evaluate()
 
-    assert [dao.from_dao() for dao in result] == items
+    assert [dao.from_data_access_object() for dao in result] == items
 
 
 @pytest.mark.parametrize("result_loading", EVERY_RESULT_LOADING, ids=repr)
@@ -459,7 +469,8 @@ def test_every_result_loading_loads_the_objects_of_a_secondary_base_as_their_cla
     result = eql_to_sql(query, session, result_loading=result_loading).evaluate()
 
     assert sorted(
-        (dao.from_dao() for dao in result), key=lambda loaded: loaded.label
+        (dao.from_data_access_object() for dao in result),
+        key=lambda loaded: loaded.label,
     ) == [
         item for item in items if isinstance(item, HasHinges) and item.hinge_count > 1
     ]
@@ -496,7 +507,11 @@ def test_relationships_load_on_access_only_when_asked_to(
     Loading relationships on access leaves a relationship its mapping loads eagerly
     unloaded.
     """
-    session.add(to_dao(HasHinges(label="gate", hinges=[Hinge(stiffness=1.0)])))
+    session.add(
+        to_data_access_object(
+            source_object=HasHinges(label="gate", hinges=[Hinge(stiffness=1.0)])
+        )
+    )
     session.commit()
     session.expunge_all()
     hinged = variable(HasHinges, domain=None)
@@ -518,7 +533,11 @@ def test_relationships_load_on_access_also_where_a_subclass_declares_them(
     Loading relationships on access also leaves unloaded the relationships that a
     subclass of the selected class declares.
     """
-    session.add(to_dao(HasHinges(label="gate", hinges=[Hinge(stiffness=1.0)])))
+    session.add(
+        to_data_access_object(
+            source_object=HasHinges(label="gate", hinges=[Hinge(stiffness=1.0)])
+        )
+    )
     session.commit()
     session.expunge_all()
     item = variable(InventoryItem, domain=None)
@@ -588,7 +607,7 @@ def test_a_limited_query_loads_the_objects_it_selected_when_joining_its_selectio
             session, "do_orm_execute", rename_the_first_item_after_the_selection
         )
 
-    assert isinstance(dao.from_dao(), Closet)
+    assert isinstance(dao.from_data_access_object(), Closet)
 
 
 def test_a_set_of_query_refuses_to_load_its_rows_by_class(session, database):

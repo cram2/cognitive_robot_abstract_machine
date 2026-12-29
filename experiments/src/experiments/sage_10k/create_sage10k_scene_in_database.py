@@ -10,7 +10,7 @@ import time
 from sqlalchemy.orm import sessionmaker
 
 from experiments.sage_10k.demos import Sage10kSouthwesternStoreDemo
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.utils import create_engine, drop_database
 
 
@@ -39,7 +39,7 @@ def main():
 
     current_time = time.time()
     print("saving to database")
-    dao = to_dao(demo.world)
+    dao = to_data_access_object(source_object=demo.world)
     session.add(dao)
     session.commit()
     print(f"Saving to database took {time.time() - current_time:.2f} seconds")

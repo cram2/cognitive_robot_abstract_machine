@@ -5,10 +5,12 @@ Input layers of a layered circuit whose nodes are each a distribution over one v
 from __future__ import annotations
 
 import copy
+import functools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 import numpy as np
+from array_api_compat import array_namespace
 from krrood.patterns.field_metadata import JSONMetadata
 from krrood.random_events.interval import Interval
 from krrood.random_events.product_algebra import Event, SimpleEvent, VariableMap
@@ -57,6 +59,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.moment_query i
     MomentQuery,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structure_array_copies import (
+    DerivedStructure,
     StructureArrayCopies,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
@@ -67,6 +70,47 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_que
     LayerWithLogProbabilities,
     StructuralQuery,
 )
+
+
+# %% variables of the nodes
+
+
+@dataclass(kw_only=True)
+class NodeVariableGroups(DerivedStructure):
+    """
+    The variables the nodes of a layer are over, and the variable of every node as a
+    position among them, so that what depends on a variable alone is computed once per
+    variable.
+    """
+
+    variables: VariableIndices
+    """
+    The distinct variables of the nodes, ascending.
+    """
+
+    node_positions: NodeIndices
+    """
+    The position of the variable of every node in :attr:`variables`.
+    """
+
+    @classmethod
+    def from_source(cls, *, source: VariableIndices) -> Self:
+        variables, node_positions = np.unique(source, return_inverse=True)
+        return cls(source=source, variables=variables, node_positions=node_positions)
+
+    @functools.cached_property
+    def nodes_per_variable(self) -> int | None:
+        """
+        :return: The number of nodes of every variable, which follow one another,
+            ``None`` if the variables have different numbers of nodes.
+        """
+        counts = np.bincount(self.node_positions)
+        if len(counts) == 0 or np.any(counts != counts[0]):
+            return None
+        return int(counts[0])
+
+
+# %% univariate input layers
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
@@ -99,6 +143,15 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
     @property
     def variables(self) -> VariableIndices:
         return np.unique(self.node_variables)
+
+    @property
+    def node_variable_groups(self) -> NodeVariableGroups:
+        """
+        :return: The nodes grouped by their variable.
+        """
+        return self.structure_array_copies.derived(
+            array=self.node_variables, structure_type=NodeVariableGroups
+        )
 
     @property
     def is_over_one_variable(self) -> bool:
@@ -167,6 +220,41 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
                 array=self.node_variables, values=events
             ),
         ]
+
+    def values_of_variables(self, *, events: SampleArray) -> SampleArray:
+        """
+        :param events: The events with shape (#events, #variables of the circuit).
+        :return: The values of the distinct variables of the nodes, in the order of
+            :attr:`node_variable_groups`, shape (#events, #distinct variables).
+        """
+        return events[
+            :,
+            self.structure_array_copies.placed(
+                array=self.node_variable_groups.variables, values=events
+            ),
+        ]
+
+    def values_of_nodes(self, *, values: SampleArray) -> LeafValues:
+        """
+        :param values: One value per distinct variable of the nodes, shape (#events,
+            #distinct variables).
+        :return: The value of the variable of every node, shape (#events, #nodes), or
+            the values themselves if there is one variable, which broadcast.
+        """
+        groups = self.node_variable_groups
+        if len(groups.variables) == 1:
+            return values
+        if groups.nodes_per_variable is None:
+            return self.structure_array_copies.values_at_positions(
+                values=values, positions=groups.node_positions
+            )
+        namespace = array_namespace(values)
+        return namespace.reshape(
+            namespace.broadcast_to(
+                values[..., None], tuple(values.shape) + (groups.nodes_per_variable,)
+            ),
+            (values.shape[0], self.number_of_nodes),
+        )
 
     def float_column(self, *, values: LeafValues) -> BackendArray:
         """
@@ -571,17 +659,17 @@ class AbstractContinuousLayer(UnivariateInputLayer, ABC):
     def log_likelihood_of_nodes(
         self, *, events: SampleArray, cache: QueryCache | None = None
     ) -> SampleNodeValues:
-        values = self.float_column(values=self.column_of(events=events))
-        unknown = self.namespace.isnan(values)
-        cache.record_known_rows(layer=self, known=~unknown)
+        values = self.float_column(values=self.values_of_variables(events=events))
+        unknown_values = self.namespace.isnan(values)
+        unknown = self.values_of_nodes(values=unknown_values)
+        if cache.reads_known_rows:
+            cache.record_known_rows(layer=self, known=~unknown)
         log_likelihoods = self.log_likelihood_of_nodes_from_column(
-            values=self.namespace.where(
-                unknown, self.namespace.zeros_like(values), values
+            values=self.values_of_nodes(
+                values=self.namespace.where(unknown_values, 0.0, values)
             )
         )
-        return self.namespace.where(
-            unknown, self.namespace.zeros_like(log_likelihoods), log_likelihoods
-        )
+        return self.namespace.where(unknown, 0.0, log_likelihoods)
 
     @abstractmethod
     def log_likelihood_of_nodes_from_column(

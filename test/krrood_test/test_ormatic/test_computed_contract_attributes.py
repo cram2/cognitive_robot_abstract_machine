@@ -8,7 +8,7 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from krrood.ormatic.collection_shape import CollectionShape
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 
 from ..dataset.computed_contract_attributes import MembersComputedFromStoredSets
 
@@ -34,10 +34,14 @@ def test_a_computed_attribute_is_computed_from_the_loaded_field(session, databas
     original = MembersComputedFromStoredSets(
         joined_members={1, 2, 3, 4}, departed_members={2}
     )
-    session.add(to_dao(original))
+    session.add(to_data_access_object(source_object=original))
     session.commit()
     session.expunge_all()
 
-    loaded = session.scalars(select(MembersComputedFromStoredSetsDAO)).one().from_dao()
+    loaded = (
+        session.scalars(select(MembersComputedFromStoredSetsDAO))
+        .one()
+        .from_data_access_object()
+    )
 
     assert loaded.members == original.members

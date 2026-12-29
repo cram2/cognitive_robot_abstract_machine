@@ -11,6 +11,7 @@ spend.
 
 from __future__ import annotations
 
+import signal
 from datetime import timedelta
 from pathlib import Path
 
@@ -157,3 +158,12 @@ def test_untyped_detection_crosses_a_process_boundary(
         REPORTED_POSITION,
         atol=1e-9,
     )
+
+
+def test_pipeline_process_ends_when_interrupted(perception_pipeline_process):
+    """
+    Stopping the pipeline's process ends it by the interrupt, without having to kill it.
+    """
+    perception_pipeline_process.stop()
+
+    assert perception_pipeline_process.process.returncode == -signal.SIGINT

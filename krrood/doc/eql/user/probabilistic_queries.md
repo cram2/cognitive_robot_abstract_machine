@@ -168,7 +168,7 @@ conditions. `distribution_of` asks the identical question, just answered differe
 instead of generating robots, it hands back the distribution itself.
 
 ```python
-match = a(Robot)(temperature=..., speed=..., charge=1.5)
+match = a(Robot)(charge=1.5)
 match.where(match.speed > 0.2)
 
 result = distribution_of(match).first(backend=backend)
@@ -177,7 +177,7 @@ print(sorted(v.name for v in result.variables))
 ```
 
 `charge=1.5` is today's dock charge level; `.where(speed > 0.2)` is the screening
-step; `temperature`/`speed` are left open (`...`) -- what the shape should be seen of.
+step; `temperature`/`speed` are not stated -- what the shape should be seen of.
 The result is an ordinary distribution object, queryable like the fleet's original
 model:
 

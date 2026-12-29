@@ -23,8 +23,8 @@ The following diagram illustrates the interaction between the domain layer, the 
 - **Persistence Layer**: ORMatic automatically generates a corresponding set of **Data Access Objects (DAOs)** based on the domain definitions. These DAOs are SQLAlchemy declarative models that handle the mapping to the database.
 - **Mapping & Conversion**:
   - ``generate_orm()``: Analyzes domain definitions to automatically create the DAO structure.
-  - ``to_dao()``: Converts domain objects into their DAO counterparts for persistence.
-  - ``from_dao()``: Reconstructs domain objects from retrieved DAO instances.
+  - ``to_data_access_object()``: Converts domain objects into their DAO counterparts for persistence.
+  - ``from_data_access_object()``: Reconstructs domain objects from retrieved DAO instances.
 - **Database Interaction**: The persistence layer communicates with the **RDBMS** via SQLAlchemy sessions, providing a clean abstraction over the physical storage.
 
 I recommend to structure your Python package to work cleanly with ORMatic as follows:
@@ -105,5 +105,5 @@ If you want to generally know how to write classes that work out of the box with
 
 Persisting Objects
 ------------------------
-- :py:func:`krrood.ormatic.dao.to_dao`: Converts a dataclass instance into its corresponding DAO object, including recursive conversion of nested elements.
-- :py:func:`krrood.ormatic.dao.DataAccessObject.from_dao`: Converts a loaded DAO instance back into the original dataclass, including nested components and collections.
+- :py:func:`krrood.ormatic.data_access_objects.helper.to_data_access_object`: Converts a dataclass instance into its corresponding DAO object, including recursive conversion of nested elements.
+- :py:func:`krrood.ormatic.data_access_objects.dao.DataAccessObject.from_data_access_object`: Converts a loaded DAO instance back into the original dataclass, including nested components and collections.

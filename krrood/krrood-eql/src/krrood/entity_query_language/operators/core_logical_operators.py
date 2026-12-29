@@ -25,6 +25,9 @@ from krrood.entity_query_language.core.variable import Literal
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.factories import ConditionType
+    from krrood.entity_query_language.query.unstated_field_generation import (
+        UnstatedFieldGeneration,
+    )
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -134,6 +137,16 @@ class OR(LogicalBinaryOperator):
     It is like an 'ElseIf`.
     """
 
+    def _state_fields_to_generate_(
+        self, *, generation: UnstatedFieldGeneration
+    ) -> None:
+        """
+        Unlike :meth:`HasExpression._state_fields_to_generate_`, every alternative
+        states its fields.
+        """
+        self.left._state_fields_to_generate_(generation=generation)
+        self.right._state_fields_to_generate_(generation=generation)
+
     def _evaluate__(
         self,
         *,
@@ -162,6 +175,39 @@ class OR(LogicalBinaryOperator):
             yield self._build_operation_result_with_truth_(
                 truth=False, bindings=sources.bindings, child_result=sources
             )
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class Implies(OR):
+    """
+    The implication of a consequent by an antecedent: the disjunction of the negated
+    antecedent and the consequent, which is evaluated only where the antecedent holds.
+    """
+
+    @classmethod
+    def from_operands(
+        cls, *, antecedent: SymbolicExpression, consequent: ConditionType
+    ) -> Implies:
+        """
+        :param antecedent: The condition that implies the other one.
+        :param consequent: The condition that holds wherever the antecedent does.
+        :return: The implication.
+        """
+        return cls(left=Not(_child_=antecedent), right=consequent)
+
+    @property
+    def antecedent(self) -> SymbolicExpression:
+        """
+        The condition that implies the other one.
+        """
+        return self.left._child_
+
+    @property
+    def consequent(self) -> SymbolicExpression:
+        """
+        The condition that holds wherever the antecedent does.
+        """
+        return self.right
 
 
 def chained_logic(

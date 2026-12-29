@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import configure_mappers, sessionmaker
 
 from krrood.class_diagrams.class_diagram import ClassDiagram
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.helper import get_classes_of_ormatic_interface
 from krrood.ormatic.ormatic import ORMatic
 from krrood.ormatic.utils import create_engine
@@ -79,11 +79,11 @@ def test_ormatic_round_trips_a_tuple_valued_many_to_many_relationship(module):
         )
     )
 
-    dao = to_dao(original)
+    dao = to_data_access_object(source_object=original)
     session.add(dao)
     session.commit()
 
-    reconstructed = session.scalars(select(type(dao))).one().from_dao()
+    reconstructed = session.scalars(select(type(dao))).one().from_data_access_object()
 
     assert isinstance(reconstructed.members, tuple)
     assert reconstructed == original

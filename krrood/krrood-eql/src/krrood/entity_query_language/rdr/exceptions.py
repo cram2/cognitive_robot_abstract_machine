@@ -48,48 +48,9 @@ class AmbiguousBranchSemanticsError(DataclassException):
 
 
 @dataclass(kw_only=True)
-class NoInferenceTarget(DataclassException):
-    """
-    Raised when an underspecified ``Match`` has no ``...`` attribute to infer.
-    """
-
-    case_type: type
-    """
-    The type whose instances were queried.
-    """
-
-    def error_message(self) -> str:
-        return f"{self.case_type.__name__} has no underspecified (`...`) attribute to infer."
-
-    def suggest_correction(self) -> str:
-        return "Mark the attribute to infer with `...`, e.g. an(Animal)(species=...)."
-
-
-@dataclass(kw_only=True)
-class MultipleInferenceTargets(DataclassException):
-    """
-    Raised when a single-class RDR is handed more than one ``...`` attribute.
-    """
-
-    attribute_names: list[str]
-    """
-    The names of the attributes that were all marked with ``...``.
-    """
-
-    def error_message(self) -> str:
-        return (
-            "Single-class RDR infers one attribute, but several were underspecified: "
-            f"{self.attribute_names}."
-        )
-
-    def suggest_correction(self) -> str:
-        return "Use a separate RDR per attribute (or a future MultiClassRDR)."
-
-
-@dataclass(kw_only=True)
 class UnsupportedInferenceTarget(DataclassException):
     """
-    Raised when an ``...`` attribute is an unbounded iterable.
+    Raised when the attribute to infer is an unbounded iterable.
 
     .. note::
         Inferring an unbounded-iterable (multi-valued) attribute is not currently
@@ -103,7 +64,7 @@ class UnsupportedInferenceTarget(DataclassException):
 
     attribute_name: str
     """
-    The name of the unbounded-iterable attribute that was marked with ``...``.
+    The name of the unbounded-iterable attribute to infer.
     """
 
     def error_message(self) -> str:
@@ -119,7 +80,7 @@ class UnsupportedInferenceTarget(DataclassException):
 @dataclass(kw_only=True)
 class UndeclaredInferenceTarget(DataclassException):
     """
-    Raised when an ``...`` attribute is not a declared field of the case type, so the
+    Raised when the attribute to infer is not a declared field of the case type, so the
     shape of the value to infer is unknown.
     """
 
@@ -130,7 +91,7 @@ class UndeclaredInferenceTarget(DataclassException):
 
     attribute_name: str
     """
-    The name of the attribute that was marked with ``...``.
+    The name of the attribute to infer.
     """
 
     def error_message(self) -> str:

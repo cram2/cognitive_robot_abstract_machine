@@ -1,8 +1,8 @@
 """
 Learning a causal graph from the rows a model is fitted on with causal-learn
 :cite:p:`zheng2024causal`, by a constraint-based, score-based, exact, context-aware or
-linear non-Gaussian search, from a flat table or from the tables a relational circuit is
-fitted on.
+linear non-Gaussian search, with or without hidden common causes, from a flat table or
+from the tables a relational circuit is fitted on.
 """
 
 from __future__ import annotations
@@ -27,25 +27,33 @@ from causallearn.search.ConstraintBased.CDNOD import (
     cdnod as changing_distribution_discovery,
 )
 from causallearn.search.ConstraintBased.FCI import fci as fast_causal_inference
-from causallearn.search.FCMBased.lingam import DirectLiNGAM
+from causallearn.search.FCMBased.lingam import RCD, DirectLiNGAM
+from causallearn.search.FCMBased.lingam.hsic import hsic_test_gamma
 from causallearn.search.ConstraintBased.PC import pc as peter_clark
 from causallearn.search.PermutationBased.BOSS import boss as best_order_score_search
 from causallearn.search.PermutationBased.GRaSP import (
     grasp as greedy_relaxations_of_the_sparsest_permutation,
 )
+from causallearn.search.ScoreBased.DGES import (
+    dges as determinism_aware_greedy_equivalence_search,
+    local_score_BIC_from_cov_deterministic,
+)
 from causallearn.search.ScoreBased.ExactSearch import bic_exact_search
-from causallearn.search.ScoreBased.GES import ges as greedy_equivalence_search
 from causallearn.score.LocalScoreFunction import (
     local_score_BDeu,
     local_score_BIC_from_cov,
 )
 from causallearn.score.LocalScoreFunctionClass import LocalScoreClass
+from causallearn.utils.cit import CIT
 from causallearn.utils.DAG2CPDAG import dag2cpdag
 from causallearn.utils.GESUtils import (
     Combinatorial,
     check_clique_fast,
     delete,
     delete_changed_score_fast,
+    insert,
+    insert_changed_score_fast,
+    insert_vc2_fast,
     precompute_graph_info,
 )
 from causallearn.utils.PDAG2DAG import pdag2dag
@@ -56,7 +64,10 @@ from causallearn.utils.PCUtils.BackgroundKnowledgeOrientUtils import (
     orient_by_background_knowledge,
 )
 from causallearn.utils.PCUtils.Meek import meek
-from typing_extensions import Any, Callable, Generic
+from sklearn.linear_model import Ridge
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import SplineTransformer
+from typing_extensions import Any, Callable, Collection, Generic
 
 from krrood.parametrization.causal_relation import (
     AttributeEndpoint,
@@ -71,8 +82,8 @@ from krrood.class_diagrams.wrapped_field import WrappedField
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.mixin import Mixin
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
-from krrood.parametrization.feature_extraction.exchangeable_relation import (
-    ExchangeableRelation,
+from krrood.parametrization.feature_extraction.collection_association import (
+    CollectionAssociation,
 )
 from krrood.parametrization.feature_extraction.feature_extractor import (
     FeatureExtractor,
@@ -95,11 +106,13 @@ from krrood.probabilistic_models.causal_structure.exceptions import (
     TooFewVariablesToScore,
     TooManyVariablesToSearchExactly,
     UnknownGraphNode,
+    UnsupportedEdgeConstraints,
     UnsupportedKnowledgeUnderLatentConfounding,
     UnsupportedRequiredOrForbiddenEdges,
+    UnsupportedScore,
 )
-from krrood.probabilistic_models.causal_structure.hidden_variable_graph import (
-    DirectedGraphWithHiddenNodes,
+from krrood.probabilistic_models.causal_structure.generalized_score import (
+    GeneralizedScore,
 )
 from krrood.probabilistic_models.causal_structure.graph import (
     CausalGraph,
@@ -108,10 +121,14 @@ from krrood.probabilistic_models.causal_structure.graph import (
     GraphEdge,
     GraphNode,
     MarkedGraphType,
+    MemberGraph,
     NodeLevel,
 )
 from krrood.probabilistic_models.causal_structure.identification import (
     AdjustmentSelector,
+)
+from krrood.probabilistic_models.causal_structure.mixed_graph import (
+    AcyclicDirectedMixedGraph,
 )
 from krrood.probabilistic_models.causal_structure.relational_checks import (
     ExampleToPartCheck,
@@ -175,7 +192,7 @@ class ConditionalIndependenceTest(StrEnum):
 class GraphScore(StrEnum):
     """
     The scores a score-based search rates a graph by, by the name causal-learn gives
-    them.
+    those it computes.
     """
 
     BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM = "local_score_BDeu"
@@ -189,6 +206,21 @@ class GraphScore(StrEnum):
     Gaussian model, consistent for such columns :cite:p:`chickering2002optimal`.
     """
 
+    DETERMINISM_AWARE_BAYESIAN_INFORMATION_CRITERION = (
+        "local_score_BIC_from_cov_deterministic"
+    )
+    """
+    The Bayesian information criterion of a linear Gaussian model with a small constant
+    added to each residual variance :cite:p:`li2024causal`, so that a node its parents
+    determine scores finitely.
+    """
+
+    GENERALIZED_CROSS_VALIDATED_LIKELIHOOD = "generalized_cross_validated_likelihood"
+    """
+    The generalized score :cite:p:`huang2018generalized` of :class:`GeneralizedScore`,
+    which assumes no form of the relations.
+    """
+
     @property
     def needs_levels(self) -> bool:
         """
@@ -200,13 +232,18 @@ class GraphScore(StrEnum):
     @property
     def local_score_function(self) -> Callable[..., float]:
         """
-        :return: causal-learn's function scoring one node given its parents.
+        :return: The function scoring one node given its parents, as causal-learn's
+            local scores do.
         """
         match self:
             case GraphScore.BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM:
                 return local_score_BDeu
             case GraphScore.BAYESIAN_INFORMATION_CRITERION:
                 return local_score_BIC_from_cov
+            case GraphScore.DETERMINISM_AWARE_BAYESIAN_INFORMATION_CRITERION:
+                return local_score_BIC_from_cov_deterministic
+            case GraphScore.GENERALIZED_CROSS_VALIDATED_LIKELIHOOD:
+                return GeneralizedScore().local_score
 
     def parameters(self, *, penalty_coefficient: float) -> dict[str, float] | None:
         """
@@ -215,9 +252,14 @@ class GraphScore(StrEnum):
         :return: The parameters causal-learn's score takes; ``None`` for one without a
             penalty to set.
         """
-        if self is GraphScore.BAYESIAN_INFORMATION_CRITERION:
-            return {"lambda_value": penalty_coefficient}
-        return None
+        match self:
+            case (
+                GraphScore.BAYESIAN_INFORMATION_CRITERION
+                | GraphScore.DETERMINISM_AWARE_BAYESIAN_INFORMATION_CRITERION
+            ):
+                return {"lambda_value": penalty_coefficient}
+            case _:
+                return None
 
 
 class AdjacencyMatrixMark(IntEnum):
@@ -447,6 +489,37 @@ class DiscretizedTableStructureLearner(
             )
         return translated
 
+    @staticmethod
+    def translate_constraints(
+        *,
+        domain_knowledge: CausalLearnKnowledge,
+        node_of: dict[str, CausalLearnNode],
+        first_tier: int = 0,
+    ) -> CausalLearnKnowledge:
+        """
+        :param domain_knowledge: The tiers and the required and forbidden edges.
+        :param node_of: The node each kept name becomes.
+        :param first_tier: The number the earliest tier takes.
+        :return: The tiers and edges over the kept names' nodes; an edge or a tier entry
+            naming any other is left out.
+        """
+        translated = CausalLearnKnowledge()
+        rules = (
+            (domain_knowledge.forbidden_rules_specs, translated.add_forbidden_by_node),
+            (domain_knowledge.required_rules_specs, translated.add_required_by_node),
+        )
+        for specifications, add in rules:
+            for parent, child in specifications:
+                if {parent.get_name(), child.get_name()} <= node_of.keys():
+                    add(node_of[parent.get_name()], node_of[child.get_name()])
+        for tier, tier_nodes in domain_knowledge.tier_map.items():
+            for node in tier_nodes:
+                if node.get_name() in node_of:
+                    translated.add_node_to_tier(
+                        node_of[node.get_name()], tier + first_tier
+                    )
+        return translated
+
     @classmethod
     def edges_oriented_by_knowledge(
         cls,
@@ -602,6 +675,29 @@ class HasIndependenceTest(Mixin):
 
 
 @dataclass(kw_only=True)
+class HasContextColumn(Mixin):
+    """
+    A learner that takes one of the columns as the context, such as the domain or the
+    regime a row was recorded in.
+    """
+
+    context_name: str
+    """
+    The name of the column that holds the context.
+    """
+
+    def position_of_context(self, *, names: list[str]) -> int:
+        """
+        :param names: The names of the learned columns, in their order.
+        :return: The position of the context among them.
+        :raises UnknownGraphNode: If no column is named :attr:`context_name`.
+        """
+        if self.context_name not in names:
+            raise UnknownGraphNode(name=self.context_name, known_names=names)
+        return names.index(self.context_name)
+
+
+@dataclass(kw_only=True)
 class PeterClarkStructureLearner(
     HasIndependenceTest, DiscretizedTableStructureLearner[CausalGraph]
 ):
@@ -630,7 +726,7 @@ class PeterClarkStructureLearner(
 
 @dataclass(kw_only=True)
 class ChangingDistributionStructureLearner(
-    HasIndependenceTest, DiscretizedTableStructureLearner[CausalGraph]
+    HasContextColumn, HasIndependenceTest, DiscretizedTableStructureLearner[CausalGraph]
 ):
     """
     Phases 1 and 2 of causal discovery from nonstationary or heterogeneous data (CD-NOD)
@@ -648,11 +744,6 @@ class ChangingDistributionStructureLearner(
         skeleton is found, and a found graph that breaks them raises.
     """
 
-    context_name: str
-    """
-    The name of the column that holds the context.
-    """
-
     def learn_edges(
         self,
         *,
@@ -665,10 +756,7 @@ class ChangingDistributionStructureLearner(
         :raises LearnedGraphViolatesEdgeConstraints: If the found graph breaks the
             required or forbidden edges.
         """
-        names = [node.name for node in nodes]
-        if self.context_name not in names:
-            raise UnknownGraphNode(name=self.context_name, known_names=names)
-        context_index = names.index(self.context_name)
+        context_index = self.position_of_context(names=[node.name for node in nodes])
         ordered = [
             *(node for node in nodes if node.name != self.context_name),
             nodes[context_index],
@@ -713,21 +801,144 @@ class ChangingDistributionStructureLearner(
         node_of = {
             name: CausalLearnNode(f"X{index + 1}") for index, name in enumerate(names)
         }
-        translated = CausalLearnKnowledge()
-        for parent, child in domain_knowledge.forbidden_rules_specs:
-            translated.add_forbidden_by_node(
-                node_of[parent.get_name()], node_of[child.get_name()]
-            )
-        for parent, child in domain_knowledge.required_rules_specs:
-            translated.add_required_by_node(
-                node_of[parent.get_name()], node_of[child.get_name()]
-            )
-        for tier, tier_nodes in domain_knowledge.tier_map.items():
-            for node in tier_nodes:
-                translated.add_node_to_tier(node_of[node.get_name()], tier + 1)
+        translated = self.translate_constraints(
+            domain_knowledge=domain_knowledge, node_of=node_of, first_tier=1
+        )
         if node_of[self.context_name] not in translated.tier_value_map:
             translated.add_node_to_tier(node_of[self.context_name], 0)
         return translated
+
+
+@dataclass(kw_only=True)
+class SparseMechanismShiftStructureLearner(
+    HasContextColumn, HasIndependenceTest, DiscretizedTableStructureLearner[CausalGraph]
+):
+    """
+    The equivalence class the Peter-Clark algorithm finds in the rows pooled over the
+    contexts, narrowed to its member graphs of the lowest mechanism shift score: how
+    often a variable's mechanism changes between two contexts :cite:p:`perry2022causal`.
+
+    .. note::
+        A mechanism changes between two contexts where the test on their rows rejects
+        the variable's independence of the context given its parents. It assumes few
+        changes, no hidden common cause and an acyclic graph. The context gets no edge,
+        and tiers and required and forbidden edges naming it are left out.
+    """
+
+    def learn_edges(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :raises UnknownGraphNode: If no varying column is named :attr:`context_name`.
+        :raises EquivalenceClassTooLarge: If the pooled equivalence class stands for
+            more member graphs than :class:`CausalGraph` lists.
+        :raises InconsistentGraph: If the graph found in the pooled rows stands for no
+            member graph.
+        """
+        names = [node.name for node in nodes]
+        context = self.position_of_context(names=names)
+        others = [index for index in range(len(nodes)) if index != context]
+        other_nodes = [nodes[index] for index in others]
+        pooled = CausalGraph.from_edges(
+            nodes=other_nodes,
+            edges=PeterClarkStructureLearner(
+                significance_level=self.significance_level,
+                independence_test=self.independence_test,
+            ).learn_edges(
+                levels=levels[:, others],
+                nodes=other_nodes,
+                domain_knowledge=self.translate_constraints(
+                    domain_knowledge=domain_knowledge,
+                    node_of={
+                        name: CausalLearnNode(name)
+                        for name in names
+                        if name != self.context_name
+                    },
+                ),
+            ),
+        )
+        members = pooled.member_graphs()
+        scores = self.mechanism_shift_scores(
+            levels=levels, nodes=nodes, members=members
+        )
+        lowest = min(scores)
+        return self.edges_agreed_by(
+            members=[
+                member for member, score in zip(members, scores) if score == lowest
+            ],
+            pooled=pooled,
+        )
+
+    def mechanism_shift_scores(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        members: list[MemberGraph],
+    ) -> list[int]:
+        """
+        :param levels: The columns as :meth:`encode` gives them, the context among them.
+        :param nodes: Their nodes, in their order.
+        :param members: Graphs over the nodes other than the context.
+        :return: For each member graph, the number of its variables and pairs of
+            contexts between which the variable's mechanism changes.
+        """
+        context = self.position_of_context(names=[node.name for node in nodes])
+        tests = [
+            CIT(levels[np.isin(levels[:, context], pair)], self.independence_test)
+            for pair in itertools.combinations(np.unique(levels[:, context]), 2)
+        ]
+        column_of = {node: index for index, node in enumerate(nodes)}
+        scores = []
+        for member in members:
+            parent_columns = {
+                node: sorted(
+                    column_of[parent] for parent in member.predecessors(node=node)
+                )
+                for node in member.nodes()
+            }
+            scores.append(
+                sum(
+                    test(column_of[node], context, parents) < self.significance_level
+                    for node, parents in parent_columns.items()
+                    for test in tests
+                )
+            )
+        return scores
+
+    @staticmethod
+    def edges_agreed_by(
+        *, members: list[MemberGraph], pooled: CausalGraph
+    ) -> list[GraphEdge]:
+        """
+        :param members: Member graphs of the pooled equivalence class.
+        :param pooled: The pooled equivalence class.
+        :return: Each edge of the class, directed where every member graph orients it
+            the same way, undirected otherwise.
+        """
+        edges = []
+        for edge in pooled.edges():
+            forward = {
+                member.has_edge(parent=edge.first, child=edge.second)
+                for member in members
+            }
+            if forward == {True}:
+                edges.append(
+                    GraphEdge.directed_edge(parent=edge.first, child=edge.second)
+                )
+            elif forward == {False}:
+                edges.append(
+                    GraphEdge.directed_edge(parent=edge.second, child=edge.first)
+                )
+            else:
+                edges.append(
+                    GraphEdge.undirected_edge(first=edge.first, second=edge.second)
+                )
+        return edges
 
 
 @dataclass(kw_only=True)
@@ -812,6 +1023,28 @@ class ScoreBasedStructureLearner(DiscretizedTableStructureLearner[CausalGraph], 
 
 
 @dataclass(kw_only=True)
+class CausalLearnScoredSearch(Mixin):
+    """
+    A score-based learner whose search causal-learn runs itself, given the score by its
+    name, so that it takes only the scores that search computes.
+    """
+
+    @classproperty
+    @abstractmethod
+    def accepted_scores(cls) -> frozenset[GraphScore]:
+        """
+        :return: The scores the search computes.
+        """
+
+    def __post_init__(self) -> None:
+        """
+        :raises UnsupportedScore: If the search does not compute the learner's score.
+        """
+        if self.score not in self.accepted_scores:
+            raise UnsupportedScore(score=self.score, accepted=self.accepted_scores)
+
+
+@dataclass(kw_only=True)
 class GreedyEquivalenceSearchStructureLearner(ScoreBasedStructureLearner):
     """
     Greedy equivalence search :cite:p:`chickering2002optimal`, which moves between
@@ -819,13 +1052,69 @@ class GreedyEquivalenceSearchStructureLearner(ScoreBasedStructureLearner):
     """
 
     def search(self, *, levels: npt.NDArray, names: list[str]) -> GeneralGraph:
-        return greedy_equivalence_search(
-            levels, self.score, node_names=names, parameters=self.score_parameters
+        forward = ForwardEquivalenceSearch(
+            levels=levels, score=self.score, score_parameters=self.score_parameters
+        )
+        grown = forward.improve(
+            equivalence_class=GeneralGraph([CausalLearnNode(name) for name in names])
+        )
+        return BackwardEquivalenceSearch(
+            levels=levels,
+            score=self.score,
+            score_parameters=self.score_parameters,
+            cached_local_scores=forward.cached_local_scores,
+        ).improve(equivalence_class=grown)
+
+
+@dataclass(kw_only=True)
+class DeterminismAwareGreedyEquivalenceSearchStructureLearner(
+    CausalLearnScoredSearch, ScoreBasedStructureLearner
+):
+    """
+    Determinism-aware greedy equivalence search (DGES) :cite:p:`li2024causal`: it adds
+    the edges a determination would hide, and never removes one within a smallest set
+    of variables one of which the others determine.
+
+    .. note::
+        It assumes linear relations without hidden common causes; some variables may be
+        functions of their parents without noise. causal-learn skips the paper's third
+        phase, an exact search around each set.
+    """
+
+    score: GraphScore = GraphScore.DETERMINISM_AWARE_BAYESIAN_INFORMATION_CRITERION
+    """
+    The score of a graph.
+    """
+
+    determination_threshold: float = 1e-5
+    """
+    The residual variance below which a variable counts as determined by others.
+    """
+
+    residual_variance_offset: float = 0.01
+    """
+    The constant the determinism-aware criterion adds to each residual variance.
+    """
+
+    @classproperty
+    def accepted_scores(cls) -> frozenset[GraphScore]:
+        return frozenset((GraphScore.DETERMINISM_AWARE_BAYESIAN_INFORMATION_CRITERION,))
+
+    def search(self, *, levels: npt.NDArray, names: list[str]) -> GeneralGraph:
+        return determinism_aware_greedy_equivalence_search(
+            levels,
+            score_func=self.score,
+            parameters=self.score_parameters,
+            node_names=names,
+            det_threshold=self.determination_threshold,
+            det_epsilon=self.residual_variance_offset,
         )["G"]
 
 
 @dataclass(kw_only=True)
-class PermutationBasedStructureLearner(ScoreBasedStructureLearner, ABC):
+class PermutationBasedStructureLearner(
+    CausalLearnScoredSearch, ScoreBasedStructureLearner, ABC
+):
     """
     Searches over orders of the variables for the one whose graph scores best.
 
@@ -838,6 +1127,15 @@ class PermutationBasedStructureLearner(ScoreBasedStructureLearner, ABC):
     """
     The seed Python's :mod:`random` is set to before each search.
     """
+
+    @classproperty
+    def accepted_scores(cls) -> frozenset[GraphScore]:
+        return frozenset(
+            (
+                GraphScore.BAYESIAN_DIRICHLET_EQUIVALENT_UNIFORM,
+                GraphScore.BAYESIAN_INFORMATION_CRITERION,
+            )
+        )
 
     def search(self, *, levels: npt.NDArray, names: list[str]) -> GeneralGraph:
         random.seed(self.seed)
@@ -886,12 +1184,11 @@ class GreedyRelaxationsOfTheSparsestPermutationStructureLearner(
 
 
 @dataclass(kw_only=True)
-class BackwardEquivalenceSearch:
+class EquivalenceSearchPhase(ABC):
     """
-    The backward phase of greedy equivalence search :cite:p:`chickering2002optimal`:
-
-    removes from an equivalence class, one edge at a time, the edge whose removal raises
-    the score most, while one does.
+    A phase of greedy equivalence search :cite:p:`chickering2002optimal`, which changes
+    an equivalence class one edge at a time, by the change that raises the score most,
+    while one does.
     """
 
     levels: npt.NDArray
@@ -910,7 +1207,7 @@ class BackwardEquivalenceSearch:
     The parameters causal-learn's score takes, see :meth:`GraphScore.parameters`.
     """
 
-    cached_local_scores: dict[Any, float] = field(default_factory=dict, init=False)
+    cached_local_scores: dict[Any, float] = field(default_factory=dict)
     """
     The score of each node given each set of parents computed so far, keyed as
     causal-learn keys them.
@@ -919,7 +1216,8 @@ class BackwardEquivalenceSearch:
     @cached_property
     def local_score(self) -> LocalScoreClass:
         """
-        :return: causal-learn's score of one node given its parents on :attr:`levels`.
+        :return: The score of one node given its parents on :attr:`levels`, as
+            causal-learn takes it.
         """
         return LocalScoreClass(
             data=self.levels,
@@ -931,45 +1229,120 @@ class BackwardEquivalenceSearch:
         """
         :param equivalence_class: A completed partially directed graph over the
             columns, as causal-learn holds it.
-        :return: The completed partially directed graph the backward phase ends at,
-            which has no edge the given one lacks and scores at least as well.
+        :return: The completed partially directed graph the phase ends at, which scores
+            at least as well.
         """
         graph = equivalence_class
-        while (deletion := self.best_deletion(graph=graph)) is not None:
-            graph = dag2cpdag(pdag2dag(delete(graph, *deletion)))
+        while (change := self.best_change(graph=graph)) is not None:
+            graph = dag2cpdag(pdag2dag(self.apply(graph=graph, change=change)))
         return graph
 
-    def best_deletion(self, *, graph: GeneralGraph) -> list[Any] | None:
+    @abstractmethod
+    def best_change(self, *, graph: GeneralGraph) -> list[Any] | None:
         """
         :param graph: A completed partially directed graph over the columns.
-        :return: The deletion of an edge, with the neighbours it leaves pointing into
-            its second node, that raises the score most, as causal-learn's ``delete``
-            takes it; ``None`` if no deletion raises the score.
+        :return: The change of one edge that raises the score most, as causal-learn's
+            operator takes it; ``None`` if no change raises the score.
+        """
+
+    @abstractmethod
+    def apply(self, *, graph: GeneralGraph, change: list[Any]) -> GeneralGraph:
+        """
+        :param graph: A completed partially directed graph over the columns.
+        :param change: A change of one of its edges, as :meth:`best_change` gives it.
+        :return: The graph with the change made.
+        """
+
+
+@dataclass(kw_only=True)
+class ForwardEquivalenceSearch(EquivalenceSearchPhase):
+    """
+    The forward phase of greedy equivalence search :cite:p:`chickering2002optimal`,
+    which only adds edges.
+    """
+
+    def best_change(self, *, graph: GeneralGraph) -> list[Any] | None:
+        """
+        :return: The insertion of an edge, with the neighbours of its second node it
+            makes that node's parents, as causal-learn's ``insert`` takes it.
         """
         node_count = self.levels.shape[1]
-        neighbours, adjacent, parents, _ = precompute_graph_info(graph, node_count)
-        best_change, best_deletion = 0.0, None
+        neighbours, adjacent, parents, successors = precompute_graph_info(
+            graph, node_count
+        )
+        best_gain, best_insertion = 0.0, None
         for first, second in itertools.permutations(range(node_count), 2):
-            if second not in neighbours[first] and first not in parents[second]:
+            if second in adjacent[first]:
                 continue
-            common = neighbours[second] & adjacent[first]
-            for kept in Combinatorial(sorted(common)):
-                if not check_clique_fast(graph, common - set(kept)):
+            adjacent_neighbours = neighbours[second] & adjacent[first]
+            for new_parents in Combinatorial(
+                sorted(neighbours[second] - adjacent[first])
+            ):
+                clique = adjacent_neighbours | set(new_parents)
+                if not check_clique_fast(graph, clique) or not insert_vc2_fast(
+                    second, first, clique, successors
+                ):
                     continue
-                change, deletion, self.cached_local_scores = delete_changed_score_fast(
+                gain, insertion, self.cached_local_scores = insert_changed_score_fast(
                     Data=self.levels,
                     i=first,
                     j=second,
-                    H=kept,
-                    NA_set=common,
+                    T=new_parents,
+                    NA_set=adjacent_neighbours,
                     Paj_set=parents[second],
                     record_local_score=self.cached_local_scores,
                     score_func=self.local_score,
                     parameters=self.score_parameters,
                 )
-                if change > best_change:
-                    best_change, best_deletion = change, deletion
+                if gain > best_gain:
+                    best_gain, best_insertion = gain, insertion
+        return best_insertion
+
+    def apply(self, *, graph: GeneralGraph, change: list[Any]) -> GeneralGraph:
+        return insert(graph, *change)
+
+
+@dataclass(kw_only=True)
+class BackwardEquivalenceSearch(EquivalenceSearchPhase):
+    """
+    The backward phase of greedy equivalence search :cite:p:`chickering2002optimal`,
+    which only removes edges.
+    """
+
+    def best_change(self, *, graph: GeneralGraph) -> list[Any] | None:
+        """
+        :return: The deletion of an edge, with the neighbours of its second node it
+            makes children of both its nodes, as causal-learn's ``delete`` takes it.
+        """
+        node_count = self.levels.shape[1]
+        neighbours, adjacent, parents, _ = precompute_graph_info(graph, node_count)
+        best_gain, best_deletion = 0.0, None
+        for first, second in itertools.permutations(range(node_count), 2):
+            if second not in neighbours[first] and first not in parents[second]:
+                continue
+            adjacent_neighbours = neighbours[second] & adjacent[first]
+            for new_children in Combinatorial(sorted(adjacent_neighbours)):
+                if not check_clique_fast(
+                    graph, adjacent_neighbours - set(new_children)
+                ):
+                    continue
+                gain, deletion, self.cached_local_scores = delete_changed_score_fast(
+                    Data=self.levels,
+                    i=first,
+                    j=second,
+                    H=new_children,
+                    NA_set=adjacent_neighbours,
+                    Paj_set=parents[second],
+                    record_local_score=self.cached_local_scores,
+                    score_func=self.local_score,
+                    parameters=self.score_parameters,
+                )
+                if gain > best_gain:
+                    best_gain, best_deletion = gain, deletion
         return best_deletion
+
+    def apply(self, *, graph: GeneralGraph, change: list[Any]) -> GeneralGraph:
+        return delete(graph, *change)
 
 
 @dataclass(kw_only=True)
@@ -1090,16 +1463,14 @@ class ExactScoreSearchStructureLearner(DiscretizedTableStructureLearner[CausalGr
             search_method=self.search_method,
             max_parents=self.maximum_parent_count,
         )
+        causal_learn_nodes = [CausalLearnNode(node.name) for node in nodes]
+        best = Dag(causal_learn_nodes)
+        for parent, child in np.argwhere(dag != 0):
+            best.add_directed_edge(
+                causal_learn_nodes[parent], causal_learn_nodes[child]
+            )
         return self.edges_oriented_by_knowledge(
-            equivalence_class=dag2cpdag(
-                DirectedGraphWithHiddenNodes(
-                    directed=[
-                        (nodes[parent].name, nodes[child].name)
-                        for parent, child in np.argwhere(dag != 0)
-                    ],
-                    isolated=[node.name for node in nodes],
-                ).causal_learn_graph()
-            ),
+            equivalence_class=dag2cpdag(best),
             nodes=nodes,
             domain_knowledge=domain_knowledge,
         )
@@ -1126,20 +1497,14 @@ class ExactScoreSearchStructureLearner(DiscretizedTableStructureLearner[CausalGr
 
 
 @dataclass(kw_only=True)
-class DirectLinearNonGaussianStructureLearner(
-    DiscretizedTableStructureLearner[CausalGraph]
+class LinearNonGaussianStructureLearner(
+    DiscretizedTableStructureLearner[MarkedGraphType], ABC
 ):
     """
-    DirectLiNGAM :cite:p:`shimizu2011directlingam`, which finds the causal order of
-    linear relations with non-Gaussian noise one exogenous variable at a time, and
-    prunes the edges by adaptive lasso, giving one directed acyclic graph.
+    Learns a causal graph from continuous columns whose relations are linear and whose
+    noise is non-Gaussian.
 
-    .. note::
-        It assumes linear relations, an acyclic graph, continuous and mutually
-        independent non-Gaussian noise, and no hidden common cause; under them the graph
-        itself, not only its equivalence class, is identified. It reads tiers as no
-        directed path leading from a later tier to an earlier one, and cannot take
-        required or forbidden edges, which name direct edges.
+    A subclass binds the kind of graph it learns.
     """
 
     maximum_refused_value_count: int = 10
@@ -1154,6 +1519,43 @@ class DirectLinearNonGaussianStructureLearner(
         """
         return False
 
+    def encode(self, *, columns: pd.DataFrame) -> npt.NDArray:
+        """
+        :raises FewValuedColumns: Also if a column holds at most
+            :attr:`maximum_refused_value_count` distinct values, unlike
+            :meth:`DiscretizedTableStructureLearner.encode`.
+        """
+        numbers = super().encode(columns=columns)
+        few_valued = [
+            name
+            for name in columns.columns
+            if columns[name].nunique() <= self.maximum_refused_value_count
+        ]
+        if few_valued:
+            raise FewValuedColumns(
+                column_names=few_valued,
+                maximum_value_count=self.maximum_refused_value_count,
+            )
+        return numbers
+
+
+@dataclass(kw_only=True)
+class DirectLinearNonGaussianStructureLearner(
+    LinearNonGaussianStructureLearner[CausalGraph]
+):
+    """
+    DirectLiNGAM :cite:p:`shimizu2011directlingam`, which finds the causal order of
+    linear relations with non-Gaussian noise one exogenous variable at a time, and
+    prunes the edges by adaptive lasso, giving one directed acyclic graph.
+
+    .. note::
+        It assumes linear relations, an acyclic graph, continuous and mutually
+        independent non-Gaussian noise, and no hidden common cause; under them the graph
+        itself, not only its equivalence class, is identified. It reads tiers as no
+        directed path leading from a later tier to an earlier one, and cannot take
+        required or forbidden edges, which name direct edges.
+    """
+
     def learn_edges(
         self,
         *,
@@ -1162,21 +1564,9 @@ class DirectLinearNonGaussianStructureLearner(
         domain_knowledge: CausalLearnKnowledge,
     ) -> list[GraphEdge]:
         """
-        :raises FewValuedColumns: If a column holds at most
-            :attr:`maximum_refused_value_count` distinct values.
         :raises UnsupportedRequiredOrForbiddenEdges: If there are required or forbidden
             edges.
         """
-        few_valued = [
-            node.name
-            for index, node in enumerate(nodes)
-            if len(np.unique(levels[:, index])) <= self.maximum_refused_value_count
-        ]
-        if few_valued:
-            raise FewValuedColumns(
-                column_names=few_valued,
-                maximum_value_count=self.maximum_refused_value_count,
-            )
         if domain_knowledge.required_rules_specs:
             raise UnsupportedRequiredOrForbiddenEdges(kind=KnowledgeKind.REQUIRED_EDGES)
         if domain_knowledge.forbidden_rules_specs:
@@ -1210,6 +1600,388 @@ class DirectLinearNonGaussianStructureLearner(
             return None
         later = cls.later_tier_pairs(domain_knowledge=domain_knowledge, nodes=nodes)
         return np.where(later.T, 0, -1)
+
+
+@dataclass(kw_only=True)
+class TakesNoEdgeConstraints(Mixin):
+    """
+    A learner that takes no tiers and no required or forbidden edges.
+    """
+
+    @staticmethod
+    def to_causal_learn_knowledge(
+        *,
+        domain_knowledge: DomainCausalKnowledge,
+    ) -> CausalLearnKnowledge:
+        """
+        :raises UnsupportedEdgeConstraints: If there are tiers, or required or forbidden
+            edges.
+        """
+        if any(domain_knowledge.tiers):
+            raise UnsupportedEdgeConstraints(kind=KnowledgeKind.TIERS)
+        if domain_knowledge.required_edges:
+            raise UnsupportedEdgeConstraints(kind=KnowledgeKind.REQUIRED_EDGES)
+        if domain_knowledge.forbidden_edges:
+            raise UnsupportedEdgeConstraints(kind=KnowledgeKind.FORBIDDEN_EDGES)
+        return DiscretizedTableStructureLearner.to_causal_learn_knowledge(
+            domain_knowledge=domain_knowledge
+        )
+
+
+@dataclass(kw_only=True)
+class RepetitiveCausalDiscoveryStructureLearner(
+    TakesNoEdgeConstraints, LinearNonGaussianStructureLearner[AcyclicDirectedMixedGraph]
+):
+    """
+    Repetitive causal discovery :cite:p:`maeda2020rcd`: each variable's ancestors and
+    parents from regressions on small sets of variables, and a bidirected edge for each
+    pair whose noise stays correlated, which a hidden variable causes both of.
+
+    .. note::
+        It assumes linear relations, an acyclic graph, and independent non-Gaussian
+        noise of the recorded and hidden variables. It takes no tiers and no required
+        or forbidden edges, and runs with causal-learn's defaults but for
+        :attr:`normality_significance_level`.
+    """
+
+    normality_significance_level: float = 0.01
+    """
+    The significance level of the Shapiro–Wilk test RCD runs on a variable, or on what
+    is left of it once its ancestors are regressed out, before it orients by it: above
+    this p-value the variable counts as Gaussian and no ancestor is found through it.
+    """
+
+    @classproperty
+    def significance_level_taking_every_variable_as_non_gaussian(cls) -> float:
+        """
+        :return: One, which no p-value exceeds, so that every variable counts as
+            non-Gaussian, as the learner's assumptions say.
+        """
+        return 1.0
+
+    def learn_edges(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :return: A directed edge from each variable to each it causes directly, and a
+            bidirected edge between each pair a hidden variable causes both of.
+        """
+        adjacency = (
+            RCD(shapiro_alpha=self.normality_significance_level)
+            .fit(levels)
+            .adjacency_matrix_
+        )
+        confounded = np.isnan(adjacency)
+        return [
+            GraphEdge.directed_edge(parent=nodes[cause], child=nodes[effect])
+            for effect, cause in np.argwhere(~confounded & (adjacency != 0))
+        ] + [
+            GraphEdge.bidirected_edge(first=nodes[first], second=nodes[second])
+            for first, second in np.argwhere(np.triu(confounded))
+        ]
+
+
+@dataclass(kw_only=True)
+class AdditiveRegression:
+    """
+    Regresses a column on others by a sum of one smooth function per other column, each
+    a combination of cubic splines fitted by ridge regression.
+    """
+
+    spline_count: int = 20
+    """
+    How many cubic splines each explanatory column is expanded into.
+    """
+
+    penalty: float = 1.0
+    """
+    The ridge penalty on the coefficients of the splines.
+    """
+
+    @classproperty
+    def spline_degree(cls) -> int:
+        """
+        :return: Three, the degree of a cubic spline.
+        """
+        return 3
+
+    def residual(
+        self, *, columns: npt.NDArray, explained: int, explanatory: Collection[int]
+    ) -> npt.NDArray:
+        """
+        :param columns: The columns, one per variable.
+        :param explained: The index of the column to explain.
+        :param explanatory: The indices of the columns that explain it.
+        :return: What the fitted sum leaves of the explained column; the column itself
+            if nothing explains it.
+        """
+        if not explanatory:
+            return columns[:, explained]
+        inputs = columns[:, sorted(explanatory)]
+        model = make_pipeline(
+            SplineTransformer(
+                n_knots=self.spline_count - self.spline_degree + 1,
+                degree=self.spline_degree,
+            ),
+            Ridge(alpha=self.penalty),
+        ).fit(inputs, columns[:, explained])
+        return columns[:, explained] - model.predict(inputs)
+
+
+@dataclass(kw_only=True)
+class AdditiveParentSearch:
+    """
+    The search of causal additive models with unobserved variables over one table
+    :cite:p:`maeda2021causal`: a variable's parents are a set of variables whose
+    additive regression leaves a residual independent of them, kept where each stays a
+    parent given the others; two variables that are neither's parent but whose residuals
+    stay dependent are related through a hidden variable.
+
+    Independence is tested by the gamma approximation of the Hilbert-Schmidt
+    independence criterion :cite:p:`gretton2008kernel`.
+    """
+
+    columns: npt.NDArray
+    """
+    The columns, one per variable.
+    """
+
+    significance_level: float
+    """
+    The level below which a test's p-value rejects independence.
+    """
+
+    maximum_explanatory_count: int
+    """
+    The most variables regressed on at once to find a variable's parents.
+    """
+
+    regression: AdditiveRegression
+    """
+    How a variable is regressed on others.
+    """
+
+    fitted_residuals: dict[tuple[int, frozenset[int]], npt.NDArray] = field(
+        default_factory=dict, init=False
+    )
+    """
+    The residual of each variable on each set of others computed so far.
+    """
+
+    @property
+    def variable_count(self) -> int:
+        """
+        :return: How many variables the table has.
+        """
+        return self.columns.shape[1]
+
+    def residual(self, *, explained: int, explanatory: Collection[int]) -> npt.NDArray:
+        """
+        :return: :meth:`AdditiveRegression.residual` of the variable on the others,
+            computed once per variable and set.
+        """
+        key = (explained, frozenset(explanatory))
+        if key not in self.fitted_residuals:
+            self.fitted_residuals[key] = self.regression.residual(
+                columns=self.columns, explained=explained, explanatory=explanatory
+            )
+        return self.fitted_residuals[key]
+
+    @staticmethod
+    def independence_p_value(*, first: npt.NDArray, second: npt.NDArray) -> float:
+        """
+        :return: The p-value of the hypothesis that the two are independent.
+        """
+        _, p_value = hsic_test_gamma(first, second)
+        return float(p_value)
+
+    @cached_property
+    def neighbours(self) -> list[set[int]]:
+        """
+        :return: For each variable, the variables it depends on.
+        """
+        neighbours = [set() for _ in range(self.variable_count)]
+        for first, second in itertools.combinations(range(self.variable_count), 2):
+            if (
+                self.independence_p_value(
+                    first=self.columns[:, first], second=self.columns[:, second]
+                )
+                < self.significance_level
+            ):
+                neighbours[first].add(second)
+                neighbours[second].add(first)
+        return neighbours
+
+    def parents(self) -> list[set[int]]:
+        """
+        :return: For each variable, its parents: found among sets of two up to
+            :attr:`maximum_explanatory_count` variables, the search starting over from
+            pairs after each find, then each kept only where the variable's residual on
+            the other parents stays dependent on the parent's own residual.
+        """
+        parents = [set() for _ in range(self.variable_count)]
+        residuals = self.columns.copy()
+        size = 2
+        while size <= self.maximum_explanatory_count:
+            found = False
+            for variables in itertools.combinations(range(self.variable_count), size):
+                child = self.child_of(
+                    variables=set(variables), parents=parents, residuals=residuals
+                )
+                if child is None:
+                    continue
+                parents[child] |= set(variables) - {child}
+                residuals[:, child] = self.residual(
+                    explained=child, explanatory=parents[child]
+                )
+                found = True
+            size = 2 if found else size + 1
+        for child in range(self.variable_count):
+            parents[child] -= {
+                parent
+                for parent in parents[child]
+                if self.independence_p_value(
+                    first=self.residual(
+                        explained=child, explanatory=parents[child] - {parent}
+                    ),
+                    second=self.residual(explained=parent, explanatory=parents[parent]),
+                )
+                > self.significance_level
+            }
+        return parents
+
+    def child_of(
+        self,
+        *,
+        variables: set[int],
+        parents: list[set[int]],
+        residuals: npt.NDArray,
+    ) -> int | None:
+        """
+        :param variables: A set of variables none of which is yet a parent of another.
+        :param parents: The parents found so far.
+        :param residuals: Each variable's residual on its parents found so far.
+        :return: The variable the others of the set cause: the one whose residual on
+            them is most independent of their residuals, independently enough, while
+            each of their residuals depends on its residual; ``None`` if there is none.
+        """
+        if any(
+            first in parents[second] or second in parents[first]
+            for first, second in itertools.combinations(variables, 2)
+        ):
+            return None
+        best_child, best_p_value = None, 0.0
+        for child in variables:
+            causes = variables - {child}
+            if not causes <= self.neighbours[child]:
+                continue
+            p_value = self.independence_p_value(
+                first=self.residual(
+                    explained=child, explanatory=causes | parents[child]
+                ),
+                second=residuals[:, sorted(causes)],
+            )
+            if p_value > best_p_value:
+                best_child, best_p_value = child, p_value
+        if best_child is None or best_p_value <= self.significance_level:
+            return None
+        if any(
+            self.independence_p_value(
+                first=residuals[:, best_child], second=residuals[:, cause]
+            )
+            > self.significance_level
+            for cause in variables - {best_child}
+        ):
+            return None
+        return best_child
+
+    def hidden_relations(self, *, parents: list[set[int]]) -> list[tuple[int, int]]:
+        """
+        :param parents: Each variable's parents.
+        :return: The pairs of dependent variables, neither a parent of the other, whose
+            residuals on their parents stay dependent.
+        """
+        return [
+            (first, second)
+            for first, second in itertools.combinations(range(self.variable_count), 2)
+            if first not in parents[second]
+            and second not in parents[first]
+            and second in self.neighbours[first]
+            and self.independence_p_value(
+                first=self.residual(explained=first, explanatory=parents[first]),
+                second=self.residual(explained=second, explanatory=parents[second]),
+            )
+            < self.significance_level
+        ]
+
+
+@dataclass(kw_only=True)
+class CausalAdditiveModelWithUnobservedVariablesStructureLearner(
+    TakesNoEdgeConstraints, DiscretizedTableStructureLearner[AcyclicDirectedMixedGraph]
+):
+    """
+    Causal additive models with unobserved variables (CAM-UV) :cite:p:`maeda2021causal`
+    on continuous columns, by :class:`AdditiveParentSearch`.
+
+    .. note::
+        It assumes an acyclic graph and each variable a sum of one nonlinear function
+        per parent, recorded or hidden, plus independent noise. A bidirected edge stands
+        for a hidden common cause or a hidden variable on a causal path, which it cannot
+        tell apart. It takes no tiers and no required or forbidden edges.
+    """
+
+    significance_level: float = 0.01
+    """
+    The level below which an independence test's p-value rejects independence.
+    """
+
+    maximum_explanatory_count: int = 3
+    """
+    The most variables regressed on at once to find a variable's parents.
+    """
+
+    regression: AdditiveRegression = field(default_factory=AdditiveRegression)
+    """
+    How a variable is regressed on others.
+    """
+
+    @property
+    def needs_levels(self) -> bool:
+        """
+        :return: False: the learner runs on numbers.
+        """
+        return False
+
+    def learn_edges(
+        self,
+        *,
+        levels: npt.NDArray,
+        nodes: list[GraphNode],
+        domain_knowledge: CausalLearnKnowledge,
+    ) -> list[GraphEdge]:
+        """
+        :return: A directed edge from each variable to each it causes directly, and a
+            bidirected edge between each pair related through a hidden variable.
+        """
+        search = AdditiveParentSearch(
+            columns=levels,
+            significance_level=self.significance_level,
+            maximum_explanatory_count=self.maximum_explanatory_count,
+            regression=self.regression,
+        )
+        parents = search.parents()
+        return [
+            GraphEdge.directed_edge(parent=nodes[parent], child=nodes[child])
+            for child, child_parents in enumerate(parents)
+            for parent in sorted(child_parents)
+        ] + [
+            GraphEdge.bidirected_edge(first=nodes[first], second=nodes[second])
+            for first, second in search.hidden_relations(parents=parents)
+        ]
 
 
 @dataclass(kw_only=True)
@@ -1493,7 +2265,7 @@ class RelationalCausalStructureLearner:
         tables = circuit.training_tables(instances=instances)
         statistic_names = {
             variable.name
-            for template in circuit.exchangeable_distribution_templates.values()
+            for template in circuit.collection_distribution_templates.values()
             for variable in template.latent_variables
         }
         example_nodes = [
@@ -1655,13 +2427,13 @@ class RelationalCausalStructureLearner:
         )
         endpoints = self.create_endpoints(
             extractor=circuit.feature_extractor,
-            relations=circuit.exchangeable_relations,
+            relations=circuit.collection_associations,
             collection=None,
         )
-        for part, template in circuit.exchangeable_distribution_templates.items():
+        for part, template in circuit.collection_distribution_templates.items():
             endpoints += self.create_endpoints(
                 extractor=template.template_distribution.feature_extractor,
-                relations=template.template_distribution.exchangeable_relations,
+                relations=template.template_distribution.collection_associations,
                 collection=relations.owner.get_field(name=part),
             )
         endpoint_of = {endpoint.name: endpoint for endpoint in endpoints}
@@ -1686,13 +2458,13 @@ class RelationalCausalStructureLearner:
         self,
         *,
         extractor: FeatureExtractor,
-        relations: list[ExchangeableRelation],
+        relations: list[CollectionAssociation],
         collection: WrappedField | None,
     ) -> list[CausalEndpoint]:
         """
         :param extractor: The feature extractor of the circuit's class, or of the parts
             in one of its collections.
-        :param relations: The exchangeable relations of the circuit's class, or of the
+        :param relations: The collection relations of the circuit's class, or of the
             parts in that collection, whose counts the circuit models.
         :param collection: The field of the class holding those parts, or ``None`` for
             the class itself.
@@ -1730,7 +2502,7 @@ class RelationalCausalStructureLearner:
         :param part: One of its exchangeable parts.
         :return: One template node per attribute of the part.
         """
-        template = circuit.exchangeable_distribution_templates[part]
+        template = circuit.collection_distribution_templates[part]
         statistic_names = {variable.name for variable in template.latent_variables}
         return [
             GraphNode(

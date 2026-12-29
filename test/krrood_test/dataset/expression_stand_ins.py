@@ -50,7 +50,7 @@ class AssignedVariableStandIn(MatchAssignedValue):
     The type of the attribute this was last assigned to.
     """
 
-    def _as_assigned_variable_(
+    def _assigned_variable_(
         self, *, attribute_type: Optional[Type]
     ) -> SymbolicExpression:
         self.attribute_type = attribute_type

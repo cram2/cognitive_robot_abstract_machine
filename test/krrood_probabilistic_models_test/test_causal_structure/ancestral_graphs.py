@@ -101,6 +101,15 @@ def instrument_with_hidden_confounder() -> DirectedGraphWithHiddenNodes:
     )
 
 
+def hidden_confounder_of_a_child() -> DirectedGraphWithHiddenNodes:
+    """
+    :return: A → B, L → B, L → C, with L hidden.
+    """
+    return DirectedGraphWithHiddenNodes(
+        directed=[("A", "B"), ("L", "B"), ("L", "C")], hidden=["L"]
+    )
+
+
 def two_parents() -> DirectedGraphWithHiddenNodes:
     """
     :return: A → X, B → X, X → Y, with no hidden node.

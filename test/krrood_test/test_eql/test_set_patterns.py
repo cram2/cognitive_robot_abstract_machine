@@ -1,0 +1,157 @@
+"""
+Patterns of collections without order: every stated element is matched by a distinct
+element of the collection, and ``...`` allows further elements besides them.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from krrood.entity_query_language.backends import (
+    EntityQueryLanguageBackend,
+    EntityQueryLanguageGenerativeBackend,
+)
+from krrood.entity_query_language.exceptions import (
+    MisplacedEllipsis,
+    SequencePatternForUnorderedCollection,
+)
+from krrood.entity_query_language.factories import a
+from krrood.entity_query_language.operators.logical_quantifiers import (
+    DistinctElementAssignment,
+)
+from krrood.entity_query_language.verbalization.pipeline import verbalize_expression
+
+from ..dataset.set_patterns import (
+    FrozenLightRack,
+    Light,
+    LightColour,
+    LightRack,
+    LightRow,
+    LightShelf,
+    SortedLightRack,
+)
+
+# %% racks to select from
+
+
+@pytest.fixture
+def racks() -> dict[str, LightRack]:
+    """
+    Racks with every mix of up to two lights.
+    """
+    return {
+        "empty": LightRack(),
+        "red": LightRack(lights={Light(colour=LightColour.RED)}),
+        "blue": LightRack(lights={Light(colour=LightColour.BLUE)}),
+        "red and blue": LightRack(
+            lights={Light(colour=LightColour.RED), Light(colour=LightColour.BLUE)}
+        ),
+        "two red": LightRack(
+            lights={Light(colour=LightColour.RED), Light(colour=LightColour.RED)}
+        ),
+    }
+
+
+def selected_racks(*, pattern: set, racks: dict[str, LightRack]) -> set[str]:
+    """
+    :param pattern: The pattern of the lights of a rack.
+    :param racks: The racks to select from, keyed by their names.
+    :return: The names of the racks the pattern selects.
+    """
+    names = {id(rack): name for name, rack in racks.items()}
+    query = a(LightRack)(lights=pattern).from_(domain=list(racks.values()))
+    return {names[id(rack)] for rack in query.evaluate()}
+
+
+# %% selecting
+
+
+def test_a_set_pattern_without_ellipsis_selects_exactly_the_stated_elements(racks):
+    assert selected_racks(pattern={a(Light)(colour=LightColour.RED)}, racks=racks) == {
+        "red"
+    }
+
+
+def test_a_set_pattern_with_ellipsis_allows_further_elements(racks):
+    assert selected_racks(
+        pattern={a(Light)(colour=LightColour.RED), ...}, racks=racks
+    ) == {"red", "red and blue", "two red"}
+
+
+def test_two_equal_stated_elements_need_two_distinct_elements(racks):
+    assert selected_racks(
+        pattern={
+            a(Light)(colour=LightColour.RED),
+            a(Light)(colour=LightColour.RED),
+            ...,
+        },
+        racks=racks,
+    ) == {"two red"}
+
+
+def test_a_set_pattern_of_only_ellipsis_selects_every_collection(racks):
+    assert selected_racks(pattern={...}, racks=racks) == set(racks)
+
+
+def test_a_set_pattern_matches_a_list_in_any_order():
+    rows = [
+        LightRow(
+            lights=[Light(colour=LightColour.BLUE), Light(colour=LightColour.RED)]
+        ),
+        LightRow(lights=[Light(colour=LightColour.BLUE)]),
+    ]
+    query = a(LightRow)(
+        lights={a(Light)(colour=LightColour.RED), a(Light)(colour=LightColour.BLUE)}
+    ).from_(domain=rows)
+    assert list(query.evaluate()) == rows[:1]
+
+
+@pytest.mark.parametrize(
+    "holder_of_a_set",
+    [LightRack, FrozenLightRack, SortedLightRack, LightShelf],
+    ids=["set", "frozenset", "SortedSet", "collections.abc.Set"],
+)
+def test_a_list_pattern_for_a_field_declared_as_any_kind_of_set_raises(
+    holder_of_a_set: type,
+):
+    with pytest.raises(SequencePatternForUnorderedCollection):
+        a(holder_of_a_set)(lights=[a(Light)(colour=LightColour.RED)]).resolve()
+
+
+def test_ellipsis_for_a_field_names_every_kind_of_collection():
+    with pytest.raises(MisplacedEllipsis):
+        a(LightRack)(lights=...)
+
+
+def test_a_stated_element_moves_aside_for_one_only_its_element_matches():
+    assignment = DistinctElementAssignment(candidate_positions=[{0, 1}, {0}])
+    assert assignment.exists()
+    assert assignment.looked_for_by_position == {0: 1, 1: 0}
+
+
+def test_two_stated_elements_matched_by_one_element_alone_have_no_assignment():
+    assert not DistinctElementAssignment(candidate_positions=[{0}, {0}]).exists()
+
+
+def test_a_set_pattern_is_said_as_distinct_elements_of_the_collection():
+    query = a(LightRack)(lights={a(Light)(colour=LightColour.RED), ...})
+    assert verbalize_expression(query, backend=EntityQueryLanguageBackend()) == (
+        "Find a LightRack given that the length of its lights is at least 1, and there "
+        "exist distinct elements of the lights of the LightRack such that the colour of "
+        "the lights of the lights of the LightRack is RED"
+    )
+
+
+# %% generating
+
+
+def test_a_generative_backend_builds_a_set_for_a_set_pattern():
+    racks = list(
+        a(LightRack)(lights={a(Light)}).evaluate(
+            backend=EntityQueryLanguageGenerativeBackend()
+        )
+    )
+    assert all(isinstance(rack.lights, set) for rack in racks)
+    assert {tuple(light.colour for light in rack.lights) for rack in racks} == {
+        (colour,) for colour in LightColour
+    }

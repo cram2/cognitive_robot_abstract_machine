@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from types import ModuleType
 
 from array_api_compat import array_namespace
-from typing_extensions import Collection, Self
+from typing_extensions import Any, Collection, Self
 
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
@@ -32,17 +32,18 @@ class BackendOperation:
     """
 
     @classmethod
-    def from_arrays(cls, *, arrays: Collection[BackendArray]) -> Self:
+    def from_arrays(cls, *, arrays: Collection[BackendArray], **fields: Any) -> Self:
         """
         :param arrays: Arrays of one backend.
+        :param fields: The fields the operation has besides its namespace.
         :return: The operation of the direct subclass that supports that backend, this
             class if none does.
         """
         namespace = array_namespace(*arrays)
         for subclass in cls.__subclasses__():
             if subclass.supports(namespace=namespace):
-                return subclass(namespace=namespace)
-        return cls(namespace=namespace)
+                return subclass(namespace=namespace, **fields)
+        return cls(namespace=namespace, **fields)
 
     @classmethod
     def supports(cls, *, namespace: ModuleType) -> bool:

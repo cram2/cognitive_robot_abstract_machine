@@ -154,26 +154,30 @@ def test_an_argument_passable_only_by_position_cannot_be_named(
         )
 
 
-# %% accepting a keyword
+# %% parameters passed by name
 
 
-def test_a_parameter_accepts_its_name_as_a_keyword():
-    assert CallSignature.from_callable(callee=scale).accepts_keyword(keyword="offset")
+def parameter_names_passed_by_name(*, callee: Callable[..., Any]) -> list[str]:
+    """
+    :param callee: A function, method or class.
+    :return: The names of the parameters it takes by name.
+    """
+    return [
+        parameter.name
+        for parameter in CallSignature.from_callable(
+            callee=callee
+        ).parameters_passed_by_name
+    ]
 
 
-def test_a_name_no_parameter_has_is_not_accepted():
-    assert not CallSignature.from_callable(callee=scale).accepts_keyword(
-        keyword="shift"
-    )
+def test_a_parameter_is_passed_by_its_name():
+    assert "offset" in parameter_names_passed_by_name(callee=scale)
 
 
-def test_arbitrary_keywords_accept_any_name():
-    assert CallSignature.from_callable(callee=scale_by_options).accepts_keyword(
-        keyword="shift"
-    )
+def test_a_parameter_passable_only_by_position_is_not_passed_by_name():
+    assert "value" not in parameter_names_passed_by_name(callee=scale_by_position)
 
 
-def test_a_parameter_passable_only_by_position_does_not_accept_its_name():
-    assert not CallSignature.from_callable(callee=scale_by_position).accepts_keyword(
-        keyword="value"
-    )
+def test_arbitrary_keywords_are_taken_only_with_a_keyword_collecting_parameter():
+    assert CallSignature.from_callable(callee=scale_by_options).takes_arbitrary_keywords
+    assert not CallSignature.from_callable(callee=scale).takes_arbitrary_keywords

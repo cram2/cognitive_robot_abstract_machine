@@ -33,6 +33,7 @@ from types import ModuleType
 
 import numpy as np
 import pytest
+from typing_extensions import NoReturn
 from array_api_compat import array_namespace
 from krrood.random_events.interval import closed
 from krrood.random_events.product_algebra import Event, SimpleEvent, VariableMap
@@ -370,6 +371,29 @@ def test_every_circuit_converts_and_keeps_its_variables(any_circuit):
     layered.validate()
 
 
+def test_the_conversion_builds_the_scope_of_inner_units_from_their_subcircuits(
+    any_circuit, monkeypatch
+):
+    """
+    Converting reads the variables of the leaves only, so that the scope of a sum or
+    product unit is not recomputed from the leaves for every unit above it.
+    """
+    variables = list(any_circuit.variables)
+
+    def unread_scope(unit: SumUnit | ProductUnit) -> NoReturn:
+        """
+        :param unit: An inner unit whose scope is asked.
+        """
+        pytest.fail(reason=f"the scope of {unit} was read")
+
+    monkeypatch.setattr(SumUnit, "variables", property(unread_scope))
+    monkeypatch.setattr(ProductUnit, "variables", property(unread_scope))
+
+    layered = RustworkxCircuitToLayeredCircuitConverter.convert(data=any_circuit)
+
+    assert list(layered.variables) == variables
+
+
 def test_the_product_units_of_a_level_become_the_nodes_of_one_layer(
     shared_children_circuit,
 ):
@@ -414,7 +438,7 @@ def test_a_conversion_without_a_root_layer_is_reported(
     monkeypatch.setattr(
         RustworkxCircuitToLayeredCircuitConverter,
         "groups_of_level",
-        staticmethod(lambda units: []),
+        staticmethod(lambda *, units, scopes: []),
     )
     with pytest.raises(NotExactlyOneRootError):
         RustworkxCircuitToLayeredCircuitConverter.convert(data=overlapping_mixture)

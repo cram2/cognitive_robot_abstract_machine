@@ -5,6 +5,7 @@ The mass of an annotation is the mass of the bodies it references, its parts inc
 import numpy as np
 import pytest
 
+from semantic_digital_twin.adapters.mesh import STLParser
 from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
 from semantic_digital_twin.semantic_annotations.qualities.exceptions import (
     ConflictingMassDensities,
@@ -15,6 +16,7 @@ from semantic_digital_twin.semantic_annotations.semantic_annotations import (
     Door,
     Handle,
     Milk,
+    Spoon,
 )
 from semantic_digital_twin.world_description.contact import ContactParameters
 from semantic_digital_twin.world_description.exceptions import ShapesEncloseNoVolume
@@ -189,6 +191,19 @@ def test_a_body_whose_annotations_state_different_densities_is_refused():
 
     with pytest.raises(ConflictingMassDensities):
         HasRootBody.material_inertial(body=body)
+
+
+def test_a_body_whose_shapes_enclose_no_volume_is_not_filled_with_its_material():
+    """
+    The spoon's mesh is open, so it has no volume to fill with the spoon's material.
+    """
+    world = STLParser(
+        file_path="package://iai_objects/objects/spoon.stl"
+    ).create_world()
+    with world.modify_world():
+        world.add_semantic_annotation(semantic_annotation=Spoon(root=world.root))
+
+    assert HasRootBody.material_inertial(body=world.root) is None
 
 
 # %% the friction of a body's surface

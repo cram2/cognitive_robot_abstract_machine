@@ -25,9 +25,9 @@ from typing_extensions import (
     TypeVar,
 )
 
+from krrood.symbol_graph.symbol_graph import SymbolGraph
 from krrood.class_diagrams.call_arguments import CallArguments
 from krrood.class_diagrams.call_signature import CallSignature
-from krrood.entity_query_language.class_diagram_lookup import get_wrapped_field
 from krrood.entity_query_language.core.bound_value import HasBoundValue
 from krrood.entity_query_language.utils import T
 from krrood.patterns.interface import Interface
@@ -243,7 +243,9 @@ class AttributeTerm(GroundTerm):
         :meth:`GroundTerm.accepts_value`, with the type the class diagram declares for
         the field of this attribute.
         """
-        wrapped_field = get_wrapped_field(type(self.instance), self.attribute_name)
+        wrapped_field = SymbolGraph().class_diagram.find_field(
+            clazz=type(self.instance), name=self.attribute_name
+        )
         return wrapped_field is None or wrapped_field.accepts_value(value=value)
 
     def accepts_element(self, *, element: Any) -> bool:
@@ -251,7 +253,9 @@ class AttributeTerm(GroundTerm):
         :meth:`GroundTerm.accepts_element`, with the element type the class diagram
         declares for the field of this attribute.
         """
-        wrapped_field = get_wrapped_field(type(self.instance), self.attribute_name)
+        wrapped_field = SymbolGraph().class_diagram.find_field(
+            clazz=type(self.instance), name=self.attribute_name
+        )
         return wrapped_field is None or wrapped_field.accepts_element(element=element)
 
     def live_value(self) -> Any:

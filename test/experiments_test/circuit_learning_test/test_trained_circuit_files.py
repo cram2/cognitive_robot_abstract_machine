@@ -9,13 +9,17 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from experiments.circuit_learning.database import TrainedCircuitFiles
-from experiments.circuit_learning.datasets import DatasetName
+from experiments.circuit_learning.datasets import BenchmarkDataset, DatasetName
 from experiments.circuit_learning.methods import BenchmarkMethods, LearningMethod
 from experiments.circuit_learning.records import BenchmarkRun, RunKind
 from experiments.circuit_learning.settings import ComputationSetting
+from krrood.probabilistic_models.learning.structure.cutset_network.cutset_network import (
+    CutsetNetworkLearning,
+)
 from krrood.probabilistic_models.learning.structure.hidden_chow_liu_tree.hidden_chow_liu_tree import (
     HiddenChowLiuTree,
 )
@@ -47,6 +51,32 @@ def circuit(dataset) -> LayeredProbabilisticCircuit:
     return HiddenChowLiuTree(
         variables=dataset.variables, hidden_states=3
     ).build_circuit(data=dataset.encoded(frame=dataset.train))
+
+
+@pytest.fixture
+def shared_layer_circuit() -> LayeredProbabilisticCircuit:
+    """
+    The circuit of a cutset network of eight symbolic columns drawn from two clusters,
+    whose layers share child layers.
+    """
+    generator = np.random.default_rng(0)
+    cluster = generator.integers(0, 2, 400)
+    frame = pd.DataFrame(
+        {
+            f"x{index}": np.where(
+                generator.random(400) < 0.2 + 0.6 * cluster, "high", "low"
+            )
+            for index in range(8)
+        }
+    )
+    dataset = BenchmarkDataset(
+        name=DatasetName.NLTCS, train=frame, validation=frame, test=frame
+    )
+    return (
+        CutsetNetworkLearning(minimum_rows_to_split=20)
+        .learn(variables=dataset.variables, data=dataset.encoded(frame=dataset.train))
+        .to_circuit()
+    )
 
 
 # %% files
@@ -106,4 +136,35 @@ def test_a_query_run_reads_the_circuit_of_its_training_run(
 
     np.testing.assert_allclose(
         read.log_likelihood(events=rows), circuit.log_likelihood(events=rows)
+    )
+
+
+def test_a_layer_of_several_parent_layers_is_read_back_once(
+    tmp_path: Path, training_run, shared_layer_circuit
+):
+    """
+    A layer that several layers point to is kept once, so the circuit read back has as
+    many distinct layers as the one written.
+    """
+    files = TrainedCircuitFiles(directory=tmp_path)
+
+    files.write(training_run=training_run, circuit=shared_layer_circuit)
+    read = files.read(training_run=training_run)
+
+    assert len(read.root.all_layers()) == len(shared_layer_circuit.root.all_layers())
+
+
+def test_a_circuit_written_again_replaces_the_earlier_one(
+    tmp_path: Path, training_run, circuit, shared_layer_circuit
+):
+    """
+    A training run that is carried out again keeps only the circuit it learned last.
+    """
+    files = TrainedCircuitFiles(directory=tmp_path)
+
+    files.write(training_run=training_run, circuit=circuit)
+    files.write(training_run=training_run, circuit=shared_layer_circuit)
+
+    assert len(files.read(training_run=training_run).root.all_layers()) == len(
+        shared_layer_circuit.root.all_layers()
     )

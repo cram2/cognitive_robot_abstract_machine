@@ -138,6 +138,12 @@ class DropoutQueryCache(QueryCache):
             )
         return result
 
+    def changes_result(self, *, key: QueryCacheKey) -> bool:
+        """
+        :meth:`QueryCache.changes_result` for the layers with dropped nodes.
+        """
+        return key in self.input_nodes_kept or key in self.sum_children_kept
+
 
 # %% dropout
 

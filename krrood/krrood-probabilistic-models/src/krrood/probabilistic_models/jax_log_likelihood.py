@@ -15,6 +15,9 @@ from typing_extensions import Callable
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
+    ReleasingQueryCache,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     SampleArray,
 )
@@ -52,7 +55,9 @@ class CompiledLogLikelihood:
             parameters.
         """
         root = self.circuit.root.copy_with_circuit_parameters(parameters=parameters)
-        return root.log_likelihood_of_nodes(events=events)[:, 0]
+        return root.log_likelihood_of_nodes(
+            events=events, cache=ReleasingQueryCache.from_root(root=root)
+        )[:, 0]
 
     def log_likelihood(self, *, events: SampleArray) -> jax.Array:
         """

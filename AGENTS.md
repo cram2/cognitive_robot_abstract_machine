@@ -193,6 +193,12 @@
 - When you work in a fork, never push to the upstream repository - no branch, no tag, whatever the reason. Push only to the fork; work reaches upstream only through a pull request opened from the fork. Before any push, read the full, untruncated `git remote -v` output and confirm the target remote is the fork
 - Never comment on or modify pull requests on the upstream repository unless the user has explicitly allowed it - through existing personal notes or instructions, or by accepting when you ask
 
+# API breaks
+<!-- from APIBreaksRules in agent_rules.py -->
+- Before review is requested on a pull request that can break existing users - it removes or renames a public module, class, method, field or parameter, changes a signature incompatibly, changes the documented behaviour or return value of a public method, or changes an ORM schema or a serialized format:
+  - its description states what breaks and how users migrate
+  - tell the user to discuss the break with the code owners of the affected frameworks, listed in `.github/CODEOWNERS`, or in the Cramgineers channel
+
 # Cramph isolation
 <!-- from CramphIsolationRules in agent_rules.py -->
 - `cramph`, including its tests under `test/cramph_test`, imports only `krrood`, the domain models under `domain_models` and `semantic_digital_twin` among the workspace packages - in particular not `giskardpy`, `coraplex`, `segmind`, `physics_simulators`, `robokudo` or `experiments`
@@ -220,19 +226,7 @@
 
 # Pull request labels
 <!-- from PullRequestLabelsRules in agent_rules.py -->
-- Label every pull request you open with its kinds of change. Where you cannot set a label, because the repository lacks it or the pull request is opened through a link, name the labels to the user instead
-- On a pull request you do not open yourself - one you prepare for the developer to open, review, or are asked about - set no labels; suggest to its developer which labels to add and, for an `api-break`, what the rules below ask of it
-- Apply every kind-of-change label that describes a part of the change:
-  - `api-break`: the change can break code that already uses it - it removes or renames a public module, class, method, field or parameter, changes a signature incompatibly, changes the documented behaviour or return value of a public method, or changes an ORM schema or a serialized format
-  - `new-feature`: the change adds public API or user-visible behaviour without breaking existing users
-  - `bug-fix`: the change makes existing behaviour match its documented or intended contract
-  - `maintenance`: the change modifies code without changing its behaviour or API - refactoring, cleanup, dependency updates
-- Apply `api-break` whenever any part of the change breaks existing users, however small that part is
-- The workflow `.github/workflows/pr_api_break_check.yml` adds `api-break` when a public signature breaks; look for the breaks it cannot see: changed documented behaviour or return values, ORM schemas and serialized formats
-- Never set or suggest framework labels, `documentation` or `dev-tools`: the labeler sets them on every pull request from the files it changes, as `.github/labeler.yml` maps them
-- Before review is requested on an `api-break` pull request:
-  - its description states what breaks and how users migrate
-  - tell the user to discuss the break with the code owners of the affected frameworks, listed in `.github/CODEOWNERS`, or in the Cramgineers channel
+- Never set or suggest labels on a pull request: `.github/workflows/pr_label.yml` sets its framework labels on every push, from the frameworks whose files the change touches the most lines in, as `.github/framework_labels.toml` maps them. When it picks the wrong frameworks, fix that mapping
 
 # Semantic annotations
 <!-- from SemanticAnnotationsRules in agent_rules.py -->

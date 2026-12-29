@@ -18,7 +18,8 @@ from typing_extensions import Any, get_args
 
 from krrood.adapters.json_serializer import from_json, to_json
 from krrood.entity_query_language.factories import a, an, variable
-from krrood.ormatic.data_access_objects.helper import to_dao
+from krrood.parametrization.parameterizer import RandomVariableGeneration
+from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.probabilistic_models.distributions.distributions import IntegerDistribution
 from krrood.probabilistic_models.distributions.uniform import UniformDistribution
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
@@ -146,7 +147,7 @@ def test_fit_sets_the_class_of_the_instances(relational_probabilistic_circuit):
     assert relational_probabilistic_circuit.class_ is SceneRoom
     assert all(
         template.template_distribution.class_ is SceneObject
-        for template in relational_probabilistic_circuit.exchangeable_distribution_templates.values()
+        for template in relational_probabilistic_circuit.collection_distribution_templates.values()
     )
 
 
@@ -207,10 +208,9 @@ def test_fit_creates_exchangeable_template_for_objects(
     relational_probabilistic_circuit,
 ):
     assert (
-        "objects"
-        in relational_probabilistic_circuit.exchangeable_distribution_templates
+        "objects" in relational_probabilistic_circuit.collection_distribution_templates
     )
-    template = relational_probabilistic_circuit.exchangeable_distribution_templates[
+    template = relational_probabilistic_circuit.collection_distribution_templates[
         "objects"
     ]
     assert template.template_distribution.class_probabilistic_circuit is not None
@@ -219,7 +219,7 @@ def test_fit_creates_exchangeable_template_for_objects(
 def test_fit_exchangeable_template_latent_is_total_count(
     relational_probabilistic_circuit,
 ):
-    template = relational_probabilistic_circuit.exchangeable_distribution_templates[
+    template = relational_probabilistic_circuit.collection_distribution_templates[
         "objects"
     ]
     latent_names = {variable.name for variable in template.latent_variables}
@@ -227,7 +227,7 @@ def test_fit_exchangeable_template_latent_is_total_count(
 
 
 def test_fit_exchangeable_template_models_object_type(relational_probabilistic_circuit):
-    template = relational_probabilistic_circuit.exchangeable_distribution_templates[
+    template = relational_probabilistic_circuit.collection_distribution_templates[
         "objects"
     ]
     probabilistic_circuit = template.template_distribution.class_probabilistic_circuit
@@ -414,16 +414,18 @@ def test_deserialization_restores_exchangeable_templates(
     relational_probabilistic_circuit, deserialized_relational_probabilistic_circuit
 ):
     assert (
-        deserialized_relational_probabilistic_circuit.exchangeable_distribution_templates.keys()
-        == relational_probabilistic_circuit.exchangeable_distribution_templates.keys()
+        deserialized_relational_probabilistic_circuit.collection_distribution_templates.keys()
+        == relational_probabilistic_circuit.collection_distribution_templates.keys()
     )
-    template = deserialized_relational_probabilistic_circuit.exchangeable_distribution_templates[
-        "objects"
-    ]
+    template = (
+        deserialized_relational_probabilistic_circuit.collection_distribution_templates[
+            "objects"
+        ]
+    )
     latent_names = {variable.name for variable in template.latent_variables}
     assert latent_names == {
         variable.name
-        for variable in relational_probabilistic_circuit.exchangeable_distribution_templates[
+        for variable in relational_probabilistic_circuit.collection_distribution_templates[
             "objects"
         ].latent_variables
     }
@@ -491,20 +493,22 @@ def relational_probabilistic_circuit_from_database(
         RelationalProbabilisticCircuitDAO,
     )
 
-    session.add(to_dao(stored_circuit))
+    session.add(to_data_access_object(source_object=stored_circuit))
     session.commit()
     session.expunge_all()
     query = select(RelationalProbabilisticCircuitDAO).where(
         RelationalProbabilisticCircuitDAO.class_ == stored_circuit.class_
     )
-    return session.scalars(query).one().from_dao()
+    return session.scalars(query).one().from_data_access_object()
 
 
 def test_a_circuit_from_the_database_has_the_same_templates(
     stored_circuit, relational_probabilistic_circuit_from_database
 ):
-    original = stored_circuit.exchangeable_distribution_templates
-    loaded = relational_probabilistic_circuit_from_database.exchangeable_distribution_templates
+    original = stored_circuit.collection_distribution_templates
+    loaded = (
+        relational_probabilistic_circuit_from_database.collection_distribution_templates
+    )
     assert loaded.keys() == original.keys()
     assert [template.relation for template in loaded.values()] == [
         template.relation for template in original.values()
@@ -1162,6 +1166,7 @@ def nested_query_with_rooms_of_one_shape():
             _room_query([chair, chair, table]),
         ],
     )
+    RandomVariableGeneration().state_fields_to_generate(expression=query)
     query.resolve()
     return query
 
@@ -1183,11 +1188,11 @@ def test_room_template_models_the_aggregation_statistics_of_its_objects(
     nested_relational_probabilistic_circuit,
 ):
     room_circuit = (
-        nested_relational_probabilistic_circuit.exchangeable_distribution_templates[
+        nested_relational_probabilistic_circuit.collection_distribution_templates[
             "rooms"
         ].template_distribution
     )
-    object_template = room_circuit.exchangeable_distribution_templates["objects"]
+    object_template = room_circuit.collection_distribution_templates["objects"]
     assert set(object_template.latent_variables) <= set(
         room_circuit.class_probabilistic_circuit.variables
     )
@@ -1245,7 +1250,7 @@ def test_rooms_of_one_shape_share_their_grounding(
     nested_relational_probabilistic_circuit, nested_query_with_rooms_of_one_shape
 ):
     template = (
-        nested_relational_probabilistic_circuit.exchangeable_distribution_templates[
+        nested_relational_probabilistic_circuit.collection_distribution_templates[
             "rooms"
         ]
     )
@@ -1522,10 +1527,10 @@ def test_instance_mixture_gives_every_distinct_assignment_one_instance():
 def test_layered_learning_fits_every_class_circuit_as_a_layered_circuit(
     layered_nested_relational_probabilistic_circuit,
 ):
-    rooms = layered_nested_relational_probabilistic_circuit.exchangeable_distribution_templates[
+    rooms = layered_nested_relational_probabilistic_circuit.collection_distribution_templates[
         "rooms"
     ].template_distribution
-    objects_of_rooms = rooms.exchangeable_distribution_templates[
+    objects_of_rooms = rooms.collection_distribution_templates[
         "objects"
     ].template_distribution
     for model in [
@@ -1596,8 +1601,8 @@ def test_the_default_part_learning_method_reaches_nested_parts():
             default=LayeredLearning(method=JointProbabilityTree())
         ),
     ).fit(instances=_buildings())
-    floors = model.exchangeable_distribution_templates["floors"].template_distribution
-    rooms = floors.exchangeable_distribution_templates["rooms"].template_distribution
+    floors = model.collection_distribution_templates["floors"].template_distribution
+    rooms = floors.collection_distribution_templates["rooms"].template_distribution
     assert isinstance(rooms.class_probabilistic_circuit, LayeredProbabilisticCircuit)
 
 

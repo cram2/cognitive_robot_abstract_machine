@@ -55,7 +55,8 @@ supplies or checks that set. Estimation stays in the circuit; nothing in
   - `PartiallyIdentifiedEffect`: one candidate set per parent set of the cause, when
     the member graphs disagree on the cause's parents (Maathuis, Kalisch and Bühlmann,
     2009);
-  - `UnidentifiedEffect`: no set of the eligible variables works.
+  - `UnidentifiedEffect`: no set of the eligible variables works, or the graph stands
+    for more member graphs than `maximum_member_graphs`, too many to check.
 
   `check_declared` raises `InvalidAdjustmentSet` for a declared set that fails in some
   member graph. What a query does with such a set is a `DeclaredAdjustmentPolicy`:
@@ -84,8 +85,20 @@ supplies or checks that set. Estimation stays in the circuit; nothing in
   On numbers, the constraint-based learners test with Fisher's z (linear Gaussian
   columns), the kernel-based test or its randomized approximation (any dependence), and
   the score-based ones score with the Bayesian information criterion, its penalty set
-  to Schwarz's 0.5 unless given; the columns are then scaled to unit variance instead of
-  discretized, and a column holding no numbers raises `NonNumericColumns`.
+  to Schwarz's 0.5 unless given, or with the generalized score (Huang et al., 2018), the
+  cross-validated likelihood of a kernel regression, which assumes no form of the
+  relations and costs cubic time in the rows; the columns are then scaled to unit
+  variance instead of discretized, and a column holding no numbers raises
+  `NonNumericColumns`. The generalized score is `generalized_score.GeneralizedScore`,
+  since causal-learn's centres its kernel matrices element by element instead of by
+  matrix products. Greedy equivalence search runs its own forward and backward phases,
+  which take any score and learn the graph causal-learn's search learns; the searches
+  causal-learn runs itself take only its scores and raise `UnsupportedScore` for this one.
+  `learning.DeterminismAwareGreedyEquivalenceSearchStructureLearner` runs DGES (Li et
+  al., 2024) for columns some of which are functions of others without noise, which
+  breaks faithfulness: it finds the smallest sets of variables one of which the others
+  determine, and never removes an edge within such a set. Its score adds a small
+  constant to each residual variance, so that a determined variable scores finitely.
   `learning.ExactScoreSearchStructureLearner` finds the graph of the globally best
   Bayesian information criterion by A* (Yuan and Malone, 2013) or dynamic programming
   (Silander and Myllymäki, 2006) on continuous columns, among the graphs obeying the
@@ -102,8 +115,15 @@ supplies or checks that set. Estimation stays in the circuit; nothing in
   column whose edges point away from it, so an edge from the context marks a mechanism
   that changes. It assumes any hidden common cause is a function of the context;
   causal-learn does not implement phase 3, orientation by independent changes.
-  `learning.FastCausalInferenceStructureLearner` allows hidden confounders, see
-  {ref}`section:hidden-confounders`.
+  `learning.SparseMechanismShiftStructureLearner` takes the same context column but
+  learns the equivalence class from the rows pooled over the contexts, then keeps only
+  its member graphs whose mechanisms change least often between two contexts, the
+  mechanism shift score of Perry et al. (2022); an edge those graphs orient alike is
+  directed.
+  `learning.FastCausalInferenceStructureLearner`,
+  `learning.RepetitiveCausalDiscoveryStructureLearner` and
+  `learning.CausalAdditiveModelWithUnobservedVariablesStructureLearner` allow hidden
+  confounders, see {ref}`section:hidden-confounders`.
   `learning.RelationalCausalStructureLearner` does the same with any learner on a
   relational circuit's class table and part tables. A part attribute becomes one node for every
   part of its collection. The learned edges are kept as causal relations of the class
@@ -220,6 +240,36 @@ $V$, and the effect is identified by adjusting for $C$.
 `UnsupportedKnowledgeUnderLatentConfounding`: causal-learn turns each into a fully
 directed edge, which claims a cause a hidden variable may explain instead. Required
 edges are kept.
+
+**Linear non-Gaussian data.** `learning.RepetitiveCausalDiscoveryStructureLearner` runs
+repetitive causal discovery (RCD) {cite:p}`maeda2020rcd` on continuous columns whose
+relations are linear and whose noise, hidden variables' included, is non-Gaussian. It
+learns a `mixed_graph.AcyclicDirectedMixedGraph` {cite:p}`richardson2003markov`: a
+directed edge is a direct cause that no hidden variable confounds, and a bidirected edge
+joins two variables a hidden variable causes both of, leaving open whether one also
+causes the other directly. Such a graph stands for the directed acyclic graphs with one
+hidden common cause per bidirected edge and, per bidirected edge, no direct edge or one
+either way, so `AdjustmentSelector` checks it like a `CausalGraph`, in every member
+graph. A parent set holding a hidden common cause is no candidate set, so an effect
+whose cause may be confounded is refused. The graph of the true graph that RCD aims at
+is `DirectedGraphWithHiddenNodes.latent_projection`. RCD takes no tiers and no required
+or forbidden edges; each raises `UnsupportedEdgeConstraints`. It refuses columns of at
+most ten distinct values, as DirectLiNGAM does.
+
+**Nonlinear additive data.**
+`learning.CausalAdditiveModelWithUnobservedVariablesStructureLearner` runs causal
+additive models with unobserved variables (CAM-UV) {cite:p}`maeda2021causal` on
+continuous columns where each variable is a sum of one nonlinear function per parent,
+recorded or hidden, plus independent noise. It regresses each variable on small sets of
+others with additive models and tests the residuals' independence; a pair neither of
+which is the other's parent but whose residuals stay dependent becomes a bidirected
+edge of the same `mixed_graph.AcyclicDirectedMixedGraph`. Such a pair may share a hidden
+common cause or be joined by a causal path through a hidden variable, which CAM-UV
+cannot tell apart; the member graphs of a bidirected edge hold either. The additive
+models only decide the edges and are discarded; the circuit still estimates the effect,
+with the adjustment set the graph identifies. It runs its own search, since
+causal-learn's needs pygam. It takes no tiers and no required or forbidden edges; each
+raises `UnsupportedEdgeConstraints`.
 
 **Relational circuits.** A union of PAGs learned from overlapping tables is no PAG, and a
 part table's rows are not independent. The relational learner therefore learns one

@@ -44,10 +44,10 @@ class HSRTester(GiskardTester):
 
     def __post_init__(self):
         super().__post_init__()
-        self.base_footprint = self.api.world.get_kinematic_structure_entity_by_name(
+        self.base_footprint = self.client_world.get_kinematic_structure_entity_by_name(
             name="base_footprint"
         )
-        self.map = self.api.world.root
+        self.map = self.client_world.root
 
     def setup_giskard(self) -> Giskard:
         return Giskard(
@@ -58,6 +58,8 @@ class HSRTester(GiskardTester):
             ),
             robot_interface_config=StandAloneRobotInterfaceConfig(),
             server_config=GiskardServerConfig(),
+            publishes_visualization_markers=False,
+            existing_tf_waiting_time=0,
             qp_controller_config=QPControllerConfig.create_with_simulation_defaults(),
         )
 

@@ -1,5 +1,5 @@
 """
-Tests that every package of the workspace has the version of the repository.
+Tests that every package of the workspace has the version of its release.
 """
 
 from __future__ import annotations
@@ -11,7 +11,6 @@ from pathlib import Path
 PACKAGES = [
     "cognitive_robot_abstract_machine",
     "coraplex",
-    "cramera_bridge",
     "cramph",
     "experiments",
     "giskardpy",
@@ -27,22 +26,40 @@ PACKAGES = [
     "semantic_digital_twin",
 ]
 
-VERSION_FILE = Path(__file__).parents[2] / "VERSION"
+REPOSITORY_ROOT = Path(__file__).parents[2]
+"""
+The root of the monorepo, whose ``VERSION`` file holds the version of every package not
+released with krrood.
+"""
+
+KRROOD_PACKAGES = ["krrood", "krrood.probabilistic_models", "krrood.random_events"]
+"""
+The packages released at the version in ``krrood/VERSION``.
+"""
 
 
-def test_all_package_versions_match_root_version() -> None:
+def expected_version(package_name: str) -> str:
     """
-    Every workspace package reports the version written in the repository's ``VERSION``
-    file.
+    :param package_name: A package of :data:`PACKAGES`.
+    :return: The version of the release the package belongs to.
     """
-    expected = VERSION_FILE.read_text().strip()
+    directory = (
+        REPOSITORY_ROOT / "krrood"
+        if package_name in KRROOD_PACKAGES
+        else REPOSITORY_ROOT
+    )
+    return (directory / "VERSION").read_text().strip()
 
+
+def test_all_package_versions_match_their_release_version() -> None:
+    """
+    Every workspace package reports the version of its release: krrood's for the
+    packages of the krrood family, the repository's for every other.
+    """
     for package_name in PACKAGES:
         version = (
             importlib.metadata.version(package_name)
             if package_name == "krrood"
             else importlib.import_module(package_name).__version__
         )
-        assert version == expected, (
-            f"{package_name} version {version} does not match root VERSION {expected}"
-        )
+        assert version == expected_version(package_name), package_name
