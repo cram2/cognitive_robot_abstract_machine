@@ -7,6 +7,6 @@ version = "0.0.0"
 [project.optional-dependencies]
 drawing = ["matplotlib"]
 
-[tool.krrood.core-boundary]
+[tool.basstler.core-boundary]
 core = ["mimic_package.core"]
 dependencies = ["typing-extensions"]
