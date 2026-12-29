@@ -601,12 +601,10 @@ class WatchThatTheGraspHoldsItsObject(PlanTransformation[GraspingAction]):
 @dataclass(kw_only=True)
 class GraspGeometry:
     """
-    Where the fingers of a gripper and the object of a grasp stand once the gripper has
-    reached the grasp, in the world frame.
+    Where a gripper's fingers and the object stand at the grasp, in the world frame.
 
-    The fingers are read while they stand open and while they stand closed on the
-    object, whatever state they are in now, because the fingers of many grippers reach
-    further out the further they close.
+    The fingers are read both open and closed on the object, whatever state they are in
+    now, since many reach further out the further they close.
     """
 
     grasp_candidate: GraspCandidate

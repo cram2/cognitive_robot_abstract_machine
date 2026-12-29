@@ -367,13 +367,10 @@ class AllowCollisionForEndEffector(AllowCollisionRule):
 @dataclass(kw_only=True)
 class AllowCollisionOfGraspOnSupport(AllowCollisionRule):
     """
-    Removes all collision checks that include the given end effector or the object it
-    grasps from the collision matrix, except those between the support the object rests
-    on and the parts of the end effector other than its fingers.
+    Lets an end effector and the object it grasps touch anything, except that only its
+    fingers may touch the support the object rests on.
 
-    The fingers may therefore touch the support, and each other when they close on a
-    thin object. The bodies are read every time the world model changes, so a body that
-    joins the world after this rule was created is covered.
+    The bodies are read again every time the world model changes.
     """
 
     end_effector: EndEffector
