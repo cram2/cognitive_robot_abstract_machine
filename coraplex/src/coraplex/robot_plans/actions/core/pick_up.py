@@ -20,6 +20,7 @@ from krrood.patterns.classproperty import classproperty
 from cramph.composites import Parallel
 from cramph.node import StatechartNode
 from giskardpy.motion_statechart.mixins import (
+    HasGraspForceParameter,
     HasTolerateFingerStallParameter,
     HasFingerStallMinimumTimeParameter,
 )
@@ -137,6 +138,7 @@ class PickUpAction(
     HasPreApproachCruiseLinearVelocityParameter,
     HasFinalApproachCruiseLinearVelocityParameter,
     HasMaxGraspClosingVelocityParameter,
+    HasGraspForceParameter,
     HasLiftCruiseLinearVelocityParameter,
     HasObjectFrictionParameter,
     HasGraspDetectionThresholdParameter,
@@ -180,6 +182,7 @@ class PickUpAction(
                 pre_approach_cruise_linear_velocity=self.pre_approach_cruise_linear_velocity,
                 final_approach_cruise_linear_velocity=self.final_approach_cruise_linear_velocity,
                 max_grasp_closing_velocity=self.max_grasp_closing_velocity,
+                grasp_force=self.grasp_force,
                 finger_stall_minimum_time=self.finger_stall_minimum_time,
                 tolerate_finger_stall=self.tolerate_finger_stall,
                 grasp_detection_threshold=self.grasp_detection_threshold,
@@ -247,6 +250,7 @@ class GraspingAction(
     HasPreApproachCruiseLinearVelocityParameter,
     HasFinalApproachCruiseLinearVelocityParameter,
     HasMaxGraspClosingVelocityParameter,
+    HasGraspForceParameter,
     HasLiftCruiseLinearVelocityParameter,
     HasObjectFrictionParameter,
     HasGraspDetectionThresholdParameter,
@@ -264,9 +268,10 @@ class GraspingAction(
     def causal_relations(cls) -> list[CausalRelation]:
         """
         :return: That where the fingers close on the grasped object, its mass, the
-            elasticity of its material, the sliding friction of its surface and
-            :attr:`max_grasp_closing_velocity` each decide whether the fingers hold the
-            object, and that the mass density of its material decides its mass.
+            elasticity of its material, the sliding friction of its surface,
+            :attr:`max_grasp_closing_velocity` and :attr:`grasp_force` each decide
+            whether the fingers hold the object, and that the mass density of its
+            material decides its mass.
         """
         grasp = variable(cls, [])
         graspable = grasp.grasp_candidate.graspable
@@ -282,6 +287,7 @@ class GraspingAction(
             causes(cause=graspable.material_elasticity, effect=held),
             causes(cause=graspable.root.sliding_friction, effect=held),
             causes(cause=grasp.max_grasp_closing_velocity, effect=held),
+            causes(cause=grasp.grasp_force, effect=held),
         ]
 
     def create_temporary_collision_rules(self) -> list[CollisionRule]:
@@ -310,6 +316,7 @@ class GraspingAction(
                     configuration=self.arm.end_effector.default_configuration(
                         state_type=GripperState.CLOSE,
                         finger_velocity=self.max_grasp_closing_velocity,
+                        grasp_force=self.grasp_force,
                     ),
                     finger_stall_minimum_time=self.finger_stall_minimum_time,
                     tolerate_finger_stall=self.tolerate_finger_stall,

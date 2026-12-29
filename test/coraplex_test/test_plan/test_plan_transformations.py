@@ -1739,6 +1739,37 @@ def test_the_squeeze_is_handed_on_to_the_fingers(pr2_apartment_context):
     assert [action.squeeze for action in width_actions_of(plan)] == [squeeze]
 
 
+def test_the_closing_speed_and_grasp_force_of_a_grasp_are_handed_on_to_the_fingers(
+    pr2_apartment_context,
+):
+    """
+    A gripper's driver closes at the speed and presses with the force each grasp asks
+    for, so closing the fingers to the object's width keeps both.
+    """
+    world, view, extensions = pr2_apartment_context
+    milk = world.get_semantic_annotations_by_type(semantic_annotation_type=Milk)[0]
+
+    plan = rewritten(
+        GraspingAction(
+            grasp_candidate=grasp_of(milk),
+            arm=left_or_only_arm(view),
+            max_grasp_closing_velocity=0.02,
+            grasp_force=15.0,
+        ),
+        extensions,
+        executor_for=physically_simulated_executor,
+    )
+
+    [width_action] = width_actions_of(plan)
+    assert width_action.max_grasp_closing_velocity == 0.02
+    assert width_action.grasp_force == 15.0
+    [finger_goal] = [
+        node for node in width_action.descendants if isinstance(node, MoveGripper)
+    ]
+    assert finger_goal.max_joint_velocity == 0.02
+    assert finger_goal.grasp_force == 15.0
+
+
 def test_the_hsr_hand_is_sent_shut_in_a_physical_simulation(hsr_apartment_context):
     """
     In a physical simulation the HSR's hand is closed with the squeeze of its gripper.

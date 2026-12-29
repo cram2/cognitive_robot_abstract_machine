@@ -16,6 +16,7 @@ from giskardpy.motion_statechart.mixins import (
     HasTolerateFingerStallParameter,
     HasFingerStallMinimumTimeParameter,
     HasGoalStateParameter,
+    HasGraspForceParameter,
     HasMaxJointVelocityParameter,
     HasThresholdParameter,
     HasTwoFingerGripperParameter,
@@ -32,6 +33,7 @@ from semantic_digital_twin.datastructures.robots.gripper_configuration import (
     GripperConfiguration,
 )
 from semantic_digital_twin.robots.robot_part_mixins import HasTwoFingers
+from semantic_digital_twin.robots.robot_parts import GripsWithASetForce
 from semantic_digital_twin.world_description.connections import ActiveConnection1DOF
 
 # %% bringing a gripper into a configuration
@@ -73,6 +75,7 @@ class MoveFingers(
     HasMaxJointVelocityParameter,
     HasTolerateFingerStallParameter,
     HasFingerStallMinimumTimeParameter,
+    HasGraspForceParameter,
     ABC,
 ):
     """
@@ -106,6 +109,7 @@ class MoveFingers(
                 two_finger_gripper=end_effector,
                 width=end_effector.separation_at(joint_state=configuration.joint_state),
                 max_joint_velocity=configuration.finger_velocity,
+                grasp_force=configuration.grasp_force,
                 finger_stall_minimum_time=finger_stall_minimum_time,
                 tolerate_finger_stall=tolerate_finger_stall,
             )
@@ -134,13 +138,21 @@ class MoveFingers(
         Create the finger goal and the speed cap, after the nodes this goal was handed.
         """
         self.add_node(node=self._finger_goal())
-        if self.max_joint_velocity is not None:
+        finger_velocity = self.finger_velocity
+        if finger_velocity is not None:
             self.add_node(
                 node=JointVelocityLimit(
                     connections=self.finger_connections,
-                    max_joint_velocity=self.max_joint_velocity,
+                    max_joint_velocity=finger_velocity,
                 )
             )
+
+    @property
+    def finger_velocity(self) -> float | None:
+        """
+        The speed the fingers are capped at: :attr:`max_joint_velocity`, None for none.
+        """
+        return self.max_joint_velocity
 
     def _finger_goal(self) -> StatechartNode:
         """
@@ -193,6 +205,34 @@ class MoveGripper(
     @property
     def finger_connections(self) -> list[ActiveConnection1DOF]:
         return self.two_finger_gripper.finger_connections
+
+    @property
+    def finger_velocity(self) -> float | None:
+        """
+        :attr:`max_joint_velocity`, or for a gripper whose driver moves its fingers at a
+        set speed, that gripper's default.
+        """
+        gripper = self.two_finger_gripper
+        if self.max_joint_velocity is None and isinstance(gripper, GripsWithASetForce):
+            return gripper.default_finger_velocity
+        return self.max_joint_velocity
+
+    def on_start(self) -> None:
+        """
+        Let a gripper that grips with a set force press with :attr:`grasp_force`, or
+        with its default.
+        """
+        super().on_start()
+        gripper = self.two_finger_gripper
+        if not isinstance(gripper, GripsWithASetForce):
+            return
+        gripper.press_with(
+            grasp_force=(
+                gripper.default_grasp_force
+                if self.grasp_force is None
+                else self.grasp_force
+            )
+        )
 
     def create_finger_task(self) -> DistanceAlongAxis:
         """

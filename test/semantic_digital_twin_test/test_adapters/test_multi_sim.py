@@ -817,12 +817,11 @@ def test_builder_keeps_a_visual_only_geom_contactless_despite_its_bitmasks(tmp_p
     assert geom.conaffinity == 0
 
 
-def test_builder_writes_a_negative_multiplier_mimic_joints_own_range(tmp_path):
+def _world_with_a_mirrored_mimic_joint() -> World:
     """
-    A mimic connection with a negative multiplier is displayed in the opposite direction
-    of the raw DOF it shares, so its compiled joint range must be the mirrored one --
-    otherwise its own limit and the equality tying it to the raw DOF only agree at 0,
-    and the whole linkage is pinned there however hard its actuator pushes.
+    :return: A world of two knuckles turning about one degree of freedom, the second
+        mimicking the first in the opposite direction, as a gripper's second finger
+        does.
     """
     world = World()
     with world.modify_world():
@@ -863,6 +862,18 @@ def test_builder_writes_a_negative_multiplier_mimic_joints_own_range(tmp_path):
             )
         )
 
+    return world
+
+
+def test_builder_writes_a_negative_multiplier_mimic_joints_own_range(tmp_path):
+    """
+    A mimic connection with a negative multiplier is displayed in the opposite direction
+    of the raw DOF it shares, so its compiled joint range must be the mirrored one --
+    otherwise its own limit and the equality tying it to the raw DOF only agree at 0,
+    and the whole linkage is pinned there however hard its actuator pushes.
+    """
+    world = _world_with_a_mirrored_mimic_joint()
+
     builder = MujocoBuilder()
     builder.build_world(world=world, file_path=str(tmp_path / "scene.xml"))
 
@@ -870,6 +881,27 @@ def test_builder_writes_a_negative_multiplier_mimic_joints_own_range(tmp_path):
         joint for joint in builder.spec.joints if joint.name == "mirrored_knuckle_joint"
     ]
     assert list(mirrored_joint.range) == pytest.approx([-0.8, 0.0])
+
+
+def test_builder_ties_a_mimic_joint_to_its_degree_of_freedom_stiffly(tmp_path):
+    """
+    A mimic stands for a rigid linkage, such as a gripper's geared second finger, so its
+    equality is as stiff as MuJoCo Menagerie's Franka Hand ties its fingers, rather than
+    MuJoCo's soft default, under which the follower gives way to what it presses on.
+    """
+    builder = MujocoBuilder()
+    builder.build_world(
+        world=_world_with_a_mirrored_mimic_joint(),
+        file_path=str(tmp_path / "scene.xml"),
+    )
+
+    [equality] = [
+        equality
+        for equality in builder.spec.equalities
+        if equality.name1 == "mirrored_knuckle_joint"
+    ]
+    assert list(equality.solref) == pytest.approx([0.005, 1.0])
+    assert list(equality.solimp[:3]) == pytest.approx([0.95, 0.99, 0.001])
 
 
 def _exported_hinge_position(world: World, tmp_path, name: str) -> list[float]:

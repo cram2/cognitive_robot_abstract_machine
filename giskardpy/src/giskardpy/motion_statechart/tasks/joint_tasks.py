@@ -107,6 +107,12 @@ class JointVelocityLimit(Task, HasMaxJointVelocityParameter):
     Never None, as capping the joints is what this task is for.
     """
 
+    velocity_tolerance: float = 1e-3
+    """
+    How far past :attr:`max_joint_velocity` a joint may move and still count as within
+    it, since the solver keeps a joint at its cap only up to its own tolerance.
+    """
+
     weight: float = DefaultWeights.WEIGHT_ABOVE_COLLISION_AVOIDANCE
     """
     Optimization weight determining how strongly the velocity limit is enforced.
@@ -118,7 +124,8 @@ class JointVelocityLimit(Task, HasMaxJointVelocityParameter):
     def build_artifacts(self) -> MotionNodeArtifacts:
         """
         :return: Artifacts keeping the velocity of every connection within
-            :attr:`max_joint_velocity`, and observing whether all of them are.
+            :attr:`max_joint_velocity`, and observing whether all of them are, within
+            :attr:`velocity_tolerance`.
         """
         artifacts = MotionNodeArtifacts()
         velocities = []
@@ -134,6 +141,7 @@ class JointVelocityLimit(Task, HasMaxJointVelocityParameter):
             )
             velocities.append(connection.dof.variables.velocity)
         artifacts.observation = sm.logic_all(
-            sm.abs(sm.Vector(velocities)) <= self.max_joint_velocity
+            sm.abs(sm.Vector(velocities))
+            <= self.max_joint_velocity + self.velocity_tolerance
         )
         return artifacts

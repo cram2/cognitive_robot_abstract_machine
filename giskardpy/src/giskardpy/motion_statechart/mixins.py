@@ -445,6 +445,19 @@ class HasTolerateFingerStallParameter(ParameterMixin):
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
+class HasGraspForceParameter(ParameterMixin):
+    """
+    A node closing fingers that may set how hard they press on what they grasp.
+    """
+
+    grasp_force: float | None = None
+    """
+    The force each finger presses with once it touches what it grasps, in newtons, for a
+    gripper that grips with a set force; None keeps the gripper's default.
+    """
+
+
+@dataclass(eq=False, repr=False, kw_only=True)
 class HasFingerStallMinimumTimeParameter(ParameterMixin):
     """
     A node telling fingers that stopped short of their goal from fingers still moving.

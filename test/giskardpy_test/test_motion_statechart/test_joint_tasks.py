@@ -342,6 +342,42 @@ def test_joint_velocity_limit_caps_a_fast_goal(pr2_world_state_reset):
     assert np.isclose(head_pan_joint.position, 0.5, atol=1e-2)
 
 
+def test_a_joint_velocity_limit_holds_while_it_keeps_a_joint_at_its_cap(
+    pr2_world_state_reset,
+):
+    """
+    The solver keeps a capped joint at its cap only up to its own tolerance, and a joint
+    pushed at its cap for as long as something blocks it is still within it.
+    """
+    head_pan_joint = pr2_world_state_reset.get_connection_by_name(
+        name=PR2Joint.HEAD_PAN
+    )
+    executor = StatechartExecutor(
+        context=StatechartContext(world=pr2_world_state_reset),
+        extensions=[MotionControl()],
+    )
+    statechart = Statechart(context=executor.context)
+    statechart.add_nodes(
+        nodes=[
+            JointPositionList(
+                goal_state=JointState.from_mapping(mapping={head_pan_joint: 0.5})
+            ),
+            limit := JointVelocityLimit(
+                connections=[head_pan_joint], max_joint_velocity=0.05
+            ),
+        ]
+    )
+    executor.compile(statechart=statechart)
+
+    executor.tick()
+    observations = []
+    for _ in range(50):
+        executor.tick()
+        observations.append(statechart.observation_state[limit])
+
+    assert observations == [ObservationStateValue.TRUE] * 50
+
+
 def test_joint_sequence(pr2_world_state_reset):
     executor = StatechartExecutor(
         context=StatechartContext(world=pr2_world_state_reset),

@@ -855,6 +855,33 @@ class MujocoSimulator(BaseSimulator):
         )
 
     @BaseSimulator.simulator_callback
+    def set_actuator_force_limit(
+        self, *, actuator_name: str, limit: float
+    ) -> SimulatorCallbackResult:
+        """
+        Bound the force or torque an actuator exerts by its name, in either direction.
+
+        :param actuator_name: The name of the actuator
+        :param limit: The largest force or torque, in newtons or newton metres
+        :return: A SimulatorCallbackResult indicating the success or failure of the
+            operation
+        """
+        actuator_id = mujoco.mj_name2id(
+            m=self._mj_model, type=mujoco.mjtObj.mjOBJ_ACTUATOR, name=actuator_name
+        )
+        if actuator_id == -1:
+            return SimulatorCallbackResult(
+                type=SimulatorCallbackResult.ResultType.FAILURE_WITHOUT_EXECUTION,
+                info=f"Actuator {actuator_name} not found",
+            )
+        self._mj_model.actuator_forcelimited[actuator_id] = 1
+        self._mj_model.actuator_forcerange[actuator_id] = [-limit, limit]
+        return SimulatorCallbackResult(
+            type=SimulatorCallbackResult.ResultType.SUCCESS_AFTER_EXECUTION_ON_DATA,
+            info=f"Set force limit of actuator {actuator_name} to {limit}",
+        )
+
+    @BaseSimulator.simulator_callback
     def attach(
         self,
         *,
