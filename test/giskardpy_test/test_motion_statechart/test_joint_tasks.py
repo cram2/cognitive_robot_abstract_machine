@@ -318,7 +318,8 @@ def test_joint_velocity_limit_caps_a_fast_goal(pr2_world_state_reset):
                 goal_state=JointState.from_mapping(mapping={head_pan_joint: 0.5}),
             ),
             JointVelocityLimit(
-                connections=[head_pan_joint], max_joint_velocity=max_velocity
+                degrees_of_freedom=[head_pan_joint.raw_dof],
+                max_joint_velocity=max_velocity,
             ),
         ]
     )
@@ -416,7 +417,9 @@ def test_joint_velocity_limit_measures_its_violation_in_the_velocity_limit_of_th
     head_pan_joint = pr2_world_state_reset.get_connection_by_name(
         name=PR2Joint.HEAD_PAN
     )
-    limit = JointVelocityLimit(connections=[head_pan_joint], max_joint_velocity=0.05)
+    limit = JointVelocityLimit(
+        degrees_of_freedom=[head_pan_joint.raw_dof], max_joint_velocity=0.05
+    )
     executor = StatechartExecutor(
         context=StatechartContext(world=pr2_world_state_reset),
         extensions=[MotionControl()],
@@ -452,7 +455,9 @@ def test_a_joint_velocity_limit_of_zero_holds_the_joint_still(
             joint_goal := JointPositionList(
                 goal_state=JointState.from_mapping(mapping={head_pan_joint: 0.5})
             ),
-            JointVelocityLimit(connections=[head_pan_joint], max_joint_velocity=0.0),
+            JointVelocityLimit(
+                degrees_of_freedom=[head_pan_joint.raw_dof], max_joint_velocity=0.0
+            ),
         ]
     )
     executor.compile(statechart=statechart)

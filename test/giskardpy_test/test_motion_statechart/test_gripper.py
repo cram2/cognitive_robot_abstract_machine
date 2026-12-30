@@ -217,7 +217,9 @@ def test_gripper_speed_cap_limits_the_finger_joints(pr2_world_copy) -> None:
 
     limit = next(node for node in nodes if isinstance(node, JointVelocityLimit))
     assert limit.max_joint_velocity == goal.max_joint_velocity
-    assert limit.connections == gripper.finger_connections
+    assert limit.degrees_of_freedom == [
+        connection.raw_dof for connection in gripper.finger_connections
+    ]
 
 
 def test_gripper_speed_cap_holds_whichever_way_the_goal_ends(pr2_world_copy) -> None:

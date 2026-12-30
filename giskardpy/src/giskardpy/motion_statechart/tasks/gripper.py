@@ -137,7 +137,9 @@ class MoveFingers(
         if self.max_joint_velocity is not None:
             self.add_node(
                 node=JointVelocityLimit(
-                    connections=self.finger_connections,
+                    degrees_of_freedom=[
+                        connection.raw_dof for connection in self.finger_connections
+                    ],
                     max_joint_velocity=self.max_joint_velocity,
                 )
             )
