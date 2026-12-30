@@ -21,6 +21,9 @@ from krrood.probabilistic_models.distributions.multivariate_gaussian import (
 )
 from krrood.probabilistic_models.exceptions import ShapeMismatchError
 from krrood.probabilistic_models.probabilistic_model import PartialPointType
+from krrood.probabilistic_models.probabilistic_circuit.disjoint_simple_events import (
+    DisjointSimpleEvents,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     NodeIndices,
     NodeMask,
@@ -63,6 +66,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache im
     memoized,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
+    LayerTruncatedToEvents,
     LayerWithLogProbabilities,
     StructuralQuery,
 )
@@ -373,25 +377,37 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
     def log_truncated_of_simple_events(
         self,
         *,
-        events: list[SimpleEvent],
+        events: DisjointSimpleEvents,
         query: StructuralQuery,
         cache: QueryCache | None = None,
-    ) -> LayerWithLogProbabilities:
-        truncated = [
-            self.log_truncated_of_hyperrectangles(
-                hyperrectangles=self.hyperrectangles_of(
-                    event=event, variables=query.variables
-                )
+    ) -> LayerTruncatedToEvents:
+        variables = self.scope_variables(variables=query.variables)
+        if events.split_by(variables=variables):
+            truncated = SumLayer.concatenation_of_pieces(
+                pieces=[
+                    self.log_truncated_of_hyperrectangles(
+                        hyperrectangles=self.hyperrectangles_of(
+                            event=event, variables=query.variables
+                        )
+                    )
+                    for event in events.simple_events
+                ]
             )
-            for event in events
-        ]
-        layers = [piece.layer for piece in truncated]
+        else:
+            truncated = self.log_truncated_of_hyperrectangles(
+                hyperrectangles=[
+                    hyperrectangle
+                    for event in events.distinct_over(variables=variables)
+                    for hyperrectangle in self.hyperrectangles_of(
+                        event=event, variables=query.variables
+                    )
+                ]
+            )
         return query.log_probabilities.record(
-            result=LayerWithLogProbabilities(
-                layer=type(layers[0]).concatenate(layers=layers),
-                log_probabilities=np.concatenate(
-                    [piece.log_probabilities for piece in truncated]
-                ),
+            result=LayerTruncatedToEvents(
+                layer=truncated.layer,
+                log_probabilities=truncated.log_probabilities,
+                copies=self.copies_for(events=events, query=query, cache=cache),
             )
         )
 
