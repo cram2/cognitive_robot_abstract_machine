@@ -5,58 +5,31 @@ properties.
 
 from __future__ import annotations
 
-import logging
-import inspect
 import hashlib
+import inspect
+import logging
 import os
 import tempfile
-from pathlib import Path
-from typing_extensions import Generic, Any, ClassVar, Iterator, TypeVar
-
 import time
-from datetime import timedelta
-from functools import lru_cache
-import trimesh
-import PIL.ImageFile
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from datetime import timedelta
 from enum import IntEnum, IntFlag, StrEnum
+from functools import lru_cache
+from pathlib import Path
 from types import NoneType
 from uuid import UUID
 
-import numpy
 import mujoco
-from numpy.typing import NDArray
-from physics_simulators.mujoco_simulator import MujocoSimulator
-from physics_simulators.base_simulator import (
-    BaseSimulator,
-    SimulatorState,
-    SimulatorCallbackResult,
-    SimulatorConstraints,
-)
+import numpy
+import PIL.ImageFile
+import trimesh
 from krrood.adapters.json_field import JSONField
 from krrood.adapters.json_serializer import ExternalClassJSONSerializer
 from krrood.exceptions import UnboundGenericParameter
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 from krrood.utils import get_full_class_name, recursive_subclasses
-from scipy.spatial.transform import Rotation
-from trimesh.visual import TextureVisuals
-
-from semantic_digital_twin.callbacks.callback import (
-    ModelChangeCallback,
-    StateChangeCallback,
-)
-from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
-from semantic_digital_twin.datastructures.unique_entity_names import UniqueEntityNames
-from semantic_digital_twin.exceptions import (
-    QuaternionConversionError,
-    MujocoEntityNotFoundError,
-    SimulationAlreadyRunningError,
-    SimulationNotStartedError,
-    SnapshotDoesNotFitSimulationError,
-)
-from semantic_digital_twin.adapters.exceptions import ScrewJointUnsupportedByMujocoError
 from krrood_spatial_math.spatial_types import (
     HomogeneousTransformationMatrix3Dimensional,
     Point3Dimensional,
@@ -64,54 +37,83 @@ from krrood_spatial_math.spatial_types import (
     RotationMatrix,
     Vector3Dimensional,
 )
+from numpy.typing import NDArray
+from physics_simulators.base_simulator import (
+    BaseSimulator,
+    SimulatorCallbackResult,
+    SimulatorConstraints,
+    SimulatorState,
+)
+from physics_simulators.mujoco_simulator import MujocoSimulator
+from scipy.spatial.transform import Rotation
+from trimesh.visual import TextureVisuals
+from typing_extensions import Any, ClassVar, Generic, Iterator, TypeVar
+
+from semantic_digital_twin.adapters.exceptions import (
+    DegreeOfFreedomWithoutPositionServoError,
+    ScrewJointUnsupportedByMujocoError,
+)
+from semantic_digital_twin.callbacks.callback import (
+    ModelChangeCallback,
+    StateChangeCallback,
+)
+from semantic_digital_twin.datastructures.prefixed_name import PrefixedName
+from semantic_digital_twin.datastructures.unique_entity_names import UniqueEntityNames
+from semantic_digital_twin.exceptions import (
+    MujocoEntityNotFoundError,
+    QuaternionConversionError,
+    SimulationAlreadyRunningError,
+    SimulationNotStartedError,
+    SnapshotDoesNotFitSimulationError,
+)
+from semantic_digital_twin.mixin import (
+    SimulatorAdditionalProperty,
+    SimulatorAttributeName,
+    UniqueSimulatorProperty,
+)
 from semantic_digital_twin.semantic_annotations.mixins import HasRootBody
 from semantic_digital_twin.semantic_annotations.semantic_annotations import Floor
 from semantic_digital_twin.world import World
 from semantic_digital_twin.world_description.connections import (
-    ScrewAxisConnection,
     ActiveConnection1DOF,
-    FixedConnection,
     Connection6DoF,
-    OmniDrive,
     DifferentialDrive,
+    FixedConnection,
+    OmniDrive,
+    ScrewAxisConnection,
     WheeledDrive,
-)
-from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
-from semantic_digital_twin.world_description.derivatives import Derivatives
-from semantic_digital_twin.world_description.geometry import (
-    Box,
-    Cylinder,
-    Sphere,
-    Shape,
-    Mesh,
-    MeshFileFormat,
 )
 from krrood_image.color import Color
 from semantic_digital_twin.world_description.contact import (
     ContactFriction,
     ContactParameters,
 )
+from semantic_digital_twin.world_description.degree_of_freedom import DegreeOfFreedom
+from semantic_digital_twin.world_description.derivatives import Derivatives
+from semantic_digital_twin.world_description.geometry import (
+    Box,
+    Cylinder,
+    Mesh,
+    MeshFileFormat,
+    Shape,
+    Sphere,
+)
 from semantic_digital_twin.world_description.world_entity import (
-    Region,
+    Actuator,
     Body,
+    Connection,
     GravityCompensation,
     KinematicStructureEntity,
-    Connection,
+    PositionServo,
+    Region,
+    VelocityServo,
     WorldEntity,
     WorldEntityWithID,
-    Actuator,
-    PositionServo,
-    VelocityServo,
-)
-from semantic_digital_twin.mixin import (
-    SimulatorAttributeName,
-    SimulatorAdditionalProperty,
-    UniqueSimulatorProperty,
 )
 from semantic_digital_twin.world_description.world_modification import (
-    AddKinematicStructureEntityModification,
     AddActuatorModification,
     AddConnectionModification,
+    AddKinematicStructureEntityModification,
     MoveBranchModification,
 )
 from krrood.patterns.called_positionally import called_positionally
@@ -2116,6 +2118,10 @@ class MujocoSingleJoint(MujocoConnectionJoints[ConnectionType]):
         return self.element_names.element_name(entity=mimicked_connection)
 
     def home_joint_positions(self) -> list[float]:
+        # A mimic joint stands at its own position, not at the one of the degree of
+        # freedom it shares.
+        if isinstance(self.connection, ActiveConnection1DOF):
+            return [self.connection.position]
         return [
             self.world.state[degree_of_freedom.id].position
             for degree_of_freedom in self.connection.active_dofs
@@ -4447,6 +4453,12 @@ class MujocoSynchronizer(MultiSimSynchronizer):
     opposite extreme: sync on every call, with no throttling at all.
     """
 
+    connections_moved_elsewhere: set[Connection] = field(default_factory=set)
+    """
+    Connections whose child another simulation moves: the world's state still puts
+    them into MuJoCo, which shows them, but the world never takes them back from it.
+    """
+
     _last_sync_time: float = field(init=False, default=0.0, repr=False)
 
     _sent_controls: dict[str, float] = field(
@@ -4560,6 +4572,8 @@ class MujocoSynchronizer(MultiSimSynchronizer):
             mimic_qpos_addresses = self._mimic_qpos_addresses()
             for joint_backed in self._joint_backed_connections():
                 connection = joint_backed.connection
+                if connection in self.connections_moved_elsewhere:
+                    continue
                 match connection:
                     case Connection6DoF():
                         self._read_6dof_from_qpos(
@@ -4811,6 +4825,33 @@ class MujocoSynchronizer(MultiSimSynchronizer):
         self._sent_controls.clear()
         self._position_set_points.clear()
         self._command_actuators()
+
+    def command_position_servos(
+        self, *, set_points: dict[DegreeOfFreedom, float]
+    ) -> None:
+        """
+        Hand position servos these set points as they are, leaving the world's state
+        alone, so the world keeps showing where the physics has the joints.
+
+        :param set_points: The set point of each degree of freedom to command.
+        :raises DegreeOfFreedomWithoutPositionServoError: If no position servo drives
+            one of the degrees of freedom.
+        """
+        servoed = {
+            degree_of_freedom.id
+            for actuator in self._world.actuators
+            if isinstance(actuator, PositionServo)
+            for degree_of_freedom in actuator.dofs
+        }
+        for degree_of_freedom in set_points:
+            if degree_of_freedom.id not in servoed:
+                raise DegreeOfFreedomWithoutPositionServoError(
+                    degree_of_freedom_name=degree_of_freedom.name
+                )
+        with self.simulator._model_lock:
+            for degree_of_freedom, set_point in set_points.items():
+                self._position_set_points[degree_of_freedom.id] = set_point
+            self._command_actuators()
 
     @property
     def servo_commands(self) -> MujocoServoCommands:

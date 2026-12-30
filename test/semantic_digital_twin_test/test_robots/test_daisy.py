@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from semantic_digital_twin.datastructures.definitions import GripperState
 from semantic_digital_twin.robots.daisy import DAiSy
 from semantic_digital_twin.robots.griplink_gripper import (
@@ -93,3 +92,25 @@ def test_daisy_is_importable_without_griplink_interfaces():
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.strip() == DAiSy.__name__
+
+
+# %% physical simulation
+
+
+def test_daisy_declares_a_servo_for_every_arm_and_gripper_joint(daisy_world):
+    """
+    A physical simulation drives every joint of both arms and the driving finger joint
+    of both grippers with a position servo.
+    """
+    daisy = daisy_world.get_semantic_annotations_by_type(
+        semantic_annotation_type=DAiSy
+    )[0]
+    servoed = {
+        degree_of_freedom
+        for actuator in daisy_world.actuators
+        for degree_of_freedom in actuator.dofs
+    }
+
+    for part in (*daisy.all_arms, *daisy.all_end_effectors):
+        for connection in part.active_connections:
+            assert connection.raw_dof in servoed

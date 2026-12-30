@@ -23,9 +23,10 @@ dependencies = [
     "krrood-symbolic-math>=26.12.1",
     "krrood_compute_resources[jax,torch]>=26.11.0",
     "krrood-probabilistic-models[jax,jpt,torch]>=26.12.1",
-    "psutil~=5.9.0",
+    "psutil>=5.9,<8",
     "pymysql",
     "krrood-random-events>=26.12.1",
+    "physics_simulators>=26.11.0",
     "semantic_digital_twin>=26.11.0",
     "krrood_spatial_math[casadi]>=26.11.0",
     "krrood_image>=26.11.0",
@@ -48,6 +49,7 @@ workspace = [
     "krrood_compute_resources",
     "krrood_spatial_math",
     "krrood-random-events",
+    "physics_simulators",
     "semantic_digital_twin",
 ]
 

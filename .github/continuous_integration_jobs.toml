@@ -80,3 +80,7 @@ QT_QPA_PLATFORM = "offscreen"
 # GLFW backend and fail to create a context; it locks the backend when imported.
 MUJOCO_GL = "egl"
 PYTEST_XDIST_AUTO_NUM_WORKERS = "4"
+
+[test_environments.experiments]
+# The cable demo records MuJoCo videos, which need EGL as in semantic_digital_twin.
+MUJOCO_GL = "egl"

@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-
 """
 A simulator that runs a MuJoCo model and serves its bodies, joints, actuators and cameras.
 """
 
 import os
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, field, InitVar
+from dataclasses import InitVar, dataclass, field
 from enum import StrEnum
-from threading import RLock
-from typing_extensions import Any
+from threading import RLock, Thread
+from threading import enumerate as running_threads
 
 import mujoco
 import mujoco.viewer
 import numpy
+from typing_extensions import Any
 
 from physics_simulators.base_simulator import (
     BaseSimulator,
-    SimulatorRenderer,
     SimulatorCallbackResult,
+    SimulatorRenderer,
     SimulatorState,
 )
 
@@ -110,6 +110,13 @@ class MujocoSimulator(BaseSimulator):
     this lock provides the actual mutual exclusion.
     """
 
+    _viewer_threads: list[Thread] = field(
+        init=False, repr=False, compare=False, default_factory=list
+    )
+    """
+    The threads the viewer was launched in, which :meth:`stop` waits for.
+    """
+
     def __post_init__(self, file_path: str = ""):
         super().__post_init__()
         self._file_path = file_path
@@ -156,11 +163,33 @@ class MujocoSimulator(BaseSimulator):
 
         mujoco.mj_resetDataKeyframe(self._mj_model, self._mj_data, 0)
 
-    def start_callback(self):
-        if not self.headless:
-            self._renderer = mujoco.viewer.launch_passive(self._mj_model, self._mj_data)
-        else:
+    def start_callback(self) -> None:
+        """
+        Unlike :meth:`BaseSimulator.start_callback`, open MuJoCo's passive viewer unless
+        the simulator is headless.
+        """
+        if self.headless:
             self._renderer = SimulatorRenderer()
+            return
+        threads_before_launch = set(running_threads())
+        self._renderer = mujoco.viewer.launch_passive(self._mj_model, self._mj_data)
+        # shortcut: MuJoCo does not expose the viewer's thread, so every thread started
+        # during the launch is taken for it; use MuJoCo's own once it exposes it.
+        self._viewer_threads = [
+            thread
+            for thread in running_threads()
+            if thread not in threads_before_launch
+        ]
+
+    def stop(self) -> None:
+        """
+        Stop the simulator as :meth:`BaseSimulator.stop` does, and wait until the
+        viewer's window has closed.
+        """
+        super().stop()
+        for thread in self._viewer_threads:
+            thread.join()
+        self._viewer_threads = []
 
     def step_callback(self):
         def _do_step():

@@ -79,6 +79,15 @@ jobs:
 
       # The steps from here on run even when the rule check failed, so a pull request
       # breaking a rule still learns what its tests say; only a cancelled run stops them.
+      - name: Install SuperDex for the cable simulation
+        if: ${{ !cancelled() && (contains(fromJSON(inputs.libraries), 'semantic_digital_twin') || contains(fromJSON(inputs.libraries), 'experiments')) }}
+        env:
+          UV_CACHE_DIR: /opt/ros/.uv_cache
+        run: |
+          cd cognitive_robot_abstract_machine
+          source /opt/ros/cram-env/bin/activate
+          uv pip install -r semantic_digital_twin/pyproject.toml --extra superdex --no-sources
+
       - name: Install usd-core
         if: ${{ !cancelled() && contains(fromJSON(inputs.libraries), 'semantic_digital_twin') }}
         env:
