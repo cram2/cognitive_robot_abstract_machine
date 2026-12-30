@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 from rclpy.node import Node
 from rclpy.publisher import Publisher
+from rclpy.time import Time
 from sensor_msgs.msg import Image
 from typing_extensions import Any
 
@@ -95,9 +96,13 @@ class SharedROSVisualizer(Visualizer, Visualizer.Observer, Node):
                 (0, 255, 0),
                 2,
             )
-            self.ros_image_publisher.publish(
-                self.ros_image_cv_bridge.cv2_to_imgmsg(cv_image=img_with_annotator_text)
+            image = self.ros_image_cv_bridge.cv2_to_imgmsg(
+                cv_image=img_with_annotator_text
             )
+            image.header.stamp = Time(
+                nanoseconds=self.pipeline.get_cas().timestamp
+            ).to_msg()
+            self.ros_image_publisher.publish(image)
 
     def notify(
         self,
@@ -185,11 +190,13 @@ class AllAnnotatorROSVisualizer(Visualizer, Node):
 
             self.update_ros_image_publishers()
 
+            stamp = Time(nanoseconds=self.pipeline.get_cas().timestamp).to_msg()
             for annotator_name, annotator_output in annotator_outputs.outputs.items():
-                img = annotator_output.image
-                self.ros_image_publishers[annotator_name].publish(
-                    self.ros_image_cv_bridge.cv2_to_imgmsg(cv_image=img)
+                image = self.ros_image_cv_bridge.cv2_to_imgmsg(
+                    cv_image=annotator_output.image
                 )
+                image.header.stamp = stamp
+                self.ros_image_publishers[annotator_name].publish(image)
 
     def notify(
         self,
