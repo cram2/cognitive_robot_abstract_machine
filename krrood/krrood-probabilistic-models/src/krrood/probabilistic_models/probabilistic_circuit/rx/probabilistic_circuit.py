@@ -1658,8 +1658,8 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
 
         # clean the circuit up
         self.remove_unreachable_nodes(root=root)
-        self.simplify()
         self.normalize()
+        self.simplify()
 
         return LogTruncation(
             distribution=self, log_probability=root.result_of_current_query
