@@ -569,8 +569,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         :param events_of_domains: The events every domain truncates a model to, over
             some of the variables.
-        :return: Events that truncate the model as all of them do: the domains of one point merged into one, every other domain alone, so their
-            points are never multiplied.
+        :return: Events that truncate a model as all of them do: the domains of one
+            point merged into one, every other domain alone, so their points are never
+            multiplied.
         """
         single_points = []
         domains_of_more_points = []
