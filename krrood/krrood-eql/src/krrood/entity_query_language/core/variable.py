@@ -32,11 +32,12 @@ from krrood.entity_query_language.core.base_expressions import (
     Selectable,
 )
 from krrood.entity_query_language.core.mapped_variable import (
+    CallsWithOperandValues,
     CanBehaveLikeAVariable,
     HasSymbolicOperations,
 )
 from krrood.entity_query_language.evaluation_context import EvaluationContext
-from krrood.entity_query_language.ground_term import CallTerm, GroundTermExpression
+from krrood.entity_query_language.ground_term import CallTerm
 from krrood.entity_query_language.cache_data import (
     InstanceFilteredDomain,
     ReEnterableLazyIterable,
@@ -48,6 +49,7 @@ from krrood.entity_query_language.exceptions import (
     ResultTypeIsNotAType,
 )
 from krrood.entity_query_language.operators.set_operations import (
+    ComputedFromCartesianProduct,
     MultiArityExpressionThatPerformsACartesianProduct,
 )
 from krrood.patterns.factory_and_kwargs import HasFactoryAndKwargs
@@ -201,6 +203,8 @@ class ExpressionDomain(VariableDomain[T]):
         self, *, sources: OperationResult
     ) -> Iterator[DomainValue[T]]:
         for result in self.expression._evaluate_(sources=sources):
+            if not result.is_decided:
+                continue
             elements = self._elements_in_value_(value=result.value)
             if isclass(self.element_type):
                 elements = InstanceFilteredDomain(
@@ -424,10 +428,11 @@ class Literal(Variable[T]):
 @monitored
 @dataclass(kw_only=True, eq=False, repr=False)
 class InstantiatedVariable(
+    CallsWithOperandValues[T],
+    ComputedFromCartesianProduct,
     MultiArityExpressionThatPerformsACartesianProduct,
     CanHaveDomainSource[T],
     HasFactoryAndKwargs[T],
-    GroundTermExpression[CallTerm, T],
 ):
     """
     A variable which does not have an explicit domain, but builds its values by calling
@@ -504,49 +509,21 @@ class InstantiatedVariable(
     def _ground_term_operands_(self) -> tuple[SymbolicExpression, ...]:
         return tuple(self._child_variables_.values())
 
-    def _ground_term_(self, *, operand_values: tuple[Any, ...]) -> CallTerm:
+    def _call_term_(self, *, bindings: Bindings) -> CallTerm:
+        """
+        Extends :meth:`CallsWithOperandValues._call_term_`: an argument without a
+        binding is left out, so its default applies.
+        """
         return CallTerm.from_call(
             callee=self._factory_,
             arguments=CallArguments(
-                keyword=dict(zip(self._child_variables_, operand_values))
+                keyword={
+                    name: bindings[child._id_]
+                    for name, child in self._child_variables_.items()
+                    if child._id_ in bindings
+                }
             ),
         )
-
-    def _evaluate__(
-        self,
-        *,
-        sources: OperationResult,
-    ) -> Iterable[OperationResult]:
-        yield from self._instantiate_using_child_variables_and_yield_results_(
-            sources=sources
-        )
-
-    def _instantiate_using_child_variables_and_yield_results_(
-        self, *, sources: OperationResult
-    ) -> Iterator[OperationResult]:
-        """
-        Create new instances of the variable type and using as keyword arguments the
-        child variables values.
-        """
-        for child_result in self._evaluate_product_(sources=sources):
-            # An argument without a binding is left out, so its default applies.
-            arguments = {
-                name: child_result.bindings[child._id_]
-                for name, child in self._child_variables_.items()
-                if child._id_ in child_result.bindings
-            }
-            instance = EvaluationContext.current_value_of_term(
-                term=CallTerm.from_call(
-                    callee=self._factory_, arguments=CallArguments(keyword=arguments)
-                )
-            ).value
-
-            bindings = {self._id_: instance} | child_result.bindings
-            result = self._build_operation_result_(
-                bindings=bindings, child_result=child_result
-            )
-            result.previous_operation_result = child_result
-            yield result
 
     def _replace_child_field_(
         self, *, old_child: SymbolicExpression, new_child: SymbolicExpression

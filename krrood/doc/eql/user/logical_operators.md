@@ -69,6 +69,22 @@ Negation can be particularly useful for "anti-joins" or excluding specific subse
 query = entity(r).where(implies(HasType(variable=r, types_=Drone), r.altitude > 10))
 ```
 
+## Undecided conditions
+
+A condition can be about a value that an object does not have, such as `menu.courses[1]` for a menu of one course. It is
+then neither true nor false for that object: it is *undecided*. An object is selected only where the whole condition is
+true, so neither the condition nor its negation selects it.
+
+The logical operators combine undecided conditions in the same way whatever the order of their operands:
+
+| `a`       | `b`       | `and_(a, b)` | `or_(a, b)` |
+|-----------|-----------|--------------|-------------|
+| undecided | true      | undecided    | true        |
+| undecided | false     | false        | undecided   |
+| undecided | undecided | undecided    | undecided   |
+
+`not_(a)` is undecided where `a` is undecided, and `implies(a, b)` is undecided where `or_(not_(a), b)` is undecided.
+
 ## Quantifiers (FOR ALL and EXISTS)
 
 `for_all(x, condition)` holds when the condition holds for **every** value of `x`, and `exists(x, condition)` holds when

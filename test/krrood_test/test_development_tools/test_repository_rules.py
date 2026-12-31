@@ -16,6 +16,8 @@ from basstler.code_rules.rule import Section
 from basstler.code_rules.rule_module import RuleModule
 from basstler.code_rules.ruleset import CodeRuleset, ProjectCodeRules
 from basstler.locations import WorkspaceLocation
+from basstler.playbook.command_group import CommandGroup
+from basstler.playbook.component import PlaybookComponent
 from basstler.playbook.playbook import DefaultPlaybook
 from krrood.development_tools.agents import shipped_rules
 from krrood.development_tools.agents.repository_files import (
@@ -204,20 +206,36 @@ def test_the_rules_of_a_repository_follow_the_shipped_ones(
     ]
 
 
+def component_identity(
+    *, component: PlaybookComponent
+) -> PlaybookComponent | tuple[str, ...]:
+    """
+    :param component: A component of a playbook.
+    :return: What tells the component apart in any playbook: the name of a command group,
+        whose application may be built anew for each playbook, else the component itself.
+    """
+    if isinstance(component, CommandGroup):
+        return component.app.name
+    return component
+
+
 def test_the_playbook_replaces_only_the_rules_basstler_itself_follows(
     repository_root: Path,
 ) -> None:
     rules = RepositoryRules(repository_root=repository_root)
     basstler_ruleset = CodeRuleset(rule_module=RuleModule(module=basstler_rules))
 
-    assert rules.playbook.components == (
+    assert [
+        component_identity(component=component)
+        for component in rules.playbook.components
+    ] == [
         *(
-            component
+            component_identity(component=component)
             for component in DefaultPlaybook().components
             if component != basstler_ruleset
         ),
         *rules.rulesets,
-    )
+    ]
 
 
 def test_basstler_checks_a_repository_against_the_rules_of_its_playbook(
