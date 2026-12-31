@@ -484,6 +484,10 @@ class LeafUnit(Unit):
         truncated_subcircuits: dict[Unit, UnitTruncatedToEvents],
         singleton_allowed: bool = False,
     ) -> UnitTruncatedToEvents:
+        if not self.is_constrained_by(event=events.simple_events[0]):
+            return UnitTruncatedToEvents(
+                truncations=[TruncatedUnit(unit=self, log_probability=0.0)]
+            )
         events_of_truncations = (
             [[event] for event in events.simple_events]
             if events.split_by(variables=self.variables)
@@ -497,6 +501,13 @@ class LeafUnit(Unit):
                 for events_of_truncation in events_of_truncations
             ]
         )
+
+    def is_constrained_by(self, *, event: SimpleEvent) -> bool:
+        """
+        :param event: An event over all or none of the variables of this leaf.
+        :return: Whether it is over them.
+        """
+        return self.distribution.variables[0] in event
 
     def truncated_to_any_of(
         self, *, events: list[SimpleEvent], singleton_allowed: bool
@@ -657,12 +668,27 @@ class LeafUnit(Unit):
 
         :param point: The value of every variable to condition on.
         """
-        if any(variable for variable in self.variables if variable in point):
+        if any(variable in point for variable in self.distribution.variables):
             self.adopt_conditioning(
                 conditioning=self.distribution.log_conditional(point=point)
             )
         else:
             self.result_of_current_query = 0.0
+
+    def marginal_log_likelihood(self, *, point: PartialPointType) -> float:
+        """
+        :param point: A value for some variables.
+        :return: The log-likelihood of the values of those the distribution is over;
+            zero if it is over none of them.
+        """
+        leaf_point = {
+            variable: point[variable]
+            for variable in self.distribution.variables
+            if variable in point
+        }
+        if not leaf_point:
+            return 0.0
+        return self.distribution.log_conditional(point=leaf_point).log_likelihood
 
     def copy_without_graph(self, *, memo: dict[int, Any] | None = None) -> Self:
         """
@@ -905,10 +931,20 @@ class SumUnit(InnerUnit):
         )
 
     def support(self):
-        support = self.subcircuits[0].result_of_current_query
-        for subcircuit in self.subcircuits[1:]:
-            support |= copy.deepcopy(subcircuit.result_of_current_query)
-        self.result_of_current_query = support
+        supports = [
+            subcircuit.result_of_current_query for subcircuit in self.subcircuits
+        ]
+        self.result_of_current_query = (
+            supports[0]
+            if len(supports) == 1
+            else Event.from_simple_sets(
+                *(
+                    simple_event
+                    for support in supports
+                    for simple_event in support.simple_sets
+                )
+            ).make_disjoint()
+        )
 
     @property
     def log_weights(self) -> npt.NDArray:
@@ -1221,9 +1257,17 @@ class ProductUnit(InnerUnit):
 
     @property
     def variables(self) -> SortedSet:
-        return SortedSet().union(
-            *(subcircuit.variables for subcircuit in self.subcircuits)
-        )
+        variables: set[Variable] = set()
+        units: list[Unit] = [self]
+        while units:
+            unit = units.pop()
+            if isinstance(unit, ProductUnit):
+                units.extend(unit.subcircuits)
+            elif isinstance(unit, SumUnit):
+                units.append(unit.subcircuits[0])
+            else:
+                variables.update(unit.distribution.variables)
+        return SortedSet(variables)
 
     def is_product_over(self, *, variables: SortedSet[Variable]) -> bool:
         """
@@ -1835,7 +1879,8 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         """
         Construct the truncated circuit from a simple event.
 
-        :param simple_event: The simple event to condition on.
+        :param simple_event: The simple event to condition on, over every variable of
+            the leaves it constrains.
         :param singleton_allowed: Whether to allow singletons in the simple sets of the
             event.
         :return: The truncated circuit and the log-probability of the event
@@ -1844,6 +1889,9 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             for unit in layer:
                 if unit.is_leaf:
                     unit: LeafUnit
+                    if not unit.is_constrained_by(event=simple_event):
+                        unit.result_of_current_query = 0.0
+                        continue
                     unit.log_truncated_of_simple_event_in_place(
                         event=simple_event, singleton_allowed=singleton_allowed
                     )
@@ -1892,9 +1940,13 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             self._invalidate_topology_cache()
             return LogTruncation.impossible()
 
-        event = event.fill_missing_variables_pure(variables=self.variables)
-        if len(event.variables) > len(self.variables):
-            event = event.marginal(variables=self.variables)
+        variables = self.variables_of_leaves_over_any_of(variables=event.variables)
+        if not variables:
+            return LogTruncation(distribution=self, log_probability=0.0)
+        if not variables.issubset(event.variables):
+            event = event.fill_missing_variables_pure(variables=variables)
+        if len(event.variables) > len(variables):
+            event = event.marginal(variables=variables)
 
         if len(event.simple_sets) == 1:
             return self.log_truncated_of_simple_event_in_place(
@@ -1906,6 +1958,21 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             singleton_allowed=singleton_allowed,
         )
 
+    def variables_of_leaves_over_any_of(
+        self, *, variables: SortedSet[Variable]
+    ) -> SortedSet[Variable]:
+        """
+        :param variables: Variables.
+        :return: The variables of every leaf whose distribution is over at least one of
+            the variables.
+        """
+        return SortedSet(
+            leaf_variable
+            for unit in self.nodes()
+            if unit.is_leaf and not variables.isdisjoint(unit.distribution.variables)
+            for leaf_variable in unit.distribution.variables
+        )
+
     def log_truncated_of_simple_events_in_place(
         self, *, events: DisjointSimpleEvents, singleton_allowed: bool = False
     ) -> LogTruncation[Self]:
@@ -1915,7 +1982,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         Only units over some but not all of the variables the events differ in are
         copied per event.
 
-        :param events: The events, over every variable of this circuit.
+        :param events: The events, over every variable of the leaves they constrain.
         :param singleton_allowed: Whether to allow singletons in the events.
         :return: The truncated circuit and the log-probability of the union.
         """
@@ -2133,16 +2200,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
                 if not unit.is_leaf:
                     unit.log_forward()
                     continue
-                leaf_point = {
-                    variable: point[variable]
-                    for variable in unit.distribution.variables
-                    if variable in point
-                }
-                unit.result_of_current_query = (
-                    unit.distribution.log_conditional(point=leaf_point).log_likelihood
-                    if leaf_point
-                    else 0.0
-                )
+                unit.result_of_current_query = unit.marginal_log_likelihood(point=point)
 
     def restricted_conditional(
         self, *, point: PartialPointType, variables: Iterable[Variable]
@@ -2155,18 +2213,23 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             has no probability or the circuit models none of the variables. The
             circuit is left unchanged.
         """
-        modelled = self.variables
-        point = {
-            variable: value for variable, value in point.items() if variable in modelled
-        }
-        if self.marginal_log_likelihood(point=point) == -np.inf:
+        result = self.conditioned_on_point(point=point)
+        if result is None:
             return None
-        result = self.empty_copy()
-        result.add_from_subgraph(
-            subgraph=self.graph.subgraph(self._indices_of_possible_units())
-        )
-        result.condition_on_point_in_place(point=point)
         return result.restrict_to_variables_in_place(variables=variables)
+
+    def _remove_impossible_units(self) -> None:
+        """
+        Remove every unit that is not among :meth:`_indices_of_possible_units`.
+        """
+        self.graph.remove_nodes_from(
+            list(
+                set(self.graph.node_indices()).difference(
+                    self._indices_of_possible_units()
+                )
+            )
+        )
+        self._invalidate_topology_cache()
 
     def _indices_of_possible_units(self) -> list[int]:
         """
@@ -2185,6 +2248,22 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
 
     # %% operations on nodes
 
+    def conditioned_on_point(self, *, point: PartialPointType) -> Self | None:
+        modelled = self.variables
+        point = {
+            variable: value for variable, value in point.items() if variable in modelled
+        }
+        if not point:
+            return copy.deepcopy(self)
+        if self.marginal_log_likelihood(point=point) == -np.inf:
+            return None
+        result = self.empty_copy()
+        result.add_from_subgraph(
+            subgraph=self.graph.subgraph(self._indices_of_possible_units())
+        )
+        result.log_conditional_in_place(point=point, preserve_structure=True)
+        return result
+
     def condition_on_point_in_place(self, *, point: PartialPointType) -> bool:
         modelled = self.variables
         point = {
@@ -2194,6 +2273,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             return True
         if self.marginal_log_likelihood(point=point) == -np.inf:
             return False
+        self._remove_impossible_units()
         self.log_conditional_in_place(point=point, preserve_structure=True)
         return True
 
@@ -2987,6 +3067,11 @@ class UnivariateLeaf(LeafUnit):
     @property
     def variable(self) -> Variable:
         return self.distribution.variables[0]
+
+    def marginal_log_likelihood(self, *, point: PartialPointType) -> float:
+        if self.variable not in point:
+            return 0.0
+        return self.distribution.log_likelihood_of_value(value=point[self.variable])
 
     def log_truncated_of_simple_events_in_place(
         self, *, events: list[SimpleEvent], singleton_allowed: bool = False

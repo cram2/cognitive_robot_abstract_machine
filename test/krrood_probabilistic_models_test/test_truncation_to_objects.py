@@ -364,6 +364,63 @@ def test_only_excluded_objects_are_impossible(convert_circuit):
     assert truncation.log_probability == -np.inf
 
 
+# %% events over some of the variables
+
+
+@pytest.mark.parametrize("number_of_objects", [1, 3])
+def test_variables_an_event_leaves_out_are_unconstrained(
+    convert_circuit, number_of_objects
+):
+    """
+    Leaving a variable out is the same as allowing all of its values.
+    """
+    references = features_of_references(number_of_references=2)
+    circuit = circuit_of_separate_references(references=references)
+    event = event_of_objects(
+        variables=references[0], number_of_objects=number_of_objects
+    )
+    complete_event = event.fill_missing_variables_pure(variables=circuit.variables)
+    converted = convert_circuit(circuit)
+    partial, complete = [
+        converted.log_truncated(event=truncating_event, singleton_allowed=True)
+        for truncating_event in (event, complete_event)
+    ]
+    assert partial.log_probability == pytest.approx(complete.log_probability)
+    points = complete.distribution.sample(amount=20)
+    np.testing.assert_allclose(
+        partial.distribution.log_likelihood(events=points),
+        complete.distribution.log_likelihood(events=points),
+    )
+
+
+def test_an_event_over_no_variable_of_the_circuit_is_certain(convert_circuit):
+    circuit = circuit_of_separate_references(
+        references=features_of_references(number_of_references=1)
+    )
+    event = SimpleEvent.from_data({Continuous(name="other"): closed(0.0, 1.0)})
+    truncation = convert_circuit(circuit).log_truncated(event=event.as_composite_set())
+    assert truncation.log_probability == pytest.approx(0.0)
+
+
+# %% copies conditioned on a point
+
+
+def test_a_conditioned_copy_is_the_conditioned_circuit(convert_circuit):
+    references = features_of_references(number_of_references=2)
+    circuit = convert_circuit(circuit_of_separate_references(references=references))
+    points = circuit.sample(amount=5)
+    likelihoods = circuit.log_likelihood(events=points)
+    point = {references[0][0]: 0.5}
+    copy_of_circuit = circuit.conditioned_on_point(point=point)
+    np.testing.assert_allclose(circuit.log_likelihood(events=points), likelihoods)
+    circuit.condition_on_point_in_place(point=point)
+    points = circuit.sample(amount=5)
+    np.testing.assert_allclose(
+        copy_of_circuit.log_likelihood(events=points),
+        circuit.log_likelihood(events=points),
+    )
+
+
 # %% values allowed by any of the events
 
 
