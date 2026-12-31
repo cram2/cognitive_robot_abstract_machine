@@ -110,6 +110,7 @@ class Aggregator(UnaryExpression, CanBehaveLikeAVariable[T], ABC):
                 previous_operation_result=child_result,
             )
             for child_result in self._child_._evaluate_(sources=sources)
+            if child_result.is_decided
             for aggregation_result in self._apply_aggregation_function_and_get_bindings_(
                 child_result=child_result
             )
@@ -270,7 +271,7 @@ class CountRange(Count[T]):
         return sum(
             1
             for result in self._original_child_._evaluate_(sources=None)
-            if result.value is ...
+            if result.is_decided and result.value is ...
         )
 
 

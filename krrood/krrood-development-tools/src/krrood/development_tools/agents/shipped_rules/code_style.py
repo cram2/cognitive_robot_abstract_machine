@@ -6,22 +6,21 @@ from __future__ import annotations
 
 import ast
 import dataclasses
-from enum import Enum
 
-
-from krrood.patterns.called_positionally import called_positionally
-from krrood.development_tools.agents.positional_parameters import (
+from basstler.code_rules.field_accessor_definition import (
+    HandWrittenFieldAccessorChecker,
+)
+from basstler.code_rules.leading_preposition import (
+    LeadingPreposition,
+    LeadingPrepositionChecker,
+)
+from basstler.code_rules.positional_parameters import (
     PositionalFieldsChecker,
     PositionalParametersChecker,
 )
-from krrood.development_tools.agents.field_accessor_definition import (
-    HandWrittenFieldAccessorChecker,
-)
-from krrood.development_tools.agents.leading_preposition import (
-    LeadingPrepositionChecker,
-)
-from krrood.development_tools.agents.rule import CodeReference, Section
-from krrood.development_tools.agents.ruff_rules import RuffRule, RuffRuleChecker
+from basstler.code_rules.ruff_rules import RuffRule, RuffRuleChecker
+from basstler.code_rules.rule import CodeReference, Section
+from krrood.patterns.called_positionally import called_positionally
 from krrood.patterns.classproperty import classproperty
 from krrood.patterns.dataclass_field_descriptor import (
     DataclassFieldDescriptor,
@@ -53,7 +52,7 @@ class CodeStyleRules(Section):
     )
 
     ACCESS_ATTRIBUTES_DIRECTLY = (
-        f"Access attributes with `.`, never with {CodeReference(target=getattr).name}, and "
+        "Access attributes with `.`, never with `getattr`, and "
         "never wrap "
         "attribute access in try-except"
     )
@@ -71,7 +70,7 @@ class CodeStyleRules(Section):
 
     KEYWORD_ONLY_DATACLASS_FIELDS = (
         "Every dataclass is declared with `kw_only=True`, so its fields are passed "
-        f"by keyword. A dataclass an {CodeReference(target=Enum).name} mixes in is exempt, "
+        "by keyword. A dataclass an `Enum` mixes in is exempt, "
         "since the enum passes its member values positionally",
         (),
         PositionalFieldsChecker(),
@@ -94,15 +93,15 @@ class CodeStyleRules(Section):
     BUILD_FIELD_DESCRIPTORS_ON_THE_BASE_CLASS = (
         "A descriptor that manages a dataclass field subclasses "
         f"{CodeReference(target=DataclassFieldDescriptor).path}, implementing "
-        f"{CodeReference(target=DataclassFieldDescriptor.read).name} and "
-        f"{CodeReference(target=DataclassFieldDescriptor.write).name}, and the owning class "
-        f"inherits {CodeReference(target=DataclassFieldDescriptorOwner).name} so its "
+        f"{CodeReference(target=DataclassFieldDescriptor.read).path} and "
+        f"{CodeReference(target=DataclassFieldDescriptor.write).path}, and the owning class "
+        f"inherits {CodeReference(target=DataclassFieldDescriptorOwner).path} so its "
         "subclasses keep the descriptor"
     )
 
     NO_HAND_WRITTEN_FIELD_ACCESSORS = (
         f"Never define `__set__` in a class other than "
-        f"{CodeReference(target=DataclassFieldDescriptor).name}, and never manage a "
+        f"{CodeReference(target=DataclassFieldDescriptor).path}, and never manage a "
         "dataclass field `value` or `_value` with a property setter `value`",
         (),
         HandWrittenFieldAccessorChecker(),
@@ -142,10 +141,7 @@ class NamingRules(Section):
 
     NO_LEADING_PREPOSITIONS = (
         "Never begin a function or method name with one of the prepositions "
-        + ", ".join(
-            f"`{preposition.text}_`"
-            for preposition in LeadingPrepositionChecker.leading_prepositions
-        )
+        + ", ".join(f"`{preposition}_`" for preposition in LeadingPreposition)
         + ": the phrase it starts is only finished by the class name in front of it",
         (),
         LeadingPrepositionChecker(),
@@ -211,7 +207,7 @@ class NamingRules(Section):
 
     NEVER_SHADOW_BOUND_NAMES = (
         "Never take an identifier the language or something in scope already "
-        f"binds: {CodeReference(target=Enum).name} reserves `name`, a parameter `field` "
+        "binds: `Enum` reserves `name`, a parameter `field` "
         f"shadows {CodeReference(target=dataclasses.field).path}, a field shadows a method of the same name. These "
         "fail at runtime or silently, not at import"
     )

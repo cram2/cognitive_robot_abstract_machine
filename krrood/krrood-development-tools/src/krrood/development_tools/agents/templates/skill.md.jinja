@@ -1,5 +1,4 @@
-{% extends "sections.md.jinja" %}
-{% block preamble %}---
+---
 name: {{ skill.name }}
 description: {{ skill.description }}
 allowed-tools: {{ skill.allowed_tools | join(", ") }}
@@ -9,5 +8,19 @@ allowed-tools: {{ skill.allowed_tools | join(", ") }}
 # {{ skill.title }}
 
 {{ skill.introduction }}
-{% endblock %}
-{% block heading_prefix %}#{% endblock %}
+{% for section in sections if section.has_enabled_rules(disabled_rules=disabled_rules) recursive %}
+
+#{{ section.heading }}
+{% set rules = section.enabled_rules(disabled_rules=disabled_rules) %}
+{% if rules %}
+<!-- from {{ section.__qualname__ }} in {{ section.source_path }} -->
+{% for rule in rules %}
+- {{ rule.statement }}{% if rule.checker %} (checked by `{{ check_command }}`){% endif %}
+
+{% for detail in rule.details %}
+  - {{ detail }}
+{% endfor %}
+{% endfor %}
+{% endif %}
+{{ loop(section.subsections) }}
+{%- endfor %}

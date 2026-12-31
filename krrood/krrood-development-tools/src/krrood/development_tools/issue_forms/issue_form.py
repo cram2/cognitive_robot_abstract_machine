@@ -11,7 +11,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from krrood.class_diagrams.utils import get_type_hints_of_object
-from krrood.development_tools.agents.rule import ClassNamedDeclaration
+from krrood.development_tools.class_named_declaration import ClassNamedDeclaration
 from krrood.development_tools.issue_forms.exceptions import UnknownTextArea
 from krrood.patterns.classproperty import classproperty
 

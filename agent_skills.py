@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from krrood.development_tools.agents.rule import Section
+from basstler.code_rules.rule import Section
 from krrood.development_tools.agents.skill import AgentTool, Skill
 from krrood.patterns.classproperty import classproperty
 

@@ -767,7 +767,11 @@ class Query(
         results = (
             self._get_operation_result_(child_result=result)
             for result in self._apply_results_mapping_(
-                results=self._evaluate_product_(sources=sources),
+                results=(
+                    result
+                    for result in self._evaluate_product_(sources=sources)
+                    if result.is_decided
+                ),
             )
         )
         for transformer in self._result_transformers_:

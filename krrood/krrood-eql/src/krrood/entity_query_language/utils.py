@@ -116,7 +116,9 @@ def cartesian_product_while_passing_the_bindings_around(
 
     :param expressions: The symbolic expressions to evaluate.
     :param sources: The current OperationResult carrying bindings, or None.
-    :return: An Iterable of Bindings for each combination of values.
+    :return: An Iterable of Bindings for each combination of values, and an undecided
+        result wherever an expression is undecided. The expressions after it are not
+        evaluated then.
     """
 
     def _make_stage(
@@ -159,9 +161,8 @@ def chain_stages(
     """
     Chains a sequence of stages into a single pipeline.
 
-    This function takes a list of computational stages and an initial binding, passing
-    the result of each computation stage to the next one. It produces an iterator of
-    bindings by applying each stage in sequence to the current binding.
+    The result of each stage is passed to the next one. An undecided result skips the
+    stages after it.
 
     :param stages: A list of stages where each stage is a callable that accepts a
         Binding and produces an iterator of Bindings.
@@ -184,6 +185,9 @@ def chain_stages(
             yield current_result
             return
         for next_result in stages[stage_index](current_result):
+            if not next_result.is_decided:
+                yield next_result
+                continue
             yield from evaluate_next_stage_or_yield(stage_index + 1, next_result)
 
     yield from evaluate_next_stage_or_yield(0, initial)

@@ -4,15 +4,15 @@ The rules on imports.
 
 from __future__ import annotations
 
-
-from krrood.development_tools.agents.core_boundary import CoreBoundaryChecker
-from krrood.development_tools.agents.rule import Section
-from krrood.development_tools.agents.ruff_rules import (
+from basstler.code_rules.commands import CodeRulesCommand
+from basstler.code_rules.core_boundary import CoreBoundaryChecker
+from basstler.code_rules.ruff_rules import (
     CheckedModules,
     RuffRule,
     RuffRuleChecker,
     RuffSetting,
 )
+from basstler.code_rules.rule import Section
 
 
 class ImportsRules(Section):
@@ -50,7 +50,7 @@ class ImportsRules(Section):
     )
 
     CORE_LOADS_ONLY_CORE = (
-        "A distribution that declares its core in `[tool.krrood.core-boundary]` of its "
+        "A distribution that declares its core in `[tool.basstler.core-boundary]` of its "
         "`pyproject.toml` keeps it light: a core module imports a module outside core, "
         "or a library outside core's `dependencies` and what they require, only "
         "inside the functions that need it or under `TYPE_CHECKING`, never at module "
@@ -60,7 +60,7 @@ class ImportsRules(Section):
     )
 
     CHECK_THROUGH_PRE_COMMIT = (
-        "Run `krrood check` over the distribution's source through the repository's "
+        f"Run `{CodeRulesCommand.CHECK.invocation}` over the distribution's source through the repository's "
         "pre-commit hook, so every rule a checker enforces holds for the code a commit "
         "changes"
     )
