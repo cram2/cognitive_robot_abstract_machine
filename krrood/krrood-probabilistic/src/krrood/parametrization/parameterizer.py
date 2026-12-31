@@ -465,7 +465,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
             return LogTruncation.impossible()
         truncation = LogTruncation(distribution=model, log_probability=0.0)
         for events in self._merged_truncation_events(
-            events_of_domains=events_of_domains, model=model
+            events_of_domains=events_of_domains
         ):
             truncation_to_events = self._log_truncated_to_counted_events(
                 model=truncation.distribution, events=events
@@ -485,7 +485,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
     ) -> LogTruncation[ProbabilisticModel]:
         """
         :param model: The model to truncate.
-        :param events: Disjoint events over the variables of the model.
+        :param events: Events that are disjoint over the variables of the model.
         :return: The model truncated to the union of the events, each weighted by its
             count, with the log of their summed weighted likelihoods.
         """
@@ -564,14 +564,12 @@ class UnderspecifiedParameters(ModelQueryParameters):
         }
 
     def _merged_truncation_events(
-        self, *, events_of_domains: list[list[CountedEvent]], model: ProbabilisticModel
+        self, *, events_of_domains: list[list[CountedEvent]]
     ) -> list[list[CountedEvent]]:
         """
         :param events_of_domains: The events every domain truncates a model to, over
             some of the variables.
-        :param model: The model.
-        :return: Events over its variables that truncate the model as all of them do:
-            the domains of one point merged into one, every other domain alone, so their
+        :return: Events that truncate the model as all of them do: the domains of one point merged into one, every other domain alone, so their
             points are never multiplied.
         """
         single_points = []
@@ -595,18 +593,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
             if single_points
             else []
         )
-        return [
-            [
-                CountedEvent(
-                    event=self._event_over_model(
-                        event=counted_event.event, model=model
-                    ),
-                    count=counted_event.count,
-                )
-                for counted_event in events
-            ]
-            for events in [*merged_point, *domains_of_more_points]
-        ]
+        return [*merged_point, *domains_of_more_points]
 
     @staticmethod
     def _merged_point(*, events: list[Event]) -> Event:
@@ -624,22 +611,6 @@ class UnderspecifiedParameters(ModelQueryParameters):
                     else value
                 )
         return SimpleEvent.from_data(assignments).as_composite_set()
-
-    @staticmethod
-    def _event_over_model(*, event: Event, model: ProbabilisticModel) -> Event:
-        """
-        :param event: An event whose simple sets are disjoint over the variables of the
-            model.
-        :param model: A model.
-        :return: The event over the variables of the model, leaving those it says
-            nothing about unconstrained.
-        """
-        return Event.from_simple_sets(
-            *(
-                simple_event.fill_missing_variables_pure(variables=model.variables)
-                for simple_event in event.simple_sets
-            )
-        )
 
     def _extract_variables_from_attribute_match(
         self, *, attribute_match: AttributeMatch

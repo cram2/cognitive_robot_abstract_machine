@@ -1836,9 +1836,11 @@ class StructureGrounding:
         selection = CandidateSelection()
         progress = StructureSelectionProgress(limits=self.open_structure_limits)
         structures = distribution.structures_by_probability()
-        while batch := list(
-            itertools.islice(
-                structures, self.open_structure_limits.maximum_number_of_structures
+        while not progress.is_complete and (
+            batch := list(
+                itertools.islice(
+                    structures, self.open_structure_limits.maximum_number_of_structures
+                )
             )
         ):
             for structure, log_prior in zip(batch, self.log_priors(structures=batch)):
@@ -2112,6 +2114,13 @@ class StructureGrounding:
             )
         return groundings
 
+    @cached_property
+    def _variables_of_class_circuit(self) -> SortedSet[Variable]:
+        """
+        The variables of the class circuit.
+        """
+        return self.class_circuit.variables
+
     def modelled_variables(
         self, *, name: str, parameters: UnderspecifiedParameters
     ) -> dict[Variable, Variable]:
@@ -2125,7 +2134,7 @@ class StructureGrounding:
         class_name = self.relational_circuit.class_.__name__
         return {
             parameters.variables[qualified_name]: variable
-            for variable in self.class_circuit.variables
+            for variable in self._variables_of_class_circuit
             if (qualified_name := name + variable.name.removeprefix(class_name))
             in parameters.variables
         }
