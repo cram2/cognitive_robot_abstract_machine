@@ -12,7 +12,7 @@ import itertools
 import operator
 from abc import ABC, abstractmethod
 from collections import Counter
-from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
+from collections.abc import Collection, Hashable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 
@@ -38,8 +38,9 @@ from krrood.entity_query_language.query.unstated_field_generation import (
 )
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.pattern_variable_domains import (
+    DomainObjectPoints,
     FeatureValuesOfObjects,
-    ObjectFit,
+    ModelledChoices,
 )
 from krrood.parametrization.random_variable_generation import RelationGeneration
 from krrood.parametrization.feature_extraction.collection_association import (
@@ -47,6 +48,10 @@ from krrood.parametrization.feature_extraction.collection_association import (
     EmptyPosition,
 )
 from krrood.utils import get_class_and_attribute_name
+from krrood.probabilistic_models.probabilistic_circuit.relational.choice_weights import (
+    ChoiceWeights,
+    WeighedChoices,
+)
 from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     AlternativeIsNotAPatternError,
     CausalQueryLeavesStructureOpenError,
@@ -56,11 +61,9 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     StructureOfNoAlternativeError,
     StructureParameterModelsMissingError,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.object_fit_weights import (
-    ObjectFitWeights,
-)
 from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
     OpenStructureLimits,
+    StructureSelectionProgress,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.structure_conditions import (
     StructureConditionTranslator,
@@ -810,9 +813,11 @@ class StructureDistribution(DrawableStructures):
             for sample, number_of_draws in drawn.items()
         ]
 
-    def most_probable_structures(
-        self, *, limits: OpenStructureLimits | None = None
-    ) -> list[WeighedStructure]:
+    def structures_by_probability(self) -> Iterator[WeighedStructure]:
+        """
+        :return: The possible structures, most probable first, each weighed by the log
+            of its probability and built only when it is reached.
+        """
         samples = np.array(
             list(
                 dict.fromkeys(
@@ -834,20 +839,26 @@ class StructureDistribution(DrawableStructures):
             self.circuit.log_likelihood(events=samples.astype(float))
         )
         order = np.argsort(-log_probabilities, kind="stable")
-        order = order[log_probabilities[order] > -np.inf]
-        kept = (
-            len(order)
-            if limits is None
-            else limits.most_probable_kept(
-                probabilities=np.exp(log_probabilities[order])
-            )
-        )
-        return [
-            self.structure_of_sample(
+        for index in order[log_probabilities[order] > -np.inf]:
+            yield self.structure_of_sample(
                 sample=samples[index], log_weight=float(log_probabilities[index])
             )
-            for index in order[:kept]
-        ]
+
+    def most_probable_structures(
+        self, *, limits: OpenStructureLimits | None = None
+    ) -> list[WeighedStructure]:
+        if limits is None:
+            return list(self.structures_by_probability())
+        progress = StructureSelectionProgress(limits=limits)
+        structures = []
+        for structure in self.structures_by_probability():
+            if progress.is_complete:
+                break
+            structures.append(structure)
+            progress.count_structure(
+                probability=float(np.exp(structure.log_weight)), is_possible=True
+            )
+        return structures
 
 
 @dataclass(kw_only=True)
@@ -916,9 +927,9 @@ class StructureParameterModels(ABC):
 
 
 @dataclass(kw_only=True)
-class StructureLikelihood:
+class ParameterizedCandidate:
     """
-    How probable a structure makes the values and conditions of its query.
+    A structure whose likelihood is to be computed, with its parameters.
     """
 
     candidate: StructureCandidate
@@ -928,13 +939,85 @@ class StructureLikelihood:
 
     parameters: UnderspecifiedParameters
     """
-    The parameters of the structure, with the values and conditions.
+    The parameters of the structure, with the values and conditions its query states.
+    """
+
+    choices: ModelledChoices
+    """
+    What the structure chooses among the values its fields range over.
+    """
+
+    @property
+    def states_only_choices(self) -> bool:
+        """
+        Whether the query states neither a value nor a condition on the parameters, so
+        that they do not change the probability of the structure.
+        """
+        return (
+            not self.parameters.conditioning_assignments_from_literal_values
+            and self.parameters.truncation_assignments_from_where_conditions is None
+        )
+
+
+@dataclass(kw_only=True)
+class CandidateSelection:
+    """
+    The structures to weigh against each other.
+    """
+
+    possible: list[ParameterizedCandidate] = field(default_factory=list)
+    """
+    The structures whose likelihood is to be computed.
+    """
+
+    impossible: list[ParameterizedCandidate] = field(default_factory=list)
+    """
+    Structures that no object there is to choose from makes possible.
+    """
+
+    def most_probable_possible(
+        self, *, limits: OpenStructureLimits
+    ) -> list[ParameterizedCandidate]:
+        """
+        :param limits: How many structures there may be.
+        :return: The most probable of the :attr:`possible` ones, as many as allowed.
+        """
+        return sorted(
+            self.possible,
+            key=lambda possible: possible.candidate.structure.log_weight,
+            reverse=True,
+        )[: limits.maximum_number_of_structures]
+
+
+@dataclass(kw_only=True)
+class StructureLikelihood:
+    """
+    How probable a structure makes the values and conditions of its query.
+    """
+
+    parameterized_candidate: ParameterizedCandidate
+    """
+    The structure with its parameters.
     """
 
     model: ProbabilisticModel
     """
     The model of the parameters.
     """
+
+    @property
+    def candidate(self) -> StructureCandidate:
+        """
+        The structure.
+        """
+        return self.parameterized_candidate.candidate
+
+    @property
+    def parameters(self) -> UnderspecifiedParameters:
+        """
+        The parameters of the structure.
+        """
+        return self.parameterized_candidate.parameters
 
     @cached_property
     def truncation(self) -> LogTruncation[ProbabilisticModel]:
@@ -952,12 +1035,14 @@ class StructureLikelihood:
         return self.candidate.log_prior + self.truncation.log_probability
 
     @property
-    def object_fits(self) -> list[ObjectFit] | None:
+    def log_likelihood_of_domains(self) -> float:
         """
-        How well the objects that parts of the structure choose among fit it, given the
-        values and the conditions; ``None`` if no choice of objects is possible.
+        The log of the likelihood that the structure chooses any of the values its
+        fields range over, given the values and the conditions.
         """
-        return self.parameters.object_fits(model=self.truncation.distribution)
+        return self.parameters.log_truncated_to_domains(
+            model=self.truncation.distribution
+        ).log_probability
 
     @property
     def continuous_values(self) -> set[Variable]:
@@ -1174,6 +1259,14 @@ class StructureGrounding:
     """
     The features of the objects parts choose among, keyed by the identities of the
     objects, computed once as long as the world they are in is unchanged.
+    """
+
+    _exclusions_of_objects: dict[Hashable, bool] = field(
+        init=False, repr=False, default_factory=dict
+    )
+    """
+    Whether the class circuit gives none of some objects a density, keyed by the
+    features of the objects.
     """
 
     _groundings_of_parts: dict[tuple[str, type], StructureGrounding] = field(
@@ -1517,7 +1610,7 @@ class StructureGrounding:
         if not constrains_parts and not is_weighed_by_parts:
             return distribution
         structures = self.weighed_by_likelihood(
-            candidates=self.structure_candidates(distribution=distribution)
+            selection=self.select_candidates(distribution=distribution)
         )
         if not structures:
             raise NoPossibleStructureError(query=query)
@@ -1730,6 +1823,47 @@ class StructureGrounding:
                 )
             ]
         )
+
+    def select_candidates(
+        self, *, distribution: StructureDistribution
+    ) -> CandidateSelection:
+        """
+        :param distribution: The distribution over structures of the circuit.
+        :return: The most probable structures, as :meth:`structure_candidates` gives
+            them, but with those a part of which no object fits set apart, which do not
+            count towards the limits.
+        """
+        selection = CandidateSelection()
+        progress = StructureSelectionProgress(limits=self.open_structure_limits)
+        structures = distribution.structures_by_probability()
+        while batch := list(
+            itertools.islice(
+                structures, self.open_structure_limits.maximum_number_of_structures
+            )
+        ):
+            for structure, log_prior in zip(batch, self.log_priors(structures=batch)):
+                if progress.is_complete:
+                    return selection
+                candidates = [
+                    self.parameterized(candidate=candidate)
+                    for candidate in self.candidates_with_parts(
+                        candidate=StructureCandidate(
+                            structure=structure, log_prior=float(log_prior)
+                        ),
+                        constrained_names=(),
+                    )
+                ]
+                number_of_possible = len(selection.possible)
+                for candidate in candidates:
+                    if self.is_ruled_out_by_objects(candidate=candidate):
+                        selection.impossible.append(candidate)
+                    else:
+                        selection.possible.append(candidate)
+                progress.count_structure(
+                    probability=float(np.exp(structure.log_weight)),
+                    is_possible=len(selection.possible) > number_of_possible,
+                )
+        return selection
 
     def candidates_of_pattern(
         self, *, pattern: Match, constrained_names: Collection[str]
@@ -1956,21 +2090,144 @@ class StructureGrounding:
             return None
         return name
 
+    # %% what the objects rule out
+
+    def groundings_by_part_name(self, *, query: Match) -> dict[str, StructureGrounding]:
+        """
+        :param query: A query of the class of the circuit that states every part of its
+            relations.
+        :return: This grounding and that of every part the query states and of the parts
+            nested in them, keyed by what the names of their variables begin with.
+        """
+        class_name = self.relational_circuit.class_.__name__
+        groundings = {class_name: self}
+        for part in self.patterns_of_parts(query=query):
+            groundings.update(
+                {
+                    part.name + name.removeprefix(part.class_name): grounding
+                    for name, grounding in part.grounding.groundings_by_part_name(
+                        query=part.pattern
+                    ).items()
+                }
+            )
+        return groundings
+
+    def modelled_variables(
+        self, *, name: str, parameters: UnderspecifiedParameters
+    ) -> dict[Variable, Variable]:
+        """
+        :param name: What the names of the variables of an instance of the class of the
+            circuit begin with in the parameters.
+        :param parameters: The parameters of a structure that holds the instance.
+        :return: The variable of the class circuit for every variable of the instance
+            it models.
+        """
+        class_name = self.relational_circuit.class_.__name__
+        return {
+            parameters.variables[qualified_name]: variable
+            for variable in self.class_circuit.variables
+            if (qualified_name := name + variable.name.removeprefix(class_name))
+            in parameters.variables
+        }
+
+    def parameterized(self, *, candidate: StructureCandidate) -> ParameterizedCandidate:
+        """
+        :param candidate: A structure of the relations of the circuit.
+        :return: The structure with its parameters, a part that nothing constrains given
+            a drawn structure, which the likelihood does not depend on.
+        """
+        statement = self.draw_structures_of_parts(query=candidate.structure.query)
+        parameters = UnderspecifiedParameters(
+            statement=statement,
+            field_generation=self.field_generation,
+            parameter_condition=candidate.structure.parameter_condition,
+            feature_values_of_objects=self.feature_values_of_objects,
+        )
+        return ParameterizedCandidate(
+            candidate=candidate,
+            parameters=parameters,
+            choices=parameters.modelled_choices(
+                modelled_variables={
+                    variable
+                    for name, grounding in self.groundings_by_part_name(
+                        query=statement
+                    ).items()
+                    for variable in grounding.modelled_variables(
+                        name=name, parameters=parameters
+                    )
+                }
+            ),
+        )
+
+    def is_ruled_out_by_objects(self, *, candidate: ParameterizedCandidate) -> bool:
+        """
+        :param candidate: A structure of the relations of the circuit.
+        :return: Whether a part of it chooses among objects that parts of its class
+            never have in any structure; never for a structure whose probability the
+            query changes by more than its choices.
+        """
+        if not candidate.states_only_choices:
+            return False
+        parameters = candidate.parameters
+        return any(
+            grounding.excludes_objects(
+                domain=domain,
+                modelled_variables=grounding.modelled_variables(
+                    name=name, parameters=parameters
+                ),
+            )
+            for name, grounding in self.groundings_by_part_name(
+                query=parameters.statement
+            ).items()
+            for domain in parameters.domains_of_objects
+        )
+
+    def excludes_objects(
+        self,
+        *,
+        domain: DomainObjectPoints,
+        modelled_variables: dict[Variable, Variable],
+    ) -> bool:
+        """
+        :param domain: Objects.
+        :param modelled_variables: The variable of the class circuit for variables of
+            the features of the objects.
+        :return: Whether the class circuit gives none of the objects a density.
+        """
+        features = domain.features_to_score(modelled_variables=modelled_variables)
+        if features is None:
+            return False
+        variables = [modelled_variables[variable] for variable in features.variables]
+        key = (
+            tuple(variable.name for variable in variables),
+            features.events.tobytes(),
+        )
+        if key not in self._exclusions_of_objects:
+            [log_likelihoods] = self.class_circuit.marginal_log_likelihoods(
+                event_groups=[
+                    EventsOverVariables(variables=variables, events=features.events)
+                ]
+            )
+            self._exclusions_of_objects[key] = bool(np.all(log_likelihoods == -np.inf))
+        return self._exclusions_of_objects[key]
+
     # %% likelihoods
 
     def weighed_by_likelihood(
-        self, *, candidates: list[StructureCandidate]
+        self, *, selection: CandidateSelection
     ) -> list[WeighedStructure]:
         """
-        :param candidates: Structures of the relations of the circuit.
+        :param selection: Structures of the relations of the circuit.
         :return: Those that can have the values, satisfy the conditions of their queries
             and choose among the objects these offer, each weighed by the log of its
             probability given them.
         """
         likelihoods_of_alternatives: dict[int, list[StructureLikelihood]] = {}
-        for candidate in candidates:
+        for candidate in selection.most_probable_possible(
+            limits=self.open_structure_limits
+        ):
             likelihoods_of_alternatives.setdefault(
-                candidate.structure.alternative_index, []
+                candidate.candidate.structure.alternative_index, []
             ).append(self.structure_likelihood(candidate=candidate))
         if not likelihoods_of_alternatives:
             return []
@@ -1979,7 +2236,8 @@ class StructureGrounding:
             for index, likelihoods in likelihoods_of_alternatives.items()
         }
         shared_values = set.intersection(*values_of_alternatives.values())
-        possible: list[tuple[StructureLikelihood, float]] = []
+        possible: list[StructureLikelihood] = []
+        weighed_choices: list[WeighedChoices] = []
         for index, likelihoods in likelihoods_of_alternatives.items():
             log_weight = logsumexp([item.log_weight for item in likelihoods])
             if log_weight == -np.inf:
@@ -1995,45 +2253,48 @@ class StructureGrounding:
                 if ignored_values
                 else log_weight
             )
-            possible.extend(
-                (item, item.log_weight - log_weight + comparable_log_weight)
-                for item in likelihoods
-                if item.log_weight > -np.inf
+            for item in likelihoods:
+                if item.log_weight == -np.inf:
+                    continue
+                possible.append(item)
+                weighed_choices.append(
+                    WeighedChoices(
+                        choices=item.parameterized_candidate.choices,
+                        log_prior=item.log_weight - log_weight + comparable_log_weight,
+                        log_likelihood=item.log_likelihood_of_domains,
+                    )
+                )
+        weighed_choices.extend(
+            WeighedChoices(
+                choices=candidate.choices,
+                log_prior=candidate.candidate.log_prior,
+                log_likelihood=-np.inf,
             )
-        log_weights = ObjectFitWeights(
-            log_priors=[log_weight for _, log_weight in possible],
-            object_fits=[item.object_fits for item, _ in possible],
-        ).log_weights
+            for candidate in selection.impossible
+        )
+        log_weights = ChoiceWeights(structures=weighed_choices).log_weights
         if np.all(log_weights == -np.inf):
             return []
         return [
             dataclasses.replace(item.candidate.structure, log_weight=float(log_weight))
-            for (item, _), log_weight in zip(
-                possible, log_weights - logsumexp(log_weights)
-            )
+            for item, log_weight in zip(possible, log_weights - logsumexp(log_weights))
             if log_weight > -np.inf
         ]
 
     def structure_likelihood(
-        self, *, candidate: StructureCandidate
+        self, *, candidate: ParameterizedCandidate
     ) -> StructureLikelihood:
         """
         :param candidate: A structure of the relations of the circuit.
-        :return: The likelihood of what its query states, a part that nothing constrains
-            given a drawn structure, which the likelihood does not depend on.
+        :return: The likelihood of what its query states.
         :raises ConditionOnUnmodeledParameterError: If a condition constrains a
             parameter the model of the structure lacks, unless
             :attr:`are_instances_checked`.
         """
-        condition = candidate.structure.parameter_condition
-        parameters = UnderspecifiedParameters(
-            statement=self.draw_structures_of_parts(query=candidate.structure.query),
-            field_generation=self.field_generation,
-            parameter_condition=condition,
-            feature_values_of_objects=self.feature_values_of_objects,
-        )
+        structure = candidate.candidate.structure
+        condition = structure.parameter_condition
         model = self.parameter_models.parameter_model(
-            relational_circuit=self.relational_circuit, parameters=parameters
+            relational_circuit=self.relational_circuit, parameters=candidate.parameters
         )
         unmodeled = self.constrained_variables(condition=condition).difference(
             model.variables
@@ -2041,24 +2302,26 @@ class StructureGrounding:
         if unmodeled and self.are_instances_checked:
             modeled = set(condition.variables).intersection(model.variables)
             return self.structure_likelihood(
-                candidate=dataclasses.replace(
-                    candidate,
-                    structure=dataclasses.replace(
-                        candidate.structure,
-                        parameter_condition=(
-                            condition.marginal(variables=modeled) if modeled else None
+                candidate=self.parameterized(
+                    candidate=dataclasses.replace(
+                        candidate.candidate,
+                        structure=dataclasses.replace(
+                            structure,
+                            parameter_condition=(
+                                condition.marginal(variables=modeled)
+                                if modeled
+                                else None
+                            ),
                         ),
-                    ),
+                    )
                 )
             )
         if unmodeled:
             raise ConditionOnUnmodeledParameterError(
-                query=candidate.structure.query,
+                query=structure.query,
                 parameter_names=sorted(variable.name for variable in unmodeled),
             )
-        return StructureLikelihood(
-            candidate=candidate, parameters=parameters, model=model
-        )
+        return StructureLikelihood(parameterized_candidate=candidate, model=model)
 
     @staticmethod
     def constrained_variables(*, condition: Event | None) -> set[Variable]:

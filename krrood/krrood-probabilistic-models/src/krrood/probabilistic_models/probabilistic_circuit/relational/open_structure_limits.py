@@ -4,7 +4,7 @@ How many structures of a relation left open are grounded.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import numpy.typing as npt
@@ -59,13 +59,61 @@ class OpenStructureLimits:
             less than :attr:`minimum_remaining_probability` or the maximum number is
             reached.
         """
-        remaining_probability = 1.0
+        progress = StructureSelectionProgress(limits=self)
         for kept, probability in enumerate(probabilities):
-            if (
-                remaining_probability < self.minimum_remaining_probability
-                or kept == self.maximum_number_of_structures
-                or probability == 0.0
-            ):
+            if progress.is_complete or probability == 0.0:
                 return kept
-            remaining_probability -= probability
+            progress.count_structure(probability=probability, is_possible=True)
         return len(probabilities)
+
+
+@dataclass(kw_only=True)
+class StructureSelectionProgress:
+    """
+    How far the selection of structures, most probable first, has come towards limits
+    that only possible structures count towards.
+    """
+
+    limits: OpenStructureLimits
+    """
+    The limits.
+    """
+
+    number_of_possible_structures: int = field(init=False, default=0)
+    """
+    How many possible structures were counted.
+    """
+
+    possible_probability: float = field(init=False, default=0.0)
+    """
+    The probability of the possible structures counted.
+    """
+
+    remaining_probability: float = field(init=False, default=1.0)
+    """
+    The probability of the structures not counted yet.
+    """
+
+    def count_structure(self, *, probability: float, is_possible: bool) -> None:
+        """
+        :param probability: The probability of the next structure.
+        :param is_possible: Whether the structure is possible.
+        """
+        self.remaining_probability -= probability
+        if is_possible:
+            self.number_of_possible_structures += 1
+            self.possible_probability += probability
+
+    @property
+    def is_complete(self) -> bool:
+        """
+        Whether there are as many possible structures as allowed, or the structures not
+        counted yet hold too small a share of the probability that may be possible.
+        """
+        return (
+            self.number_of_possible_structures
+            >= self.limits.maximum_number_of_structures
+            or self.remaining_probability
+            < self.limits.minimum_remaining_probability
+            * (self.remaining_probability + self.possible_probability)
+        )

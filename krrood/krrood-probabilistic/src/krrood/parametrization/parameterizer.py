@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import copy
 import itertools
+import math
 import uuid
 from dataclasses import dataclass, field
-from enum import EnumType
 from functools import cached_property
 from types import EllipsisType
 
 import numpy as np
+from scipy.special import logsumexp
 from typing_extensions import (
     Any,
     Collection,
@@ -61,7 +62,7 @@ from krrood.parametrization.pattern_variable_domains import (
     CountedEvent,
     DomainObjectPoints,
     FeatureDensities,
-    ObjectFit,
+    ModelledChoices,
     FeatureValuesOfObjects,
     PatternVariableDomain,
     ValueDomain,
@@ -83,9 +84,7 @@ from krrood.parametrization.feature_extraction.feature_definition import (
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.entity_query_language.class_diagram_lookup import get_method_return_type
 from krrood.probabilistic_models.query_results import LogTruncation
-from krrood.random_events.interval import singleton
 from krrood.random_events.product_algebra import Event, SimpleEvent
-from krrood.random_events.set import Set
 from krrood.random_events.variable import (
     compatible_types,
     is_class_type,
@@ -387,7 +386,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         truncated = self.log_truncated_to_statement(model=model).distribution
         if truncated is None:
             return None
-        return self.apply_krrood_variable_truncation(model=truncated)
+        return self.log_truncated_to_domains(model=truncated).distribution
 
     def log_truncated_to_statement(
         self,
@@ -440,51 +439,55 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         return [domain.event for domain in self._domains_of_variables]
 
-    def apply_krrood_variable_truncation(
+    def log_truncated_to_domains(
         self, *, model: ProbabilisticModel
-    ) -> ProbabilisticModel | None:
+    ) -> LogTruncation[ProbabilisticModel]:
         """
-        Truncate ``model`` on this match's symbolic-variable-assignment constraints
-        (e.g. ``z=variable(int, domain=[1, 2, 3])``), if any.
+        Truncate the model to the domains of the variables of the match (e.g.
+        ``z=variable(int, domain=[1, 2, 3])``), if any.
 
         :param model: The model to truncate.
-        :return:``model`` unchanged if there are no such constraints, the truncated
-            model otherwise, or ``None`` if truncating leaves no solution.
+        :return: The truncated model, ``None`` if truncating leaves no solution, with
+            the log of the summed likelihoods of every combination of values, one of
+            each domain.
         """
         domains = [
             domain
             for domain in self._domains_of_variables
             if domain.restricts(modelled_variables=model.variables)
         ]
-        if not domains:
-            return model
         densities = self._feature_densities(model=model, domains=domains)
         events_of_domains = [
             domain.truncation_events(densities=densities.get(domain))
             for domain in domains
         ]
         if not all(events_of_domains):
-            return None
-        truncated = model
+            return LogTruncation.impossible()
+        truncation = LogTruncation(distribution=model, log_probability=0.0)
         for events in self._merged_truncation_events(
-            events_of_domains=events_of_domains
+            events_of_domains=events_of_domains, model=model
         ):
-            truncated = self._truncated_to_counted_events(
-                model=truncated, events=events
+            truncation_to_events = self._log_truncated_to_counted_events(
+                model=truncation.distribution, events=events
             )
-            if truncated is None:
-                return None
-        return truncated
+            if truncation_to_events.distribution is None:
+                return truncation_to_events
+            truncation = LogTruncation(
+                distribution=truncation_to_events.distribution,
+                log_probability=truncation.log_probability
+                + truncation_to_events.log_probability,
+            )
+        return truncation
 
     @staticmethod
-    def _truncated_to_counted_events(
+    def _log_truncated_to_counted_events(
         *, model: ProbabilisticModel, events: list[CountedEvent]
-    ) -> ProbabilisticModel | None:
+    ) -> LogTruncation[ProbabilisticModel]:
         """
         :param model: The model to truncate.
-        :param events: Disjoint events over every variable.
+        :param events: Disjoint events over the variables of the model.
         :return: The model truncated to the union of the events, each weighted by its
-            count; ``None`` if they are impossible.
+            count, with the log of their summed weighted likelihoods.
         """
         components, log_weights = [], []
         for counted_event in events:
@@ -496,34 +499,44 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 log_weights.append(
                     truncation.log_probability + np.log(counted_event.count)
                 )
-        if len(components) > 1:
-            return type(components[0]).mixture_of(
-                components=components, log_weights=log_weights
-            )
-        return components[0] if components else None
+        if not components:
+            return LogTruncation.impossible()
+        return LogTruncation(
+            distribution=(
+                components[0]
+                if len(components) == 1
+                else type(components[0]).mixture_of(
+                    components=components, log_weights=log_weights
+                )
+            ),
+            log_probability=float(logsumexp(log_weights)),
+        )
 
-    def object_fits(self, *, model: ProbabilisticModel) -> list[ObjectFit] | None:
+    @property
+    def domains_of_objects(self) -> list[DomainObjectPoints]:
         """
-        :param model: The model, conditioned and truncated to the statement.
-        :return: How well the objects each variable of the pattern ranges over fit the
-            model; ``None`` if no choice of objects is possible for all variables
-            together.
+        The domains of the variables of the pattern that range over objects.
         """
-        domains = [
+        return [
             domain
             for domain in self._domains_of_variables
             if isinstance(domain, DomainObjectPoints)
         ]
-        densities = self._feature_densities(model=model, domains=domains)
-        fits = [
-            domain.fit_to_model(densities=densities_of_domain)
-            for domain, densities_of_domain in densities.items()
-        ]
-        if any(fit.log_likelihood == -np.inf for fit in fits) or (
-            len(fits) > 1 and self.apply_krrood_variable_truncation(model=model) is None
-        ):
-            return None
-        return fits
+
+    def modelled_choices(
+        self, *, modelled_variables: Collection[krrood.random_events.variable.Variable]
+    ) -> ModelledChoices:
+        """
+        :param modelled_variables: The variables of a model.
+        :return: The choices among the values the variables of the pattern range over.
+        """
+        choices = (
+            domain.modelled_choice(modelled_variables=modelled_variables)
+            for domain in self._domains_of_variables
+        )
+        return ModelledChoices.from_choices(
+            choices=[choice for choice in choices if choice is not None]
+        )
 
     @staticmethod
     def _feature_densities(
@@ -551,12 +564,13 @@ class UnderspecifiedParameters(ModelQueryParameters):
         }
 
     def _merged_truncation_events(
-        self, *, events_of_domains: list[list[CountedEvent]]
+        self, *, events_of_domains: list[list[CountedEvent]], model: ProbabilisticModel
     ) -> list[list[CountedEvent]]:
         """
         :param events_of_domains: The events every domain truncates a model to, over
             some of the variables.
-        :return: Events over every variable that truncate a model as all of them do:
+        :param model: The model.
+        :return: Events over its variables that truncate the model as all of them do:
             the domains of one point merged into one, every other domain alone, so their
             points are never multiplied.
         """
@@ -564,18 +578,29 @@ class UnderspecifiedParameters(ModelQueryParameters):
         domains_of_more_points = []
         for events in events_of_domains:
             if len(events) == 1 and len(events[0].event.simple_sets) == 1:
-                single_points.append(events[0].event)
+                single_points.append(events[0])
             else:
                 domains_of_more_points.append(events)
         merged_point = (
-            [[CountedEvent(event=self._merged_point(events=single_points))]]
+            [
+                [
+                    CountedEvent(
+                        event=self._merged_point(
+                            events=[point.event for point in single_points]
+                        ),
+                        count=math.prod(point.count for point in single_points),
+                    )
+                ]
+            ]
             if single_points
             else []
         )
         return [
             [
                 CountedEvent(
-                    event=self._event_over_every_variable(event=counted_event.event),
+                    event=self._event_over_model(
+                        event=counted_event.event, model=model
+                    ),
                     count=counted_event.count,
                 )
                 for counted_event in events
@@ -600,14 +625,21 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 )
         return SimpleEvent.from_data(assignments).as_composite_set()
 
-    def _event_over_every_variable(self, *, event: Event) -> Event:
+    @staticmethod
+    def _event_over_model(*, event: Event, model: ProbabilisticModel) -> Event:
         """
-        :param event: An event over some of the variables.
-        :return: A copy of it over every variable, leaving the others unconstrained.
+        :param event: An event whose simple sets are disjoint over the variables of the
+            model.
+        :param model: A model.
+        :return: The event over the variables of the model, leaving those it says
+            nothing about unconstrained.
         """
-        complete_event = copy.deepcopy(event)
-        complete_event.fill_missing_variables(variables=self.variables.values())
-        return complete_event
+        return Event.from_simple_sets(
+            *(
+                simple_event.fill_missing_variables_pure(variables=model.variables)
+                for simple_event in event.simple_sets
+            )
+        )
 
     def _extract_variables_from_attribute_match(
         self, *, attribute_match: AttributeMatch
@@ -943,21 +975,8 @@ class UnderspecifiedParameters(ModelQueryParameters):
         random_events_variable = variable_from_name_and_type(name=name, type_=type_)
         result = {random_events_variable.name: random_events_variable}
 
-        if isinstance(type_, EnumType):
-            simple_events = [
-                SimpleEvent.from_data(
-                    {random_events_variable: Set.from_iterable(iterable=domain_objects)}
-                )
-            ]
-        else:
-            simple_events = [
-                SimpleEvent.from_data(
-                    {random_events_variable: singleton(domain_object)}
-                )
-                for domain_object in domain_objects
-            ]
         self._domains_of_variables.append(
-            ValueDomain(values=Event.from_simple_sets(*simple_events))
+            ValueDomain(variable=random_events_variable, values=domain_objects)
         )
         return result
 

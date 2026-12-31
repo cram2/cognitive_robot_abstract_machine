@@ -5,8 +5,11 @@ the steps that refer to them.
 
 from __future__ import annotations
 
+import itertools
+
 import numpy as np
 import pytest
+from scipy.special import logsumexp
 
 from krrood.entity_query_language.factories import (
     a,
@@ -17,10 +20,20 @@ from krrood.entity_query_language.factories import (
     variable,
     variable_from,
 )
+from krrood.entity_query_language.operators.core_logical_operators import OR
 from krrood.entity_query_language.predicate import HasType
 from krrood.entity_query_language.query.match import Match
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
+from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
+from krrood.parametrization.sampled_variable import SampledVariable
+from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
+from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
+    OpenStructureLimits,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
+    PartLearningMethods,
+)
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
@@ -29,6 +42,7 @@ from ..dataset.plan_step_grippers import GripperRack
 from ..dataset.plan_steps import (
     GraspStep,
     Gripper,
+    GripperFeatures,
     GripperUsePlanWriter,
     InspectMountStep,
     LiftStep,
@@ -90,14 +104,31 @@ def probabilities_of_steps(
     :param plan: A plan of one step, which it leaves open.
     :return: The probability of every kind of step the plan may take.
     """
+    return {
+        step: probability
+        for (step,), probability in probabilities_of_plans(
+            registry=registry, plan=plan
+        ).items()
+    }
+
+
+def probabilities_of_plans(
+    *, registry: RelationalCircuitRegistry, plan: Match[StepPlan] | OR
+) -> dict[tuple[type[PlanStep], ...], float]:
+    """
+    :param registry: The registry of the learned circuit.
+    :param plan: A plan, or alternatives of them, whose steps are left open.
+    :return: The probability of every sequence of kinds of steps the plan may take.
+    """
     grounding = registry.structure_grounding(
         field_generation=ProbabilisticBackend(model_registry=registry),
         are_instances_checked=True,
     )
-    structures = grounding.structures_to_draw(query=plan).most_probable_structures()
     return {
-        structure.part_classes["steps"][0]: float(np.exp(structure.log_weight))
-        for structure in structures
+        tuple(structure.part_classes["steps"]): float(np.exp(structure.log_weight))
+        for structure in grounding.structures_to_draw(
+            query=plan
+        ).most_probable_structures()
     }
 
 
@@ -217,3 +248,118 @@ def test_using_one_object_twice_does_not_make_a_step_more_probable_in_a_small_wo
     assert probabilities_of_steps(registry=registry, plan=plan) == pytest.approx(
         {RegraspStep: 0.5, LiftStep: 0.5}
     )
+
+
+# %% plans of several steps
+
+
+@pytest.fixture(scope="module")
+def registry_of_two_steps() -> RelationalCircuitRegistry:
+    """
+    Learned from plans of two steps, where both grasp or both inspect a mount, or one
+    does either and the other lifts.
+    """
+    [grasp_high, _, _, grasp_low, inspect_low, _, _, inspect_high, lift, _] = [
+        step
+        for plan in GripperUsePlanWriter().plans(repetitions=1)
+        for step in plan.steps
+    ]
+    sequences = [
+        *([[grasp_high, grasp_high]] * 3),
+        [grasp_low, grasp_low],
+        *([[inspect_low, inspect_low]] * 3),
+        [inspect_high, inspect_high],
+        *([[grasp_high, lift]] * 3),
+        [grasp_low, lift],
+        *([[inspect_low, lift]] * 3),
+        [inspect_high, lift],
+        *([[lift, lift]] * 4),
+    ]
+    return RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
+            part_learning_methods=PartLearningMethods(
+                default=JointProbabilityTree(minimum_samples_per_leaf=1)
+            )
+        ).fit(instances=[StepPlan(steps=steps) for steps in sequences * 10])
+    )
+
+
+def test_only_plans_that_choose_equally_often_are_weighed_against_each_other(
+    registry_of_two_steps,
+):
+    high = [GripperRack().high_gripper]
+    probabilities = probabilities_of_plans(
+        registry=registry_of_two_steps,
+        plan=plan_choosing_among(grasping_grippers=high, inspected_grippers=high),
+    )
+    likelihood_of_grasping, likelihood_of_inspecting = 0.75, 0.25
+    two_choices = likelihood_of_grasping**2 + likelihood_of_inspecting**2
+    assert probabilities == pytest.approx(
+        {
+            (GraspStep, GraspStep): 0.4 * likelihood_of_grasping**2 / two_choices,
+            (InspectMountStep, InspectMountStep): (
+                0.4 * likelihood_of_inspecting**2 / two_choices
+            ),
+            (GraspStep, LiftStep): 0.4 * likelihood_of_grasping,
+            (InspectMountStep, LiftStep): 0.4 * likelihood_of_inspecting,
+            (LiftStep, LiftStep): 0.2,
+        }
+    )
+
+
+def test_the_probability_of_the_objects_is_the_sum_over_all_choices(
+    registry_of_two_steps,
+):
+    grippers = [
+        Gripper(mount_height=mount_height, serial_number=serial_number)
+        for serial_number, mount_height in enumerate([0.5, 1.5, 1.5])
+    ]
+    parameters = UnderspecifiedParameters(
+        statement=a(StepPlan)(
+            steps=[
+                a(GraspStep)(gripper=variable(Gripper, grippers)),
+                a(GraspStep)(gripper=variable(Gripper, grippers)),
+            ]
+        )
+    )
+    model = registry_of_two_steps.get_model(parameters=parameters)
+    features = model.marginal(
+        variables=[
+            variable_ for variable_ in model.variables if ".gripper." in variable_.name
+        ]
+    )
+    choices = [
+        [
+            SampledVariable(variable=variable_).value_to_sample(
+                value=(
+                    gripper.mount_height
+                    if variable_.name.endswith(".mount_height")
+                    else GripperFeatures.from_instance(instance=gripper).is_mounted_high
+                )
+            )
+            for variable_ in features.variables
+            for gripper in [first if "steps[0]" in variable_.name else second]
+        ]
+        for first, second in itertools.product(grippers, repeat=2)
+    ]
+    assert parameters.log_truncated_to_domains(
+        model=model
+    ).log_probability == pytest.approx(
+        logsumexp(features.log_likelihood(events=np.array(choices, dtype=float)))
+    )
+
+
+def test_structures_no_object_fits_do_not_count_towards_the_limit(registry):
+    unlike_any_seen = [Gripper(mount_height=30.0, serial_number=0)]
+    grippers = GripperRack().grippers
+    limited = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=registry.relational_probabilistic_circuit,
+        open_structure_limits=OpenStructureLimits(maximum_number_of_structures=2),
+    )
+    probabilities = probabilities_of_steps(
+        registry=limited,
+        plan=plan_choosing_among(
+            grasping_grippers=unlike_any_seen, inspected_grippers=grippers
+        ),
+    )
+    assert probabilities == pytest.approx({InspectMountStep: 2 / 3, LiftStep: 1 / 3})

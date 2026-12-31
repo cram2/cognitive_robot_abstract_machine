@@ -6,12 +6,13 @@ truncated to, and the features of the objects among them.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cached_property
 
 import numpy as np
-from scipy.special import logsumexp
-from typing_extensions import Any, Collection, Self
+from typing_extensions import Any, Collection, Hashable, Self
 
 import krrood.random_events.variable
 from krrood.entity_query_language.core.base_expressions import SymbolicExpression
@@ -19,6 +20,7 @@ from krrood.parametrization.exceptions import ValueOutsideVariableDomain
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.parametrization.sampled_variable import SampledVariable
 from krrood.probabilistic_models.probabilistic_model import EventsOverVariables
+from krrood.random_events.interval import singleton
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import Set
 from krrood.random_events.variable import variable_from_name_and_type
@@ -63,38 +65,42 @@ class CountedEvent:
 
 
 @dataclass(frozen=True, kw_only=True)
-class ObjectsWithModelledFeatures:
+class ModelledChoice:
     """
-    Objects by the features of them a model has variables for, equal for references whose
-    likelihoods are comparable: those to the same objects by the same features.
+    A choice among values that a model gives a likelihood, equal for choices whose
+    likelihoods are comparable: those among the same values by the same features.
     """
 
-    object_hashes: frozenset[int]
+    options: frozenset[Hashable]
     """
-    The hashes of the objects.
+    The values, or the hashes of the objects, to choose among.
     """
 
     feature_names: frozenset[str]
     """
-    The names of the features, without the reference they belong to.
+    The names of the features of the values that the model has a variable for, without
+    the attribute the value is chosen for.
     """
 
 
-@dataclass(kw_only=True)
-class ObjectFit:
+@dataclass(frozen=True, kw_only=True)
+class ModelledChoices:
     """
-    How well the objects a pattern variable ranges over fit a model.
-    """
-
-    objects: ObjectsWithModelledFeatures
-    """
-    The objects.
+    The choices of a pattern, in no order.
     """
 
-    log_likelihood: float
+    numbers_of_choices: frozenset[tuple[ModelledChoice, int]]
     """
-    The log of the likelihood that the variable refers to any of the objects.
+    Every different choice with how often the pattern has it.
     """
+
+    @classmethod
+    def from_choices(cls, *, choices: Iterable[ModelledChoice]) -> Self:
+        """
+        :param choices: The choices of a pattern.
+        :return: The choices, in no order.
+        """
+        return cls(numbers_of_choices=frozenset(Counter(choices).items()))
 
 
 @dataclass(kw_only=True, eq=False)
@@ -141,6 +147,16 @@ class PatternVariableDomain(ABC):
         """
         return [CountedEvent(event=self.event)]
 
+    @abstractmethod
+    def modelled_choice(
+        self, *, modelled_variables: Collection[krrood.random_events.variable.Variable]
+    ) -> ModelledChoice | None:
+        """
+        :param modelled_variables: The variables of a model.
+        :return: The choice among the values the variable ranges over; ``None`` if the
+            model has no variable for it.
+        """
+
 
 @dataclass(kw_only=True, eq=False)
 class ValueDomain(PatternVariableDomain):
@@ -149,14 +165,47 @@ class ValueDomain(PatternVariableDomain):
     over.
     """
 
-    values: Event
+    variable: krrood.random_events.variable.Variable
     """
-    The event of the values.
+    The random variable that takes the values.
     """
 
-    @property
+    values: list[Hashable]
+    """
+    The values.
+    """
+
+    @cached_property
     def event(self) -> Event:
-        return self.values
+        if isinstance(self.variable, krrood.random_events.variable.Symbolic):
+            return SimpleEvent.from_data(
+                {self.variable: Set.from_iterable(iterable=self.values)}
+            ).as_composite_set()
+        return Event.from_simple_sets(
+            *(
+                SimpleEvent.from_data({self.variable: singleton(value)})
+                for value in self.values
+            )
+        )
+
+    def restricts(
+        self, *, modelled_variables: Collection[krrood.random_events.variable.Variable]
+    ) -> bool:
+        """
+        Unlike :meth:`PatternVariableDomain.restricts`, only a model over the variable
+        is truncated to the values.
+        """
+        return self.variable in modelled_variables
+
+    def modelled_choice(
+        self, *, modelled_variables: Collection[krrood.random_events.variable.Variable]
+    ) -> ModelledChoice | None:
+        if self.variable not in modelled_variables:
+            return None
+        return ModelledChoice(
+            options=frozenset(self.values),
+            feature_names=frozenset([self.variable.name.rpartition(".")[-1]]),
+        )
 
 
 @dataclass(kw_only=True, eq=False)
@@ -334,20 +383,19 @@ class DomainObjectPoints(PatternVariableDomain):
             for count, points in points_by_count.items()
         ]
 
-    def fit_to_model(self, *, densities: FeatureDensities) -> ObjectFit:
-        """
-        :param densities: The densities a model gives the :meth:`features_to_score`.
-        :return: How well the objects fit the model.
-        """
-        return ObjectFit(
-            objects=ObjectsWithModelledFeatures(
-                object_hashes=frozenset(self.feature_values_by_object_hash),
-                feature_names=frozenset(
-                    variable_.name.removeprefix(self.identifier.name)
-                    for variable_ in densities.features.variables
-                ),
-            ),
-            log_likelihood=float(logsumexp(densities.log_likelihoods)),
+    def modelled_choice(
+        self, *, modelled_variables: Collection[krrood.random_events.variable.Variable]
+    ) -> ModelledChoice | None:
+        feature_names = frozenset(
+            variable_.name.removeprefix(self.identifier.name)
+            for variable_ in self.feature_variables
+            if variable_ in modelled_variables
+        )
+        if not feature_names:
+            return None
+        return ModelledChoice(
+            options=frozenset(self.feature_values_by_object_hash),
+            feature_names=feature_names,
         )
 
 

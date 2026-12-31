@@ -504,9 +504,9 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
                 expression=expression,
                 adjustment_variables_by_cause=cause_effect.adjustment_variables_by_cause,
             )
-            truncated = parameters.apply_krrood_variable_truncation(
+            truncated = parameters.log_truncated_to_domains(
                 model=primary.narrowed_circuit
-            )
+            ).distribution
         else:
             # Same conditioning and truncation as distribution_of, without sampling.
             truncated = parameters.resolve_conditioned_and_truncated_model(model=model)
