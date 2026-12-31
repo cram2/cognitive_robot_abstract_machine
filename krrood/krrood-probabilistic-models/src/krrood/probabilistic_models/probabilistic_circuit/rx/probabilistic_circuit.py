@@ -2249,6 +2249,10 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
     # %% operations on nodes
 
     def conditioned_on_point(self, *, point: PartialPointType) -> Self | None:
+        """
+        See :meth:`GroundableCircuit.conditioned_on_point`; the copy has no unit that
+        the point makes impossible.
+        """
         modelled = self.variables
         point = {
             variable: value for variable, value in point.items() if variable in modelled
@@ -3069,6 +3073,10 @@ class UnivariateLeaf(LeafUnit):
         return self.distribution.variables[0]
 
     def marginal_log_likelihood(self, *, point: PartialPointType) -> float:
+        """
+        See :meth:`LeafUnit.marginal_log_likelihood`; reads the likelihood of the value
+        without conditioning.
+        """
         if self.variable not in point:
             return 0.0
         return self.distribution.log_likelihood_of_value(value=point[self.variable])

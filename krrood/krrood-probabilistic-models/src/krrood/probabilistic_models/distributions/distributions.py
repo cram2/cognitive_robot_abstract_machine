@@ -580,6 +580,10 @@ class SymbolicDistribution(DiscreteDistribution):
         return LogTruncation(distribution=result, log_probability=np.log(probability))
 
     def log_likelihood_of_value(self, *, value: Any) -> float:
+        """
+        See :meth:`UnivariateDistribution.log_likelihood_of_value`; reads the
+        probability of the value without conditioning.
+        """
         element_indices = self.variable.domain.element_indices
         if not isinstance(value, Hashable) or value not in element_indices:
             return super().log_likelihood_of_value(value=value)
@@ -626,6 +630,10 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
     variable: Integer = field(kw_only=True)
 
     def log_likelihood_of_value(self, *, value: Any) -> float:
+        """
+        See :meth:`UnivariateDistribution.log_likelihood_of_value`; reads the
+        probability of the value without conditioning.
+        """
         return self._log_probability_of_key(key=int(value))
 
     def log_conditional_of_composite_set(
