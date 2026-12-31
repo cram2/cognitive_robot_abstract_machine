@@ -628,9 +628,9 @@ class RelationalGrounding:
         if relational_circuit.class_probabilistic_circuit is None:
             raise CircuitNotFittedError()
         self.field_generation.state_fields_to_generate(expression=query)
-        circuit = copy.deepcopy(relational_circuit.class_probabilistic_circuit)
+        circuit = relational_circuit.class_probabilistic_circuit
         if not relational_circuit.collection_distribution_templates:
-            return circuit
+            return copy.deepcopy(circuit)
         for (
             relation_name,
             template,
@@ -638,7 +638,7 @@ class RelationalGrounding:
             if template.relation.is_left_open_in(query=query):
                 raise OpenRelationNotGroundableError(relation_name=relation_name)
         for template in relational_circuit.collection_distribution_templates.values():
-            self.condition_on_stated_structure(
+            circuit = self.conditioned_on_stated_structure(
                 circuit=circuit, template=template, query=query
             )
         for template in relational_circuit.collection_distribution_templates.values():
@@ -649,37 +649,38 @@ class RelationalGrounding:
             ).ground(grounding_mode=self.grounding_mode)
         return circuit
 
-    def condition_on_stated_structure(
+    def conditioned_on_stated_structure(
         self,
         *,
         circuit: GroundableCircuit,
         template: CollectionDistributionTemplate,
         query: Match,
-    ) -> None:
+    ) -> GroundableCircuit:
         """
-        Condition the circuit in place on the structure the query states for a relation,
-        and warn if the circuit gives it no probability or has no position for a part.
+        Warn if the circuit gives the structure the query states for a relation no
+        probability or has no position for a part.
 
-        :param circuit: The copy of the fitted class circuit that is grounded.
+        :param circuit: The class circuit, which is left unchanged.
         :param template: The fitted template of the relation.
         :param query: A query that states every part of the relation.
+        :return: A copy of the circuit, conditioned on the structure if it is possible.
         """
         relation = template.relation
         part_classes = relation.part_classes_stated_in(query=query)
-        is_possible = circuit.condition_on_point_in_place(
+        conditioned = circuit.conditioned_on_point(
             point=self.stated_structure_of_relation(
                 circuit=circuit, template=template, part_classes=part_classes
             )
         )
         part_class_names = ", ".join(part_class.__name__ for part_class in part_classes)
-        if not is_possible:
+        if conditioned is None:
             logger.warning(
                 "The circuit gives the parts [%s] of %s no probability, so the "
                 "grounded circuit is not conditioned on them.",
                 part_class_names,
                 relation.qualified_field_name,
             )
-            return
+            return copy.deepcopy(circuit)
         if not template.has_position_for_every_part(part_classes=part_classes):
             logger.warning(
                 "The circuit has no position for every part of [%s] of %s, since no "
@@ -688,6 +689,7 @@ class RelationalGrounding:
                 part_class_names,
                 relation.qualified_field_name,
             )
+        return conditioned
 
     @staticmethod
     def stated_structure_of_relation(
