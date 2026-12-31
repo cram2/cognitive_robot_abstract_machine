@@ -37,6 +37,10 @@ from krrood.entity_query_language.query.unstated_field_generation import (
     UnstatedFieldGeneration,
 )
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
+from krrood.parametrization.pattern_variable_domains import (
+    FeatureValuesOfObjects,
+    ObjectFit,
+)
 from krrood.parametrization.random_variable_generation import RelationGeneration
 from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
@@ -51,6 +55,9 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     SameStructureTwiceError,
     StructureOfNoAlternativeError,
     StructureParameterModelsMissingError,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.object_fit_weights import (
+    ObjectFitWeights,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
     OpenStructureLimits,
@@ -633,6 +640,14 @@ class StructureAlternative:
         return any(stated.is_open for stated in self.stated_parts.values())
 
     @property
+    def has_part_choosing_among_values(self) -> bool:
+        """
+        Whether a part of the alternative leaves a field to be chosen among given
+        values, such as the objects of a world.
+        """
+        return self.query._ranges_over_values_
+
+    @property
     def has_part_with_literal(self) -> bool:
         """
         Whether a part the alternative states has a literal value for a field.
@@ -922,11 +937,27 @@ class StructureLikelihood:
     """
 
     @cached_property
+    def truncation(self) -> LogTruncation[ProbabilisticModel]:
+        """
+        The model conditioned on the values and truncated to the conditions, with the
+        log of their joint density.
+        """
+        return self.parameters.log_truncated_to_statement(model=self.model)
+
+    @property
     def log_weight(self) -> float:
         """
         The log of the joint density of the structure, the values and the conditions.
         """
-        return self.log_weight_without(ignored_values=())
+        return self.candidate.log_prior + self.truncation.log_probability
+
+    @property
+    def object_fits(self) -> list[ObjectFit] | None:
+        """
+        How well the objects that parts of the structure choose among fit it, given the
+        values and the conditions; ``None`` if no choice of objects is possible.
+        """
+        return self.parameters.object_fits(model=self.truncation.distribution)
 
     @property
     def continuous_values(self) -> set[Variable]:
@@ -1025,7 +1056,8 @@ class StatedPattern:
         """
         :param names: The names of the variables the conditions on the owner constrain.
         :return: Whether the structure of the part depends on what the query states: the
-            part has conditions, or it has an open relation and a value or a condition.
+            part has conditions, or it has an open relation and a value, values to
+            choose among or a condition.
         """
         if (
             self.pattern._conditions_beyond_implied_domains_
@@ -1033,7 +1065,9 @@ class StatedPattern:
         ):
             return True
         return (
-            bool(self.names_within(names=names)) or self.pattern._states_a_literal_
+            bool(self.names_within(names=names))
+            or self.pattern._states_a_literal_
+            or self.pattern._ranges_over_values_
         ) and self.grounding.leaves_any_structure_open(query=self.pattern)
 
 
@@ -1134,6 +1168,14 @@ class StructureGrounding:
     says beyond the model of a structure is left out instead of refused.
     """
 
+    feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = field(
+        default_factory=dict
+    )
+    """
+    The features of the objects parts choose among, keyed by the identities of the
+    objects, computed once as long as the world they are in is unchanged.
+    """
+
     _groundings_of_parts: dict[tuple[str, type], StructureGrounding] = field(
         init=False, repr=False, default_factory=dict
     )
@@ -1198,6 +1240,7 @@ class StructureGrounding:
                 parameter_models=self.parameter_models,
                 field_generation=self.field_generation,
                 are_instances_checked=self.are_instances_checked,
+                feature_values_of_objects=self.feature_values_of_objects,
             )
         return self._groundings_of_parts[key]
 
@@ -1464,7 +1507,11 @@ class StructureGrounding:
             raise NoPossibleStructureError(query=query)
         is_weighed_by_parts = (
             self.parameter_models is not None
-            and any(alternative.has_part_with_literal for alternative in alternatives)
+            and any(
+                alternative.has_part_with_literal
+                or alternative.has_part_choosing_among_values
+                for alternative in alternatives
+            )
             and (len(alternatives) > 1 or alternatives[0].is_open)
         )
         if not constrains_parts and not is_weighed_by_parts:
@@ -1916,8 +1963,9 @@ class StructureGrounding:
     ) -> list[WeighedStructure]:
         """
         :param candidates: Structures of the relations of the circuit.
-        :return: Those that can have the values and satisfy the conditions of their
-            queries, each weighed by the log of its probability given them.
+        :return: Those that can have the values, satisfy the conditions of their queries
+            and choose among the objects these offer, each weighed by the log of its
+            probability given them.
         """
         likelihoods_of_alternatives: dict[int, list[StructureLikelihood]] = {}
         for candidate in candidates:
@@ -1931,7 +1979,7 @@ class StructureGrounding:
             for index, likelihoods in likelihoods_of_alternatives.items()
         }
         shared_values = set.intersection(*values_of_alternatives.values())
-        possible = []
+        possible: list[tuple[StructureLikelihood, float]] = []
         for index, likelihoods in likelihoods_of_alternatives.items():
             log_weight = logsumexp([item.log_weight for item in likelihoods])
             if log_weight == -np.inf:
@@ -1948,21 +1996,22 @@ class StructureGrounding:
                 else log_weight
             )
             possible.extend(
-                dataclasses.replace(
-                    item.candidate.structure,
-                    log_weight=item.log_weight - log_weight + comparable_log_weight,
-                )
+                (item, item.log_weight - log_weight + comparable_log_weight)
                 for item in likelihoods
                 if item.log_weight > -np.inf
             )
-        if not possible:
+        log_weights = ObjectFitWeights(
+            log_priors=[log_weight for _, log_weight in possible],
+            object_fits=[item.object_fits for item, _ in possible],
+        ).log_weights
+        if np.all(log_weights == -np.inf):
             return []
-        total = logsumexp([structure.log_weight for structure in possible])
         return [
-            dataclasses.replace(
-                structure, log_weight=float(structure.log_weight - total)
+            dataclasses.replace(item.candidate.structure, log_weight=float(log_weight))
+            for (item, _), log_weight in zip(
+                possible, log_weights - logsumexp(log_weights)
             )
-            for structure in possible
+            if log_weight > -np.inf
         ]
 
     def structure_likelihood(
@@ -1981,6 +2030,7 @@ class StructureGrounding:
             statement=self.draw_structures_of_parts(query=candidate.structure.query),
             field_generation=self.field_generation,
             parameter_condition=condition,
+            feature_values_of_objects=self.feature_values_of_objects,
         )
         model = self.parameter_models.parameter_model(
             relational_circuit=self.relational_circuit, parameters=parameters

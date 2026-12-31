@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from functools import cached_property
 
 import numpy as np
+from scipy.special import logsumexp
 from typing_extensions import Any, Collection, Self
 
 import krrood.random_events.variable
@@ -40,6 +41,59 @@ class FeatureDensities:
     log_likelihoods: np.ndarray
     """
     The log-likelihood the model gives every row of :attr:`features`.
+    """
+
+
+@dataclass(kw_only=True)
+class CountedEvent:
+    """
+    An event a probabilistic model is truncated to that counts several times.
+    """
+
+    event: Event
+    """
+    The event.
+    """
+
+    count: int = 1
+    """
+    How many times the event counts, such as the number of objects at each of its
+    points.
+    """
+
+
+@dataclass(frozen=True, kw_only=True)
+class ObjectsWithModelledFeatures:
+    """
+    Objects by the features of them a model has variables for, equal for references whose
+    likelihoods are comparable: those to the same objects by the same features.
+    """
+
+    object_hashes: frozenset[int]
+    """
+    The hashes of the objects.
+    """
+
+    feature_names: frozenset[str]
+    """
+    The names of the features, without the reference they belong to.
+    """
+
+
+@dataclass(kw_only=True)
+class ObjectFit:
+    """
+    How well the objects a pattern variable ranges over fit a model.
+    """
+
+    objects: ObjectsWithModelledFeatures
+    """
+    The objects.
+    """
+
+    log_likelihood: float
+    """
+    The log of the likelihood that the variable refers to any of the objects.
     """
 
 
@@ -76,13 +130,16 @@ class PatternVariableDomain(ABC):
         """
         return None
 
-    def truncation_event(self, *, densities: FeatureDensities | None) -> Event | None:
+    def truncation_events(
+        self, *, densities: FeatureDensities | None
+    ) -> list[CountedEvent]:
         """
         :param densities: The densities a model gives the :meth:`features_to_score`;
             ``None`` if there are none.
-        :return: The event the model is truncated to; ``None`` if it leaves no value.
+        :return: The disjoint events whose union the model is truncated to; none if it
+            leaves no value.
         """
-        return self.event
+        return [CountedEvent(event=self.event)]
 
 
 @dataclass(kw_only=True, eq=False)
@@ -249,27 +306,49 @@ class DomainObjectPoints(PatternVariableDomain):
             ),
         )
 
-    def truncation_event(self, *, densities: FeatureDensities | None) -> Event | None:
+    def truncation_events(
+        self, *, densities: FeatureDensities | None
+    ) -> list[CountedEvent]:
         """
-        Unlike :meth:`PatternVariableDomain.truncation_event`, only the points of the
-        objects whose features have a positive density are kept, the first only of
-        objects whose features in the model are equal, as
-        :meth:`~krrood.parametrization.sample_bindings.DomainObjectChoice.value_in`
-        chooses.
+        Unlike :meth:`PatternVariableDomain.truncation_events`, only the points of the
+        objects whose features have a positive density are kept, one event for every
+        number of objects whose features in the model are equal.
         """
         if densities is None:
-            return self.event
-        kept = {}
+            return super().truncation_events(densities=densities)
+        points_by_sample: dict[tuple[float, ...], list[SimpleEvent]] = {}
         for object_hash, sample, log_likelihood in zip(
             self.feature_values_by_object_hash,
             map(tuple, densities.features.events),
             densities.log_likelihoods,
         ):
-            if log_likelihood > -np.inf and sample not in kept:
-                kept[sample] = self.point_event(object_hash=object_hash)
-        if not kept:
-            return None
-        return Event.from_simple_sets(*kept.values())
+            if log_likelihood > -np.inf:
+                points_by_sample.setdefault(sample, []).append(
+                    self.point_event(object_hash=object_hash)
+                )
+        points_by_count: dict[int, list[SimpleEvent]] = {}
+        for points in points_by_sample.values():
+            points_by_count.setdefault(len(points), []).append(points[0])
+        return [
+            CountedEvent(event=Event.from_simple_sets(*points), count=count)
+            for count, points in points_by_count.items()
+        ]
+
+    def fit_to_model(self, *, densities: FeatureDensities) -> ObjectFit:
+        """
+        :param densities: The densities a model gives the :meth:`features_to_score`.
+        :return: How well the objects fit the model.
+        """
+        return ObjectFit(
+            objects=ObjectsWithModelledFeatures(
+                object_hashes=frozenset(self.feature_values_by_object_hash),
+                feature_names=frozenset(
+                    variable_.name.removeprefix(self.identifier.name)
+                    for variable_ in densities.features.variables
+                ),
+            ),
+            log_likelihood=float(logsumexp(densities.log_likelihoods)),
+        )
 
 
 @dataclass(kw_only=True)

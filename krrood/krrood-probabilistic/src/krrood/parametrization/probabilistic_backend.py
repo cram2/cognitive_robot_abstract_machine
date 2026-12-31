@@ -214,7 +214,6 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         """
         self.state_fields_to_generate(expression=expression)
         structures = grounding.structures_to_draw(query=expression)
-        feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = {}
 
         def propose_instances(number_of_proposals: int) -> Iterable[T]:
             """
@@ -230,7 +229,6 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
                 yield from self._draw_instances_of_structure(
                     structure=structure,
                     grounding=grounding,
-                    feature_values_of_objects=feature_values_of_objects,
                 )
 
         yield from self._redraw_rejected_instances(
@@ -273,13 +271,10 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         *,
         structure: DrawnStructure,
         grounding: StructureGrounding,
-        feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects],
     ) -> Iterable[T]:
         """
         :param structure: A drawn structure.
         :param grounding: What draws the structures of its parts.
-        :param feature_values_of_objects: The features of candidate objects, shared by
-            every instance drawn from one unchanged world.
         :return: As many instances of it as it was drawn, each with its own drawn
             structures of the parts that leave relations of their own open; those that
             drew the same ones come from one model.
@@ -291,7 +286,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
                 expression=statement.query,
                 number_of_instances=statement.number_of_draws,
                 parameter_condition=structure.parameter_condition,
-                feature_values_of_objects=feature_values_of_objects,
+                feature_values_of_objects=grounding.feature_values_of_objects,
             )
 
     @staticmethod

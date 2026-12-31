@@ -38,6 +38,7 @@ from krrood.parametrization.feature_extraction.feature_extractor import (
 from krrood.parametrization.feature_extraction.learned_fields import LearnedFields
 from krrood.parametrization.model_registries import RelationalCircuitRegistry
 from krrood.parametrization.pattern_variable_domains import (
+    CountedEvent,
     DomainObjectPoints,
     FeatureDensities,
 )
@@ -69,6 +70,7 @@ from ..dataset.plan_steps import (
     DriveStep,
     GraspStep,
     GripPlanWriter,
+    GripperUsePlanWriter,
     Gripper,
     GripperFeatures,
     Heading,
@@ -404,7 +406,7 @@ def test_an_implied_domain_that_a_stated_value_violates_leaves_no_solution(
         )
 
 
-def test_objects_their_features_cannot_tell_apart_resolve_to_the_first(
+def test_objects_their_features_cannot_tell_apart_are_drawn_equally_often(
     grasp_registry,
 ):
     rack = TwinGripperRack()
@@ -413,8 +415,39 @@ def test_objects_their_features_cannot_tell_apart_resolve_to_the_first(
     grasp_with_a_gripper_of_the_rack = a(GraspStep)(
         gripper=a(Gripper).from_(domain=rack.grippers)
     )
-    drawn = list(grasp_with_a_gripper_of_the_rack.limit(n=5).evaluate(backend=backend))
-    assert all(grasp.gripper is rack.first_gripper for grasp in drawn)
+    drawn = list(
+        grasp_with_a_gripper_of_the_rack.limit(n=400).evaluate(backend=backend)
+    )
+    share = np.mean([grasp.gripper is rack.first_gripper for grasp in drawn])
+    assert share == pytest.approx(0.5, abs=0.1)
+
+
+def test_every_object_counts_even_if_no_feature_tells_it_from_another():
+    low, high, twin = (
+        Gripper(mount_height=mount_height, serial_number=serial_number)
+        for serial_number, mount_height in enumerate([0.5, 1.5, 1.5])
+    )
+    registry = RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
+            instances=[
+                step
+                for plan in GripperUsePlanWriter().plans(repetitions=10)
+                for step in plan.steps
+                if isinstance(step, GraspStep)
+            ]
+        )
+    )
+    np.random.seed(0)
+    drawn = list(
+        a(GraspStep)(gripper=variable(Gripper, [low, high, twin]))
+        .limit(n=1000)
+        .evaluate(backend=ProbabilisticBackend(model_registry=registry))
+    )
+    shares = [
+        np.mean([grasp.gripper is gripper for grasp in drawn])
+        for gripper in (low, high, twin)
+    ]
+    assert shares == pytest.approx([1 / 7, 3 / 7, 3 / 7], abs=0.05)
 
 
 def test_a_distribution_reads_a_stated_object_by_its_learned_features(
@@ -452,12 +485,16 @@ def test_a_candidate_the_model_gives_no_density_is_left_out_of_the_truncation():
         modelled_variables=circuit.variables
     )
     [log_likelihoods] = circuit.marginal_log_likelihoods(event_groups=[features])
-    event = domain_object_points.truncation_event(
+    events = domain_object_points.truncation_events(
         densities=FeatureDensities(features=features, log_likelihoods=log_likelihoods)
     )
-    assert event == Event.from_simple_sets(
-        domain_object_points.point_event(object_hash=2)
-    )
+    assert events == [
+        CountedEvent(
+            event=Event.from_simple_sets(
+                domain_object_points.point_event(object_hash=2)
+            )
+        )
+    ]
 
 
 def test_a_candidate_whose_density_underflows_is_kept_in_the_truncation():
@@ -472,14 +509,9 @@ def test_a_candidate_whose_density_underflows_is_kept_in_the_truncation():
         modelled_variables=circuit.variables
     )
     [log_likelihoods] = circuit.marginal_log_likelihoods(event_groups=[features])
-    assert (
-        domain_object_points.truncation_event(
-            densities=FeatureDensities(
-                features=features, log_likelihoods=log_likelihoods
-            )
-        )
-        == domain_object_points.event
-    )
+    assert domain_object_points.truncation_events(
+        densities=FeatureDensities(features=features, log_likelihoods=log_likelihoods)
+    ) == [CountedEvent(event=domain_object_points.event)]
 
 
 # %% the learned fields of a class

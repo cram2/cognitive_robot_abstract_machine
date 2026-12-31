@@ -373,6 +373,41 @@ class Match(
         )
 
     @property
+    def _ranges_over_values_(self) -> bool:
+        """
+        Whether this pattern, or a pattern nested in it, leaves a field to be chosen among
+        given values: those of a variable, or of the domain a condition implies.
+        """
+        return (
+            bool(self._copied_domains_)
+            or any(
+                ImpliedDomain.from_condition(condition=conjunct) is not None
+                for conjunct in Where.split_conjunctions(
+                    conditions=self._where_conditions_
+                )
+            )
+            or any(
+                self._is_chosen_among_values_(value=value)
+                for value in self._kwargs_.values()
+            )
+        )
+
+    @staticmethod
+    def _is_chosen_among_values_(*, value: Any) -> bool:
+        """
+        :param value: A value a pattern states for a field.
+        :return: Whether it ranges over values, or is a collection or pattern that holds
+            one that does.
+        """
+        if isinstance(value, Match):
+            return value._domain_ is not None or value._ranges_over_values_
+        if isinstance(value, (list, tuple, set, frozenset)):
+            return any(
+                Match._is_chosen_among_values_(value=element) for element in value
+            )
+        return isinstance(value, SymbolicExpression)
+
+    @property
     def _leaves_every_value_open_(self) -> bool:
         """
         Whether this pattern states nothing but what was generated for its fields, and

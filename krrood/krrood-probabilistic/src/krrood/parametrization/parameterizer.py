@@ -58,8 +58,10 @@ from krrood.entity_query_language.query.unstated_field_generation import (
 from krrood.parametrization.model_query_parameters import ModelQueryParameters
 from krrood.parametrization.pattern_variable_domains import (
     DomainObjectFeature,
+    CountedEvent,
     DomainObjectPoints,
     FeatureDensities,
+    ObjectFit,
     FeatureValuesOfObjects,
     PatternVariableDomain,
     ValueDomain,
@@ -70,6 +72,7 @@ from krrood.parametrization.random_events_translator import (
 from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 from krrood.parametrization.sample_bindings import (
     DomainObjectChoice,
+    RandomPreference,
     SampleBinding,
     SampleColumn,
 )
@@ -456,20 +459,71 @@ class UnderspecifiedParameters(ModelQueryParameters):
         if not domains:
             return model
         densities = self._feature_densities(model=model, domains=domains)
-        events = [
-            domain.truncation_event(densities=densities.get(domain))
+        events_of_domains = [
+            domain.truncation_events(densities=densities.get(domain))
             for domain in domains
         ]
-        if any(event is None for event in events):
+        if not all(events_of_domains):
             return None
         truncated = model
-        for event in self._merged_truncation_events(events=events):
-            truncated = truncated.truncated(
-                event=event, singleton_allowed=True
-            ).distribution
+        for events in self._merged_truncation_events(
+            events_of_domains=events_of_domains
+        ):
+            truncated = self._truncated_to_counted_events(
+                model=truncated, events=events
+            )
             if truncated is None:
                 return None
         return truncated
+
+    @staticmethod
+    def _truncated_to_counted_events(
+        *, model: ProbabilisticModel, events: list[CountedEvent]
+    ) -> ProbabilisticModel | None:
+        """
+        :param model: The model to truncate.
+        :param events: Disjoint events over every variable.
+        :return: The model truncated to the union of the events, each weighted by its
+            count; ``None`` if they are impossible.
+        """
+        components, log_weights = [], []
+        for counted_event in events:
+            truncation = model.log_truncated(
+                event=counted_event.event, singleton_allowed=True
+            )
+            if truncation.distribution is not None:
+                components.append(truncation.distribution)
+                log_weights.append(
+                    truncation.log_probability + np.log(counted_event.count)
+                )
+        if len(components) > 1:
+            return type(components[0]).mixture_of(
+                components=components, log_weights=log_weights
+            )
+        return components[0] if components else None
+
+    def object_fits(self, *, model: ProbabilisticModel) -> list[ObjectFit] | None:
+        """
+        :param model: The model, conditioned and truncated to the statement.
+        :return: How well the objects each variable of the pattern ranges over fit the
+            model; ``None`` if no choice of objects is possible for all variables
+            together.
+        """
+        domains = [
+            domain
+            for domain in self._domains_of_variables
+            if isinstance(domain, DomainObjectPoints)
+        ]
+        densities = self._feature_densities(model=model, domains=domains)
+        fits = [
+            domain.fit_to_model(densities=densities_of_domain)
+            for domain, densities_of_domain in densities.items()
+        ]
+        if any(fit.log_likelihood == -np.inf for fit in fits) or (
+            len(fits) > 1 and self.apply_krrood_variable_truncation(model=model) is None
+        ):
+            return None
+        return fits
 
     @staticmethod
     def _feature_densities(
@@ -496,25 +550,37 @@ class UnderspecifiedParameters(ModelQueryParameters):
             )
         }
 
-    def _merged_truncation_events(self, *, events: list[Event]) -> list[Event]:
+    def _merged_truncation_events(
+        self, *, events_of_domains: list[list[CountedEvent]]
+    ) -> list[list[CountedEvent]]:
         """
-        :param events: Events to truncate a model by, each over some of the variables.
+        :param events_of_domains: The events every domain truncates a model to, over
+            some of the variables.
         :return: Events over every variable that truncate a model as all of them do:
-            the events of one point merged into one, every other event alone, so their
+            the domains of one point merged into one, every other domain alone, so their
             points are never multiplied.
         """
-        events_of_one_point = [event for event in events if len(event.simple_sets) == 1]
-        events_of_more_points = [
-            event for event in events if len(event.simple_sets) != 1
-        ]
+        single_points = []
+        domains_of_more_points = []
+        for events in events_of_domains:
+            if len(events) == 1 and len(events[0].event.simple_sets) == 1:
+                single_points.append(events[0].event)
+            else:
+                domains_of_more_points.append(events)
         merged_point = (
-            [self._merged_point(events=events_of_one_point)]
-            if events_of_one_point
+            [[CountedEvent(event=self._merged_point(events=single_points))]]
+            if single_points
             else []
         )
         return [
-            self._event_over_every_variable(event=event)
-            for event in [*merged_point, *events_of_more_points]
+            [
+                CountedEvent(
+                    event=self._event_over_every_variable(event=counted_event.event),
+                    count=counted_event.count,
+                )
+                for counted_event in events
+            ]
+            for events in [*merged_point, *domains_of_more_points]
         ]
 
     @staticmethod
@@ -990,11 +1056,15 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         variables = list(variables)
         columns = self._sample_columns_of(variables=variables)
+        preference = RandomPreference()
         sample_bindings: list[SampleBinding] = [
             *columns,
-            *self._domain_object_choices_of(variables=variables, columns=columns),
+            *self._domain_object_choices_of(
+                variables=variables, columns=columns, preference=preference
+            ),
         ]
         for sample in samples:
+            preference.draw_anew()
             yield {
                 binding.assigned_variable._id_: binding.value_in(sample=sample)
                 for binding in sample_bindings
@@ -1005,11 +1075,13 @@ class UnderspecifiedParameters(ModelQueryParameters):
         *,
         variables: list[krrood.random_events.variable.Variable],
         columns: list[SampleColumn],
+        preference: RandomPreference,
     ) -> list[DomainObjectChoice]:
         """
         :param variables: The variables of a model, in the order of the columns of its
             samples.
         :param columns: The columns of the samples that bind variables of the pattern.
+        :param preference: What chooses among objects no feature tells apart.
         :return: How the samples bind every pattern variable ranging over objects that
             no column binds, by the features of the objects the samples hold.
         """
@@ -1025,7 +1097,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 feature.assigned_variable._id_, {}
             )[index] = feature
         return [
-            DomainObjectChoice.from_features(features_by_column=features_by_column)
+            DomainObjectChoice.from_features(
+                features_by_column=features_by_column, preference=preference
+            )
             for features_by_column in features_by_column_of_variables.values()
         ]
 

@@ -889,6 +889,50 @@ class InspectMountPlanWriter:
 
 
 @dataclass(kw_only=True)
+class GripperUsePlanWriter:
+    """
+    Writes plans of one step: a grasp, mostly with a gripper mounted high, an inspection
+    of a mount, mostly that of a gripper mounted low, or a lift, which uses no gripper.
+    """
+
+    low_mount_height: float = 0.5
+    """
+    The height of the grippers mounted low, in metres.
+    """
+
+    high_mount_height: float = 1.5
+    """
+    The height of the grippers mounted high, in metres.
+    """
+
+    def plans(self, *, repetitions: int) -> list[StepPlan]:
+        """
+        :param repetitions: How many times to write the ten plans.
+        :return: For every repetition, three grasps with a gripper mounted high and one
+            with a low one, three inspections of a low mount and one of a high one, and
+            two lifts.
+        """
+        low, high = (
+            Gripper(mount_height=mount_height, serial_number=serial_number)
+            for serial_number, mount_height in enumerate(
+                [self.low_mount_height, self.high_mount_height]
+            )
+        )
+        return [
+            StepPlan(steps=[step])
+            for _ in range(repetitions)
+            for step in [
+                *(GraspStep(gripper=gripper) for gripper in [high, high, high, low]),
+                *(
+                    InspectMountStep(inspected_mount=gripper)
+                    for gripper in [low, low, low, high]
+                ),
+                *(LiftStep(lift_height=LiftHeight.HIGH) for _ in range(2)),
+            ]
+        ]
+
+
+@dataclass(kw_only=True)
 class PatrolPlanWriter:
     """
     Writes plans of one patrol at a slow pace with a round of two inspections for a cup.
