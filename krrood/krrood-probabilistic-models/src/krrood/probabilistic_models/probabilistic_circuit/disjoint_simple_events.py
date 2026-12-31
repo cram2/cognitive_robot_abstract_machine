@@ -67,7 +67,15 @@ class DisjointSimpleEvents:
         :param variable: A variable of the events.
         :return: The values of the variable any of the events allows.
         """
-        first, *others = [event[variable] for event in self.simple_events]
-        return functools.reduce(
-            lambda union, assignment: union.union_with(other=assignment), others, first
+        assignments = [event[variable] for event in self.simple_events]
+        return (
+            type(assignments[0])
+            .from_simple_sets(
+                *(
+                    simple_set
+                    for assignment in assignments
+                    for simple_set in assignment.simple_sets
+                )
+            )
+            .make_disjoint()
         )
