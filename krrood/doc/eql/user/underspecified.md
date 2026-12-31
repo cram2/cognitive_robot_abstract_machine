@@ -449,8 +449,12 @@ query states about parts. `RelationalCircuitRegistry.open_structure_limits` sets
 many parts a relation may have.
 
 A continuous value has a density instead of a probability. It weighs the alternatives of an `or_`
-against each other only if every alternative states it. An object chosen from a domain does not weigh
-the structures.
+against each other only if every alternative states it.
+
+Objects chosen from a domain weigh the structures too: the better the objects fit a part, the more
+probable the structures with that part become, and every object counts, even if no field tells it from
+another one. Only structures that choose equally often among the same objects are weighed against each
+other. A structure with a part that none of the objects fits is not drawn.
 
 A query that leaves its structure open is refused if it asks for a cause.
 
