@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from typing_extensions import Iterable, Iterator
 
 from krrood.entity_query_language.core.base_expressions import (
-    ComputedFromOperands,
     MultiArityExpression,
+    RequiresOperandValues,
     TruthValuedExpression,
     Bindings,
     OperationResult,
@@ -51,6 +51,7 @@ class EvaluatesChildrenInSequence(MultiArityExpression, ABC):
             for child_result in itertools.chain(
                 *(var._evaluate_(sources=sources) for var in self._operation_children_)
             )
+            if child_result.is_decided
         )
 
     def add_child(self, *, child: SymbolicExpression) -> None:
@@ -93,20 +94,19 @@ class PerformsCartesianProduct(SymbolicExpression, ABC):
         ...
 
     def _evaluate_product_(
-        self, *, sources: OperationResult | None, includes_undecided: bool = False
+        self, *, sources: OperationResult | None
     ) -> Iterator[OperationResult]:
         """
         Evaluate the symbolic expressions by generating combinations of values from
         their evaluation generators.
 
         :param sources: The current OperationResult carrying bindings, or None.
-        :param includes_undecided: Whether to include an undecided result wherever an
-            operand is undecided.
-        :return: An Iterable of Bindings for each combination of values.
+        :return: An Iterable of Bindings for each combination of values, and an
+            undecided result wherever an operand is undecided.
         """
         ordered_operands = self._optimize_operands_order_(sources=sources)
         return cartesian_product_while_passing_the_bindings_around(
-            ordered_operands, sources, includes_undecided=includes_undecided
+            ordered_operands, sources
         )
 
     def _optimize_operands_order_(
@@ -119,7 +119,9 @@ class PerformsCartesianProduct(SymbolicExpression, ABC):
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class ComputedFromCartesianProduct(ComputedFromOperands, PerformsCartesianProduct, ABC):
+class ComputedFromCartesianProduct(
+    RequiresOperandValues, PerformsCartesianProduct, ABC
+):
     """
     An expression that computes a value for every combination of its operands' values.
     """
@@ -127,7 +129,7 @@ class ComputedFromCartesianProduct(ComputedFromOperands, PerformsCartesianProduc
     def _evaluate_operands_(
         self, *, sources: OperationResult
     ) -> Iterator[OperationResult]:
-        return self._evaluate_product_(sources=sources, includes_undecided=True)
+        return self._evaluate_product_(sources=sources)
 
 
 @dataclass(kw_only=True, eq=False, repr=False)

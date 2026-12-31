@@ -32,11 +32,12 @@ from krrood.entity_query_language.core.base_expressions import (
     Selectable,
 )
 from krrood.entity_query_language.core.mapped_variable import (
+    CallsWithOperandValues,
     CanBehaveLikeAVariable,
     HasSymbolicOperations,
 )
 from krrood.entity_query_language.evaluation_context import EvaluationContext
-from krrood.entity_query_language.ground_term import CallTerm, GroundTermExpression
+from krrood.entity_query_language.ground_term import CallTerm
 from krrood.entity_query_language.cache_data import (
     InstanceFilteredDomain,
     ReEnterableLazyIterable,
@@ -202,6 +203,8 @@ class ExpressionDomain(VariableDomain[T]):
         self, *, sources: OperationResult
     ) -> Iterator[DomainValue[T]]:
         for result in self.expression._evaluate_(sources=sources):
+            if not result.is_decided:
+                continue
             elements = self._elements_in_value_(value=result.value)
             if isclass(self.element_type):
                 elements = InstanceFilteredDomain(
@@ -425,11 +428,11 @@ class Literal(Variable[T]):
 @monitored
 @dataclass(kw_only=True, eq=False, repr=False)
 class InstantiatedVariable(
+    CallsWithOperandValues[T],
     ComputedFromCartesianProduct,
     MultiArityExpressionThatPerformsACartesianProduct,
     CanHaveDomainSource[T],
     HasFactoryAndKwargs[T],
-    GroundTermExpression[CallTerm, T],
 ):
     """
     A variable which does not have an explicit domain, but builds its values by calling
@@ -506,36 +509,20 @@ class InstantiatedVariable(
     def _ground_term_operands_(self) -> tuple[SymbolicExpression, ...]:
         return tuple(self._child_variables_.values())
 
-    def _ground_term_(self, *, operand_values: tuple[Any, ...]) -> CallTerm:
+    def _call_term_(self, *, bindings: Bindings) -> CallTerm:
+        """
+        Extends :meth:`CallsWithOperandValues._call_term_`: an argument without a
+        binding is left out, so its default applies.
+        """
         return CallTerm.from_call(
             callee=self._factory_,
             arguments=CallArguments(
-                keyword=dict(zip(self._child_variables_, operand_values))
+                keyword={
+                    name: bindings[child._id_]
+                    for name, child in self._child_variables_.items()
+                    if child._id_ in bindings
+                }
             ),
-        )
-
-    def _compute_results_(
-        self, *, operands_result: OperationResult, sources: OperationResult
-    ) -> Iterable[OperationResult]:
-        """
-        Extends :meth:`ComputedFromOperands._compute_results_`: calls :attr:`_factory_`
-        with the values of the child variables.
-
-        An argument without a binding is left out, so its default applies.
-        """
-        arguments = {
-            name: operands_result.bindings[child._id_]
-            for name, child in self._child_variables_.items()
-            if child._id_ in operands_result.bindings
-        }
-        instance = EvaluationContext.current_value_of_term(
-            term=CallTerm.from_call(
-                callee=self._factory_, arguments=CallArguments(keyword=arguments)
-            )
-        ).value
-        yield self._build_operation_result_(
-            bindings={self._id_: instance} | operands_result.bindings,
-            child_result=operands_result,
         )
 
     def _replace_child_field_(

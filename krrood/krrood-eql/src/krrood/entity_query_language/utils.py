@@ -108,8 +108,6 @@ def make_set(value: Any) -> set:
 def cartesian_product_while_passing_the_bindings_around(
     expressions: Iterable[SymbolicExpression],
     sources: OperationResult | None,
-    *,
-    includes_undecided: bool = False,
 ) -> Iterator[OperationResult]:
     """
     Evaluate the symbolic expressions by generating combinations of values from their
@@ -118,9 +116,9 @@ def cartesian_product_while_passing_the_bindings_around(
 
     :param expressions: The symbolic expressions to evaluate.
     :param sources: The current OperationResult carrying bindings, or None.
-    :param includes_undecided: Whether to include an undecided result wherever an
-        expression is undecided. The expressions after it are not evaluated then.
-    :return: An Iterable of Bindings for each combination of values.
+    :return: An Iterable of Bindings for each combination of values, and an undecided
+        result wherever an expression is undecided. The expressions after it are not
+        evaluated then.
     """
 
     def _make_stage(
@@ -139,9 +137,7 @@ def cartesian_product_while_passing_the_bindings_around(
             Evaluate the inner expression and combine its bindings with the previous
             stage's bindings.
             """
-            for result in inner_expression._evaluate_(
-                sources=prev, includes_undecided=includes_undecided
-            ):
+            for result in inner_expression._evaluate_(sources=prev):
                 if prev is not None:
                     result.update(other=prev)
                 yield result

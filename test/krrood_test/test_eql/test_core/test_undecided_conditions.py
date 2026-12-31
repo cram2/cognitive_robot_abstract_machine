@@ -10,6 +10,8 @@ from krrood.entity_query_language.factories import (
     alternative,
     an,
     and_,
+    concatenation,
+    count,
     deduced_variable,
     entity,
     exists,
@@ -17,6 +19,7 @@ from krrood.entity_query_language.factories import (
     inference,
     not_,
     or_,
+    refinement,
     type_,
     variable,
 )
@@ -157,6 +160,62 @@ def test_a_true_consequent_suffices_for_an_undecided_antecedent(
     assert selected == [menu_of_one_course, menu_of_two_courses]
 
 
+# %% values that are missing outside of conditions
+
+
+def test_a_missing_value_is_not_selected(menu_of_one_course, menu_of_two_courses):
+    menu = variable(Menu, [menu_of_one_course, menu_of_two_courses])
+
+    assert list(menu.courses[1].evaluate()) == [menu_of_two_courses.courses[1]]
+    assert list(entity(menu.courses[1]).evaluate()) == [menu_of_two_courses.courses[1]]
+
+
+def test_a_missing_value_is_not_counted(menu_of_one_course, menu_of_two_courses):
+    menu = variable(Menu, [menu_of_one_course, menu_of_two_courses])
+
+    assert list(count(menu.courses[1]).evaluate()) == [1]
+
+
+def test_a_missing_value_is_left_out_of_a_concatenation(menu_of_one_course):
+    menu = variable(Menu, [menu_of_one_course])
+    courses = concatenation(menu.courses[1], menu.courses[0])
+
+    assert list(courses.evaluate()) == menu_of_one_course.courses
+
+
+def test_a_variable_over_a_missing_value_has_no_values(
+    menu_of_one_course, menu_of_two_courses
+):
+    menu = variable(Menu, [menu_of_one_course, menu_of_two_courses])
+    second_course = variable(MainCourse, menu.courses[1])
+
+    assert list(second_course.evaluate()) == [menu_of_two_courses.courses[1]]
+
+
+# %% calls that return none
+
+
+@symbolic_function
+def absent_course(menu: Menu) -> MainCourse | None:
+    return None
+
+
+def test_a_function_that_returns_none_has_a_value(menu_of_one_course):
+    menu = variable(Menu, [menu_of_one_course])
+
+    assert list(entity(absent_course(menu)).evaluate()) == [None]
+    assert list(entity(menu).where(not_(absent_course(menu))).evaluate()) == [
+        menu_of_one_course
+    ]
+
+
+def test_a_method_that_returns_none_has_a_value():
+    price_by_name = variable(dict, [{"soup": 5.0}])
+    name = variable(str, ["soup", "cake"])
+
+    assert list(entity(price_by_name.get(name)).evaluate()) == [5.0, None]
+
+
 # %% conditions that are never undecided
 
 
@@ -176,7 +235,101 @@ def test_a_quantifier_over_undecided_conditions_is_decided(
     assert selected == [menu_of_one_course, menu_of_two_courses]
 
 
+@pytest.mark.parametrize("has_other_menu", [False, True])
+def test_a_quantifier_about_a_missing_value_of_the_query_is_undecided(
+    menu_of_one_course, menu_of_two_courses, has_other_menu
+):
+    """
+    The second course also occurs outside of the quantifier, so the quantifier is about
+    the one the menu of the query has.
+    """
+    menu = variable(Menu, [menu_of_one_course] + [menu_of_two_courses] * has_other_menu)
+    course = variable(MainCourse, menu_of_two_courses.courses)
+    second_course = menu.courses[1]
+    condition = or_(
+        exists(course, course == second_course),
+        type_(second_course) == Dessert,
+        menu.price > 0.0,
+    )
+
+    selected = list(entity(menu).where(condition).evaluate())
+
+    assert selected.count(menu_of_one_course) == 1
+
+
 # %% rules
+
+
+@pytest.mark.parametrize("is_refining_condition_undecided", [False, True])
+def test_a_refinement_that_does_not_hold_leaves_the_conclusion_of_its_rule(
+    menu_of_one_course, is_refining_condition_undecided
+):
+    menu = variable(Menu, [menu_of_one_course])
+    concluded_course = deduced_variable(MainCourse)
+    query = an(entity(concluded_course).where(menu.price > 0.0))
+    refining_condition = (
+        type_(menu.courses[1]) == MainCourse
+        if is_refining_condition_undecided
+        else menu.price < 0.0
+    )
+    with query:
+        Add(
+            left=concluded_course,
+            right=inference(MainCourse)(calories=1.0, portion=1.0),
+        )
+        with refinement(refining_condition):
+            Add(
+                left=concluded_course,
+                right=inference(MainCourse)(calories=2.0, portion=1.0),
+            )
+
+    assert [course.calories for course in query.evaluate()] == [1.0]
+
+
+def test_an_undecided_refinement_does_not_repeat_the_refined_object(menu_of_one_course):
+    menu = variable(Menu, [menu_of_one_course])
+    concluded_course = deduced_variable(MainCourse)
+    query = an(entity(menu).where(menu.price > 0.0))
+    with query:
+        Add(
+            left=concluded_course,
+            right=inference(MainCourse)(calories=1.0, portion=1.0),
+        )
+        with refinement(type_(menu.courses[1]) == MainCourse):
+            Add(
+                left=concluded_course,
+                right=inference(MainCourse)(calories=2.0, portion=1.0),
+            )
+
+    assert list(query.evaluate()) == [menu_of_one_course]
+
+
+@pytest.mark.parametrize("has_other_menu", [False, True])
+def test_an_alternative_concludes_where_a_refined_condition_is_undecided(
+    menu_of_one_course, menu_of_two_courses, has_other_menu
+):
+    menu = variable(Menu, [menu_of_one_course] + [menu_of_two_courses] * has_other_menu)
+    concluded_course = deduced_variable(MainCourse)
+    query = an(entity(concluded_course).where(type_(menu.courses[1]) == MainCourse))
+    with query:
+        Add(
+            left=concluded_course,
+            right=inference(MainCourse)(calories=1.0, portion=1.0),
+        )
+        with refinement(menu.price < 0.0):
+            Add(
+                left=concluded_course,
+                right=inference(MainCourse)(calories=3.0, portion=1.0),
+            )
+        with alternative(menu.price > 0.0):
+            Add(
+                left=concluded_course,
+                right=inference(MainCourse)(calories=2.0, portion=1.0),
+            )
+
+    concluded_calories = [course.calories for course in query.evaluate()]
+
+    assert concluded_calories == [2.0] + [1.0] * has_other_menu
 
 
 @pytest.mark.parametrize("has_other_menu", [False, True])

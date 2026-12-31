@@ -75,7 +75,7 @@ class Not(LogicalOperator, UnaryExpression):
     ) -> Iterable[OperationResult]:
 
         for child_result in self._evaluate_child_as_condition_(
-            child=self._child_, sources=sources, includes_undecided=True
+            child=self._child_, sources=sources
         ):
             # Include child_result as previous so the satisfaction-tracking chain extends
             # through the negated child's evaluation, keeping ancestor conditions
@@ -131,7 +131,7 @@ class Connective(LogicalBinaryOperator, ABC):
     ) -> Iterable[OperationResult]:
         yielded = False
         for left_value in self._evaluate_child_as_condition_(
-            child=self.left, sources=sources, includes_undecided=True
+            child=self.left, sources=sources
         ):
             yielded = True
             if self._needs_right_operand_(left_truth=left_value.truth):
@@ -163,7 +163,7 @@ class Connective(LogicalBinaryOperator, ABC):
         :return: The results of the operator.
         """
         for right_value in self._evaluate_child_as_condition_(
-            child=self.right, sources=sources, includes_undecided=True
+            child=self.right, sources=sources
         ):
             is_settled = sources.is_decided or right_value.truth == self.deciding_truth
             yield self._build_result_from_operand_(

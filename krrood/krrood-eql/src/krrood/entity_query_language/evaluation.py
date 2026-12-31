@@ -257,7 +257,7 @@ class ConditionEvaluation:
             evaluation_context.term_reader = state
         results = list(
             symbolic_condition._evaluate_in_new_context_(
-                evaluation_context=evaluation_context, includes_undecided=True
+                evaluation_context=evaluation_context
             )
         )
         steps = [

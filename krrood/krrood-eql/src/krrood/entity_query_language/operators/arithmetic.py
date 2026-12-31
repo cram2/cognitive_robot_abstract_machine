@@ -19,8 +19,8 @@ from typing_extensions import Any, Iterable, Iterator
 
 from krrood.entity_query_language.core.base_expressions import (
     BinaryExpression,
-    ComputedFromOperands,
     OperationResult,
+    RequiresOperandValues,
     Selectable,
     SymbolicExpression,
     UnaryExpression,
@@ -93,7 +93,7 @@ class ArithmeticOperation(
 
 @dataclass(kw_only=True, eq=False, repr=False)
 class UnaryArithmeticOperation(
-    UnaryExpression, ComputedFromOperands, CanBehaveLikeAVariable[T]
+    UnaryExpression, RequiresOperandValues, CanBehaveLikeAVariable[T]
 ):
     """
     A symbolic unary arithmetic operation (for example negation, ``-amount``).
@@ -120,7 +120,7 @@ class UnaryArithmeticOperation(
     def _evaluate_operands_(
         self, *, sources: OperationResult
     ) -> Iterator[OperationResult]:
-        return self._child_._evaluate_(sources=sources, includes_undecided=True)
+        return self._child_._evaluate_(sources=sources)
 
     def _compute_results_(
         self, *, operands_result: OperationResult, sources: OperationResult
