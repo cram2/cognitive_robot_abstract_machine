@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
-from krrood.random_events.interval import closed
+from krrood.random_events.interval import closed, singleton
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import Set
 from krrood.random_events.variable import Continuous, Symbolic
@@ -18,6 +18,9 @@ from krrood.probabilistic_models.adapters.rustworkx_tensorized.rustworkx_to_tens
     RustworkxCircuitToLayeredCircuitConverter,
 )
 from krrood.probabilistic_models.distributions.gaussian import GaussianDistribution
+from krrood.probabilistic_models.probabilistic_circuit.disjoint_simple_events import (
+    DisjointSimpleEvents,
+)
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
     GroundableCircuit,
 )
@@ -359,6 +362,26 @@ def test_only_excluded_objects_are_impossible(convert_circuit):
     truncation = circuit.log_truncated(event=first | second)
     assert truncation.distribution is None
     assert truncation.log_probability == -np.inf
+
+
+# %% values allowed by any of the events
+
+
+def test_the_union_over_a_variable_holds_the_values_of_every_event():
+    """
+    Values that overlap are merged, and values of a set are collected.
+    """
+    height = Continuous(name="height")
+    color = Symbolic(name="color", domain=Set.from_iterable(iterable=["r", "g", "b"]))
+    events = DisjointSimpleEvents(
+        simple_events=[
+            SimpleEvent.from_data({height: closed(0.0, 2.0), color: "r"}),
+            SimpleEvent.from_data({height: closed(1.0, 3.0), color: "g"}),
+            SimpleEvent.from_data({height: singleton(5.0), color: "g"}),
+        ]
+    )
+    assert events.union_over(variable=height) == closed(0.0, 3.0) | singleton(5.0)
+    assert events.union_over(variable=color) == color.make_value(value=("r", "g"))
 
 
 # %% size
