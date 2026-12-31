@@ -8,14 +8,14 @@ import ast
 from dataclasses import dataclass
 from pathlib import Path
 
+from basstler.code_rules.checker import CodeRuleChecker, CodeRuleViolation
+from krrood.source_analysis.import_graph import ModuleLevelImportFinder
 from typing_extensions import Iterator, override
 
 from cognitive_robot_abstract_machine.orm_interfaces import (
     INTERFACE_FILE_NAME,
     ObjectRelationalMappingScriptFileName,
 )
-from krrood.development_tools.agents.checker import CodeRuleChecker, CodeRuleViolation
-from krrood.source_analysis.import_graph import ModuleLevelImportFinder
 
 # %% the check
 
