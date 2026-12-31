@@ -11,7 +11,8 @@ import numpy as np
 import pytest
 from krrood.random_events.interval import closed
 from krrood.random_events.product_algebra import Event, SimpleEvent
-from krrood.random_events.variable import Continuous
+from krrood.random_events.set import Set
+from krrood.random_events.variable import Continuous, Symbolic
 
 from krrood.probabilistic_models.adapters.rustworkx_tensorized.rustworkx_to_tensorized import (
     RustworkxCircuitToLayeredCircuitConverter,
@@ -145,6 +146,23 @@ def event_of_objects(*, variables: list[Continuous], number_of_objects: int) -> 
     )
 
 
+def identified_event(*, simple_events: list[SimpleEvent]) -> Event:
+    """
+    :param simple_events: The features of objects.
+    :return: The union of the features, each with the identifier of its object, which no
+        circuit has a variable for.
+    """
+    identifier = Symbolic(
+        name="identifier", domain=Set.from_iterable(iterable=range(len(simple_events)))
+    )
+    return Event.from_simple_sets(
+        *(
+            SimpleEvent.from_data({identifier: index, **dict(simple_event.items())})
+            for index, simple_event in enumerate(simple_events)
+        )
+    )
+
+
 def assert_is_truncation(
     *,
     truncated: GroundableCircuit,
@@ -274,6 +292,42 @@ def test_truncating_to_the_objects_of_every_reference_is_exact(
         circuit=circuit,
         events=events,
         log_probability=log_probability,
+    )
+
+
+@pytest.mark.parametrize("features_per_reference", [1, 2])
+def test_an_identifier_the_circuit_does_not_model_is_ignored(
+    convert_circuit, features_per_reference
+):
+    [variables] = features_of_references(
+        number_of_references=1, features_per_reference=features_per_reference
+    )
+    circuit = circuit_of_separate_references(references=[variables])
+    objects = event_of_objects(variables=variables, number_of_objects=3)
+    truncation = convert_circuit(circuit).log_truncated(
+        event=identified_event(simple_events=list(objects.simple_sets))
+    )
+    assert_is_truncation(
+        truncated=truncation.distribution,
+        circuit=circuit,
+        events=[objects],
+        log_probability=truncation.log_probability,
+    )
+
+
+def test_objects_that_differ_only_in_an_identifier_are_one_event(convert_circuit):
+    [variables] = features_of_references(number_of_references=1)
+    circuit = circuit_of_separate_references(references=[variables])
+    objects = event_of_objects(variables=variables, number_of_objects=2)
+    [first, second] = objects.simple_sets
+    truncation = convert_circuit(circuit).log_truncated(
+        event=identified_event(simple_events=[first, second, second])
+    )
+    assert_is_truncation(
+        truncated=truncation.distribution,
+        circuit=circuit,
+        events=[objects],
+        log_probability=truncation.log_probability,
     )
 
 

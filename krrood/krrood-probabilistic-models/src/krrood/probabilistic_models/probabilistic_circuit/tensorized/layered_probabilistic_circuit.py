@@ -566,7 +566,8 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         results become the children of a new root sum layer weighted by the probability
         of the set they were truncated to.
 
-        :param event: The event to truncate to.
+        :param event: The event to truncate to; what it says about variables this
+            circuit does not have is ignored.
         :param singleton_allowed: Whether singletons are allowed in the event.
         :return: This circuit and the log-probability of the event.
         """
@@ -575,6 +576,8 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
                 return LogTruncation.impossible()
 
             event.fill_missing_variables(variables=set(self.variables))
+            if len(event.variables) > len(self.variables):
+                event = event.marginal(variables=self.variables)
 
             if len(event.simple_sets) == 1:
                 return self.log_truncated_of_simple_event_in_place(
