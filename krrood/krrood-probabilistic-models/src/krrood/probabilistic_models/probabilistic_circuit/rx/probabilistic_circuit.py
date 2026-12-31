@@ -1879,7 +1879,8 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         """
         Truncate the circuit to an Event in place.
 
-        :param event: The event to condition on.
+        :param event: The event to condition on; what it says about variables this
+            circuit does not have is ignored.
         :param singleton_allowed: Whether to allow singletons in the simple sets of the
             event.
         :return: The truncated circuit and the log-probability of the event, or ``(None,
@@ -1890,6 +1891,10 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             self.graph.remove_nodes_from(list(self.graph.node_indices()))
             self._invalidate_topology_cache()
             return LogTruncation.impossible()
+
+        event = event.fill_missing_variables_pure(variables=self.variables)
+        if len(event.variables) > len(self.variables):
+            event = event.marginal(variables=self.variables)
 
         if len(event.simple_sets) == 1:
             return self.log_truncated_of_simple_event_in_place(
