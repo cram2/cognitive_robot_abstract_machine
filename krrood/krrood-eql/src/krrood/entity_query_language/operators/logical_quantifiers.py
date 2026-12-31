@@ -361,6 +361,11 @@ class ForAll(QuantifiedConditional):
         return values_that_satisfy_condition
 
     def evaluate_condition(self, *, sources: OperationResult) -> bool:
+        """
+        :param sources: The bindings, with the quantified variable bound.
+        :return: Whether the first decided result of the condition is true; ``False`` if
+            the condition has none.
+        """
         for condition_result in self._evaluate_child_as_condition_(
             child=self.condition, sources=sources
         ):
