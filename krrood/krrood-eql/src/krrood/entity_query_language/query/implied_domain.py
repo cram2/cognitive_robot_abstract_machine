@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 
 @dataclass(kw_only=True)
-class ImpliedDomain:
+class ImpliedFieldDomain:
     """
     The values that a condition, such as ``implies(HasType(variable=step,
     types_=DrillStep), in_(step.tool, tools))``, allows for a field of the values of a
@@ -127,13 +127,13 @@ class ImpliedDomain:
 
 
 @dataclass(kw_only=True)
-class ImpliedDomainOfPatterns:
+class ImpliedFieldDomainOfPatterns:
     """
     A domain that the conditions of a pattern imply, with the patterns nested in it
     whose field it is the domain of.
     """
 
-    domain: ImpliedDomain
+    domain: ImpliedFieldDomain
     """
     The domain.
     """
@@ -145,7 +145,7 @@ class ImpliedDomainOfPatterns:
     """
 
     @classmethod
-    def from_pattern(cls, *, pattern: Match, domain: ImpliedDomain) -> Self:
+    def from_pattern(cls, *, pattern: Match, domain: ImpliedFieldDomain) -> Self:
         """
         :param pattern: The pattern whose conditions imply the domain.
         :param domain: The domain.

@@ -81,8 +81,8 @@ from krrood.entity_query_language.class_diagram_lookup import (
     get_field_type_endpoint,
 )
 from krrood.entity_query_language.query.implied_domain import (
-    ImpliedDomain,
-    ImpliedDomainOfPatterns,
+    ImpliedFieldDomain,
+    ImpliedFieldDomainOfPatterns,
 )
 from krrood.entity_query_language.query.operations import Where
 from krrood.entity_query_language.query.match_expression import (
@@ -212,7 +212,7 @@ class Match(
     match refer to; ``None`` for a match that is no copy.
     """
 
-    _copied_domains_: list[ImpliedDomain] = field(
+    _copied_domains_: list[ImpliedFieldDomain] = field(
         default_factory=list, init=False, repr=False
     )
     """
@@ -362,7 +362,7 @@ class Match(
         copy._state_pattern_(kwargs={**copied_values, **replaced_values})
         copy._copied_domains_ = [
             *self._copied_domains_,
-            *ImpliedDomain.from_conditions(conditions=self._where_conditions_),
+            *ImpliedFieldDomain.from_conditions(conditions=self._where_conditions_),
         ]
         for domain in copy._copied_domains_:
             copy._state_implied_domain_(domain=domain)
@@ -390,7 +390,7 @@ class Match(
         return (
             bool(self._copied_domains_)
             or any(
-                ImpliedDomain.from_condition(condition=conjunct) is not None
+                ImpliedFieldDomain.from_condition(condition=conjunct) is not None
                 for conjunct in Where.split_conjunctions(
                     conditions=self._where_conditions_
                 )
@@ -434,7 +434,7 @@ class Match(
         return [
             conjunct
             for conjunct in Where.split_conjunctions(conditions=self._where_conditions_)
-            if ImpliedDomain.from_condition(condition=conjunct) is None
+            if ImpliedFieldDomain.from_condition(condition=conjunct) is None
         ]
 
     @property
@@ -447,7 +447,7 @@ class Match(
             nested._has_conditions_to_take_ for nested in self._nested_patterns_
         )
 
-    def _state_implied_domain_(self, *, domain: ImpliedDomain) -> None:
+    def _state_implied_domain_(self, *, domain: ImpliedFieldDomain) -> None:
         """
         State the domain for its field in every pattern of this copy that the domain
         describes and that leaves the field open; a stated value outside the domain
@@ -457,7 +457,7 @@ class Match(
         :raises PatternWithConditionsCopied: If a described pattern states a value for
             the field of which only some are in the domain.
         """
-        described_patterns = ImpliedDomainOfPatterns.from_pattern(
+        described_patterns = ImpliedFieldDomainOfPatterns.from_pattern(
             pattern=self, domain=domain
         )
         for described in described_patterns.described_patterns:
@@ -467,7 +467,7 @@ class Match(
         elif not described_patterns.is_satisfied_by_stated_values():
             raise PatternWithConditionsCopied(match=self._copied_match_)
 
-    def _restrict_open_field_(self, *, domain: ImpliedDomain) -> None:
+    def _restrict_open_field_(self, *, domain: ImpliedFieldDomain) -> None:
         """
         Restrict the field of the domain to its values if this pattern does not state
         the field itself, within the domain stated for the field before, if any; a field
@@ -537,7 +537,7 @@ class Match(
         generation: UnstatedFieldGeneration,
         enclosing_treatment: UnstatedFieldTreatment | None = None,
         enclosing_types: tuple[type, ...] = (),
-        enclosing_domains: tuple[ImpliedDomainOfPatterns, ...] = (),
+        enclosing_domains: tuple[ImpliedFieldDomainOfPatterns, ...] = (),
     ) -> None:
         """
         Leave every field this pattern and the patterns nested in it do not state, and
@@ -575,7 +575,7 @@ class Match(
         *,
         generation: UnstatedFieldGeneration,
         built_types: tuple[type, ...],
-        domains: tuple[ImpliedDomainOfPatterns, ...],
+        domains: tuple[ImpliedFieldDomainOfPatterns, ...],
     ) -> None:
         """
         State every field this pattern does not state and that the generation generates
@@ -685,14 +685,14 @@ class Match(
             match = match._copied_match_
 
     @property
-    def _implied_domains_(self) -> list[ImpliedDomainOfPatterns]:
+    def _implied_domains_(self) -> list[ImpliedFieldDomainOfPatterns]:
         """
         The domains the :meth:`where` conditions imply for fields of the patterns nested
         in this one.
         """
         return [
-            ImpliedDomainOfPatterns.from_pattern(pattern=self, domain=domain)
-            for domain in ImpliedDomain.from_conditions(
+            ImpliedFieldDomainOfPatterns.from_pattern(pattern=self, domain=domain)
+            for domain in ImpliedFieldDomain.from_conditions(
                 conditions=self._where_conditions_
             )
         ]
@@ -706,11 +706,11 @@ class Match(
         """
         remaining = []
         for conjunct in Where.split_conjunctions(conditions=self._where_conditions_):
-            domain = ImpliedDomain.from_condition(condition=conjunct)
+            domain = ImpliedFieldDomain.from_condition(condition=conjunct)
             if domain is None:
                 remaining.append(conjunct)
                 continue
-            domain_of_patterns = ImpliedDomainOfPatterns.from_pattern(
+            domain_of_patterns = ImpliedFieldDomainOfPatterns.from_pattern(
                 pattern=self, domain=domain
             )
             if domain_of_patterns.is_violated_by_stated_values():
