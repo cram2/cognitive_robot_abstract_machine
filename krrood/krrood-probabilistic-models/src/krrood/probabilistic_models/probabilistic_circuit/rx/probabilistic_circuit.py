@@ -3167,7 +3167,7 @@ class UnivariateDiscreteLeaf(UnivariateLeaf):
 
     def log_truncated_of_simple_event_in_place(
         self, *, event: SimpleEvent, singleton_allowed: bool = False
-    ) -> None:
+    ) -> Unit | None:
         """
         Like :meth:`LeafUnit.log_truncated_of_simple_event_in_place`, without an event
         of its own for the values of the variable.
@@ -3177,6 +3177,7 @@ class UnivariateDiscreteLeaf(UnivariateLeaf):
                 event=event[self.variable], singleton_allowed=singleton_allowed
             )
         )
+        return self
 
     def to_deterministic_sum(self) -> SumUnit:
         """
