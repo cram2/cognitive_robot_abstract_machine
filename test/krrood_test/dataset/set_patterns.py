@@ -85,6 +85,18 @@ class LightShelf:
 
 
 @dataclass(kw_only=True, eq=False)
+class LightSwitch:
+    """
+    A switch whose lights are given by their numbers.
+    """
+
+    light_numbers: set[int] = field(default_factory=set)
+    """
+    The numbers of the lights the switch turns on, counted from zero.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
 class LightRow:
     """
     A row of lights, in order.

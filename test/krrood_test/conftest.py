@@ -62,6 +62,7 @@ from .dataset import (
     mixed_part_classes,
     plan_steps,
     multiple_inheritance,
+    ordered_and_unordered_parts,
     ordered_collections,
     single_value_classes,
     wrapped_fields,
@@ -121,6 +122,7 @@ def generate_sqlalchemy_interface():
     all_classes |= set(classes_of_module(example_classes))
     all_classes |= set(classes_of_module(semantic_world_like_classes))
     all_classes |= set(classes_of_module(derived_summaries))
+    all_classes |= set(classes_of_module(ordered_and_unordered_parts))
     all_classes |= set(
         classes_of_module(university_ontology_like_classes_without_descriptors)
     )

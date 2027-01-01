@@ -1,0 +1,2 @@
+[tool.basstler.code-rules]
+disabled-rules = ["DocumentationRules.SHORT_PROSE"]

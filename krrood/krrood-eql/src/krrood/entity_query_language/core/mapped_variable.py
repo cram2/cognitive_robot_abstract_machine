@@ -20,6 +20,7 @@ from typing_extensions import (
     Callable,
     Generic,
     Iterable,
+    Iterator,
     Self,
     get_args,
     get_origin,
@@ -31,6 +32,7 @@ from krrood.class_diagrams.call_arguments import CallArguments
 from krrood.class_diagrams.call_signature import CallSignature
 from krrood.class_diagrams.collection_kind import DeclaredValueKind
 from krrood.entity_query_language.core.base_expressions import (
+    RequiresOperandValues,
     UnaryExpression,
     Bindings,
     OperationResult,
@@ -514,7 +516,9 @@ class CanBehaveLikeAVariable(
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class MappedVariable(UnaryExpression, CanBehaveLikeAVariable[T], ABC):
+class MappedVariable(
+    UnaryExpression, RequiresOperandValues, CanBehaveLikeAVariable[T], ABC
+):
     """
     A symbolic expression the maps the values of symbolic variables.
     """
@@ -550,24 +554,21 @@ class MappedVariable(UnaryExpression, CanBehaveLikeAVariable[T], ABC):
         # Default implementation is that the type is the child type.
         self._type_ = self._child_._type_ if self._type_ is None else self._type_
 
-    def _evaluate__(
-        self,
-        *,
-        sources: OperationResult,
+    def _evaluate_operands_(
+        self, *, sources: OperationResult
+    ) -> Iterator[OperationResult]:
+        return self._child_._evaluate_(sources=sources)
+
+    def _compute_results_(
+        self, *, operands_result: OperationResult, sources: OperationResult
     ) -> Iterable[OperationResult]:
-        """
-        Apply the mapping to the child's values.
-        """
-        yield from (
-            self._build_operation_result_(
-                bindings=child_result.bindings | {self._id_: mapped_value},
-                child_result=child_result,
+        for mapped_value in self._apply_mapping_(
+            value=operands_result.value, sources=sources
+        ):
+            yield self._build_operation_result_(
+                bindings=operands_result.bindings | {self._id_: mapped_value},
+                child_result=operands_result,
             )
-            for child_result in self._child_._evaluate_(sources=sources)
-            for mapped_value in self._apply_mapping_(
-                value=child_result.value, sources=sources
-            )
-        )
 
     @abstractmethod
     def _apply_mapping_(
@@ -810,11 +811,9 @@ class SingleValueMapping(
     def _apply_mapping_(
         self, *, value: Any, sources: OperationResult | None = None
     ) -> Iterable[T]:
-        term_value = EvaluationContext.current_value_of_term(
+        yield from EvaluationContext.yield_value_of_term(
             term=self._ground_term_(operand_values=(value,))
         )
-        if term_value is not None:
-            yield term_value.value
 
     def _apply_mapping_on_external_value_(self, *, value: Any) -> Iterable[T]:
         """
@@ -955,8 +954,22 @@ class Index(MappedVariable[T], ABC):
         self._type_ = args[0] if args else child_type
 
     @property
-    def _name_(self):
-        return f"{self._child_._var_._name_}[{repr(self._key_)}]"
+    def _name_(self) -> str:
+        """
+        The name of what is indexed, followed by the key in brackets.
+        """
+        return self._name_of_element_(
+            container_name=self._child_._var_._name_, key=self._key_
+        )
+
+    @staticmethod
+    def _name_of_element_(*, container_name: str, key: Any) -> str:
+        """
+        :param container_name: The name of what is indexed.
+        :param key: The key of one of its elements.
+        :return: The name of the element under the key.
+        """
+        return f"{container_name}[{key!r}]"
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -1013,11 +1026,11 @@ class IndexByExpression(Index[T], GroundTermExpression[IndexTerm, T]):
             yield value[self._key_]
             return
         for key in self._key_._evaluate_(sources=sources):
-            term_value = EvaluationContext.current_value_of_term(
+            if not key.is_decided:
+                continue
+            yield from EvaluationContext.yield_value_of_term(
                 term=self._ground_term_(operand_values=(value, key.value))
             )
-            if term_value is not None:
-                yield term_value.value
 
     def _rebuild_on_(self, *, child: CanBehaveLikeAVariable) -> MappedVariable:
         return child._get_mapped_variable_(type_=IndexByExpression, _key_=self._key_)
@@ -1088,7 +1101,43 @@ class CallWithValueArguments(Call[T], SingleValueMapping[T, CallTerm]):
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class CallWithExpressionArguments(Call[T], GroundTermExpression[CallTerm, T]):
+class CallsWithOperandValues(
+    RequiresOperandValues, Selectable[T], GroundTermExpression[CallTerm, T], ABC
+):
+    """
+    An expression whose value is what a call returns that is made with the values of its
+    operands.
+    """
+
+    @abstractmethod
+    def _call_term_(self, *, bindings: Bindings) -> CallTerm:
+        """
+        :param bindings: Bindings that hold the values of the operands.
+        :return: The call made with those values.
+        """
+
+    def _ground_term_(self, *, operand_values: tuple[Any, ...]) -> CallTerm:
+        return self._call_term_(
+            bindings={
+                operand._id_: value
+                for operand, value in zip(self._ground_term_operands_, operand_values)
+            }
+        )
+
+    def _compute_results_(
+        self, *, operands_result: OperationResult, sources: OperationResult
+    ) -> Iterable[OperationResult]:
+        for value in EvaluationContext.yield_value_of_term(
+            term=self._call_term_(bindings=operands_result.bindings)
+        ):
+            yield self._build_operation_result_(
+                bindings=operands_result.bindings | {self._id_: value},
+                child_result=operands_result,
+            )
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class CallWithExpressionArguments(CallsWithOperandValues[T], Call[T]):
     """
     A call some of whose arguments are expressions, which reaches one value per
     combination of the values those expressions take in the current bindings.
@@ -1135,12 +1184,6 @@ class CallWithExpressionArguments(Call[T], GroundTermExpression[CallTerm, T]):
         )
 
     def _call_term_(self, *, bindings: Bindings) -> CallTerm:
-        """
-        :param bindings: Bindings that hold a value for the called child and for every
-            expression among the arguments.
-        :return: The call of the bound child, with each expression among the arguments
-            replaced by its bound value.
-        """
         return CallTerm.from_call(
             callee=bindings[self._child_._id_],
             arguments=self._expression_arguments_.apply_to_each_argument(
@@ -1156,44 +1199,16 @@ class CallWithExpressionArguments(Call[T], GroundTermExpression[CallTerm, T]):
     def _ground_term_operands_(self) -> tuple[SymbolicExpression, ...]:
         return self._child_, *self._arguments_that_are_expressions_
 
-    def _ground_term_(self, *, operand_values: tuple[Any, ...]) -> CallTerm:
-        return self._call_term_(
-            bindings={
-                operand._id_: value
-                for operand, value in zip(self._ground_term_operands_, operand_values)
-            }
-        )
-
-    def _values_returned_(self, *, bindings: Bindings) -> Iterable[T]:
+    def _evaluate_operands_(
+        self, *, sources: OperationResult
+    ) -> Iterator[OperationResult]:
         """
-        :param bindings: Bindings that hold a value for the called child and for every
-            expression among the arguments.
-        :return: The value the call returns with those arguments, or nothing when the
-            state the evaluation reads gives the call no value.
+        Overrides :meth:`MappedVariable._evaluate_operands_`: the arguments are operands
+        as well, so each result keeps the bindings they take.
         """
-        term_value = EvaluationContext.current_value_of_term(
-            term=self._call_term_(bindings=bindings)
-        )
-        if term_value is not None:
-            yield term_value.value
-
-    def _evaluate__(
-        self,
-        *,
-        sources: OperationResult,
-    ) -> Iterable[OperationResult]:
-        """
-        Overrides :meth:`MappedVariable._evaluate__`: the bindings the arguments take
-        are kept in each result.
-        """
-        for operands_result in cartesian_product_while_passing_the_bindings_around(
+        return cartesian_product_while_passing_the_bindings_around(
             self._ground_term_operands_, sources
-        ):
-            for value in self._values_returned_(bindings=operands_result.bindings):
-                yield self._build_operation_result_(
-                    bindings=operands_result.bindings | {self._id_: value},
-                    child_result=operands_result,
-                )
+        )
 
     def _apply_mapping_(
         self, *, value: Any, sources: OperationResult | None = None
@@ -1201,8 +1216,12 @@ class CallWithExpressionArguments(Call[T], GroundTermExpression[CallTerm, T]):
         for argument_result in cartesian_product_while_passing_the_bindings_around(
             self._arguments_that_are_expressions_, sources
         ):
-            yield from self._values_returned_(
-                bindings=argument_result.bindings | {self._child_._id_: value}
+            if not argument_result.is_decided:
+                continue
+            yield from EvaluationContext.yield_value_of_term(
+                term=self._call_term_(
+                    bindings=argument_result.bindings | {self._child_._id_: value}
+                )
             )
 
     def _rebuild_on_(self, *, child: CanBehaveLikeAVariable) -> MappedVariable:

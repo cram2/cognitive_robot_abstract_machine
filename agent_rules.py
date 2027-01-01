@@ -1,15 +1,16 @@
 """
-The rules for this repository only, which ``krrood agents-md`` writes into ``AGENTS.md``
-after the rules krrood ships.
+The rules for this repository only, which ``basstler code-rules agents-md`` writes into
+``AGENTS.md`` after the rules krrood ships.
 """
 
 from __future__ import annotations
+
+from basstler.code_rules.rule import Section
 
 from cognitive_robot_abstract_machine.orm_interface_imports import (
     ModuleLevelOrmInterfaceImportChecker,
 )
 from cognitive_robot_abstract_machine.repository_files import RepositoryFile
-from krrood.development_tools.agents.rule import Section
 
 # %% generated ORM interfaces
 

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from repository_wording import REVIEW_STATEMENT
 
-from krrood.development_tools.agents.rule import Section
+from basstler.code_rules.rule import Section
 
 
 class ReviewRules(Section):

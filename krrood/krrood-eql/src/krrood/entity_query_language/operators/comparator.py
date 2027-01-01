@@ -20,13 +20,13 @@ from krrood.entity_query_language.core.base_expressions import (
     Selectable,
 )
 from krrood.entity_query_language.operators.set_operations import (
-    PerformsCartesianProduct,
+    ComputedFromCartesianProduct,
 )
 from krrood.entity_query_language.utils import is_iterable, make_set
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class Comparator(BinaryExpression, PerformsCartesianProduct):
+class Comparator(BinaryExpression, ComputedFromCartesianProduct):
     """
     A symbolic equality check that can be used to compare symbolic variables using a
     provided comparison operation.
@@ -54,18 +54,10 @@ class Comparator(BinaryExpression, PerformsCartesianProduct):
             return self.operation_name_map[self.operation]
         return self.operation.__name__
 
-    def _evaluate__(
-        self,
-        *,
-        sources: OperationResult,
+    def _compute_results_(
+        self, *, operands_result: OperationResult, sources: OperationResult
     ) -> Iterable[OperationResult]:
-        """
-        Compares the left and right symbolic variables using the "operation".
-        """
-        yield from (
-            self.get_operation_result(child_result=result)
-            for result in self._evaluate_product_(sources=sources)
-        )
+        yield self.get_operation_result(child_result=operands_result)
 
     def get_operation_result(self, *, child_result: OperationResult) -> OperationResult:
         """

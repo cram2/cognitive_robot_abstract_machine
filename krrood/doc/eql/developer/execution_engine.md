@@ -21,6 +21,12 @@ The fundamental unit of data in the engine is the {py:class}`~krrood.entity_quer
 1.  **Bindings**: A mapping from symbolic variable IDs to their current values.
 2.  **Truth Value**: A boolean indicating whether the current set of bindings satisfies the expression's constraints.
 
+A result can also be *undecided* (`is_decided=False`): the expression has no value for the current bindings, such as
+`menu.courses[1]` for a menu of one course. Every expression passes such results on to its parent, which decides what they
+mean: a comparison or an attribute access is undecided as well, the logical operators combine them with the truth of their
+other operand, and a query or an aggregator leaves them out. An undecided result binds no value for its expression, so read
+`is_decided` before `value`; `is_true` is false for it.
+
 ```{hint}
 Every expression in EQL yields `OperationResult` objects. This allows the engine to pass the state of the query from one node to the next.
 ```

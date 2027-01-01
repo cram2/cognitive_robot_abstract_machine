@@ -134,8 +134,6 @@ class CausesEffect(LogicalOperator, UnaryExpression):
         for child_result in self._evaluate_child_as_condition_(
             child=self._child_, sources=sources
         ):
-            yield self._build_operation_result_with_truth_(
-                truth=child_result.is_true,
-                bindings=child_result.bindings,
-                child_result=child_result,
+            yield self._build_result_from_operand_(
+                truth=child_result.truth, operand_result=child_result
             )
