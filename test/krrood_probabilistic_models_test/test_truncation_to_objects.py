@@ -211,7 +211,7 @@ def assert_is_truncation(
     assert truncated.likelihood(events=outside) == pytest.approx(0.0)
 
 
-def size_of(*, circuit: GroundableCircuit) -> int:
+def node_count(*, circuit: GroundableCircuit) -> int:
     """
     :param circuit: A circuit in either representation.
     :return: The number of its nodes.
@@ -232,14 +232,14 @@ def truncate_to_every_event(
     log_probability = 0.0
     for event in events:
         truncation = circuit.log_truncated(
-            event=event_over(event=event, circuit=circuit)
+            event=completed_event(event=event, circuit=circuit)
         )
         circuit = truncation.distribution
         log_probability += truncation.log_probability
     return circuit, log_probability
 
 
-def event_over(*, event: Event, circuit: GroundableCircuit) -> Event:
+def completed_event(*, event: Event, circuit: GroundableCircuit) -> Event:
     """
     :param event: An event over some variables of the circuit.
     :param circuit: The circuit.
@@ -268,7 +268,7 @@ def number_of_nodes_truncated_to_objects(
             for variables in references
         ],
     )
-    return size_of(circuit=truncated)
+    return node_count(circuit=truncated)
 
 
 # %% exactness
@@ -437,8 +437,8 @@ def test_the_union_over_a_variable_holds_the_values_of_every_event():
             SimpleEvent.from_data({height: singleton(5.0), color: "g"}),
         ]
     )
-    assert events.union_over(variable=height) == closed(0.0, 3.0) | singleton(5.0)
-    assert events.union_over(variable=color) == color.make_value(value=("r", "g"))
+    assert events.allowed_values(variable=height) == closed(0.0, 3.0) | singleton(5.0)
+    assert events.allowed_values(variable=color) == color.make_value(value=("r", "g"))
 
 
 # %% size
@@ -463,7 +463,7 @@ def test_the_part_of_the_circuit_the_objects_do_not_describe_is_not_copied(
     for references in ([described, others[0]], [described, *others]):
         circuit = convert_circuit(circuit_of_separate_references(references=references))
         truncated = circuit.log_truncated(
-            event=event_over(event=event, circuit=circuit)
+            event=completed_event(event=event, circuit=circuit)
         ).distribution
-        growths.append(size_of(circuit=truncated) - size_of(circuit=circuit))
+        growths.append(node_count(circuit=truncated) - node_count(circuit=circuit))
     assert growths[0] == growths[1]

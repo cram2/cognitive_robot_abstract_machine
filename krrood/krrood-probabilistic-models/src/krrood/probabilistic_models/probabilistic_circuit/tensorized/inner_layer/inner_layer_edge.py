@@ -123,13 +123,13 @@ class InnerLayerEdges:
             copies_of_child_layers
         ):
             mask = child_layer_indices == child_layer_index
-            child_nodes[mask] = copies_of_child_layer.copies_of(
+            child_nodes[mask] = copies_of_child_layer.copy_indices(
                 nodes=self.child_nodes[positions[mask]],
                 event_indices=event_indices[mask],
             )
         return RepeatedEdges(
             edges=InnerLayerEdges(
-                nodes=copies.copies_of(
+                nodes=copies.copy_indices(
                     nodes=self.nodes[positions], event_indices=event_indices
                 ),
                 child_layer_indices=child_layer_indices,

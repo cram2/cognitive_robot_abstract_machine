@@ -631,9 +631,8 @@ class ProductLayer(InnerLayer):
             )
             for child_layer in self.child_layers
         ]
-        copies = self.copies_for(events=events, query=query, cache=cache)
+        copies = self.node_copies(events=events, query=query, cache=cache)
         edges = self.inner_layer_edges
-        # the events tie the factors they split together where a node has them all
         is_tied = (
             edges.values_of_child_nodes(
                 child_values=[

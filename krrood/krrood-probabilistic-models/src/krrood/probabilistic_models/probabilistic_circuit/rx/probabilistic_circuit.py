@@ -490,8 +490,8 @@ class LeafUnit(Unit):
             )
         events_of_truncations = (
             [[event] for event in events.simple_events]
-            if events.split_by(variables=self.variables)
-            else [events.distinct_over(variables=self.variables)]
+            if events.is_scope_split(variables=self.variables)
+            else [events.distinct_events(variables=self.variables)]
         )
         return UnitTruncatedToEvents(
             truncations=[
@@ -552,8 +552,8 @@ class LeafUnit(Unit):
 
         :param event: The event to truncate to.
         :param singleton_allowed: Whether a single value in the event is conditioned on.
-        :return: The unit that takes the place of this leaf, ``None`` if a mixture would
-            but the event is impossible.
+        :return: The unit that takes the place of this leaf; ``None`` if this leaf would
+            become a mixture, but the event is impossible.
         """
         self.adopt_truncation(
             truncation=self.distribution.log_truncated(
@@ -1286,7 +1286,7 @@ class ProductUnit(InnerUnit):
         singleton_allowed: bool = False,
     ) -> UnitTruncatedToEvents:
         factors = [truncated_subcircuits[factor] for factor in self.subcircuits]
-        if events.split_by(variables=self.variables):
+        if events.is_scope_split(variables=self.variables):
             return UnitTruncatedToEvents(
                 truncations=self.products_per_event(factors=factors, events=events)
             )
@@ -3084,7 +3084,7 @@ class UnivariateLeaf(LeafUnit):
     def log_truncated_of_simple_events_in_place(
         self, *, events: list[SimpleEvent], singleton_allowed: bool = False
     ) -> Unit | None:
-        union = DisjointSimpleEvents(simple_events=events).union_over(
+        union = DisjointSimpleEvents(simple_events=events).allowed_values(
             variable=self.variable
         )
         return self.log_truncated_of_simple_event_in_place(
@@ -3134,8 +3134,8 @@ class UnivariateContinuousLeaf(UnivariateLeaf):
 
         :param event: The simple event to condition on.
         :param singleton_allowed: Whether a single value in the event is conditioned on.
-        :return: The unit that takes the place of this leaf, ``None`` if a mixture would
-            but the event is impossible.
+        :return: The unit that takes the place of this leaf; ``None`` if this leaf would
+            become a mixture, but the event is impossible.
         """
         # if it is a simple truncation
         if len(event.simple_sets) == 1:
@@ -3323,7 +3323,7 @@ class MultivariateLeaf(LeafUnit):
         self.probabilistic_circuit.remove_node(unit=self)
         return result
 
-    def boxes_of(self, *, event: SimpleEvent) -> list[Event]:
+    def event_boxes(self, *, event: SimpleEvent) -> list[Event]:
         """
         :param event: A simple event.
         :return: Every box the event makes of the variables of this leaf.
@@ -3349,8 +3349,8 @@ class MultivariateLeaf(LeafUnit):
 
         :param event: The simple event to truncate to.
         :param singleton_allowed: Whether singletons are allowed in the event.
-        :return: The unit that takes the place of this leaf, ``None`` if a mixture would
-            but the event is impossible.
+        :return: The unit that takes the place of this leaf; ``None`` if this leaf would
+            become a mixture, but the event is impossible.
         """
         return self.log_truncated_of_simple_events_in_place(
             events=[event], singleton_allowed=singleton_allowed
@@ -3359,7 +3359,7 @@ class MultivariateLeaf(LeafUnit):
     def log_truncated_of_simple_events_in_place(
         self, *, events: list[SimpleEvent], singleton_allowed: bool = False
     ) -> Unit | None:
-        boxes = [box for event in events for box in self.boxes_of(event=event)]
+        boxes = [box for event in events for box in self.event_boxes(event=event)]
         if len(boxes) == 1:
             self.adopt_truncation(
                 truncation=self.distribution.log_truncated(

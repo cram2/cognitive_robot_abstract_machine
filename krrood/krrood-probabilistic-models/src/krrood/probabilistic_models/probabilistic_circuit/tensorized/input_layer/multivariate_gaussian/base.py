@@ -382,7 +382,7 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         cache: QueryCache | None = None,
     ) -> LayerTruncatedToEvents:
         variables = self.scope_variables(variables=query.variables)
-        if events.split_by(variables=variables):
+        if events.is_scope_split(variables=variables):
             truncated = SumLayer.concatenation_of_pieces(
                 pieces=[
                     self.log_truncated_of_hyperrectangles(
@@ -397,7 +397,7 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
             truncated = self.log_truncated_of_hyperrectangles(
                 hyperrectangles=[
                     hyperrectangle
-                    for event in events.distinct_over(variables=variables)
+                    for event in events.distinct_events(variables=variables)
                     for hyperrectangle in self.hyperrectangles_of(
                         event=event, variables=query.variables
                     )
@@ -407,7 +407,7 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
             result=LayerTruncatedToEvents(
                 layer=truncated.layer,
                 log_probabilities=truncated.log_probabilities,
-                copies=self.copies_for(events=events, query=query, cache=cache),
+                copies=self.node_copies(events=events, query=query, cache=cache),
             )
         )
 

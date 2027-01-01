@@ -588,7 +588,7 @@ class Layer(DataclassDeepcopyMixin, Interface):
         """
         raise NotImplementedError
 
-    def copies_for(
+    def node_copies(
         self,
         *,
         events: DisjointSimpleEvents,
