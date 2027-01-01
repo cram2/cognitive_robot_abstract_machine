@@ -525,7 +525,7 @@ def test_fill_missing_variables_updates_simple_sets_read_before():
     assert event.simple_sets[0][y] == y.domain
 
 
-# %% hashes of equal events
+# %% building events from variables and other events
 
 
 def test_a_universal_event_leaves_every_variable_on_its_domain():
@@ -535,6 +535,53 @@ def test_a_universal_event_leaves_every_variable_on_its_domain():
     ]
     event = SimpleEvent.universal(variables=variables)
     assert dict(event) == {variable: variable.domain for variable in variables}
+
+
+def test_an_event_from_constraints_satisfies_all_of_one_variable():
+    x = Continuous(name="x")
+    y = Continuous(name="y")
+    event = SimpleEvent.from_constraints(
+        constraints=[(x, closed(0, 2)), (y, closed(0, 1)), (x, closed(1, 3))]
+    )
+    assert dict(event) == {x: closed(1, 2), y: closed(0, 1)}
+
+
+def test_an_event_constrains_the_variables_it_excludes_values_of():
+    x = Continuous(name="x")
+    y = Continuous(name="y")
+    event = SimpleEvent.from_data({x: closed(0, 1), y: y.domain})
+    assert [variable for variable in (x, y) if event.constrains(variable=variable)] == [
+        x
+    ]
+
+
+def test_an_intersection_is_over_the_variables_of_every_event():
+    x = Continuous(name="x")
+    y = Continuous(name="y")
+    events = [
+        SimpleEvent.from_data({x: closed(0, 1)}).as_composite_set(),
+        SimpleEvent.from_data({y: closed(0, 1)}).as_composite_set(),
+    ]
+    assert Event.intersection(events=events) == (
+        SimpleEvent.from_data({x: closed(0, 1), y: closed(0, 1)}).as_composite_set()
+    )
+
+
+def test_a_union_holds_where_any_event_does():
+    x = Continuous(name="x")
+    events = [
+        SimpleEvent.from_data({x: closed(0, 1)}).as_composite_set(),
+        SimpleEvent.from_data({x: closed(2, 3)}).as_composite_set(),
+    ]
+    assert Event.union(events=events, variables=[x]) == events[0] | events[1]
+
+
+def test_a_union_of_no_events_holds_nowhere():
+    x = Continuous(name="x")
+    assert Event.union(events=[], variables=[x]).is_empty()
+
+
+# %% hashes of equal events
 
 
 def test_equal_simple_events_hash_alike():

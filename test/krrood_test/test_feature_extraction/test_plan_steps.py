@@ -61,7 +61,6 @@ from ..dataset.plan_steps import (
     ParkPlanWriter,
     PatrolPlanWriter,
     Gripper,
-    GripStep,
     InspectMountStep,
     Mounted,
     ParkStep,
@@ -92,6 +91,37 @@ def plan_registry(plan_circuit) -> RelationalCircuitRegistry:
     return RelationalCircuitRegistry(relational_probabilistic_circuit=plan_circuit)
 
 
+def registry_learned_from(plans: list[StepPlan]) -> RelationalCircuitRegistry:
+    """
+    :return: The registry of a circuit whose parts are trees of few, large leaves,
+        learned from the plans.
+    """
+    return RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
+            part_learning_methods=PartLearningMethods(
+                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
+            ),
+        ).fit(instances=plans)
+    )
+
+
+@pytest.fixture
+def objects_with_extracted_features(monkeypatch) -> list:
+    """
+    The objects whose features were computed, one entry per computation.
+    """
+    computed = []
+    apply_mapping = FeatureExtractor.apply_mapping
+    monkeypatch.setattr(
+        FeatureExtractor,
+        "apply_mapping",
+        lambda extractor, *, instance: (
+            computed.append(instance) or apply_mapping(extractor, instance=instance)
+        ),
+    )
+    return computed
+
+
 def steps_of_structures(structures) -> set[tuple[type, ...]]:
     """
     :return: The classes of the steps of every structure of the distribution.
@@ -117,6 +147,16 @@ def parks_grippers_of(*, rack: GripperRack):
     """
     return a(StepPlan)(
         steps=[a(ParkStep)(parked_grippers=[variable(Gripper, rack.grippers)])]
+    )
+
+
+def regrasp_among(*, rack: GripperRack | TwinGripperRack):
+    """
+    :return: A step that hands an object from one gripper of the rack to another.
+    """
+    return a(RegraspStep)(
+        releasing_gripper=variable(Gripper, rack.grippers),
+        taking_gripper=variable(Gripper, rack.grippers),
     )
 
 
@@ -161,33 +201,31 @@ def open_steps_of_structures(plan_circuit) -> set[tuple[type, ...]]:
     )
 
 
-def test_a_condition_on_a_mixin_parameter_of_the_last_step_selects_structures(
-    plan_circuit, plan_registry
+@pytest.mark.parametrize(
+    ["condition", "last_step"],
+    [
+        pytest.param(
+            lambda step: step.lift_height == LiftHeight.HIGH,
+            LiftStep,
+            id="a parameter of a mixin",
+        ),
+        pytest.param(
+            lambda step: step.looked_for == Cup, InspectStep, id="a class a step holds"
+        ),
+    ],
+)
+def test_a_condition_on_a_parameter_of_the_last_step_selects_structures(
+    plan_circuit, plan_registry, condition, last_step
 ):
     plan = a(StepPlan)()
-    plan.where(plan.steps[-1].lift_height == LiftHeight.HIGH)
+    plan.where(condition(plan.steps[-1]))
     structures = StructureGrounding(
         relational_circuit=plan_circuit, parameter_models=plan_registry
     ).ground(query=plan)
     assert steps_of_structures(structures) == {
         steps
         for steps in open_steps_of_structures(plan_circuit)
-        if steps[-1] is LiftStep
-    }
-
-
-def test_a_condition_on_a_class_held_by_a_step_selects_structures(
-    plan_circuit, plan_registry
-):
-    plan = a(StepPlan)()
-    plan.where(plan.steps[-1].looked_for == Cup)
-    structures = StructureGrounding(
-        relational_circuit=plan_circuit, parameter_models=plan_registry
-    ).ground(query=plan)
-    assert steps_of_structures(structures) == {
-        steps
-        for steps in open_steps_of_structures(plan_circuit)
-        if steps[-1] is InspectStep
+        if steps[-1] is last_step
     }
 
 
@@ -270,15 +308,20 @@ def test_the_steps_of_a_drawn_structure_choose_from_the_domain_a_condition_impli
 # %% values built through an alternative mapping
 
 
+def holds_learned_values(heading: Heading) -> bool:
+    """
+    :return: Whether the heading is one, with coordinates as in the training plans.
+    """
+    return (
+        isinstance(heading, Heading)
+        and 2.0 <= heading.x <= 3.0
+        and -1.0 <= heading.y <= -0.5
+    )
+
+
 @pytest.fixture
 def turn_registry() -> RelationalCircuitRegistry:
-    return RelationalCircuitRegistry(
-        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            part_learning_methods=PartLearningMethods(
-                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
-            ),
-        ).fit(instances=TurnPlanWriter().plans(count=20, seed=0))
-    )
+    return registry_learned_from(TurnPlanWriter().plans(count=20, seed=0))
 
 
 def test_an_optional_field_followed_but_never_set_in_training_stays_none(
@@ -299,9 +342,7 @@ def test_a_drawn_value_built_through_its_mapping_holds_the_learned_values(
     headings = [
         plan.steps[0].heading for plan in drawn_plans(turn_registry, a(StepPlan)())
     ]
-    assert all(isinstance(heading, Heading) for heading in headings)
-    assert all(2.0 <= heading.x <= 3.0 for heading in headings)
-    assert all(-1.0 <= heading.y <= -0.5 for heading in headings)
+    assert all(holds_learned_values(heading) for heading in headings)
 
 
 def test_a_drawn_field_of_an_integer_enumeration_holds_its_members(turn_registry):
@@ -329,35 +370,43 @@ def test_an_optional_field_set_in_training_holds_the_object_whose_features_fit(
 # %% relations of drawn parts
 
 
-def test_a_drawn_part_gets_the_structure_of_its_own_relation():
-    registry = RelationalCircuitRegistry(
+@pytest.fixture
+def inspection_round_registry() -> RelationalCircuitRegistry:
+    return RelationalCircuitRegistry(
         relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
             instances=InspectionRoundPlanWriter().plans(count=10)
         )
     )
-    rounds = [plan.steps[0] for plan in drawn_plans(registry, a(StepPlan)())]
+
+
+def inspects_twice(inspection_round: InspectionRound) -> bool:
+    """
+    :return: Whether the round is made of two inspections that look for a cup.
+    """
+    return [
+        (type(inspection), inspection.looked_for)
+        for inspection in inspection_round.inspections
+    ] == [(InspectStep, Cup), (InspectStep, Cup)]
+
+
+def test_a_drawn_part_gets_the_structure_of_its_own_relation(
+    inspection_round_registry,
+):
+    rounds = [
+        plan.steps[0] for plan in drawn_plans(inspection_round_registry, a(StepPlan)())
+    ]
     assert all(isinstance(round_, InspectionRound) for round_ in rounds)
-    assert all(
-        [type(inspection) for inspection in round_.inspections]
-        == [InspectStep, InspectStep]
-        for round_ in rounds
-    )
-    assert all(
-        inspection.looked_for is Cup
-        for round_ in rounds
-        for inspection in round_.inspections
-    )
+    assert all(inspects_twice(round_) for round_ in rounds)
 
 
-def test_a_stated_part_gets_the_structure_of_its_own_relation():
-    registry = RelationalCircuitRegistry(
-        relational_probabilistic_circuit=RelationalProbabilisticCircuit().fit(
-            instances=InspectionRoundPlanWriter().plans(count=10)
-        )
-    )
+def test_a_stated_part_gets_the_structure_of_its_own_relation(
+    inspection_round_registry,
+):
     rounds = [
         plan.steps[0]
-        for plan in drawn_plans(registry, a(StepPlan)(steps=[a(InspectionRound)()]))
+        for plan in drawn_plans(
+            inspection_round_registry, a(StepPlan)(steps=[a(InspectionRound)()])
+        )
     ]
     assert all(
         [type(inspection) for inspection in round_.inspections]
@@ -367,13 +416,7 @@ def test_a_stated_part_gets_the_structure_of_its_own_relation():
 
 
 def test_a_drawn_collection_holds_the_objects_whose_features_fit():
-    registry = RelationalCircuitRegistry(
-        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            part_learning_methods=PartLearningMethods(
-                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
-            ),
-        ).fit(instances=ParkPlanWriter().plans(count=20, seed=0))
-    )
+    registry = registry_learned_from(ParkPlanWriter().plans(count=20, seed=0))
     rack = GripperRack()
     plans = drawn_plans(registry, parks_grippers_of(rack=rack))
     assert all(plan.steps[0].parked_grippers == [rack.high_gripper] for plan in plans)
@@ -385,49 +428,26 @@ def test_an_object_referred_to_twice_is_drawn_once_among_objects_whose_features_
         lowest_mount_height=rack.first_gripper.mount_height,
         highest_mount_height=rack.first_gripper.mount_height,
     )
-    registry = RelationalCircuitRegistry(
-        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            part_learning_methods=PartLearningMethods(
-                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
-            ),
-        ).fit(instances=RegraspPlanWriter(**mount_heights).plans(count=20, seed=0))
+    registry = registry_learned_from(
+        RegraspPlanWriter(**mount_heights).plans(count=20, seed=0)
     )
-    regrasp = a(RegraspStep)(
-        releasing_gripper=variable(Gripper, rack.grippers),
-        taking_gripper=variable(Gripper, rack.grippers),
-    )
-    steps = [
-        plan.steps[0] for plan in drawn_plans(registry, a(StepPlan)(steps=[regrasp]))
-    ]
+    query = a(StepPlan)(steps=[regrasp_among(rack=rack)])
+    steps = [plan.steps[0] for plan in drawn_plans(registry, query)]
     assert all(step.releasing_gripper is step.taking_gripper for step in steps)
 
 
 def test_a_drawn_part_of_a_mapped_class_holds_the_values_of_its_mapping():
-    registry = RelationalCircuitRegistry(
-        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            part_learning_methods=PartLearningMethods(
-                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
-            ),
-        ).fit(instances=RoutePlanWriter().plans(count=20, seed=0))
-    )
+    registry = registry_learned_from(RoutePlanWriter().plans(count=20, seed=0))
     headings = [
         heading
         for plan in drawn_plans(registry, a(StepPlan)())
         for heading in plan.steps[0].headings
     ]
-    assert all(isinstance(heading, Heading) for heading in headings)
-    assert all(2.0 <= heading.x <= 3.0 for heading in headings)
-    assert all(-1.0 <= heading.y <= -0.5 for heading in headings)
+    assert all(holds_learned_values(heading) for heading in headings)
 
 
 def test_a_field_typed_by_a_mixin_holds_the_object_whose_features_fit():
-    registry = RelationalCircuitRegistry(
-        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            part_learning_methods=PartLearningMethods(
-                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
-            ),
-        ).fit(instances=InspectMountPlanWriter().plans(count=20, seed=0))
-    )
+    registry = registry_learned_from(InspectMountPlanWriter().plans(count=20, seed=0))
     rack = GripperRack()
     inspection = a(InspectMountStep)(inspected_mount=variable(Mounted, rack.grippers))
     plans = drawn_plans(registry, a(StepPlan)(steps=[inspection]))
@@ -438,57 +458,28 @@ def test_a_field_typed_by_a_mixin_holds_the_object_whose_features_fit():
 
 
 def test_a_drawn_single_field_gets_the_structure_of_its_own_relation():
-    registry = RelationalCircuitRegistry(
-        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            part_learning_methods=PartLearningMethods(
-                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
-            ),
-        ).fit(instances=PatrolPlanWriter().plans(count=20, seed=0))
-    )
+    registry = registry_learned_from(PatrolPlanWriter().plans(count=20, seed=0))
     patrols = [plan.steps[0] for plan in drawn_plans(registry, a(StepPlan)())]
-    assert all(
-        [type(inspection) for inspection in patrol.inspection_round.inspections]
-        == [InspectStep, InspectStep]
-        for patrol in patrols
-    )
-    assert all(
-        inspection.looked_for is Cup
-        for patrol in patrols
-        for inspection in patrol.inspection_round.inspections
-    )
+    assert all(inspects_twice(patrol.inspection_round) for patrol in patrols)
     assert all(0.4 <= patrol.pace <= 0.6 for patrol in patrols)
 
 
-def test_objects_referred_to_twice_have_their_features_computed_once(monkeypatch):
+def test_objects_referred_to_twice_have_their_features_computed_once(
+    objects_with_extracted_features,
+):
     rack = GripperRack()
-    statement = a(RegraspStep)(
-        releasing_gripper=variable(Gripper, rack.grippers),
-        taking_gripper=variable(Gripper, rack.grippers),
-    )
-    computed = []
-    apply_mapping = FeatureExtractor.apply_mapping
-    monkeypatch.setattr(
-        FeatureExtractor,
-        "apply_mapping",
-        lambda extractor, *, instance: (
-            computed.append(instance) or apply_mapping(extractor, instance=instance)
-        ),
-    )
+    statement = regrasp_among(rack=rack)
     UnderspecifiedParameters(statement=statement).variables
-    assert sorted(map(id, computed)) == sorted(map(id, rack.grippers))
+    assert sorted(map(id, objects_with_extracted_features)) == sorted(
+        map(id, rack.grippers)
+    )
 
 
 # %% a field holding objects of a more specific class than it declares
 
 
 def test_a_drawn_field_of_an_abstract_class_holds_the_learned_class_through_its_mapping():
-    registry = RelationalCircuitRegistry(
-        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            part_learning_methods=PartLearningMethods(
-                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
-            ),
-        ).fit(instances=GripPlanWriter().plans(count=20, seed=0))
-    )
+    registry = registry_learned_from(GripPlanWriter().plans(count=20, seed=0))
     rack = GripperRack()
     plan = a(StepPlan)()
     step = variable_from(plan.steps)
@@ -508,30 +499,18 @@ def test_a_drawn_field_of_an_abstract_class_holds_the_learned_class_through_its_
 
 
 def test_the_objects_of_every_drawn_plan_have_their_features_computed_once(
-    monkeypatch,
+    objects_with_extracted_features,
 ):
-    registry = RelationalCircuitRegistry(
-        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            part_learning_methods=PartLearningMethods(
-                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
-            ),
-        ).fit(instances=ParkPlanWriter().plans(count=20, seed=0))
-    )
+    registry = registry_learned_from(ParkPlanWriter().plans(count=20, seed=0))
     rack = GripperRack()
     backend = ProbabilisticBackend(model_registry=registry)
-    computed = []
-    apply_mapping = FeatureExtractor.apply_mapping
-    monkeypatch.setattr(
-        FeatureExtractor,
-        "apply_mapping",
-        lambda extractor, *, instance: (
-            computed.append(instance) or apply_mapping(extractor, instance=instance)
-        ),
-    )
+    objects_with_extracted_features.clear()
     np.random.seed(0)
     plans = list(parks_grippers_of(rack=rack).limit(n=5).evaluate(backend=backend))
     assert len(plans) == 5
-    assert sorted(map(id, computed)) == sorted(map(id, rack.grippers))
+    assert sorted(map(id, objects_with_extracted_features)) == sorted(
+        map(id, rack.grippers)
+    )
 
 
 # %% an optional field asked for with ...
@@ -539,13 +518,7 @@ def test_the_objects_of_every_drawn_plan_have_their_features_computed_once(
 
 @pytest.fixture
 def detour_registry() -> RelationalCircuitRegistry:
-    return RelationalCircuitRegistry(
-        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
-            part_learning_methods=PartLearningMethods(
-                default=JointProbabilityTree(minimum_samples_per_leaf=0.2)
-            ),
-        ).fit(instances=DetourPlanWriter().plans(count=20, seed=0))
-    )
+    return registry_learned_from(DetourPlanWriter().plans(count=20, seed=0))
 
 
 def test_an_optional_field_asked_for_with_an_ellipsis_is_drawn(detour_registry):

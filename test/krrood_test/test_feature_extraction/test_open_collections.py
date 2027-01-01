@@ -221,6 +221,14 @@ def test_the_limits_keep_the_most_probable_orders_by_their_number(
     ][:2]
 
 
+def test_the_limits_keep_the_structures_of_the_highest_weights():
+    limits = OpenStructureLimits(maximum_number_of_structures=2)
+    log_weights = {"first": -2.0, "second": -1.0, "third": -3.0}
+    assert limits.most_probable_structures(
+        structures=log_weights, log_weight=log_weights.get
+    ) == ["second", "first"]
+
+
 def test_the_most_probable_orders_come_first(menu_structures):
     log_weights = [
         structure.log_weight for structure in menu_structures.most_probable_structures()

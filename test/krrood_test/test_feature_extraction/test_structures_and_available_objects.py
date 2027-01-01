@@ -67,6 +67,16 @@ def registry() -> RelationalCircuitRegistry:
     )
 
 
+def grippers_of_which_two_tie() -> list[Gripper]:
+    """
+    :return: A low gripper and two high ones that no feature tells apart.
+    """
+    return [
+        Gripper(mount_height=mount_height, serial_number=serial_number)
+        for serial_number, mount_height in enumerate([0.5, 1.5, 1.5])
+    ]
+
+
 def plan_choosing_among(
     *, grasping_grippers: list[Gripper], inspected_grippers: list[Gripper]
 ) -> Match[StepPlan]:
@@ -185,10 +195,7 @@ def test_a_step_that_no_object_fits_is_not_taken(registry):
 
 
 def test_every_object_counts_even_if_no_feature_tells_it_from_another(registry):
-    grippers = [
-        Gripper(mount_height=mount_height, serial_number=serial_number)
-        for serial_number, mount_height in enumerate([0.5, 1.5, 1.5])
-    ]
+    grippers = grippers_of_which_two_tie()
     probabilities = probabilities_of_steps(
         registry=registry,
         plan=plan_choosing_among(
@@ -310,10 +317,7 @@ def test_only_plans_that_choose_equally_often_are_weighed_against_each_other(
 def test_the_probability_of_the_objects_is_the_sum_over_all_choices(
     registry_of_two_steps,
 ):
-    grippers = [
-        Gripper(mount_height=mount_height, serial_number=serial_number)
-        for serial_number, mount_height in enumerate([0.5, 1.5, 1.5])
-    ]
+    grippers = grippers_of_which_two_tie()
     parameters = UnderspecifiedParameters(
         statement=a(StepPlan)(
             steps=[
