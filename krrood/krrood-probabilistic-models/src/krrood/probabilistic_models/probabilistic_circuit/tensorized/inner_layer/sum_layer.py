@@ -827,7 +827,7 @@ class SumLayer(HasParameterArrays, InnerLayer):
             for child_layer in self.child_layers
         ]
         copies = self.node_copies(events=events, query=query, cache=cache)
-        repeated = self.inner_layer_edges.between_copies(
+        repeated = self.inner_layer_edges.connect_node_copies(
             copies=copies,
             copies_of_child_layers=[
                 child_result.copies for child_result in child_results

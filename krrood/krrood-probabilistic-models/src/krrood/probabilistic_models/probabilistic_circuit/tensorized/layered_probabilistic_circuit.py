@@ -95,7 +95,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache im
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     EdgeMatrix,
-    SparseEntries,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
     LayerWithLogProbabilities,

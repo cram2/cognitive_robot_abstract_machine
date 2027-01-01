@@ -83,9 +83,9 @@ class InnerLayerEdges:
             child_nodes=np.concatenate([part.child_nodes for part in parts]),
         )
 
-    def select(self, *, mask: EdgeMask) -> Self:
+    def filter_by_mask(self, *, mask: EdgeMask) -> Self:
         """
-        :param mask: Whether to keep every edge.
+        :param mask: For every edge, whether it is kept.
         :return: The kept edges, in their order.
         """
         return type(self)(
@@ -94,7 +94,7 @@ class InnerLayerEdges:
             child_nodes=self.child_nodes[mask],
         )
 
-    def between_copies(
+    def connect_node_copies(
         self, *, copies: NodeCopies, copies_of_child_layers: list[NodeCopies]
     ) -> RepeatedEdges:
         """
@@ -123,13 +123,13 @@ class InnerLayerEdges:
             copies_of_child_layers
         ):
             mask = child_layer_indices == child_layer_index
-            child_nodes[mask] = copies_of_child_layer.copy_indices(
+            child_nodes[mask] = copies_of_child_layer.indices_in_truncated_layer(
                 nodes=self.child_nodes[positions[mask]],
                 event_indices=event_indices[mask],
             )
         return RepeatedEdges(
             edges=InnerLayerEdges(
-                nodes=copies.copy_indices(
+                nodes=copies.indices_in_truncated_layer(
                     nodes=self.nodes[positions], event_indices=event_indices
                 ),
                 child_layer_indices=child_layer_indices,

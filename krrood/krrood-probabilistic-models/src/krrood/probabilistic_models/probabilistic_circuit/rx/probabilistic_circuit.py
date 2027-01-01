@@ -67,9 +67,10 @@ from krrood.probabilistic_models.query_results import (
     LogTruncation,
 )
 from krrood.probabilistic_models.utils import MissingDict, logsumexp
-from krrood.random_events.interval import SimpleInterval, Interval
+from krrood.random_events.interval import SimpleInterval
 from krrood.random_events.product_algebra import VariableMap, SimpleEvent, Event
 from krrood.random_events.set import Set
+from krrood.random_events.sigma_algebra import AbstractCompositeSet
 from krrood.adapters.json_serializer import SubclassJSONSerializer, to_json, from_json
 from krrood.random_events.variable import Variable, Symbolic, Continuous, Integer
 
@@ -527,32 +528,10 @@ class LeafUnit(Unit):
 
         :param events: Events that are disjoint over the variables of this leaf.
         :param singleton_allowed: Whether a single value in an event is conditioned on.
-        :return: The unit that takes the place of this leaf, ``None`` if the union is
-            impossible.
+        :return: The unit that takes the place of this leaf; ``None`` if this leaf would
+            become a mixture, but the union is impossible.
         """
         raise NotImplementedError
-
-    def log_truncated_of_simple_event_in_place(
-        self, *, event: SimpleEvent, singleton_allowed: bool = False
-    ) -> Unit | None:
-        """
-        Truncate the distribution of this leaf to the event, keeping the log-probability
-        of the event as the result of the current query.
-
-        :param event: The event to truncate to.
-        :param singleton_allowed: Whether a single value in the event is conditioned on.
-        :return: The unit that takes the place of this leaf; ``None`` if this leaf would
-            become a mixture, but the event is impossible.
-        """
-        self.adopt_truncation(
-            truncation=self.distribution.log_truncated(
-                event=SimpleEvent.from_data(
-                    {variable: event[variable] for variable in self.variables}
-                ).as_composite_set(),
-                singleton_allowed=singleton_allowed,
-            )
-        )
-        return self
 
     def adopt_truncation(self, *, truncation: LogTruncation) -> None:
         """
@@ -1844,8 +1823,8 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             for unit in layer:
                 if unit.is_leaf:
                     unit: LeafUnit
-                    unit.log_truncated_of_simple_event_in_place(
-                        event=simple_event, singleton_allowed=singleton_allowed
+                    unit.log_truncated_of_simple_events_in_place(
+                        events=[simple_event], singleton_allowed=singleton_allowed
                     )
                 else:
                     unit: InnerUnit
@@ -2991,13 +2970,27 @@ class UnivariateLeaf(LeafUnit):
     def log_truncated_of_simple_events_in_place(
         self, *, events: list[SimpleEvent], singleton_allowed: bool = False
     ) -> Unit | None:
-        union = DisjointSimpleEvents(simple_events=events).allowed_values(
-            variable=self.variable
-        )
-        return self.log_truncated_of_simple_event_in_place(
-            event=SimpleEvent.from_data({self.variable: union}),
+        return self.log_truncated_to_values_in_place(
+            values=DisjointSimpleEvents(simple_events=events).allowed_values(
+                variable=self.variable
+            ),
             singleton_allowed=singleton_allowed,
         )
+
+    @abstractmethod
+    def log_truncated_to_values_in_place(
+        self, *, values: AbstractCompositeSet, singleton_allowed: bool = False
+    ) -> Unit | None:
+        """
+        Truncate the distribution of this leaf to values of its variable, keeping their
+        log-probability as the result of the current query.
+
+        :param values: The values to truncate to.
+        :param singleton_allowed: Whether a single value is conditioned on.
+        :return: The unit that takes the place of this leaf; ``None`` if this leaf would
+            become a mixture, but the values are impossible.
+        """
+        raise NotImplementedError
 
 
 @dataclass(kw_only=True)
@@ -3018,49 +3011,19 @@ class UnivariateContinuousLeaf(UnivariateLeaf):
         """
         super().log_likelihood(events=np.asarray(events, dtype=float))
 
-    def log_truncated_of_simple_event_in_place(
-        self, *, event: SimpleEvent, singleton_allowed: bool = False
+    def log_truncated_to_values_in_place(
+        self, *, values: AbstractCompositeSet, singleton_allowed: bool = False
     ) -> Unit | None:
-        """
-        Truncate to what the event allows for the variable of this leaf, as
-        :meth:`LeafUnit.log_truncated_of_simple_event_in_place` does.
-
-        :param event: The event to truncate to.
-        :param singleton_allowed: Whether a single value in the event is conditioned on.
-        """
-        return self.univariate_log_truncated_of_simple_event_in_place(
-            event=event[self.variable], singleton_allowed=singleton_allowed
-        )
-
-    def univariate_log_truncated_of_simple_event_in_place(
-        self, *, event: Interval, singleton_allowed: bool = False
-    ) -> Unit | None:
-        """
-        Condition this distribution on a simple event in-place but use sum units to
-        create conditions on composite intervals.
-
-        :param event: The simple event to condition on.
-        :param singleton_allowed: Whether a single value in the event is conditioned on.
-        :return: The unit that takes the place of this leaf; ``None`` if this leaf would
-            become a mixture, but the event is impossible.
-        """
-        # if it is a simple truncation
-        if len(event.simple_sets) == 1:
-            self.adopt_truncation(
-                truncation=self.distribution.log_conditional_from_simple_interval(
-                    interval=event.simple_sets[0], singleton_allowed=singleton_allowed
-                )
+        truncations = [
+            self.distribution.log_conditional_from_simple_interval(
+                interval=simple_interval, singleton_allowed=singleton_allowed
             )
+            for simple_interval in values.simple_sets
+        ]
+        if len(truncations) == 1:
+            self.adopt_truncation(truncation=truncations[0])
             return self
-
-        return self.replace_by_mixture(
-            truncations=(
-                self.distribution.log_conditional_from_simple_interval(
-                    interval=simple_interval, singleton_allowed=singleton_allowed
-                )
-                for simple_interval in event.simple_sets
-            )
-        )
+        return self.replace_by_mixture(truncations=truncations)
 
 
 @dataclass(kw_only=True)
@@ -3072,16 +3035,12 @@ class UnivariateDiscreteLeaf(UnivariateLeaf):
     distribution: DiscreteDistribution | None
     __hash__ = Unit.__hash__
 
-    def log_truncated_of_simple_event_in_place(
-        self, *, event: SimpleEvent, singleton_allowed: bool = False
+    def log_truncated_to_values_in_place(
+        self, *, values: AbstractCompositeSet, singleton_allowed: bool = False
     ) -> Unit | None:
-        """
-        Like :meth:`LeafUnit.log_truncated_of_simple_event_in_place`, without an event
-        of its own for the values of the variable.
-        """
         self.adopt_truncation(
             truncation=self.distribution.log_conditional_of_composite_set(
-                event=event[self.variable], singleton_allowed=singleton_allowed
+                event=values, singleton_allowed=singleton_allowed
             )
         )
         return self
@@ -3248,21 +3207,6 @@ class MultivariateLeaf(LeafUnit):
                 *(event[variable].simple_sets for variable in variables)
             )
         ]
-
-    def log_truncated_of_simple_event_in_place(
-        self, *, event: SimpleEvent, singleton_allowed: bool = False
-    ) -> Unit | None:
-        """
-        Truncate this leaf as :meth:`log_truncated_of_simple_events_in_place` does.
-
-        :param event: The simple event to truncate to.
-        :param singleton_allowed: Whether singletons are allowed in the event.
-        :return: The unit that takes the place of this leaf; ``None`` if this leaf would
-            become a mixture, but the event is impossible.
-        """
-        return self.log_truncated_of_simple_events_in_place(
-            events=[event], singleton_allowed=singleton_allowed
-        )
 
     def log_truncated_of_simple_events_in_place(
         self, *, events: list[SimpleEvent], singleton_allowed: bool = False

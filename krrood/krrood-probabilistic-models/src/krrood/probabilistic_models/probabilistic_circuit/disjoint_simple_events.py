@@ -68,6 +68,8 @@ class DisjointSimpleEvents:
         :return: The values of the variable any of the events allows.
         """
         assignments = [event[variable] for event in self.simple_events]
+        if len(assignments) == 1:
+            return assignments[0]
         return (
             type(assignments[0])
             .from_simple_sets(
