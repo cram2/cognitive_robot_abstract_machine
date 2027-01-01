@@ -5,10 +5,12 @@ Thread-safety of :func:`krrood.patterns.caching.memoize` and
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from dataclasses import dataclass, field
 
+import pytest
 from typing_extensions import Any, Callable
 
 from krrood.patterns.caching import (
@@ -212,6 +214,23 @@ class _ReadingOwner:
         return value
 
 
+# %% mimic for a cache reported by two threads at once
+
+
+@dataclass(kw_only=True)
+class _SlowlyReportingCache(MemoizationCache):
+    """
+    A cache that lets other threads run right after it was asked whether its size was
+    reported.
+    """
+
+    def __getattribute__(self, name: str) -> Any:
+        value = super().__getattribute__(name)
+        if name == "size_was_reported":
+            time.sleep(0.05)
+        return value
+
+
 # %% one computation and one copy at a time per key
 
 
@@ -317,3 +336,21 @@ def test_a_result_computed_before_the_cache_was_cleared_is_not_kept() -> None:
     assert errors == []
     assert 1 in results
     assert owner.read_value() == 2
+
+
+# %% reporting the size of a cache
+
+
+def test_two_threads_filling_a_cache_report_its_size_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    owner = _MemoizingOwner()
+    MemoizationCache.attach(owner=owner, cache=_SlowlyReportingCache(unexpected_size=1))
+
+    with caplog.at_level(logging.WARNING, logger=memoize.__module__):
+        _, errors = run_concurrently(
+            [lambda: owner.compute(key=1), lambda: owner.compute(key=2)]
+        )
+
+    assert errors == []
+    assert len(caplog.records) == 1

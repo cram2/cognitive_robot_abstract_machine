@@ -114,7 +114,8 @@ class MemoizationCache:
 
     tables_lock: threading.Lock = field(default_factory=threading.Lock)
     """
-    Keeps :attr:`results` and :attr:`computation_locks` replaced and read together.
+    Keeps :attr:`results` and :attr:`computation_locks` replaced and read together, and
+    :attr:`size_was_reported` read and set by one thread at a time.
 
     Never held while a memoized call runs, so unrelated keys do not wait for each other.
     """
@@ -233,9 +234,12 @@ class MemoizationCache:
         :param size: The number of results the cache holds.
         :param key: The call whose result was added last.
         """
-        if size < self.unexpected_size or self.size_was_reported:
+        if size < self.unexpected_size:
             return
-        self.size_was_reported = True
+        with self.tables_lock:
+            if self.size_was_reported:
+                return
+            self.size_was_reported = True
         function = key[0]
         logger.warning(
             f"A memoization cache holds {size} results, the last one of "
