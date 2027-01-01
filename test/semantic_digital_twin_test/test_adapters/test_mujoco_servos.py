@@ -339,6 +339,37 @@ def test_a_servoed_joint_stops_where_its_commands_stop():
     assert world.state[degree_of_freedom.id].position == pytest.approx(target, abs=0.01)
 
 
+@pytest.mark.skipif(
+    not runs_in_continuous_integration(), reason="MuJoCo tests only run in CI"
+)
+def test_a_servoed_joint_pushed_against_its_limit_turns_back_at_once():
+    """
+    Commands that keep moving a joint on once it stands at its position limit do not
+    have to be undone before it follows a command back.
+    """
+    pendulum = _servoed_pendulum_world()
+    world = pendulum.world
+    degree_of_freedom = pendulum.hinge.raw_dof
+    upper_limit = degree_of_freedom.limits.upper.position
+    target = 0.5
+
+    simulation = MujocoSim(world=world, headless=True)
+    simulation.start_stepped_simulation()
+    try:
+        for _ in range(5):
+            world.state[degree_of_freedom.id].position += upper_limit
+            world.notify_state_change()
+            simulation.step_simulation(duration=timedelta(seconds=2))
+        world.state[degree_of_freedom.id].position = target
+        world.notify_state_change()
+        simulation.step_simulation(duration=timedelta(seconds=2))
+        settled = simulation.simulator.get_joint_value(joint_name="hinge").result
+    finally:
+        simulation.stop_simulation()
+
+    assert settled == pytest.approx(target, abs=0.02)
+
+
 # %% a servoed joint blocked by an obstacle
 
 

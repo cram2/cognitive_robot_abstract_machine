@@ -204,6 +204,17 @@ class DegreeOfFreedomLimits(Generic[T]):
             if reached
         ]
 
+    def closest_position_within(self, *, position: float) -> float:
+        """
+        :param position: A position, which may lie beyond the position limits.
+        :return: The position closest to it that the limits allow.
+        """
+        if self.lower.position is not None:
+            position = max(position, self.lower.position)
+        if self.upper.position is not None:
+            position = min(position, self.upper.position)
+        return position
+
     def __deepcopy__(self, memo):
         return DegreeOfFreedomLimits(
             lower=deepcopy(self.lower), upper=deepcopy(self.upper)
