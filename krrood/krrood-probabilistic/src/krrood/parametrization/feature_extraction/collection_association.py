@@ -428,20 +428,18 @@ class CollectionAssociation(Association):
         :param query: A query of the owner class, as :meth:`value_stated_in` takes it.
         :return: Whether the query allows other parts than those it states.
         """
-        value = self.value_stated_in(query=query)
-        return value is ... or (
-            not self.holds_one_part and any(part is ... for part in value or ())
-        )
+        return any(part is ... for part in self.stated_parts_in(query=query))
 
     def stated_parts_in(self, *, query: Match) -> Any:
         """
         :param query: A query of the owner class that states the relation or leaves it at
             its default.
         :return: What the query states for the relation: its collection of parts, or,
-            for a relation of one part, a list of that part; none if it states ``None``.
+            for a relation of one part, a list of that part; none if it states ``None``,
+            and ``[...]`` if it states ``...``.
         """
         stated = self.value_stated_in(query=query)
-        if not self.holds_one_part:
+        if stated is not ... and not self.holds_one_part:
             return stated or []
         return [] if stated is None else [stated]
 

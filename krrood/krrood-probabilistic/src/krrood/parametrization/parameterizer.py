@@ -5,7 +5,6 @@ and the events its conditions describe.
 
 from __future__ import annotations
 
-import copy
 import itertools
 import math
 import uuid
@@ -14,7 +13,6 @@ from functools import cached_property
 from types import EllipsisType
 
 import numpy as np
-from scipy.special import logsumexp
 from typing_extensions import (
     Any,
     Collection,
@@ -272,11 +270,8 @@ class UnderspecifiedParameters(ModelQueryParameters):
         if self.truncation_assignments_from_where_conditions is None:
             self.truncation_assignments_from_where_conditions = condition
             return
-        where_event = self.truncation_assignments_from_where_conditions
-        variables = set(where_event.variables) | set(condition.variables)
-        self.truncation_assignments_from_where_conditions = (
-            where_event.fill_missing_variables_pure(variables=variables)
-            & condition.fill_missing_variables_pure(variables=variables)
+        self.truncation_assignments_from_where_conditions = Event.intersection(
+            events=[self.truncation_assignments_from_where_conditions, condition]
         )
 
     def adjustment_variables_of(
@@ -419,13 +414,10 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 distribution=conditioned.distribution,
                 log_probability=conditioned.log_likelihood,
             )
-        event = event.fill_missing_variables_pure(
-            variables=conditioned.distribution.variables
-        )
-        truncation = conditioned.distribution.log_truncated(event=event)
-        return LogTruncation(
-            distribution=truncation.distribution,
-            log_probability=conditioned.log_likelihood + truncation.log_probability,
+        return conditioned.log_truncated(
+            event=event.fill_missing_variables_pure(
+                variables=conditioned.distribution.variables
+            )
         )
 
     @property
@@ -489,28 +481,19 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :return: The model truncated to the union of the events, each weighted by its
             count, with the log of their summed weighted likelihoods.
         """
-        components, log_weights = [], []
+        truncations = []
         for counted_event in events:
             truncation = model.log_truncated(
                 event=counted_event.event, singleton_allowed=True
             )
-            if truncation.distribution is not None:
-                components.append(truncation.distribution)
-                log_weights.append(
-                    truncation.log_probability + np.log(counted_event.count)
+            truncations.append(
+                LogTruncation(
+                    distribution=truncation.distribution,
+                    log_probability=truncation.log_probability
+                    + math.log(counted_event.count),
                 )
-        if not components:
-            return LogTruncation.impossible()
-        return LogTruncation(
-            distribution=(
-                components[0]
-                if len(components) == 1
-                else type(components[0]).mixture_of(
-                    components=components, log_weights=log_weights
-                )
-            ),
-            log_probability=float(logsumexp(log_weights)),
-        )
+            )
+        return LogTruncation.mixture(truncations=truncations)
 
     @property
     def domains_of_objects(self) -> list[DomainObjectPoints]:
@@ -602,16 +585,11 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :param events: Events of one point each.
         :return: The event of the one point every one of them holds.
         """
-        assignments = {}
-        for event in events:
-            [point] = event.simple_sets
-            for variable_, value in point.items():
-                assignments[variable_] = (
-                    value.intersection_with(other=assignments[variable_])
-                    if variable_ in assignments
-                    else value
-                )
-        return SimpleEvent.from_data(assignments).as_composite_set()
+        return SimpleEvent.from_constraints(
+            constraints=itertools.chain.from_iterable(
+                event.simple_sets[0].items() for event in events
+            )
+        ).as_composite_set()
 
     def _extract_variables_from_attribute_match(
         self, *, attribute_match: AttributeMatch

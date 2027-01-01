@@ -10,7 +10,8 @@ from dataclasses import dataclass
 import numpy as np
 from krrood.random_events.product_algebra import Event
 from krrood.random_events.sigma_algebra import AbstractCompositeSet
-from typing_extensions import Generic, Self, TypeVar
+from scipy.special import logsumexp
+from typing_extensions import Generic, Iterable, Self, TypeVar
 
 from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 
@@ -138,6 +139,32 @@ class LogTruncation(AbstractPosterior[DistributionType]):
     def impossible(cls) -> Self:
         return cls(distribution=None, log_probability=-np.inf)
 
+    @classmethod
+    def mixture(cls, *, truncations: Iterable[Self]) -> Self:
+        """
+        :param truncations: Truncations of one circuit to disjoint events.
+        :return: The truncation to the union of the events; impossible if every one of
+            them is.
+        """
+        possible = [
+            truncation
+            for truncation in truncations
+            if truncation.distribution is not None
+        ]
+        if not possible:
+            return cls.impossible()
+        if len(possible) == 1:
+            return possible[0]
+        log_weights = np.array([truncation.log_probability for truncation in possible])
+        log_probability = float(logsumexp(log_weights))
+        components = [truncation.distribution for truncation in possible]
+        return cls(
+            distribution=type(components[0]).mixture_of(
+                components=components, log_weights=log_weights - log_probability
+            ),
+            log_probability=log_probability,
+        )
+
     def exponentiated(self) -> Truncation[DistributionType]:
         """
         :return: This truncation with the probability instead of the log-probability.
@@ -183,6 +210,20 @@ class LogConditioning(AbstractPosterior[DistributionType]):
     @classmethod
     def impossible(cls) -> Self:
         return cls(distribution=None, log_likelihood=-np.inf)
+
+    def log_truncated(self, *, event: Event) -> LogTruncation[DistributionType]:
+        """
+        :param event: An event over every variable of the model.
+        :return: The model given the point truncated to the event as well, with the log
+            of the joint density of both.
+        """
+        if self.distribution is None:
+            return LogTruncation.impossible()
+        truncation = self.distribution.log_truncated(event=event)
+        return LogTruncation(
+            distribution=truncation.distribution,
+            log_probability=self.log_likelihood + truncation.log_probability,
+        )
 
     def exponentiated(self) -> Conditioning[DistributionType]:
         """

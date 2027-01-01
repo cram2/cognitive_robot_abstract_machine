@@ -12,9 +12,7 @@ Relational probabilistic circuits.
 from __future__ import annotations
 
 import copy
-import functools
 import itertools
-import operator
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -274,12 +272,7 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
         :param events: Events over the positions of the relation.
         :return: Their union, which holds nowhere if there are none.
         """
-        impossible = (
-            SimpleEvent.universal(variables=self.position_variables)
-            .as_composite_set()
-            .complement()
-        )
-        return functools.reduce(operator.or_, events, impossible)
+        return Event.union(events=events, variables=self.position_variables)
 
     @property
     def template_distribution(self) -> RelationalProbabilisticCircuit:

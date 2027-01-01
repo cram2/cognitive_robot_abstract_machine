@@ -6,8 +6,10 @@ values, and an :class:`Event` is a union of simple events.
 from __future__ import annotations
 
 import copy
+import functools
 import itertools
 import math
+import operator
 import textwrap
 from dataclasses import field, dataclass
 from typing_extensions import (
@@ -18,6 +20,7 @@ from typing_extensions import (
     Iterable,
     Self,
     Mapping,
+    Sequence,
 )
 
 from sortedcontainers import SortedDict, SortedValuesView, SortedSet
@@ -106,6 +109,29 @@ class SimpleEvent(AbstractSimpleSet, VariableMap):
         :return: The event that leaves every variable on its full domain.
         """
         return cls.from_data({variable: variable.domain for variable in variables})
+
+    @classmethod
+    def from_constraints(
+        cls, *, constraints: Iterable[tuple[Variable, AbstractCompositeSet]]
+    ) -> Self:
+        """
+        :param constraints: Variables with the values each may take; a variable may have
+            several constraints.
+        :return: The event that satisfies all of them.
+        """
+        assignments = {}
+        for variable, values in constraints:
+            assignments[variable] = (
+                values & assignments[variable] if variable in assignments else values
+            )
+        return cls.from_data(assignments)
+
+    def constrains(self, *, variable: Variable) -> bool:
+        """
+        :param variable: A variable of the event.
+        :return: Whether the event excludes any value of the variable's domain.
+        """
+        return not self[variable].complement().is_empty()
 
     def _update_cpp_object(self):
         self.cpp_object = rl.SimpleEvent(
@@ -458,6 +484,34 @@ class Event(AbstractCompositeSet):
                 simple_set.fill_missing_variables_pure(variables=all_variables)
                 for simple_set in self.simple_sets
             ]
+        )
+
+    @classmethod
+    def union(cls, *, events: Iterable[Event], variables: Iterable[Variable]) -> Event:
+        """
+        :param events: Events, each over exactly the variables.
+        :param variables: The variables of the union.
+        :return: The event that holds where any of the events does, which is nowhere if
+            there are none.
+        """
+        impossible = (
+            SimpleEvent.universal(variables=variables).as_composite_set().complement()
+        )
+        return functools.reduce(operator.or_, events, impossible)
+
+    @classmethod
+    def intersection(cls, *, events: Sequence[Event]) -> Event:
+        """
+        :param events: Events, at least one, each over some variables.
+        :return: The event over all of the variables that holds where every event does.
+        """
+        variables = {variable for event in events for variable in event.variables}
+        return functools.reduce(
+            operator.and_,
+            (
+                event.fill_missing_variables_pure(variables=variables)
+                for event in events
+            ),
         )
 
     def union_with(self, *, other: Self) -> Self:

@@ -2233,10 +2233,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         See :meth:`GroundableCircuit.conditioned_on_point`; the copy has no unit that
         the point makes impossible.
         """
-        modelled = self.variables
-        point = {
-            variable: value for variable, value in point.items() if variable in modelled
-        }
+        point = self.modelled_values(point=point)
         if not point:
             return copy.deepcopy(self)
         if self.marginal_log_likelihood(point=point) == -np.inf:
@@ -2249,10 +2246,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         return result
 
     def condition_on_point_in_place(self, *, point: PartialPointType) -> bool:
-        modelled = self.variables
-        point = {
-            variable: value for variable, value in point.items() if variable in modelled
-        }
+        point = self.modelled_values(point=point)
         if not point:
             return True
         if self.marginal_log_likelihood(point=point) == -np.inf:

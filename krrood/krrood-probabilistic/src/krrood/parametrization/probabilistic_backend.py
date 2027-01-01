@@ -200,6 +200,16 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             and self.model_registry.models_relation(unstated_field=unstated_field)
         )
 
+    def number_of_results(self, *, expression: Match | OR) -> int:
+        """
+        :param expression: A statement, or alternatives of statements, which have no
+            limit.
+        :return: How many results to draw for it: its limit, or
+            :attr:`number_of_samples` without one.
+        """
+        limit = expression._limit_ if isinstance(expression, Match) else None
+        return limit or self.number_of_samples
+
     def _evaluate_drawn_structures(
         self, *, expression: Match[T] | OR, grounding: StructureGrounding
     ) -> Iterable[T]:
@@ -233,10 +243,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
 
         yield from self._redraw_rejected_instances(
             propose_instances=propose_instances,
-            number_of_instances=(
-                expression._limit_ if isinstance(expression, Match) else None
-            )
-            or self.number_of_samples,
+            number_of_instances=self.number_of_results(expression=expression),
         )
 
     def _redraw_rejected_instances(
@@ -346,8 +353,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             propose_instances=lambda number_of_proposals: self.draw_instances(
                 expression=expression, number_of_instances=number_of_proposals
             ),
-            number_of_instances=expression._get_expression_()._limit_
-            or self.number_of_samples,
+            number_of_instances=self.number_of_results(expression=expression),
         )
 
     def draw_instances(
@@ -425,10 +431,8 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
-        number_of_samples = (
-            number_of_rows
-            or expression._get_expression_()._limit_
-            or self.number_of_samples
+        number_of_samples = number_of_rows or self.number_of_results(
+            expression=expression
         )
 
         samples = model.sample(amount=number_of_samples)

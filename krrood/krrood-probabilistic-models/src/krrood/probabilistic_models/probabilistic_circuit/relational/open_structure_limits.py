@@ -4,10 +4,17 @@ How many structures of a relation left open are grounded.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 import numpy as np
 import numpy.typing as npt
+from typing_extensions import TypeVar
+
+StructureType = TypeVar("StructureType")
+"""
+What stands for a structure while it is weighed against others.
+"""
 
 # %% the limits of the structures of an open relation
 
@@ -50,6 +57,22 @@ class OpenStructureLimits:
             self.maximum_number_of_parts is None
             or number_of_parts <= self.maximum_number_of_parts
         )
+
+    def most_probable_structures(
+        self,
+        *,
+        structures: Iterable[StructureType],
+        log_weight: Callable[[StructureType], float],
+    ) -> list[StructureType]:
+        """
+        :param structures: Structures, in whatever form they are weighed.
+        :param log_weight: Gives the log of the weight of a structure.
+        :return: The structures of the highest weights, highest first, at most
+            :attr:`maximum_number_of_structures`.
+        """
+        return sorted(structures, key=log_weight, reverse=True)[
+            : self.maximum_number_of_structures
+        ]
 
     def most_probable_kept(self, *, probabilities: npt.NDArray[np.float64]) -> int:
         """

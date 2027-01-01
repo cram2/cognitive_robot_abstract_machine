@@ -7,9 +7,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
-import functools
 import itertools
-import operator
 from abc import ABC, abstractmethod
 from collections import Counter
 from collections.abc import (
@@ -25,9 +23,9 @@ from dataclasses import dataclass, field
 from functools import cached_property
 
 import numpy as np
-import numpy.typing as npt
 from scipy.special import logsumexp
-from typing_extensions import TYPE_CHECKING, Any, Self
+from sortedcontainers import SortedSet
+from typing_extensions import TYPE_CHECKING, Any
 
 from krrood.entity_query_language.factories import and_
 from krrood.entity_query_language.operators.core_logical_operators import (
@@ -94,20 +92,14 @@ if TYPE_CHECKING:
 
 
 @dataclass(kw_only=True)
-class DrawnStructure:
+class StatedStructure:
     """
-    A structure drawn from a :class:`StructureDistribution`, with how often it was
-    drawn.
+    A structure as the query that states it.
     """
 
     query: Match
     """
     The query with the parts of every relation stated.
-    """
-
-    number_of_draws: int
-    """
-    How often the structure was drawn.
     """
 
     parameter_condition: Event | None = None
@@ -116,43 +108,30 @@ class DrawnStructure:
     state; ``None`` if there is none.
     """
 
-    @classmethod
-    def from_weighed_structure(
-        cls, *, structure: WeighedStructure, number_of_draws: int
-    ) -> Self:
-        """
-        :param structure: The structure drawn.
-        :param number_of_draws: How often it was drawn.
-        :return: The drawn structure.
-        """
-        return cls(
-            query=structure.query,
-            number_of_draws=number_of_draws,
-            parameter_condition=structure.parameter_condition,
-        )
+
+@dataclass(kw_only=True)
+class DrawnStructure(StatedStructure):
+    """
+    A structure drawn from a :class:`StructureDistribution`, with how often it was
+    drawn.
+    """
+
+    number_of_draws: int
+    """
+    How often the structure was drawn.
+    """
 
 
 @dataclass(kw_only=True)
-class WeighedStructure:
+class WeighedStructure(StatedStructure):
     """
     A structure a query allows, with the log of its probability.
-    """
-
-    query: Match
-    """
-    The query with the parts of every relation stated.
     """
 
     part_classes: dict[str, list[type]]
     """
     The concrete class of every part of every relation, in order, keyed by the name of
     the relation.
-    """
-
-    parameter_condition: Event | None = None
-    """
-    The condition the query's conditions put on the parameters of the structure, which
-    the query does not state; ``None`` if there is none.
     """
 
     log_weight: float = 0.0
@@ -165,6 +144,17 @@ class WeighedStructure:
     """
     The position of the alternative of the query the structure is one of.
     """
+
+    def drawn(self, *, number_of_draws: int) -> DrawnStructure:
+        """
+        :param number_of_draws: How often the structure was drawn.
+        :return: The drawn structure.
+        """
+        return DrawnStructure(
+            query=self.query,
+            parameter_condition=self.parameter_condition,
+            number_of_draws=number_of_draws,
+        )
 
 
 @dataclass(kw_only=True)
@@ -217,33 +207,26 @@ class StatedParts(ABC):
     """
 
     @classmethod
-    def from_value(
+    def from_query(
         cls,
         *,
-        value: Any,
+        query: Match,
         template: CollectionDistributionTemplate,
         class_circuit: ProbabilisticModel,
         field_generation: RandomVariableGeneration,
     ) -> StatedParts:
         """
-        :param value: What a query assigns a relation: its parts, the one part of a
-            relation of one part, or ``...``.
+        :param query: A query of the owner class whose unstated fields are generated.
         :param template: The fitted template of the relation.
         :param class_circuit: The fitted circuit of the owner class.
         :param field_generation: What gives the value of a part no query states.
-        :return: The parts the value states.
+        :return: The parts the query states for the relation.
         """
-        if value is ...:
-            parts = [...]
-        elif template.relation.holds_one_part:
-            parts = [] if value is None else [value]
-        else:
-            parts = list(value or ())
         stated_parts = (
             StatedSequence if template.relation.is_ordered else StatedCollection
         )
         return stated_parts(
-            parts=parts,
+            parts=list(template.relation.stated_parts_in(query=query)),
             template=template,
             class_circuit=class_circuit,
             field_generation=field_generation,
@@ -292,12 +275,35 @@ class StatedParts(ABC):
             return tuple(parts)
         return parts
 
-    @abstractmethod
+    @property
+    def stated_part_classes(self) -> list[type]:
+        """
+        The class of every stated part, in order.
+        """
+        return [
+            CollectionAssociation.concrete_part_class(part=part)
+            for part in self.parts
+            if part is not ...
+        ]
+
     def event(self, *, limits: OpenStructureLimits) -> Event:
         """
         :param limits: How many parts a relation left open may have.
         :return: The event over the positions of the relation that holds for exactly
             the structures the stated parts allow.
+        """
+        if not set(self.stated_part_classes) <= set(
+            self.template.relation.part_classes
+        ):
+            return self.template.event_union(events=[])
+        return self.event_of_fitted_classes(limits=limits)
+
+    @abstractmethod
+    def event_of_fitted_classes(self, *, limits: OpenStructureLimits) -> Event:
+        """
+        :param limits: How many parts a relation left open may have.
+        :return: The :meth:`event` of stated parts that are all of classes the relation
+            was fitted on.
         """
 
     def part_classes_of_values(self, *, values: Mapping[Variable, Any]) -> list[type]:
@@ -397,19 +403,12 @@ class StatedSequence(StatedParts):
                 ]
         return None
 
-    def event(self, *, limits: OpenStructureLimits) -> Event:
+    def event_of_fitted_classes(self, *, limits: OpenStructureLimits) -> Event:
         """
         A stated part fixes the class at its position, counted from the start before the
         first ``...`` and from the end after the last one.
         """
         stated = SequencePattern(elements=self.parts).stated_elements_by_position
-        relation = self.template.relation
-        if any(
-            CollectionAssociation.concrete_part_class(part=part)
-            not in relation.part_classes
-            for part in stated.values()
-        ):
-            return self.template.event_union(events=[])
         numbers_of_parts = (
             range(len(stated), self.template.maximum_number_of_parts + 1)
             if self.is_open
@@ -476,33 +475,19 @@ class StatedCollection(StatedParts):
             *(self.drawn_part(part_class=part_class) for part_class in remaining),
         ]
 
-    def event(self, *, limits: OpenStructureLimits) -> Event:
+    def event_of_fitted_classes(self, *, limits: OpenStructureLimits) -> Event:
         """
         The parts of an unordered relation take its positions in the order of its part
         classes, so every number of parts of every class is one sequence; those the
         class circuit gives no probability are left out.
         """
-        stated = Counter(
-            CollectionAssociation.concrete_part_class(part=part)
-            for part in self.parts
-            if part is not ...
-        )
-        if any(
-            part_class not in self.template.relation.part_classes
-            for part_class in stated
-        ):
-            return self.template.event_union(events=[])
-        largest_addition = (
-            self.template.maximum_number_of_parts - stated.total()
-            if self.is_open
-            else min(0, self.template.maximum_number_of_parts - stated.total())
-        )
+        stated = self.stated_part_classes
+        positions_left = self.template.maximum_number_of_parts - len(stated)
+        largest_addition = positions_left if self.is_open else min(0, positions_left)
         sequences = [
-            [*stated.elements(), *added]
+            [*stated, *added]
             for number_added in range(largest_addition + 1)
-            if limits.allows_number_of_parts(
-                number_of_parts=stated.total() + number_added
-            )
+            if limits.allows_number_of_parts(number_of_parts=len(stated) + number_added)
             for added in itertools.combinations_with_replacement(
                 self.template.relation.part_classes, number_added
             )
@@ -556,14 +541,10 @@ class StructureAlternative:
         :return: The event over the positions of every relation that holds for exactly
             the structures the stated parts allow.
         """
-        events = [stated.event(limits=limits) for stated in self.stated_parts.values()]
-        variables = [variable for event in events for variable in event.variables]
-        return functools.reduce(
-            operator.and_,
-            (
-                event.fill_missing_variables_pure(variables=variables)
-                for event in events
-            ),
+        return Event.intersection(
+            events=[
+                stated.event(limits=limits) for stated in self.stated_parts.values()
+            ]
         )
 
     def condition_event(self, *, variables: Sequence[Variable]) -> Event:
@@ -572,21 +553,19 @@ class StructureAlternative:
         :return: The event over the variables that holds where the conditions can hold;
             a condition on a position past the last one holds only for an empty part.
         """
-        unconstrained = SimpleEvent.universal(variables=variables).as_composite_set()
         if self.condition.conditions_root is None:
-            return unconstrained
+            return SimpleEvent.universal(variables=variables).as_composite_set()
         kept = [
             self.simple_set_on_circuit(simple_set=simple_set, variables=variables)
             for simple_set in self.condition.event.simple_sets
         ]
-        return functools.reduce(
-            operator.or_,
-            (
+        return Event.union(
+            events=(
                 event.fill_missing_variables_pure(variables=variables)
                 for event in kept
                 if event is not None
             ),
-            unconstrained.complement(),
+            variables=variables,
         )
 
     def simple_set_on_circuit(
@@ -605,26 +584,22 @@ class StructureAlternative:
             if variable in self.condition.positions and variable not in variables
         ):
             return None
-        result = SimpleEvent.from_data(
-            {
-                variable: simple_set[variable]
-                for variable in simple_set.variables
-                if variable in variables
-            }
-        )
+        constraints = [
+            (variable, values)
+            for variable, values in simple_set.items()
+            if variable in variables
+        ]
         for variable in simple_set.variables:
             position = self.condition.parameter_positions.get(variable)
-            if position is None or simple_set[variable].complement().is_empty():
+            if position is None or not simple_set.constrains(variable=variable):
                 continue
             template = self.stated_parts[position.relation_name].template
             if position.minimum_number_of_parts > template.maximum_number_of_parts:
                 return None
             part = template.position_variables[position.minimum_number_of_parts - 1]
             present = part.make_value(value=list(template.relation.part_classes))
-            result[part] = (
-                result[part] & present if part in result.variables else present
-            )
-        return result.as_composite_set()
+            constraints.append((part, present))
+        return SimpleEvent.from_constraints(constraints=constraints).as_composite_set()
 
     @property
     def query_without_parts(self) -> Match:
@@ -647,14 +622,6 @@ class StructureAlternative:
         Whether the alternative allows more than one structure.
         """
         return any(stated.is_open for stated in self.stated_parts.values())
-
-    @property
-    def has_part_choosing_among_values(self) -> bool:
-        """
-        Whether a part of the alternative leaves a field to be chosen among given
-        values, such as the objects of a world.
-        """
-        return self.query._ranges_over_values_
 
     @property
     def has_part_with_literal(self) -> bool:
@@ -817,9 +784,8 @@ class StructureDistribution(DrawableStructures):
             for sample in self.circuit.sample(amount=number_of_samples)
         )
         return [
-            DrawnStructure.from_weighed_structure(
-                structure=self.structure_of_sample(sample=sample),
-                number_of_draws=number_of_draws,
+            self.structure_of_sample(sample=sample).drawn(
+                number_of_draws=number_of_draws
             )
             for sample, number_of_draws in drawn.items()
         ]
@@ -890,9 +856,7 @@ class EnumeratedStructures(DrawableStructures):
             np.exp([structure.log_weight for structure in self.structures]),
         )
         return [
-            DrawnStructure.from_weighed_structure(
-                structure=structure, number_of_draws=int(number_of_draws)
-            )
+            structure.drawn(number_of_draws=int(number_of_draws))
             for structure, number_of_draws in zip(self.structures, numbers_of_draws)
             if number_of_draws
         ]
@@ -985,19 +949,6 @@ class CandidateSelection:
     """
     Structures that no object there is to choose from makes possible.
     """
-
-    def most_probable_possible(
-        self, *, limits: OpenStructureLimits
-    ) -> list[ParameterizedCandidate]:
-        """
-        :param limits: How many structures there may be.
-        :return: The most probable of the :attr:`possible` ones, as many as allowed.
-        """
-        return sorted(
-            self.possible,
-            key=lambda possible: possible.candidate.structure.log_weight,
-            reverse=True,
-        )[: limits.maximum_number_of_structures]
 
 
 @dataclass(kw_only=True)
@@ -1350,16 +1301,22 @@ class StructureGrounding:
 
     # %% what a query leaves open
 
+    def describes_own_class(self, *, query: Match | OR) -> bool:
+        """
+        :param query: A query, or alternatives of them.
+        :return: Whether it is one query of the class of the circuit.
+        """
+        return (
+            isinstance(query, Match) and query._type_ is self.relational_circuit.class_
+        )
+
     def patterns_of_parts(self, *, query: Match | OR) -> list[StatedPattern]:
         """
         :param query: A query, or alternatives of them.
         :return: The patterns the query states for parts of classes the circuit was
             fitted on; none for alternatives or a query of another class.
         """
-        if (
-            not isinstance(query, Match)
-            or query._type_ is not self.relational_circuit.class_
-        ):
+        if not self.describes_own_class(query=query):
             return []
         return [
             StatedPattern(
@@ -1372,7 +1329,6 @@ class StructureGrounding:
                 ),
             )
             for name, template in self.templates.items()
-            if template.relation.value_stated_in(query=query) is not ...
             for index, part in enumerate(template.relation.stated_parts_in(query=query))
             if isinstance(part, Match) and part._type_ in template.relation.part_classes
         ]
@@ -1386,9 +1342,7 @@ class StructureGrounding:
         self.field_generation.state_fields_to_generate(expression=query)
         if isinstance(query, OR):
             return True
-        if query._type_ is not self.relational_circuit.class_:
-            return False
-        return any(
+        return self.describes_own_class(query=query) and any(
             template.relation.is_left_open_in(query=query)
             for template in self.templates.values()
         )
@@ -1422,14 +1376,10 @@ class StructureGrounding:
         :return: Whether the query states the parts of a relation without order, such
             as a set, whose parts are drawn by the positions of its structure.
         """
-        return (
-            isinstance(query, Match)
-            and query._type_ is self.relational_circuit.class_
-            and any(
-                isinstance(query._kwargs_.get(name), Set)
-                for name, template in self.templates.items()
-                if not template.relation.is_ordered
-            )
+        return self.describes_own_class(query=query) and any(
+            isinstance(query._kwargs_.get(name), Set)
+            for name, template in self.templates.items()
+            if not template.relation.is_ordered
         )
 
     # %% drawing structures
@@ -1616,7 +1566,7 @@ class StructureGrounding:
             self.parameter_models is not None
             and any(
                 alternative.has_part_with_literal
-                or alternative.has_part_choosing_among_values
+                or alternative.query._ranges_over_values_
                 for alternative in alternatives
             )
             and (len(alternatives) > 1 or alternatives[0].is_open)
@@ -1645,8 +1595,8 @@ class StructureGrounding:
         return StructureAlternative(
             query=alternative,
             stated_parts={
-                name: StatedParts.from_value(
-                    value=template.relation.value_stated_in(query=alternative),
+                name: StatedParts.from_query(
+                    query=alternative,
                     template=template,
                     class_circuit=self.class_circuit,
                     field_generation=self.field_generation,
@@ -1691,7 +1641,7 @@ class StructureGrounding:
         shared_values = set.intersection(
             *(set(values_of_alternative) for values_of_alternative in values)
         )
-        circuits, log_weights = [], []
+        truncations = []
         for alternative, structure_event, point in zip(
             alternatives, structure_events, values
         ):
@@ -1706,31 +1656,24 @@ class StructureGrounding:
                 for variable, value in point.items()
                 if variable in shared_values or not isinstance(variable, Continuous)
             }
-            circuits.append(
-                truncation.distribution.marginal(
-                    variables=self.relational_circuit.position_variables
+            truncations.append(
+                LogTruncation(
+                    distribution=truncation.distribution.marginal(
+                        variables=self.relational_circuit.position_variables
+                    ),
+                    log_probability=(
+                        truncation.log_probability
+                        if len(comparable_point) == len(point)
+                        else self.class_circuit_given(
+                            point=comparable_point, event=event
+                        ).log_probability
+                    ),
                 )
             )
-            log_weights.append(
-                truncation.log_probability
-                if len(comparable_point) == len(point)
-                else self.class_circuit_given(
-                    point=comparable_point, event=event
-                ).log_probability
-            )
-        if not circuits:
+        circuit = LogTruncation.mixture(truncations=truncations).distribution
+        if circuit is None:
             return None
-        return StructureDistribution(
-            circuit=(
-                circuits[0]
-                if len(circuits) == 1
-                else type(circuits[0]).mixture_of(
-                    components=circuits,
-                    log_weights=np.array(log_weights) - logsumexp(log_weights),
-                )
-            ),
-            alternatives=alternatives,
-        )
+        return StructureDistribution(circuit=circuit, alternatives=alternatives)
 
     def values_of_owner(self, *, alternative: StructureAlternative) -> PartialPointType:
         """
@@ -1763,31 +1706,22 @@ class StructureGrounding:
         """
         if not point:
             return self.class_circuit.log_truncated(event=event)
-        conditioned = self.class_circuit.log_conditional(point=point)
-        if conditioned.distribution is None:
-            return LogTruncation.impossible()
-        truncation = conditioned.distribution.log_truncated(event=event)
-        return LogTruncation(
-            distribution=truncation.distribution,
-            log_probability=conditioned.log_likelihood + truncation.log_probability,
+        return self.class_circuit.log_conditional(point=point).log_truncated(
+            event=event
         )
 
-    def log_priors(
+    def initial_candidates(
         self, *, structures: list[WeighedStructure]
-    ) -> npt.NDArray[np.float64]:
+    ) -> list[StructureCandidate]:
         """
         :param structures: Structures of the relations of the circuit.
-        :return: The log of the probability the class circuit gives each of them before
-            anything a query states.
+        :return: Each of them as a candidate, before the structures of its parts, with
+            the log of the probability the class circuit gives it as its prior.
         """
         [log_priors] = self.class_circuit.log_likelihoods_under_marginals(
             event_groups=[
                 EventsOverVariables(
-                    variables=[
-                        variable
-                        for template in self.templates.values()
-                        for variable in template.position_variables
-                    ],
+                    variables=self.relational_circuit.position_variables,
                     events=np.array(
                         [
                             [
@@ -1803,7 +1737,10 @@ class StructureGrounding:
                 )
             ]
         )
-        return log_priors
+        return [
+            StructureCandidate(structure=structure, log_prior=float(log_prior))
+            for structure, log_prior in zip(structures, log_priors)
+        ]
 
     # %% structures with those of their parts
 
@@ -1823,19 +1760,15 @@ class StructureGrounding:
         structures = distribution.most_probable_structures(
             limits=self.open_structure_limits
         )
-        return self.most_probable_candidates(
-            candidates=[
+        return self.open_structure_limits.most_probable_structures(
+            structures=[
                 candidate
-                for structure, log_prior in zip(
-                    structures, self.log_priors(structures=structures)
-                )
+                for initial_candidate in self.initial_candidates(structures=structures)
                 for candidate in self.candidates_with_parts(
-                    candidate=StructureCandidate(
-                        structure=structure, log_prior=float(log_prior)
-                    ),
-                    constrained_names=constrained_names,
+                    candidate=initial_candidate, constrained_names=constrained_names
                 )
-            ]
+            ],
+            log_weight=lambda candidate: candidate.structure.log_weight,
         )
 
     def select_candidates(
@@ -1857,16 +1790,13 @@ class StructureGrounding:
                 )
             )
         ):
-            for structure, log_prior in zip(batch, self.log_priors(structures=batch)):
+            for initial_candidate in self.initial_candidates(structures=batch):
                 if progress.is_complete:
                     return selection
                 candidates = [
                     self.parameterized(candidate=candidate)
                     for candidate in self.candidates_with_parts(
-                        candidate=StructureCandidate(
-                            structure=structure, log_prior=float(log_prior)
-                        ),
-                        constrained_names=(),
+                        candidate=initial_candidate, constrained_names=()
                     )
                 ]
                 number_of_possible = len(selection.possible)
@@ -1876,7 +1806,7 @@ class StructureGrounding:
                     else:
                         selection.possible.append(candidate)
                 progress.count_structure(
-                    probability=float(np.exp(structure.log_weight)),
+                    probability=float(np.exp(initial_candidate.structure.log_weight)),
                     is_possible=len(selection.possible) > number_of_possible,
                 )
         return selection
@@ -1944,14 +1874,15 @@ class StructureGrounding:
                 pattern=part.pattern,
                 constrained_names=part.names_within(names=names),
             )
-            combinations = self.most_probable_combinations(
-                combinations=[
+            combinations = self.open_structure_limits.most_probable_structures(
+                structures=[
                     combination.combine_with_part(
                         part=part, candidate=candidate_of_part
                     )
                     for combination in combinations
                     for candidate_of_part in candidates_of_part
-                ]
+                ],
+                log_weight=lambda combination: combination.log_weight,
             )
         result = []
         for combination in combinations:
@@ -1972,54 +1903,17 @@ class StructureGrounding:
                     structure=dataclasses.replace(
                         candidate.structure,
                         query=query_with_parts,
-                        parameter_condition=self.intersection(events=conditions),
+                        parameter_condition=(
+                            Event.intersection(events=conditions)
+                            if conditions
+                            else None
+                        ),
                         log_weight=combination.log_weight,
                     ),
                     log_prior=combination.log_prior,
                 )
             )
         return result
-
-    @staticmethod
-    def intersection(*, events: list[Event]) -> Event | None:
-        """
-        :param events: Events, each over some variables.
-        :return: Their intersection over all of the variables; ``None`` without events.
-        """
-        if not events:
-            return None
-        variables = {variable for event in events for variable in event.variables}
-        return functools.reduce(
-            operator.and_,
-            (
-                event.fill_missing_variables_pure(variables=variables)
-                for event in events
-            ),
-        )
-
-    def most_probable_combinations(
-        self, *, combinations: list[PartStructureCombination]
-    ) -> list[PartStructureCombination]:
-        """
-        :param combinations: Combinations of structures of parts.
-        :return: The most probable ones, as many as there may be structures.
-        """
-        return sorted(
-            combinations, key=lambda combination: combination.log_weight, reverse=True
-        )[: self.open_structure_limits.maximum_number_of_structures]
-
-    def most_probable_candidates(
-        self, *, candidates: list[StructureCandidate]
-    ) -> list[StructureCandidate]:
-        """
-        :param candidates: Structures.
-        :return: The most probable ones, as many as there may be structures.
-        """
-        return sorted(
-            candidates,
-            key=lambda candidate: candidate.structure.log_weight,
-            reverse=True,
-        )[: self.open_structure_limits.maximum_number_of_structures]
 
     # %% conditions on parts of parts
 
@@ -2040,20 +1934,19 @@ class StructureGrounding:
         kept = []
         for simple_set in condition.simple_sets:
             if any(
-                names[variable] is None
-                and not simple_set[variable].complement().is_empty()
+                names[variable] is None and simple_set.constrains(variable=variable)
                 for variable in simple_set.variables
             ):
                 continue
-            admitted_values = {}
-            for variable in simple_set.variables:
-                if names[variable] is None:
-                    continue
-                parameter = dataclasses.replace(variable, name=names[variable])
-                admitted_values[parameter] = simple_set[variable] & admitted_values.get(
-                    parameter, simple_set[variable]
+            kept.append(
+                SimpleEvent.from_constraints(
+                    constraints=(
+                        (dataclasses.replace(variable, name=names[variable]), values)
+                        for variable, values in simple_set.items()
+                        if names[variable] is not None
+                    )
                 )
-            kept.append(SimpleEvent.from_data(admitted_values))
+            )
         return Event.from_simple_sets(*kept).make_disjoint()
 
     def parameter_name_in(self, *, name: str, query: Match) -> str | None:
@@ -2246,8 +2139,9 @@ class StructureGrounding:
             probability given them.
         """
         likelihoods_of_alternatives: dict[int, list[StructureLikelihood]] = {}
-        for candidate in selection.most_probable_possible(
-            limits=self.open_structure_limits
+        for candidate in self.open_structure_limits.most_probable_structures(
+            structures=selection.possible,
+            log_weight=lambda possible: possible.candidate.structure.log_weight,
         ):
             likelihoods_of_alternatives.setdefault(
                 candidate.candidate.structure.alternative_index, []
@@ -2358,7 +2252,7 @@ class StructureGrounding:
             variable
             for simple_set in condition.simple_sets
             for variable in simple_set.variables
-            if not simple_set[variable].complement().is_empty()
+            if simple_set.constrains(variable=variable)
         }
 
     @staticmethod

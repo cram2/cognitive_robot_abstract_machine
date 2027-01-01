@@ -31,7 +31,6 @@ from krrood.parametrization.random_events_translator import (
 )
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import SetElement
-from krrood.random_events.sigma_algebra import AbstractCompositeSet
 from krrood.random_events.variable import Variable, variable_from_name_and_type
 
 if TYPE_CHECKING:
@@ -449,7 +448,9 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
             subject=self.constrained_subject(condition=expression)
         )
         part_classes = self.templates[position.relation_name].relation.part_classes
-        admitted_classes = self.admitted_classes(expression=expression)
+        admitted_classes = self.admitted_classes(
+            expression=expression, part_classes=part_classes
+        )
         return ConditionOutcomes(
             holds=self.part_class_event(
                 position=position, admitted_classes=admitted_classes
@@ -464,15 +465,15 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
             ),
         )
 
-    def admitted_classes(self, *, expression: SymbolicExpression) -> list[type]:
+    @staticmethod
+    def admitted_classes(
+        *, expression: SymbolicExpression, part_classes: Sequence[type]
+    ) -> list[type]:
         """
         :param expression: A condition on the class of a part at a position.
-        :return: The classes of the part's relation for which the condition holds.
+        :param part_classes: The classes of the parts of the relation.
+        :return: Those of the classes for which the condition holds.
         """
-        position = self.class_position(
-            subject=self.constrained_subject(condition=expression)
-        )
-        part_classes = self.templates[position.relation_name].relation.part_classes
         type_check = TypeCheck.from_condition(condition=expression)
         if type_check is not None:
             return [
@@ -676,8 +677,8 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
             for variable in simple_set.variables
             if variable in self.positions
             and self.positions[variable].relation_name in part_classes
-        ) and all(
-            simple_set[variable].complement().is_empty()
+        ) and not any(
+            simple_set.constrains(variable=variable)
             for variable in simple_set.variables
             if variable in self.parameter_positions
             and self.parameter_positions[variable] is not None
@@ -740,17 +741,17 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         :return: The event over the parameters where the simple set holds, one counted
             from either end satisfying the constraints of both.
         """
-        result = SimpleEvent.from_data({})
-        for variable in parameters:
-            parameter = self.parameter_counted_from_the_start(
-                variable=variable, part_classes=part_classes
+        return SimpleEvent.from_constraints(
+            constraints=(
+                (
+                    self.parameter_counted_from_the_start(
+                        variable=variable, part_classes=part_classes
+                    ),
+                    simple_set[variable],
+                )
+                for variable in parameters
             )
-            result[parameter] = (
-                result[parameter] & simple_set[variable]
-                if parameter in result.variables
-                else simple_set[variable]
-            )
-        return result.as_composite_set()
+        ).as_composite_set()
 
     def parameter_counted_from_the_start(
         self, *, variable: Variable, part_classes: Mapping[str, Sequence[type]]

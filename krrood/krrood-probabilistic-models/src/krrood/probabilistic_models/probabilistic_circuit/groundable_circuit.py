@@ -146,6 +146,16 @@ class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
         """
         raise NotImplementedError
 
+    def modelled_values(self, *, point: PartialPointType) -> PartialPointType:
+        """
+        :param point: Values of variables, also of some the circuit does not model.
+        :return: The values of those the circuit models.
+        """
+        modelled = self.variables
+        return {
+            variable: value for variable, value in point.items() if variable in modelled
+        }
+
     def conditioned_on_point(self, *, point: PartialPointType) -> Self | None:
         """
         Unlike :meth:`condition_on_point_in_place`, the circuit is left unchanged.
