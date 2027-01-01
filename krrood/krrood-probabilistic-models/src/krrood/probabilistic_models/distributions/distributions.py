@@ -135,6 +135,13 @@ class UnivariateDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
             log-probability of the values; impossible where they have none.
         """
 
+    def log_likelihood_of_value(self, *, value: Any) -> float:
+        """
+        :param value: A value of the variable.
+        :return: The log-likelihood that :meth:`log_conditional` gives the value.
+        """
+        return self.log_conditional(point={self.variable: value}).log_likelihood
+
     @property
     def abbreviated_symbol(self) -> str:
         return "P"
@@ -470,6 +477,14 @@ class DiscreteDistribution(UnivariateDistribution):
     def __repr__(self):
         return f"P({self.variable.name})"
 
+    def _log_probability_of_key(self, *, key: int) -> float:
+        """
+        :param key: A key of the probabilities.
+        :return: The log of its probability.
+        """
+        probability = self.probabilities.get(key, 0.0)
+        return float(np.log(probability)) if probability > 0 else -np.inf
+
     def sample(self, *, amount: int) -> npt.NDArray:
         sample_space = np.array(list(self.probabilities.keys()))
         sample_probabilities = np.array(
@@ -564,6 +579,16 @@ class SymbolicDistribution(DiscreteDistribution):
         result.normalize()
         return LogTruncation(distribution=result, log_probability=np.log(probability))
 
+    def log_likelihood_of_value(self, *, value: Any) -> float:
+        """
+        See :meth:`UnivariateDistribution.log_likelihood_of_value`; reads the
+        probability of the value without conditioning.
+        """
+        element_indices = self.variable.domain.element_indices
+        if not isinstance(value, Hashable) or value not in element_indices:
+            return super().log_likelihood_of_value(value=value)
+        return self._log_probability_of_key(key=element_indices[value])
+
     def probabilities_for_plotting(self) -> dict[int | str, float]:
         return {
             str(element): self.probabilities[element.element_index]
@@ -603,6 +628,13 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
     """
 
     variable: Integer = field(kw_only=True)
+
+    def log_likelihood_of_value(self, *, value: Any) -> float:
+        """
+        See :meth:`UnivariateDistribution.log_likelihood_of_value`; reads the
+        probability of the value without conditioning.
+        """
+        return self._log_probability_of_key(key=int(value))
 
     def log_conditional_of_composite_set(
         self, *, event: AbstractCompositeSet, singleton_allowed: bool = False
