@@ -160,7 +160,8 @@ class QuantifiedConditional(LogicalBinaryOperator, ABC):
         Evaluate the quantifier once per binding of its outer-visible variables.
 
         :param sources: The current bindings.
-        :return: The results of the quantifier for every outer binding.
+        :return: The results of the quantifier for every outer binding, and an undecided
+            one wherever an outer-visible variable has no value.
         """
         outer_visible_variables = self._outer_visible_variables_()
         if not outer_visible_variables:
@@ -169,6 +170,9 @@ class QuantifiedConditional(LogicalBinaryOperator, ABC):
         for outer_result in cartesian_product_while_passing_the_bindings_around(
             outer_visible_variables, sources
         ):
+            if not outer_result.is_decided:
+                yield self._build_undecided_result_(operand_result=outer_result)
+                continue
             yield from self._evaluate_for_outer_binding_(sources=outer_result)
 
     @abstractmethod
@@ -300,6 +304,8 @@ class ForAll(QuantifiedConditional):
         solution_set = None
 
         for variable_result in self.variable._evaluate_(sources=sources):
+            if not variable_result.is_decided:
+                continue
             if solution_set is None:
                 solution_set = self.get_all_candidate_solutions(
                     variable_result=variable_result
@@ -355,10 +361,16 @@ class ForAll(QuantifiedConditional):
         return values_that_satisfy_condition
 
     def evaluate_condition(self, *, sources: OperationResult) -> bool:
+        """
+        :param sources: The bindings, with the quantified variable bound.
+        :return: Whether the first decided result of the condition is true; ``False`` if
+            the condition has none.
+        """
         for condition_result in self._evaluate_child_as_condition_(
             child=self.condition, sources=sources
         ):
-            return condition_result.is_true
+            if condition_result.is_decided:
+                return condition_result.is_true
         return False
 
     def _invert_(self):
@@ -382,10 +394,7 @@ class Exists(QuantifiedConditional):
         for variable_result in self._evaluate_child_as_condition_(
             child=self.variable, sources=sources
         ):
-            if (
-                variable_result.is_false
-                or self.variable._id_ not in variable_result.bindings
-            ):
+            if self.variable._id_ not in variable_result.bindings:
                 continue
             variable_result = variable_result.update(other=sources.bindings)
             if not self._condition_holds_for_(variable_result=variable_result):
@@ -527,10 +536,7 @@ class ExistsDistinctElements(QuantifiedConditional):
         for position, element_result in enumerate(
             self._evaluate_child_as_condition_(child=element.variable, sources=sources)
         ):
-            if (
-                element_result.is_false
-                or element.variable._id_ not in element_result.bindings
-            ):
+            if element.variable._id_ not in element_result.bindings:
                 continue
             if element.condition is None or any(
                 condition_result.is_true

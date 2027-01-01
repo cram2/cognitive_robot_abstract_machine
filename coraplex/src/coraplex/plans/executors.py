@@ -65,6 +65,7 @@ from cramph.run_start_positions import RunStartPositionRecording
 from cramph.ros.statechart_runs import StatechartRunInitiatorOnTopics
 from cramph.statechart import Statechart
 from cramph.statechart_run import InitiatingStatechartExecutor, StatechartRunInitiator
+from cramph.threaded_nodes import ThreadedNode
 from giskardpy.motion_control import MotionControl
 from giskardpy.motion_statechart.exceptions import (
     CollisionViolatedError,
@@ -520,6 +521,7 @@ class SimulatedPlanExecutor(PlanExecutor, StatechartExecutor, ABC):
         """
         Tick the statechart until it or the plan ended, waiting for :attr:`pacer` after
         every tick and, once it ended, until the world caught up with the last command.
+        While a node works in a thread, simulated time passes no faster than real time.
 
         The statechart's own stall monitor decides when a plan is hopeless;
         :attr:`simulation_time_limit` only cuts off a plan that keeps creeping for
@@ -536,6 +538,7 @@ class SimulatedPlanExecutor(PlanExecutor, StatechartExecutor, ABC):
                         time_limit=self.simulation_time_limit
                     )
                 self.tick()
+                self._wait_for_a_running_thread()
                 self.pacer.sleep()
             # The controller stops commanding, so a velocity-servoed base stops too.
             MotionControl.set_velocity_acceleration_jerk_to_zero(
@@ -548,6 +551,26 @@ class SimulatedPlanExecutor(PlanExecutor, StatechartExecutor, ABC):
                 world=self.context.world
             )
             self.finish_run()
+
+    def _wait_for_a_running_thread(self) -> None:
+        """
+        Wait until one of the running nodes that work in a thread of their own finished,
+        but for no longer than a tick stands for.
+        """
+        unfinished_node = next(
+            (
+                node
+                for node in self.statechart.get_nodes_by_type(node_type=ThreadedNode)
+                if node.life_cycle_state == LifeCycleValue.RUNNING
+                and not node.has_finished
+            ),
+            None,
+        )
+        if unfinished_node is None:
+            return
+        unfinished_node.wait_until_finished(
+            timeout=timedelta(seconds=self.context.require_tick_duration())
+        )
 
     def _is_over(self) -> bool:
         """

@@ -201,6 +201,8 @@ class GroupedBy(MultiArityExpressionThatPerformsACartesianProduct):
         group_key_count = defaultdict(lambda: 0)
 
         for res in self._evaluate_product_(sources=sources):
+            if not res.is_decided:
+                continue
             group_key = tuple(
                 ensure_hashable(res[var._id_]) for var in self.variables_to_group_by
             )

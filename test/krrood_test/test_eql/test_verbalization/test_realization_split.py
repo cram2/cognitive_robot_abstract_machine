@@ -13,10 +13,11 @@ from functools import cached_property
 from pathlib import Path
 
 import pytest
+from basstler.code_rules.core_boundary import CoreBoundary
+from krrood.source_analysis.import_graph import ModuleGraph
 
 import krrood
-from krrood.development_tools.agents.core_boundary import CoreBoundary
-from krrood.source_analysis.import_graph import ModuleGraph
+
 from ...test_core_boundary.test_core_boundary import (
     krrood_core_boundary,
     packages_imported_while_running,
@@ -67,12 +68,14 @@ class RealizationLibraries:
         }
         imported_distributions = set().union(
             *(
-                self.boundary.disallowed_distributions(package=package)
+                self.boundary.disallowed_distributions(module=package)
                 for package in imported_packages
             )
         )
         return (
-            self.boundary.requirement_closure(distributions=imported_distributions)
+            self.boundary.installed_libraries.resolve_required_distributions(
+                names=imported_distributions
+            )
             - self.boundary.allowed_distributions
         )
 
@@ -84,7 +87,7 @@ class RealizationLibraries:
         return {
             package
             for package in importlib.metadata.packages_distributions()
-            if self.boundary.disallowed_distributions(package=package)
+            if self.boundary.disallowed_distributions(module=package)
             & self.distributions
         }
 

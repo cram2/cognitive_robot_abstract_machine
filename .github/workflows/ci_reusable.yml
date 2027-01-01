@@ -75,7 +75,7 @@ jobs:
           cd cognitive_robot_abstract_machine
           git config --global --add safe.directory "$PWD"
           git fetch --quiet --deepen=1 origin "$GITHUB_REF"
-          krrood check --since HEAD^1
+          basstler code-rules check --since HEAD^1
 
       # The steps from here on run even when the rule check failed, so a pull request
       # breaking a rule still learns what its tests say; only a cancelled run stops them.
@@ -123,7 +123,7 @@ jobs:
         run: |
           source /opt/ros/cram-env/bin/activate
           cd cognitive_robot_abstract_machine
-          krrood agents-md --check
+          basstler code-rules agents-md --verify
 
       - name: Check the generated skills
         # Every SKILL.md of a skill declared in agent_skills.py is generated; a hand edit

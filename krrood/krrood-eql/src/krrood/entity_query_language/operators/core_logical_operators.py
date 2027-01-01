@@ -6,10 +6,10 @@ It contains implementations of basic logical operations like AND, OR, and NOT.
 
 from __future__ import annotations
 
-from abc import ABC
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from typing_extensions import Iterable, Optional, TYPE_CHECKING
+from typing_extensions import Iterable, TYPE_CHECKING
 
 from krrood.entity_query_language.core.base_expressions import (
     TruthValuedExpression,
@@ -18,10 +18,9 @@ from krrood.entity_query_language.core.base_expressions import (
     OperationResult,
     BinaryExpression,
     SymbolicExpression,
-    BinaryExpression,
-    SymbolicExpression,
 )
 from krrood.entity_query_language.core.variable import Literal
+from krrood.patterns.classproperty import classproperty
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.factories import ConditionType
@@ -43,6 +42,20 @@ class LogicalOperator(TruthValuedExpression, TruthValueOperator, ABC):
     @property
     def _name_(self):
         return self.__class__.__name__
+
+    def _build_result_from_operand_(
+        self, *, truth: bool | None, operand_result: OperationResult
+    ) -> OperationResult:
+        """
+        :param truth: The truth of this operator; none if it is undecided.
+        :param operand_result: The result of the operand it follows from.
+        :return: The result of this operator with that truth.
+        """
+        if truth is None:
+            return self._build_undecided_result_(operand_result=operand_result)
+        return self._build_operation_result_with_truth_(
+            truth=truth, bindings=operand_result.bindings, child_result=operand_result
+        )
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -67,10 +80,9 @@ class Not(LogicalOperator, UnaryExpression):
             # Include child_result as previous so the satisfaction-tracking chain extends
             # through the negated child's evaluation, keeping ancestor conditions
             # reachable in the result chain.
-            yield self._build_operation_result_with_truth_(
-                truth=child_result.is_false,
-                bindings=child_result.bindings,
-                child_result=child_result,
+            yield self._build_result_from_operand_(
+                truth=child_result.is_false if child_result.is_decided else None,
+                operand_result=child_result,
             )
 
 
@@ -81,61 +93,111 @@ class LogicalBinaryOperator(LogicalOperator, BinaryExpression, ABC):
     children) only.
     """
 
-    def evaluate_right(self, *, sources: OperationResult) -> Iterable[OperationResult]:
-        """
-        Evaluate the right operand.
-
-        :param sources: The current OperationResult to use during evaluation.
-        :return: The new bindings after evaluating the right operand.
-        """
-        for right_value in self._evaluate_child_as_condition_(
-            child=self.right, sources=sources
-        ):
-            yield self._build_operation_result_with_truth_(
-                truth=right_value.is_true,
-                bindings=right_value.bindings,
-                child_result=right_value,
-            )
-
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class AND(LogicalBinaryOperator):
+class Connective(LogicalBinaryOperator, ABC):
     """
-    A symbolic AND operation that can be used to combine multiple symbolic expressions.
+    A binary operator whose truth follows from the truth of its operands, whatever their
+    order: :class:`AND` and :class:`OR`.
+
+    The right operand is evaluated only where the left one does not settle the truth
+    already: where it is not false for :class:`AND`, and not true for :class:`OR`.
     """
+
+    @classproperty
+    @abstractmethod
+    def deciding_truth(cls) -> bool:
+        """
+        The truth value that settles the operator as soon as one operand has it, whatever
+        the other operand is: false for ``and_(a, b)``, which is false if ``a`` or ``b``
+        is, and true for ``or_(a, b)``, which is true if ``a`` or ``b`` is.
+        """
+
+    @property
+    def _distinguishes_false_from_undecided_(self) -> bool:
+        """
+        Overrides :attr:`TruthValueOperator._distinguishes_false_from_undecided_`: does
+        so if the operator it is an operand of does.
+        """
+        return (
+            isinstance(self._parent_, TruthValueOperator)
+            and self._parent_._distinguishes_false_from_undecided_
+        )
 
     def _evaluate__(
         self,
         *,
         sources: OperationResult,
     ) -> Iterable[OperationResult]:
-
-        yielded: bool = False
+        yielded = False
         for left_value in self._evaluate_child_as_condition_(
             child=self.left, sources=sources
         ):
             yielded = True
-            if left_value.is_false:
-                yield self._build_operation_result_with_truth_(
-                    truth=False, bindings=left_value.bindings, child_result=left_value
-                )
-            else:
+            if self._needs_right_operand_(left_truth=left_value.truth):
                 yield from self.evaluate_right(sources=left_value)
+                continue
+            yield self._build_result_from_operand_(
+                truth=left_value.truth, operand_result=left_value
+            )
         if not yielded:
             # Negation as failure: no variable value satisfied the condition. So the whole condition is False.
             yield self._build_operation_result_with_truth_(
                 truth=False, bindings=sources.bindings, child_result=sources
             )
 
+    def _needs_right_operand_(self, *, left_truth: bool | None) -> bool:
+        """
+        :param left_truth: The truth of the left operand; none if it is undecided.
+        :return: Whether the right operand can still change the results of the query.
+        """
+        if left_truth is None:
+            return self.deciding_truth or self._distinguishes_false_from_undecided_
+        return left_truth != self.deciding_truth
+
+    def evaluate_right(self, *, sources: OperationResult) -> Iterable[OperationResult]:
+        """
+        Evaluate the right operand where the left one does not settle the truth.
+
+        :param sources: The result of the left operand.
+        :return: The results of the operator.
+        """
+        for right_value in self._evaluate_child_as_condition_(
+            child=self.right, sources=sources
+        ):
+            is_settled = sources.is_decided or right_value.truth == self.deciding_truth
+            yield self._build_result_from_operand_(
+                truth=right_value.truth if is_settled else None,
+                operand_result=right_value,
+            )
+
 
 @dataclass(kw_only=True, eq=False, repr=False)
-class OR(LogicalBinaryOperator):
+class AND(Connective):
     """
-    A logical OR operator that evaluates the right operand only when the left operand is
-    False.
+    A symbolic AND operation that can be used to combine multiple symbolic expressions.
+
+    One false operand makes it false, so the right operand is evaluated only where the
+    left one is not false.
+    """
+
+    @classproperty
+    def deciding_truth(cls) -> bool:
+        return False
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class OR(Connective):
+    """
+    A logical OR operator that evaluates the right operand only where the left operand
+    does not hold.
 
     It is like an 'ElseIf`.
     """
+
+    @classproperty
+    def deciding_truth(cls) -> bool:
+        return True
 
     def _state_fields_to_generate_(
         self, *, generation: UnstatedFieldGeneration
@@ -146,35 +208,6 @@ class OR(LogicalBinaryOperator):
         """
         self.left._state_fields_to_generate_(generation=generation)
         self.right._state_fields_to_generate_(generation=generation)
-
-    def _evaluate__(
-        self,
-        *,
-        sources: OperationResult,
-    ) -> Iterable[OperationResult]:
-        """
-        Evaluate the left operand, if it is False, then evaluate the right operand.
-
-        :param sources: The current OperationResult to use for evaluation.
-        :return: The new bindings after evaluating the left operand (and possibly right
-            operand).
-        """
-        yielded: bool = False
-        for left_value in self._evaluate_child_as_condition_(
-            child=self.left, sources=sources
-        ):
-            yielded = True
-            if left_value.is_false:
-                yield from self.evaluate_right(sources=left_value)
-            else:
-                yield self._build_operation_result_with_truth_(
-                    truth=True, bindings=left_value.bindings, child_result=left_value
-                )
-        if not yielded:
-            # Negation as failure: no variable value satisfied the condition. So the whole condition is False.
-            yield self._build_operation_result_with_truth_(
-                truth=False, bindings=sources.bindings, child_result=sources
-            )
 
 
 @dataclass(kw_only=True, eq=False, repr=False)

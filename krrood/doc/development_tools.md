@@ -8,28 +8,53 @@ can use the same conventions:
   docformatter can disagree with ruff about the blank lines after an attribute docstring
   that precedes a decorated definition; for such a file ruff's output is kept, so the two
   tools never oscillate.
-- `krrood agents-md [--check]` generates the repository's `AGENTS.md` from the rules
-  krrood ships and the repository's own, replacing whatever the file held.
-  With `--check` it writes nothing and exits non-zero when the file differs; run that in
-  CI.
 - `krrood skills [--check]` generates the `.claude/skills/<name>/SKILL.md` of every
-  skill the repository declares, replacing whatever those files held. `--check` works
-  as for `agents-md`.
+  skill the repository declares, replacing whatever those files held. With `--check` it
+  writes nothing and exits non-zero when a file differs; run that in CI.
 - `krrood issue-forms [--check]` generates the `.github/ISSUE_TEMPLATE/<name>.yml` of
   every GitHub issue form krrood ships and the repository declares, replacing whatever those files held.
-  `--check` works as for `agents-md`.
+  `--check` works as for `skills`.
 - `krrood issue-answer --form NAME --field IDENTIFIER` reads the body of an issue opened
   with an issue form from standard input and prints its answer to one field, code
   without its fence; it exits with 1 when the issue leaves the field empty.
-- `krrood check [--all-lines | --since REVISION] FILE...` reports the code that breaks a
-  rule a checker enforces; `AGENTS.md` marks such a rule "(checked by `krrood check`)".
-  Only the lines the staged change (`git diff --cached`) adds or changes are checked,
-  because existing code has many violations; `--all-lines` checks every line.
-  `--since REVISION` checks the lines the working tree changes since `REVISION`, staged
-  or not; without files it checks every tracked Python file changed since then.
 
-`format`, `agents-md`, `skills` and `issue-forms` exit with 1 when they modified a file, and `check` when it
-found a violation, following pre-commit's convention for hooks.
+`format`, `skills` and `issue-forms` exit with 1 when they modified a file, following
+pre-commit's convention for hooks.
+
+krrood also ships its rules. [basstler](https://github.com/KAOS-public/basstler) writes
+them into `AGENTS.md` and checks code against them:
+
+- `basstler code-rules agents-md [--verify]` generates the repository's `AGENTS.md` from
+  the rules krrood ships and the repository's own, replacing whatever the file held. With
+  `--verify` it only reports whether the file is current.
+- `basstler code-rules check [--all-lines | --since REVISION] FILE...` reports the code
+  that breaks a rule a checker enforces; `AGENTS.md` marks such a rule. Only the lines the
+  staged change adds or changes are checked, because existing code has many violations;
+  `--all-lines` checks every line, and `--since REVISION` the lines the working tree
+  changes since `REVISION`.
+
+## Choosing krrood's rules
+
+basstler holds a repository to the rules its playbook names. This `basstler_playbook.py`
+at the repository root chooses the rules krrood ships and the repository's own, in place
+of the ones basstler itself follows:
+
+```python
+from importlib.util import find_spec
+from pathlib import Path
+
+from basstler.playbook.playbook import DefaultPlaybook
+
+if find_spec("krrood.development_tools") is None:
+    BASSTLER_PLAYBOOK = DefaultPlaybook()
+else:
+    from krrood.development_tools.agents.repository_rules import RepositoryRules
+
+    BASSTLER_PLAYBOOK = RepositoryRules(repository_root=Path(__file__).parent).playbook
+```
+
+basstler's Claude Code plugin reads the playbook from an environment without krrood's
+development tools, which is what the condition is for.
 
 ## Rules
 
@@ -49,7 +74,7 @@ CI"). A rule that names code builds that name from the imported object with
 `CodeReference`, so the rule follows a rename:
 
 ```python
-from krrood.development_tools.agents.rule import CodeReference, Section
+from basstler.code_rules.rule import CodeReference, Section
 
 
 class ExceptionModellingRules(Section):
@@ -59,13 +84,13 @@ class ExceptionModellingRules(Section):
 
     NEVER_TRY_EXCEPT = "Never use try-except; ..."
     SUBCLASS_THE_KRROOD_BASE_CLASS = (
-        f"Custom exceptions subclass {CodeReference(DataclassException).path}, ..."
+        f"Custom exceptions subclass {CodeReference(target=DataclassException).path}, ..."
     )
 ```
 
 The shipped rules live in the package `krrood.development_tools.agents.shipped_rules`,
 one module per top-level section, holding that section and the sections nested in it.
-`krrood agents-md` finds every section defined in a module of that package; a section
+`RepositoryRules` finds every section defined in a module of that package; a section
 a module only imports, or one defined anywhere else, is never listed. Top-level
 sections appear in alphabetical order of their headings, and nested sections in the
 order they are written.
@@ -76,7 +101,7 @@ A distribution can declare a light core that a plain `pip install` must be able 
 in its `pyproject.toml`:
 
 ```toml
-[tool.krrood.core-boundary]
+[tool.basstler.core-boundary]
 # The packages and modules of core; every other module of the distribution is not core.
 core = ["my_package.core"]
 # The distributions core may load, with everything they require; without it, core may
@@ -84,7 +109,7 @@ core = ["my_package.core"]
 dependencies = ["typing-extensions"]
 ```
 
-`krrood check` then reports every import that a core module runs when it is loaded
+`basstler code-rules check` then reports every import that a core module runs when it is loaded
 (outside functions and `if TYPE_CHECKING:`) and that loads a module outside core, or a
 distribution outside `dependencies` and what they require. It reads the whole
 distribution's import graph, so for a module outside core it also names the
@@ -93,44 +118,83 @@ package to its distribution through the installed packages, so it runs in the
 distribution's development environment. Core may import anything inside a function.
 
 Like every checker, it checks only the lines a commit changes, so existing crossings do
-not block a commit and a new one cannot slip in; `krrood check --all-lines` lists all of
-them.
+not block a commit and a new one cannot slip in; `basstler code-rules check --all-lines`
+lists all of them.
 
 ## Excluding files
 
-A repository keeps files out of `krrood check` in its `pyproject.toml`, wherever the
+A repository keeps files out of `basstler code-rules check` in its `pyproject.toml`, wherever the
 check runs:
 
 ```toml
-[tool.krrood.check]
+[tool.basstler.code-rules]
 # Regular expressions, searched for in each path relative to the repository root.
 exclude = ['(^|/)generated_module\.py$', '^test/dataset/']
 ```
 
+## Disabling rules
+
+A repository that does not follow one of the rules a checker enforces disables it in its
+`pyproject.toml`:
+
+```toml
+[tool.basstler.code-rules]
+# Each rule is named by its section and its member of that section.
+disabled-rules = [
+    "CodeStyleRules.KEYWORD_ONLY_DATACLASS_FIELDS",
+    "DocumentationRules.SHORT_PROSE",
+]
+```
+
+`basstler code-rules check` then no longer reports violations of it, and
+`basstler code-rules agents-md` and `krrood skills` leave it out of `AGENTS.md` and every `SKILL.md`, so run both after
+changing the list. A section with no rule left is left out too. The repository's own
+checked rules can be disabled the same way. A name that belongs to no checked rule is
+an error, which lists the name of every rule that can be disabled. In `AGENTS.md`, the
+comment above a section's rules names the section and the module declaring its members.
+
 ## Installation
 
 The development tools are the `krrood-development-tools` distribution, which pins the
-formatters so every repository formats alike. They need Python 3.11 or later:
+formatters so every repository formats alike. They need Python 3.12 or later. The `basstler`
+distribution brings the `basstler` command:
 
 ```bash
-pip install krrood-development-tools
+pip install krrood-development-tools basstler
 ```
 
 ## Use with pre-commit
 
 The hooks are published in
 [`.pre-commit-hooks.yaml`](https://github.com/cram2/cognitive_robot_abstract_machine/blob/main/.pre-commit-hooks.yaml)
-at the root of cognitive_robot_abstract_machine: `krrood-format`, `krrood-agents-md`,
-`krrood-skills`, `krrood-issue-forms` and `krrood-check`. Add that repository to your
+at the root of cognitive_robot_abstract_machine: `krrood-format`,
+`krrood-skills` and `krrood-issue-forms`. Add that repository to your
 `.pre-commit-config.yaml` and list the hook ids you want.
 
 The hooks run the `krrood` command already installed in your development environment
 (`language: system`), because pre-commit would otherwise install that whole repository
-rather than krrood. `krrood-check` needs that environment anyway: the core boundary check
-reads the installed packages.
+rather than krrood. Run basstler's check and its `AGENTS.md` generator the same way, as
+local hooks:
 
-The same check runs in CI too: `krrood check --since` with the base of a pull request
-checks the lines it changes.
+```yaml
+- repo: local
+  hooks:
+    - id: code-rules-check
+      name: Check the staged code against the rules that have a checker
+      entry: basstler code-rules check
+      language: system
+      types: [python]
+    - id: code-rules-agents-md
+      name: Update the rules in AGENTS.md
+      entry: basstler code-rules agents-md
+      language: system
+      pass_filenames: false
+      always_run: true
+```
+
+The check needs that environment: the core boundary check reads the installed packages.
+In CI, `basstler code-rules check --since` with the base of a pull request checks the
+lines it changes.
 
 To use rules that are not released yet, install krrood from a commit of
 cognitive_robot_abstract_machine:
@@ -140,11 +204,11 @@ cognitive_robot_abstract_machine:
 
 A repository's own rules are code too. Declare them in sections in an `agent_rules.py`
 module at the repository root, or in the modules of an `agent_rules` package there.
-`krrood agents-md` imports it and lists the sections defined in it after the shipped
+`RepositoryRules` imports it and lists the sections defined in it after the shipped
 ones, found and ordered the same way:
 
 ```python
-from krrood.development_tools.agents.rule import Section
+from basstler.code_rules.rule import Section
 
 
 class DeploymentRules(Section):
@@ -167,7 +231,7 @@ in the order `sections` lists them, one heading level below the title:
 ```python
 from pathlib import Path
 
-from krrood.development_tools.agents.rule import Section
+from basstler.code_rules.rule import Section
 from krrood.development_tools.agents.skill import AgentTool, Skill
 
 
@@ -236,9 +300,10 @@ module they come from. Find the member by the rule's text and change it there.
   sections never share a title. Add a rule to the section whose topic it is; when no
   section fits, declare one, as a new module for a new top-level section.
 
-After changing a rule, run `krrood agents-md` (the pre-commit hook does this) and commit
+After changing a rule, run `basstler code-rules agents-md` (the pre-commit hook does this) and commit
 the regenerated `AGENTS.md` with the change; CI fails when the file is stale or was
 edited by hand. A shared rule reaches other repositories with the next krrood release.
 
 To adopt the tools in a repository with an `AGENTS.md`, first move its rules into
-`agent_rules.py`, then run `krrood agents-md`, which replaces the file.
+`agent_rules.py` and add the `basstler_playbook.py` above, then run
+`basstler code-rules agents-md`, which replaces the file.

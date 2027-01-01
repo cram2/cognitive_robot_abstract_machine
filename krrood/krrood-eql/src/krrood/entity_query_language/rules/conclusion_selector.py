@@ -236,9 +236,9 @@ class Refinement(LogicalBinaryOperator, ConclusionSelector):
         Evaluate the right branch of the ExceptIf condition and yield the results.
 
         In addition, update the right_yielded flag and the conclusion if the right
-        branch is True.
+        branch is True. The right branch has no results where it is undecided.
 
-        :param left_value: The OperationResult from the left evaluation to evaluate the
+        :param sources: The OperationResult from the left evaluation to evaluate the
             right branch with.
         :return: The results of evaluating the right branch.
         """
@@ -246,6 +246,8 @@ class Refinement(LogicalBinaryOperator, ConclusionSelector):
         for right_value in self._evaluate_child_as_condition_(
             child=self.right, sources=sources
         ):
+            if not right_value.is_decided:
+                continue
             if right_value.is_true:
                 self.right_yielded = True
             yield from self.get_operation_result_and_clear_conclusion(
@@ -370,6 +372,14 @@ class Alternative(OR, ConclusionSelector):
     selected if it is true, otherwise the right branch is selected if it is true else
     none of the branches are selected.
     """
+
+    @property
+    def _distinguishes_false_from_undecided_(self) -> bool:
+        """
+        Overrides :attr:`Connective._distinguishes_false_from_undecided_`: a branch that
+        is false passes that on to the rule it belongs to.
+        """
+        return True
 
     def _evaluate__(
         self,

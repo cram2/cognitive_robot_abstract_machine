@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 from krrood.random_events.product_algebra import SimpleEvent
 
+from krrood.probabilistic_models.learning.exceptions import UnknownValuesError
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
@@ -150,3 +151,15 @@ def test_stratified_learning_fits_every_partition_with_the_wrapped_method(two_gr
         1,
         1,
     ]
+
+
+def test_stratified_learning_refuses_unknown_values_of_what_it_partitions_by(
+    two_groups,
+):
+    two_groups.loc[:3, "group"] = np.nan
+    method = StratifiedLearning(variables=["group"], method=JointProbabilityTree())
+
+    with pytest.raises(UnknownValuesError) as refusal:
+        method.fit(data=two_groups)
+
+    assert [variable.name for variable in refusal.value.variables] == ["group"]

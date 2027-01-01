@@ -37,6 +37,7 @@ from krrood_spatial_math.spatial_types import (
     GenericSpatialType,
     HomogeneousTransformationMatrix3Dimensional,
 )
+from semantic_digital_twin.world_description.geometry import Shape
 from semantic_digital_twin.world_description.world_entity import Body
 
 if TYPE_CHECKING:
@@ -47,6 +48,23 @@ if TYPE_CHECKING:
 
 
 # %% World ray tracing
+@dataclass(eq=False, kw_only=True)
+class TracedShape:
+    """
+    A collision shape in the scene of a ray tracer, and the body it belongs to.
+    """
+
+    body: Body
+    """
+    The body rays that hit the shape hit.
+    """
+
+    shape: Shape
+    """
+    The collision shape whose mesh the scene holds.
+    """
+
+
 @dataclass(eq=False, kw_only=True)
 class RayTracer:
     """
@@ -68,14 +86,9 @@ class RayTracer:
     Last state version of the world to which the ray tracer was updated.
     """
 
-    index_to_body: dict[int, Body] = field(default_factory=dict, init=False)
+    _traced_shapes: dict[str, TracedShape] = field(default_factory=dict, init=False)
     """
-    Maps the index of a body to the body itself.
-    """
-
-    scene_to_index: dict[str, int] = field(default_factory=dict, init=False)
-    """
-    Maps the index in the trimesh scene to the index of the body in the world.
+    The collision shapes in the scene, by the name of their scene node.
     """
 
     scene: Scene = field(default_factory=Scene, init=False)
@@ -93,39 +106,58 @@ class RayTracer:
         """
         Keep collision geometry and poses consistent with the current world.
         """
-        if self._last_world_model != self.world.get_world_model_manager().version:
-            self.add_missing_bodies()
-            self._last_world_model = self.world.get_world_model_manager().version
-        if self._last_world_state != self.world.state.version:
-            self.update_transforms()
-            self._last_world_state = self.world.state.version
+        model_version = self.world.get_world_model_manager().version
+        state_version = self.world.state.version
+        if (model_version, state_version) == (
+            self._last_world_model,
+            self._last_world_state,
+        ):
+            return
+        if self._last_world_model != model_version:
+            self.update_shapes()
+            self._last_world_model = model_version
+        self.update_transforms()
+        self._last_world_state = state_version
 
-    def add_missing_bodies(self) -> None:
+    def update_shapes(self) -> None:
         """
-        Add collision geometry for bodies not yet represented in the scene.
+        Make the scene hold exactly the collision shapes the bodies of the world have
+        now, leaving the ones it holds already in place.
+
+        The shapes added are not posed yet, see :meth:`update_transforms`.
         """
-        bodies_to_add = [
-            body
+        current_shapes = {
+            self.collision_node_name(
+                body=body, geometry_index=geometry_index
+            ): TracedShape(body=body, shape=shape)
             for body in self.world.bodies
-            if body.name.name not in "\t".join(self.scene.graph.nodes)
-        ]
-        # Each collision geometry uses the body name with a geometry-index suffix.
-        for body in bodies_to_add:
-            world_T_body = self.world.compute_forward_kinematics_np(
-                root=self.world.root, tip=body
-            )
-            for geometry_index, collision in enumerate(body.collision):
-                node_name = self.collision_node_name(
-                    body=body, geometry_index=geometry_index
-                )
+            for geometry_index, shape in enumerate(body.collision)
+        }
+        kept_nodes = {
+            node_name
+            for node_name, traced_shape in self._traced_shapes.items()
+            if node_name in current_shapes
+            and current_shapes[node_name].shape is traced_shape.shape
+        }
+        self._remove_nodes(node_names=self._traced_shapes.keys() - kept_nodes)
+        for node_name, traced_shape in current_shapes.items():
+            if node_name not in kept_nodes:
                 self.scene.add_geometry(
-                    collision.mesh,
+                    traced_shape.shape.mesh,
                     node_name=node_name,
                     parent_node_name="world",
-                    transform=world_T_body @ collision.origin.to_np(),
                 )
-                self.scene_to_index[node_name] = body.index
-                self.index_to_body[body.index] = body
+        self._traced_shapes = current_shapes
+
+    def _remove_nodes(self, *, node_names: set[str]) -> None:
+        """
+        Remove nodes from the scene, together with the meshes they show.
+        """
+        self.scene.delete_geometry(
+            {self.scene.graph[node_name][1] for node_name in node_names}
+        )
+        for node_name in node_names:
+            self.scene.graph.transforms.remove_node(node_name)
 
     def update_transforms(self) -> None:
         """
@@ -148,9 +180,10 @@ class RayTracer:
 
         :param body: Body owning the collision geometry.
         :param geometry_index: Position of the geometry in the body's collision list.
-        :return: Scene node name identifying the collision geometry.
+        :return: Scene node name identifying the collision geometry, which no other body
+            shares, whatever its name.
         """
-        return body.name.name + f"_collision_{geometry_index}"
+        return f"{body.id}_collision_{geometry_index}"
 
     # %% Camera depth and segmentation
     def create_segmentation_mask(
@@ -401,6 +434,13 @@ class RayTracer:
                 origin_shape=origin_points.shape, target_shape=target_points.shape
             )
 
+        if not self._traced_shapes:
+            return RayIntersections(
+                hit_points=np.empty((0, 3)),
+                ray_indices=np.empty(0, dtype=int),
+                bodies=[],
+            )
+
         ray_directions = target_points - origin_points
         scene_geometry = trimesh.Trimesh(
             **trimesh.triangles.to_kwargs(self.scene.triangles), process=False
@@ -419,9 +459,10 @@ class RayTracer:
         ray_indices = ray_indices[valid_indices]
         triangle_indices = triangle_indices[valid_indices]
 
-        bodies = self.scene.triangles_node[triangle_indices]
-
-        bodies = [self.index_to_body[self.scene_to_index[body]] for body in bodies]
+        bodies = [
+            self._traced_shapes[node_name].body
+            for node_name in self.scene.triangles_node[triangle_indices]
+        ]
 
         return RayIntersections(
             hit_points=hit_points, ray_indices=ray_indices, bodies=bodies
