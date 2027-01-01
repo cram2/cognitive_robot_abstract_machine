@@ -63,21 +63,28 @@ class ObservedRosGraph:
 def test_a_closed_giskard_and_its_client_leave_the_graph(init_background_node) -> None:
     """
     The client's node is destroyed by closing it, so it has to disappear from the graph,
-    and Giskard's node outlives Giskard, so it has to stop answering offered runs.
+    and the node Giskard answers offered runs on has to disappear with Giskard.
     """
     graph = ObservedRosGraph(observer=background_node.get_node())
     tester = StretchTester()
-    giskard_node_name = background_node.get_node().get_name()
     client_node_name = tester.client_node.get_name()
-    run_topic = tester.giskard.statechart_run_topic.publisher.topic_name
+    run_topic = tester.giskard.statechart_run_topic
+    run_node_name = run_topic.message_node.node.get_name()
+    run_topic_name = run_topic.publisher.topic_name
+    graph.wait_until(
+        condition=lambda: (
+            run_node_name in graph.observer.get_node_names()
+            and run_topic_name in graph.published_topics(node_name=run_node_name)
+        )
+    )
+    assert run_topic_name in graph.published_topics(node_name=run_node_name)
 
     tester.close()
     graph.wait_until(
         condition=lambda: (
-            client_node_name not in graph.observer.get_node_names()
-            and run_topic not in graph.published_topics(node_name=giskard_node_name)
+            not {client_node_name, run_node_name} & set(graph.observer.get_node_names())
         )
     )
 
     assert client_node_name not in graph.observer.get_node_names()
-    assert run_topic not in graph.published_topics(node_name=giskard_node_name)
+    assert run_node_name not in graph.observer.get_node_names()

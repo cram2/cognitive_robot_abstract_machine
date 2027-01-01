@@ -1492,6 +1492,26 @@ class RequiredChangesNotReceivedError(StatechartRunError):
         )
 
 
+@dataclass(kw_only=True)
+class StatechartRunChannelFailedError(DataclassException):
+    """
+    Raised in a process that no longer receives the messages of its peers, because
+    handling one of them failed.
+    """
+
+    def error_message(self) -> str:
+        return (
+            "This process no longer receives the messages about running statecharts, "
+            "because handling one of them failed."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Look for the traceback of the thread that received the message, check that "
+            "every peer runs the same version, then restart this process."
+        )
+
+
 # %% visualization
 
 
