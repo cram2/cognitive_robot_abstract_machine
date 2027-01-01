@@ -528,6 +528,15 @@ def test_fill_missing_variables_updates_simple_sets_read_before():
 # %% hashes of equal events
 
 
+def test_a_universal_event_leaves_every_variable_on_its_domain():
+    variables = [
+        Continuous(name="x"),
+        Symbolic(name="colour", domain=Set.from_iterable(iterable=["red", "blue"])),
+    ]
+    event = SimpleEvent.universal(variables=variables)
+    assert dict(event) == {variable: variable.domain for variable in variables}
+
+
 def test_equal_simple_events_hash_alike():
     x = Continuous(name="x")
     assert hash(SimpleEvent.from_data({x: closed(0, 1)})) == hash(

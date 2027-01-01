@@ -158,6 +158,20 @@ class MatchAssignedValue(ABC):
         :return: The variable this stands for in that attribute's condition.
         """
 
+    @property
+    def _states_a_literal_(self) -> bool:
+        """
+        Whether this fixes a literal value anywhere in what it is assigned to.
+        """
+        return False
+
+    @property
+    def _is_chosen_among_values_(self) -> bool:
+        """
+        Whether this leaves a value to be chosen among given ones.
+        """
+        return True
+
 
 @dataclass(kw_only=True, eq=False)
 class SymbolicExpression(
@@ -276,7 +290,7 @@ class SymbolicExpression(
         overwrite the original's ``_parent_`` (which its old parent still references) nor leak
         conclusions back into it. Children are not deep-copied — only this node is cloned.
 
-        ..note:: :class:`~krrood.entity_query_language.core.mapped_variable.MappedVariable` nodes are
+        .. note:: :class:`~krrood.entity_query_language.core.mapped_variable.MappedVariable` nodes are
             shared-identity singletons and override this to return themselves, since sharing them
             across positions is intended and safe.
         """
@@ -1669,7 +1683,7 @@ class OperationResult:
         Whether the operation was not satisfied. An undecided result is not satisfied
         either.
 
-        ..note:: The truth is read from the operand once and kept, since reading it can
+        .. note:: The truth is read from the operand once and kept, since reading it can
             run a whole predicate.
         """
         if not self.is_decided:

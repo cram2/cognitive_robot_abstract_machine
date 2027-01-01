@@ -99,6 +99,14 @@ class SimpleEvent(AbstractSimpleSet, VariableMap):
         instance._update_cpp_object()
         return instance
 
+    @classmethod
+    def universal(cls, *, variables: Iterable[Variable]) -> Self:
+        """
+        :param variables: The variables of the event.
+        :return: The event that leaves every variable on its full domain.
+        """
+        return cls.from_data({variable: variable.domain for variable in variables})
+
     def _update_cpp_object(self):
         self.cpp_object = rl.SimpleEvent(
             {variable.cpp_object: value.cpp_object for variable, value in self.items()}

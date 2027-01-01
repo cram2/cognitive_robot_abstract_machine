@@ -12,7 +12,15 @@ import itertools
 import operator
 from abc import ABC, abstractmethod
 from collections import Counter
-from collections.abc import Collection, Hashable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import (
+    Collection,
+    Hashable,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+    Set,
+)
 from dataclasses import dataclass, field
 from functools import cached_property
 
@@ -27,22 +35,18 @@ from krrood.entity_query_language.operators.core_logical_operators import (
     flatten_operands,
 )
 from krrood.entity_query_language.query.match import Match
-from krrood.entity_query_language.query.stated_values import (
-    PositionedElements,
-    PositionedFrozenElements,
-    SequencePattern,
-)
+from krrood.entity_query_language.query.stated_values import SequencePattern
 from krrood.entity_query_language.query.query import MatchedEntity
-from krrood.entity_query_language.query.unstated_field_generation import (
-    UnstatedFieldGeneration,
-)
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.pattern_variable_domains import (
     DomainObjectPoints,
     FeatureValuesOfObjects,
     ModelledChoices,
 )
-from krrood.parametrization.random_variable_generation import RelationGeneration
+from krrood.parametrization.random_variable_generation import (
+    RandomVariableGeneration,
+    RelationGeneration,
+)
 from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
     EmptyPosition,
@@ -64,6 +68,9 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
 from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
     OpenStructureLimits,
     StructureSelectionProgress,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.part_class_sequences import (
+    PartClassSequences,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.structure_conditions import (
     StructureConditionTranslator,
@@ -204,7 +211,7 @@ class StatedParts(ABC):
     The fitted circuit of the owner class, which gives every structure its probability.
     """
 
-    field_generation: UnstatedFieldGeneration
+    field_generation: RandomVariableGeneration
     """
     What gives the value of a part no query states, from the pattern of its class.
     """
@@ -216,7 +223,7 @@ class StatedParts(ABC):
         value: Any,
         template: CollectionDistributionTemplate,
         class_circuit: ProbabilisticModel,
-        field_generation: UnstatedFieldGeneration,
+        field_generation: RandomVariableGeneration,
     ) -> StatedParts:
         """
         :param value: What a query assigns a relation: its parts, the one part of a
@@ -250,16 +257,26 @@ class StatedParts(ABC):
         return any(part is ... for part in self.parts)
 
     @abstractmethod
-    def structure_parts(
-        self, *, part_classes: Sequence[type]
-    ) -> Collection[Any] | None:
+    def structure_parts(self, *, part_classes: Sequence[type]) -> list[Any] | None:
         """
         :param part_classes: The classes of the parts of a structure of the relation,
             in order.
-        :return: The parts of that structure, in the collection type of the relation:
-            every stated part, and a pattern of its class for every other part;
-            ``None`` if the stated parts do not allow the structure.
+        :return: The parts of that structure, each at its position: every stated part,
+            and a pattern of its class for every other part; ``None`` if the stated
+            parts do not allow the structure.
         """
+
+    @property
+    def positioned_collection_type(self) -> type | None:
+        """
+        The type of the collection the relation holds if it has no order, so that
+        :meth:`structure_parts` gives its parts an order of their own; ``None`` for a
+        relation that is ordered or of one part.
+        """
+        relation = self.template.relation
+        if relation.is_ordered or relation.holds_one_part:
+            return None
+        return frozenset if relation.wrapped_field.container_type is frozenset else set
 
     def value_of_parts(self, *, parts: Collection[Any]) -> Any:
         """
@@ -439,9 +456,7 @@ class StatedCollection(StatedParts):
     parts besides them.
     """
 
-    def structure_parts(
-        self, *, part_classes: Sequence[type]
-    ) -> PositionedElements | None:
+    def structure_parts(self, *, part_classes: Sequence[type]) -> list[Any] | None:
         """
         The parts come in the order the structure draws them in, every stated pattern
         copied, since the query matched it as an element of a set; one with conditions
@@ -456,17 +471,10 @@ class StatedCollection(StatedParts):
             remaining.remove(part_class)
         if remaining and not self.is_open:
             return None
-        positioned_elements = (
-            PositionedFrozenElements
-            if self.template.relation.wrapped_field.container_type is frozenset
-            else PositionedElements
-        )
-        return positioned_elements(
-            [
-                *stated,
-                *(self.drawn_part(part_class=part_class) for part_class in remaining),
-            ]
-        )
+        return [
+            *stated,
+            *(self.drawn_part(part_class=part_class) for part_class in remaining),
+        ]
 
     def event(self, *, limits: OpenStructureLimits) -> Event:
         """
@@ -499,10 +507,10 @@ class StatedCollection(StatedParts):
                 self.template.relation.part_classes, number_added
             )
         ]
-        return self.template.event_of_sequences(
-            sequences=self.template.possible_sequences(
-                sequences=sequences, class_circuit=self.class_circuit
-            )
+        return (
+            PartClassSequences(template=self.template, sequences=sequences)
+            .without_impossible_sequences(class_circuit=self.class_circuit)
+            .event
         )
 
 
@@ -564,9 +572,7 @@ class StructureAlternative:
         :return: The event over the variables that holds where the conditions can hold;
             a condition on a position past the last one holds only for an empty part.
         """
-        unconstrained = SimpleEvent.from_data(
-            {variable: variable.domain for variable in variables}
-        ).as_composite_set()
+        unconstrained = SimpleEvent.universal(variables=variables).as_composite_set()
         if self.condition.conditions_root is None:
             return unconstrained
         kept = [
@@ -700,6 +706,11 @@ class StructureAlternative:
                     for name, stated in self.stated_parts.items()
                 },
                 satisfied_conditions=self.query._conditions_beyond_implied_domains_,
+                positioned_collections={
+                    name: stated.positioned_collection_type
+                    for name, stated in self.stated_parts.items()
+                    if stated.positioned_collection_type is not None
+                },
             )
         )
         return WeighedStructure(
@@ -1240,7 +1251,7 @@ class StructureGrounding:
     do not weigh the structures.
     """
 
-    field_generation: UnstatedFieldGeneration = field(
+    field_generation: RandomVariableGeneration = field(
         default_factory=RelationGeneration
     )
     """
@@ -1415,7 +1426,7 @@ class StructureGrounding:
             isinstance(query, Match)
             and query._type_ is self.relational_circuit.class_
             and any(
-                isinstance(query._kwargs_.get(name), (set, frozenset))
+                isinstance(query._kwargs_.get(name), Set)
                 for name, template in self.templates.items()
                 if not template.relation.is_ordered
             )
@@ -1509,7 +1520,7 @@ class StructureGrounding:
         :param pattern: A pattern of the class of the circuit that stands for a part.
         :return: The pattern, given the structures :meth:`draw_structures_of_parts`
             draws, unresolved where its own relations were open; the
-            :meth:`~UnstatedFieldGeneration.value_of_generated_part` of a pattern that
+            :meth:`RandomVariableGeneration.value_of_generated_part` of a pattern that
             states nothing.
         """
         if not pattern._kwargs_:
@@ -1562,7 +1573,10 @@ class StructureGrounding:
             replaced_values[name] = (
                 parts[0] if relation.holds_one_part else type(stated)(parts)
             )
-        return query._pattern_copy_(replaced_values=replaced_values)
+        return query._pattern_copy_(
+            replaced_values=replaced_values,
+            positioned_collections=query._positioned_collections_,
+        )
 
     # %% weighing structures
 
@@ -1779,7 +1793,7 @@ class StructureGrounding:
                             [
                                 value
                                 for name, template in self.templates.items()
-                                for value in template.sample_of_positions(
+                                for value in template.position_value_indices(
                                     part_classes=structure.part_classes[name]
                                 )
                             ]

@@ -23,6 +23,7 @@ from typing_extensions import (
     Iterator,
     Iterable,
     Any,
+    Mapping,
 )
 
 import rustworkx as rx
@@ -87,7 +88,11 @@ from krrood.entity_query_language.query.operations import Where
 from krrood.entity_query_language.query.match_expression import (
     AbstractMatchExpression,
 )
-from krrood.entity_query_language.query.stated_values import StatedValue
+from krrood.entity_query_language.query.stated_values import (
+    PositionedCollectionPattern,
+    StatedValue,
+)
+from krrood.class_diagrams.collection_kind import CollectionKind
 from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.class_diagrams.factory_parameter import (
     FactoryParameter,
@@ -215,6 +220,14 @@ class Match(
     the patterns this copy states.
     """
 
+    _positioned_collections_: dict[str, type] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    """
+    The type of the collection of every field without order, such as a set, whose
+    elements this pattern states as a list, each at a position of its own.
+    """
+
     _value_conversion_: Callable[[Any], T] = field(default=keep_unchanged, kw_only=True)
     """
     What turns the object the factory builds into the value the pattern stands for, such
@@ -299,12 +312,15 @@ class Match(
         *,
         replaced_values: dict[str, Any],
         satisfied_conditions: Iterable[ConditionType] = (),
+        positioned_collections: Mapping[str, type] | None = None,
     ) -> Match[T]:
         """
         :param replaced_values: Values that replace those the pattern states, keyed by
             the field name.
         :param satisfied_conditions: Conjuncts of the conditions of this match that the
             copy does without, since its pattern satisfies them.
+        :param positioned_collections: The :attr:`_positioned_collections_` among the
+            replaced values; none if not given.
         :return: An unresolved match of the same class, pattern and treatment of
             unstated fields, with the replaced values and the domains the conditions of
             this match imply, every pattern nested in it copied the same way.
@@ -334,6 +350,14 @@ class Match(
         copy._unstated_field_treatment_ = self._unstated_field_treatment_
         copy._generated_field_names_ = set(self._generated_field_names_)
         copy._fields_asked_for_ = set(self._fields_asked_for_)
+        copy._positioned_collections_ = {
+            **{
+                name: collection_type
+                for name, collection_type in self._positioned_collections_.items()
+                if name not in replaced_values
+            },
+            **(positioned_collections or {}),
+        }
         copy._where_conditions_ = conditions
         copy._state_pattern_(kwargs={**copied_values, **replaced_values})
         copy._copied_domains_ = [
@@ -351,25 +375,10 @@ class Match(
         field, other than ``None`` and the values generated for unstated fields.
         """
         return any(
-            self._holds_a_literal_(value=value)
-            for name, value in self._kwargs_.items()
+            StatedValue.fixes_a_literal(value=value)
+            for name, stated in self._kwargs_.items()
             if name not in self._generated_field_names_
-        )
-
-    @staticmethod
-    def _holds_a_literal_(*, value: Any) -> bool:
-        """
-        :param value: A value a pattern states for a field.
-        :return: Whether it is a literal, or a collection or pattern that holds one.
-        """
-        if isinstance(value, Match):
-            return value._states_a_literal_
-        if isinstance(value, (list, tuple, set, frozenset)):
-            return any(Match._holds_a_literal_(value=element) for element in value)
-        return not (
-            value is None
-            or StatedValue.is_left_open(value=value)
-            or isinstance(value, SymbolicExpression)
+            for value in StatedValue.values_within(value=stated)
         )
 
     @property
@@ -387,25 +396,19 @@ class Match(
                 )
             )
             or any(
-                self._is_chosen_among_values_(value=value)
-                for value in self._kwargs_.values()
+                isinstance(value, MatchAssignedValue) and value._is_chosen_among_values_
+                for stated in self._kwargs_.values()
+                for value in StatedValue.values_within(value=stated)
             )
         )
 
-    @staticmethod
-    def _is_chosen_among_values_(*, value: Any) -> bool:
+    @property
+    def _is_chosen_among_values_(self) -> bool:
         """
-        :param value: A value a pattern states for a field.
-        :return: Whether it ranges over values, or is a collection or pattern that holds
-            one that does.
+        Whether the instance is one of a given domain, or a field of it is left to be
+        chosen among given values.
         """
-        if isinstance(value, Match):
-            return value._domain_ is not None or value._ranges_over_values_
-        if isinstance(value, (list, tuple, set, frozenset)):
-            return any(
-                Match._is_chosen_among_values_(value=element) for element in value
-            )
-        return isinstance(value, SymbolicExpression)
+        return self._domain_ is not None or self._ranges_over_values_
 
     @property
     def _leaves_every_value_open_(self) -> bool:
@@ -502,7 +505,7 @@ class Match(
         """
         if isinstance(value, Match):
             return value._pattern_copy_(replaced_values={})
-        if isinstance(value, (list, tuple, set, frozenset)):
+        if isinstance(value, CollectionKind.ELEMENT_SEQUENCE.value):
             return type(value)(Match._copied_value_(value=element) for element in value)
         return value
 
@@ -645,9 +648,20 @@ class Match(
         """
         self._kwargs_[name] = value
         if self._resolved_:
-            self._resolve_stated_value_(
-                field_name=name, value=value, parent=self._parent_
+            self._resolve_stated_value_(field_name=name, parent=self._parent_)
+
+    def _stated_value_(self, *, field_name: str) -> StatedValue:
+        """
+        :param field_name: The name of a field the pattern states.
+        :return: What the pattern states for the field.
+        """
+        value = self._kwargs_[field_name]
+        if field_name in self._positioned_collections_:
+            return PositionedCollectionPattern(
+                elements=value,
+                collection_type=self._positioned_collections_[field_name],
             )
+        return StatedValue.from_value(value=value)
 
     @property
     def _nested_patterns_(self) -> Iterator[Match]:
@@ -655,8 +669,8 @@ class Match(
         The patterns this pattern states as the value of a field or as an element of
         one.
         """
-        for value in self._kwargs_.values():
-            for stated in StatedValue.from_value(value=value).values:
+        for field_name in self._kwargs_:
+            for stated in self._stated_value_(field_name=field_name).values:
                 if isinstance(stated, Match):
                     yield stated
 
@@ -826,10 +840,8 @@ class Match(
         """
         parent = parent or self
         self._update_fields_(variable=variable, parent=parent)
-        for field_name, value in self._kwargs_.items():
-            self._resolve_stated_value_(
-                field_name=field_name, value=value, parent=parent
-            )
+        for field_name in self._kwargs_:
+            self._resolve_stated_value_(field_name=field_name, parent=parent)
 
     def _match_attribute_(
         self,
@@ -860,18 +872,15 @@ class Match(
         attribute_match.resolve()
         return attribute_match
 
-    def _resolve_stated_value_(
-        self, *, field_name: str, value: Any, parent: Match
-    ) -> None:
+    def _resolve_stated_value_(self, *, field_name: str, parent: Match) -> None:
         """
         Resolve what the pattern states for a field into attribute matches of this match
         and their conditions.
 
         :param field_name: The name of the field.
-        :param value: The value the pattern states for the field.
         :param parent: The match whose variable owns the field.
         """
-        resolved = StatedValue.from_value(value=value).resolve(
+        resolved = self._stated_value_(field_name=field_name).resolve(
             match=self, field_name=field_name, parent=parent
         )
         self._children_.extend(resolved.attribute_matches)
@@ -1016,7 +1025,7 @@ class Match(
             for attribute_match in self._children_
             if attribute_match.attribute_name == keyword
         ]
-        return StatedValue.from_value(value=self._kwargs_[keyword]).construct_value(
+        return self._stated_value_(field_name=keyword).construct_value(
             attribute_matches=attribute_matches, bindings=bindings
         )
 

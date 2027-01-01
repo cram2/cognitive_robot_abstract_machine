@@ -14,10 +14,10 @@ from krrood.parametrization.exceptions import (
 )
 from krrood.parametrization.model_query_parameters import ModelQueryParameters
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
-from krrood.entity_query_language.query.unstated_field_generation import (
-    UnstatedFieldGeneration,
+from krrood.parametrization.random_variable_generation import (
+    RandomVariableGeneration,
+    RelationGeneration,
 )
-from krrood.parametrization.random_variable_generation import RelationGeneration
 from krrood.utils import get_class_and_attribute_name
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
@@ -145,7 +145,7 @@ class StructureRegistry(ABC):
     def structure_grounding(
         self,
         *,
-        field_generation: UnstatedFieldGeneration | None = None,
+        field_generation: RandomVariableGeneration | None = None,
         are_instances_checked: bool = False,
     ) -> StructureGrounding:
         """
@@ -201,7 +201,7 @@ class RelationalCircuitRegistry(
     def structure_grounding(
         self,
         *,
-        field_generation: UnstatedFieldGeneration | None = None,
+        field_generation: RandomVariableGeneration | None = None,
         are_instances_checked: bool = False,
     ) -> StructureGrounding:
         return StructureGrounding(

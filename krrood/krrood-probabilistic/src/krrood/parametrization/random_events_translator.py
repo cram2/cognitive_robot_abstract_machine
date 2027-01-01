@@ -285,14 +285,19 @@ class WhereExpressionToRandomEventTranslator:
 
         return result.as_composite_set()
 
+    @property
+    def event_variables(self) -> list[krrood.random_events.variable.Variable]:
+        """
+        The variables of the events this translator gives.
+        """
+        return list(self.variables.values())
+
     def unconstrained_simple_event(self) -> SimpleEvent:
         """
-        :return: The simple event that leaves every variable of the query on its full
-            domain.
+        :return: The simple event that leaves every one of the :attr:`event_variables`
+            on its full domain.
         """
-        return SimpleEvent.from_data(
-            {variable: variable.domain for variable in self.variables.values()}
-        )
+        return SimpleEvent.universal(variables=self.event_variables)
 
     def unconstrained_event(self) -> Event:
         """

@@ -16,12 +16,16 @@ from typing_extensions import (
     AbstractSet,
     Any,
     Collection,
+    Iterator,
     Sequence,
     get_origin,
 )
 
 from krrood.class_diagrams.collection_kind import CollectionKind
-from krrood.entity_query_language.core.base_expressions import Bindings
+from krrood.entity_query_language.core.base_expressions import (
+    Bindings,
+    MatchAssignedValue,
+)
 from krrood.entity_query_language.core.mapped_variable import CanBehaveLikeAVariable
 from krrood.entity_query_language.core.variable import Variable
 from krrood.entity_query_language.exceptions import (
@@ -46,34 +50,6 @@ if TYPE_CHECKING:
     from krrood.entity_query_language.query.match import AttributeMatch, Match
 
 # %% values a pattern states for a field
-
-
-class PositionedElements(list):
-    """
-    The elements of a collection without order, such as a set, each at a position of its
-    own, for a backend that draws them by position; the collection built from them has
-    the type of its field.
-    """
-
-    @property
-    def collection_type(self) -> type:
-        """
-        The type of the collection built from the elements.
-        """
-        return set
-
-
-class PositionedFrozenElements(PositionedElements):
-    """
-    The :class:`PositionedElements` of a field that holds a frozen set.
-    """
-
-    @property
-    def collection_type(self) -> type:
-        """
-        Unlike :attr:`PositionedElements.collection_type`, a frozen set.
-        """
-        return frozenset
 
 
 @dataclass(kw_only=True)
@@ -109,11 +85,8 @@ class StatedValue(ABC):
             :attr:`~krrood.class_diagrams.collection_kind.CollectionKind.ELEMENT_SEQUENCE`
             with a pattern, a variable or ``...`` among its elements, a
             :class:`CollectionPattern` if it is a set and a :class:`SequencePattern`
-            otherwise; a :class:`SequencePattern` for any :class:`PositionedElements`,
-            and a :class:`SingleStatedValue` for any other value.
+            otherwise; a :class:`SingleStatedValue` for any other value.
         """
-        if isinstance(value, PositionedElements):
-            return SequencePattern(elements=value)
         if not isinstance(value, CollectionKind.ELEMENT_SEQUENCE.value) or not any(
             ElementwisePattern.is_matched_alone(element=element) for element in value
         ):
@@ -129,6 +102,29 @@ class StatedValue(ABC):
         :return: Whether it leaves the value open, as ``...`` does.
         """
         return value is ...
+
+    @staticmethod
+    def values_within(*, value: Any) -> Iterator[Any]:
+        """
+        :param value: A value a pattern states for a field.
+        :return: The value itself, or those a collection holds at any depth.
+        """
+        if not isinstance(value, CollectionKind.ELEMENT_SEQUENCE.value):
+            yield value
+            return
+        for element in value:
+            yield from StatedValue.values_within(value=element)
+
+    @staticmethod
+    def fixes_a_literal(*, value: Any) -> bool:
+        """
+        :param value: A value a pattern states that is no collection.
+        :return: Whether it is a literal other than ``None``, or a pattern that states
+            one.
+        """
+        if isinstance(value, MatchAssignedValue):
+            return value._states_a_literal_
+        return value is not None and not StatedValue.is_left_open(value=value)
 
     @property
     @abstractmethod
@@ -237,19 +233,20 @@ class ElementwisePattern(StatedValue, ABC):
         self, *, attribute_matches: list[AttributeMatch], bindings: Bindings
     ) -> Any:
         """
-        The collection is rebuilt, of the type the pattern states, from the value of
-        every attribute match; :class:`PositionedElements` are rebuilt as their
-        :attr:`~PositionedElements.collection_type`.
+        The collection is rebuilt, of the :attr:`constructed_type`, from the value of
+        every attribute match.
         """
-        collection_type = (
-            self.elements.collection_type
-            if isinstance(self.elements, PositionedElements)
-            else type(self.elements)
-        )
-        return collection_type(
+        return self.constructed_type(
             attribute_match.construct_value_from_bindings(bindings=bindings)
             for attribute_match in attribute_matches
         )
+
+    @property
+    def constructed_type(self) -> type:
+        """
+        The type of the collection built from the elements.
+        """
+        return type(self.elements)
 
 
 @dataclass(kw_only=True)
@@ -309,14 +306,26 @@ class SequencePattern(ElementwisePattern):
         collection_class = (
             None if parameter is None else get_origin(parameter.resolved_type)
         )
-        if (
-            not isinstance(self.elements, PositionedElements)
-            and isclass(collection_class)
-            and issubclass(collection_class, collections.abc.Set)
+        if isclass(collection_class) and issubclass(
+            collection_class, collections.abc.Set
         ):
             raise SequencePatternForUnorderedCollection(
                 match=match, field_name=field_name
             )
+        return self.resolve_by_position(
+            match=match, field_name=field_name, parent=parent
+        )
+
+    def resolve_by_position(
+        self, *, match: Match, field_name: str, parent: AbstractMatchExpression
+    ) -> ResolvedStatedValue:
+        """
+        :param match: The match whose pattern states the elements.
+        :param field_name: The name of the field they are stated for.
+        :param parent: The match whose variable owns the field.
+        :return: The match of every stated element with the element at its position, and
+            their conditions.
+        """
         attribute_matches = [
             match._match_attribute_(
                 parent=parent,
@@ -338,6 +347,36 @@ class SequencePattern(ElementwisePattern):
             )
         return ResolvedStatedValue(
             attribute_matches=attribute_matches, conditions=conditions
+        )
+
+
+@dataclass(kw_only=True)
+class PositionedCollectionPattern(SequencePattern):
+    """
+    The elements a pattern states for a collection without order, such as a set, each at
+    a position of its own, for a backend that draws them by position.
+    """
+
+    collection_type: type
+    """
+    The type of the collection the field holds.
+    """
+
+    @property
+    def constructed_type(self) -> type:
+        """
+        Unlike :attr:`ElementwisePattern.constructed_type`, the type of the field.
+        """
+        return self.collection_type
+
+    def resolve(
+        self, *, match: Match, field_name: str, parent: AbstractMatchExpression
+    ) -> ResolvedStatedValue:
+        """
+        Unlike :meth:`SequencePattern.resolve`, takes a field without order.
+        """
+        return self.resolve_by_position(
+            match=match, field_name=field_name, parent=parent
         )
 
 

@@ -42,9 +42,11 @@ class WeighedChoices:
 @dataclass(kw_only=True)
 class ChoiceWeights:
     """
-    The weights of structures given the options there are: structures with the same
-    choices are weighed by Bayes' rule, and together keep their probability before the
-    options were known unless all of them are impossible.
+    The weights of structures given the objects to choose from: where all cups are
+    green, structures that mostly take green cups gain weight.
+
+    Structures with the same choices share their prior probability by Bayes' rule, so
+    having something to choose from never favours them over the rest.
     """
 
     structures: Sequence[WeighedChoices]

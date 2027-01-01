@@ -25,7 +25,7 @@ from krrood.entity_query_language.core.variable import InstantiatedVariable, Lit
 from krrood.entity_query_language.factories import type_
 from krrood.entity_query_language.operators.comparator import Comparator
 from krrood.entity_query_language.operators.core_logical_operators import AND, OR, Not
-from krrood.entity_query_language.predicate import HasType
+from krrood.entity_query_language.query.recognized_conditions import TypeCheck
 from krrood.parametrization.random_events_translator import (
     WhereExpressionToRandomEventTranslator,
 )
@@ -109,8 +109,9 @@ class PartPosition:
 @dataclass(kw_only=True)
 class ConditionOutcomes:
     """
-    Where a condition is true and where it is false; it is neither where it is on a part
-    that is missing, as for the evaluation of a query.
+    Where a condition is true and where it is false: two events that never overlap, but
+    that leave out the structures in which a part the condition is on is missing, where
+    it is neither.
     """
 
     holds: Event
@@ -176,9 +177,7 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
             of a part at a position.
         """
         return (
-            isinstance(expression, InstantiatedVariable)
-            and isinstance(expression._declared_factory_, type)
-            and issubclass(expression._declared_factory_, HasType)
+            TypeCheck.from_condition(condition=expression) is not None
             and self.class_position(subject=expression) is not None
         )
 
@@ -225,19 +224,13 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         position = self.class_position(subject=subject)
         return position is not None and position.is_counted_from_the_end
 
-    def unconstrained_simple_event(self) -> SimpleEvent:
+    @property
+    def event_variables(self) -> list[Variable]:
         """
-        Unlike
-        :meth:`WhereExpressionToRandomEventTranslator.unconstrained_simple_event`, also
-        leaves every position of a relation a condition counts from the end on its
-        full domain.
+        Unlike :attr:`WhereExpressionToRandomEventTranslator.event_variables`, also has
+        every position of a relation that a condition counts from the end.
         """
-        return SimpleEvent.from_data(
-            {
-                variable: variable.domain
-                for variable in [*self.variables.values(), *self.positions]
-            }
-        )
+        return list(dict.fromkeys([*self.variables.values(), *self.positions]))
 
     def subject_variable(self, *, subject: SymbolicExpression) -> Variable:
         """
@@ -337,15 +330,15 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
             is a :class:`~krrood.entity_query_language.predicate.HasType`; ``None``
             for any other subject.
         """
-        if not isinstance(subject, InstantiatedVariable):
-            return None
-        if subject._declared_factory_ is type_:
+        type_check = TypeCheck.from_condition(condition=subject)
+        if type_check is not None:
+            return self.position_of_part(part=type_check.checked_variable)
+        if (
+            isinstance(subject, InstantiatedVariable)
+            and subject._declared_factory_ is type_
+        ):
             (part,) = subject._kwargs_.values()
             return self.position_of_part(part=part)
-        if isinstance(subject._declared_factory_, type) and issubclass(
-            subject._declared_factory_, HasType
-        ):
-            return self.position_of_part(part=subject._kwargs_["variable"])
         return None
 
     def position_of_part(self, *, part: SymbolicExpression) -> PartPosition | None:
@@ -480,12 +473,12 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
             subject=self.constrained_subject(condition=expression)
         )
         part_classes = self.templates[position.relation_name].relation.part_classes
-        if self.is_part_class_membership(expression=expression):
-            types_ = expression._kwargs_["types_"]
+        type_check = TypeCheck.from_condition(condition=expression)
+        if type_check is not None:
             return [
                 part_class
                 for part_class in part_classes
-                if issubclass(part_class, types_)
+                if issubclass(part_class, type_check.checked_types)
             ]
         return [
             part_class
@@ -555,7 +548,7 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
                 )
             )
         return template.event_union(events=events).fill_missing_variables_pure(
-            variables=self.unconstrained_simple_event().variables
+            variables=self.event_variables
         )
 
     def is_parameter_some_part_classes_lack(

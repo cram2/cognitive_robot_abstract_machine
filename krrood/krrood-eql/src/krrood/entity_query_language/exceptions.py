@@ -1739,7 +1739,7 @@ class PatternWithConditionsCopied(DataclassException, TypeError):
     own, which refer to its variables and are not part of the copy.
     """
 
-    match: Any
+    match: Match
     """
     The match whose pattern was copied.
     """

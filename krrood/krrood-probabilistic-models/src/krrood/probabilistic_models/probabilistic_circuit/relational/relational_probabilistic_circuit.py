@@ -44,10 +44,6 @@ from krrood.probabilistic_models.learning.learning_method import LearningMethod
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
-from krrood.probabilistic_models.probabilistic_model import (
-    EventsOverVariables,
-    ProbabilisticModel,
-)
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
     GroundableCircuit,
 )
@@ -73,7 +69,6 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.template impor
     RelationalDistributionTemplate,
 )
 from krrood.random_events.product_algebra import Event, SimpleEvent
-from krrood.random_events.set import SetElement
 from krrood.random_events.variable import Symbolic, Variable
 
 
@@ -256,12 +251,16 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
             }
         ).as_composite_set()
 
-    def sample_of_positions(self, *, part_classes: Sequence[type]) -> list[int]:
+    def position_value_indices(self, *, part_classes: Sequence[type]) -> list[int]:
         """
+        The numbers that stand for the classes of the parts in a row of an array of
+        samples, which holds a symbolic value as its index in the variable's domain.
+
         :param part_classes: The classes of the parts, as :meth:`position_values` takes
             them.
-        :return: What a sample of the class circuit holds for the
-            :attr:`position_variables`.
+        :return: The index of the value of each of the :attr:`position_variables`, such
+            as ``[2, 1, 0]`` for the parts ``[WindUp, Throw]`` and the domain
+            ``(EmptyPosition.PAST_THE_LAST_PART, Throw, WindUp)``.
         """
         return [
             variable.domain.element_indices[value]
@@ -270,79 +269,13 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
             ).items()
         ]
 
-    def possible_sequences(
-        self,
-        *,
-        sequences: Sequence[Sequence[type]],
-        class_circuit: ProbabilisticModel,
-    ) -> list[Sequence[type]]:
-        """
-        :param sequences: The classes of the parts of structures of the relation, for
-            each of which :meth:`has_position_for_every_part` holds.
-        :param class_circuit: The circuit of the owner class.
-        :return: Those the circuit gives a probability.
-        """
-        if not sequences:
-            return []
-        positions = self.position_variables
-        [log_likelihoods] = class_circuit.log_likelihoods_under_marginals(
-            event_groups=[
-                EventsOverVariables(
-                    variables=positions,
-                    events=np.array(
-                        [
-                            self.sample_of_positions(part_classes=sequence)
-                            for sequence in sequences
-                        ]
-                    ),
-                )
-            ]
-        )
-        return [
-            sequence
-            for sequence, log_likelihood in zip(sequences, log_likelihoods)
-            if log_likelihood > -np.inf
-        ]
-
-    def event_of_sequences(self, *, sequences: Sequence[Sequence[type]]) -> Event:
-        """
-        :param sequences: The classes of the parts of different structures of the
-            relation.
-        :return: The event that the relation holds one of the structures.
-        """
-        if not sequences:
-            return self.event_union(events=[])
-        value_of_class = {
-            element: SetElement.from_index(
-                index=index, all_elements=self.position_variables[0].domain.all_elements
-            ).as_composite_set()
-            for element, index in self.position_variables[
-                0
-            ].domain.element_indices.items()
-        }
-        return Event.from_simple_sets(
-            *(
-                SimpleEvent.from_data(
-                    {
-                        position: value_of_class[value]
-                        for position, value in self.position_values(
-                            part_classes=sequence
-                        ).items()
-                    }
-                )
-                for sequence in sequences
-            )
-        )
-
     def event_union(self, *, events: Sequence[Event]) -> Event:
         """
         :param events: Events over the positions of the relation.
         :return: Their union, which holds nowhere if there are none.
         """
         impossible = (
-            SimpleEvent.from_data(
-                {position: position.domain for position in self.position_variables}
-            )
+            SimpleEvent.universal(variables=self.position_variables)
             .as_composite_set()
             .complement()
         )
@@ -547,7 +480,7 @@ class RelationalProbabilisticCircuit:
     """
     Feature extractor built from the training instances.
 
-    ..note::
+    .. note::
         Only needed while fitting; grounding derives its aggregation statistics from the
         queried domain object instead, so this stays ``None`` on a deserialized circuit.
     """

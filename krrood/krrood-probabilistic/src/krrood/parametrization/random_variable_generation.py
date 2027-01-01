@@ -56,7 +56,7 @@ class RandomVariableGeneration(UnstatedFieldGeneration):
 
     def value_to_generate(self, *, unstated_field: FactoryParameter) -> Any:
         """
-        Unlike :meth:`~UnstatedFieldGeneration.value_to_generate`, a field whose class
+        Unlike :meth:`UnstatedFieldGeneration.value_to_generate`, a field whose class
         :meth:`leaves_class_open` is left as ``...``, and a field holding a class stored
         through an alternative mapping is generated as a pattern of the mapping.
         """

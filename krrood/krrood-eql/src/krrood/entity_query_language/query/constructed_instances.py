@@ -12,6 +12,7 @@ from typing_extensions import Generic, TYPE_CHECKING, TypeVar
 
 from krrood.entity_query_language.core.base_expressions import Bindings
 from krrood.entity_query_language.query.match import Match
+from krrood.patterns.subclass_safe_generic import SubClassSafeGeneric
 
 if TYPE_CHECKING:
     from krrood.entity_query_language.query.query import Entity
@@ -59,7 +60,7 @@ class PatternSelection:
 
 
 @dataclass(kw_only=True)
-class ConstructedInstances(Generic[T]):
+class ConstructedInstances(Generic[T], SubClassSafeGeneric):
     """
     Constructs the instances of a pattern that the pattern, every pattern nested in it
     and those they are copies of would select.
