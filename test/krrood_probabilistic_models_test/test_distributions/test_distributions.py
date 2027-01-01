@@ -22,6 +22,10 @@ from krrood.probabilistic_models.distributions.distributions import (
     SymbolicDistribution,
     UnivariateDistribution,
 )
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
+    ProbabilisticCircuit,
+    leaf,
+)
 from krrood.probabilistic_models.utils import (
     MissingDict,
     event_compatible_for_truncation_with_singletons,
@@ -556,3 +560,32 @@ def test_symbolic_variables_do_not_affect_compatibility_with_truncation(x):
         {x: singleton(1.0) | singleton(2.0), y: ("a", "b")}
     ).as_composite_set()
     assert event_compatible_for_truncation_with_singletons(event)
+
+
+# %% truncating leaves over discrete variables
+
+
+@pytest.mark.parametrize(
+    "distribution, expected_log_probability",
+    [
+        (
+            IntegerDistribution(
+                variable=Integer(name="count"),
+                probabilities=MissingDict(float, {0: 0.25, 1: 0.25, 2: 0.5}),
+            ),
+            np.log(0.75),
+        ),
+        (DiracDeltaDistribution(variable=Integer(name="count"), location=1), 0.0),
+    ],
+)
+def test_a_leaf_over_an_integer_truncates_like_its_distribution(
+    distribution, expected_log_probability
+):
+    event = SimpleEvent.from_data({distribution.variable: closed(1, 2)})
+    truncation = distribution.log_truncated(event=event.as_composite_set())
+    circuit = ProbabilisticCircuit()
+    unit = leaf(distribution, circuit)
+    unit.log_truncated_of_simple_event_in_place(event=event)
+    assert unit.result_of_current_query == pytest.approx(expected_log_probability)
+    assert truncation.log_probability == pytest.approx(expected_log_probability)
+    assert unit.distribution == truncation.distribution

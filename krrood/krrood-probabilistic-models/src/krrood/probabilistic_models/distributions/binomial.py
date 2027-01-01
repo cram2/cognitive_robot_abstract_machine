@@ -120,7 +120,7 @@ class BinomialDistribution(IntegerDistribution):
         return closed(self.offset, self.offset + self.number_of_trials)
 
     def log_conditional_of_composite_set(
-        self, *, event: AbstractCompositeSet
+        self, *, event: AbstractCompositeSet, singleton_allowed: bool = False
     ) -> LogTruncation[TruncatedBinomialDistribution]:
         """
         Like :meth:`DiscreteDistribution.log_conditional_of_composite_set`, but the

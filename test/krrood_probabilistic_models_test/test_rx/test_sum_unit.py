@@ -164,3 +164,26 @@ def test_serialization_keeps_the_probability(
     assert deserialized.probability(
         event=lower_half_of_the_first_component
     ) == mixture.probability(event=lower_half_of_the_first_component)
+
+
+# %% nested mixtures
+
+
+def test_truncating_nested_mixtures_weighs_every_component_by_its_probability(x):
+    circuit = ProbabilisticCircuit()
+    root = SumUnit(probabilistic_circuit=circuit)
+    nested = SumUnit(probabilistic_circuit=circuit)
+    root.add_subcircuit(subcircuit=nested, log_weight=np.log(0.5))
+    root.add_subcircuit(
+        subcircuit=uniform_leaf(x, 0, 4, circuit), log_weight=np.log(0.5)
+    )
+    for upper in (1, 2):
+        nested.add_subcircuit(
+            subcircuit=uniform_leaf(x, 0, upper, circuit), log_weight=np.log(0.5)
+        )
+    event = SimpleEvent.from_data({x: closed(0.5, 4)}).as_composite_set()
+    inside = np.array([[0.75], [1.5], [3.0]])
+    truncated = circuit.truncated(event=event).distribution
+    assert truncated.likelihood(events=inside) == pytest.approx(
+        circuit.likelihood(events=inside) / circuit.probability(event=event)
+    )

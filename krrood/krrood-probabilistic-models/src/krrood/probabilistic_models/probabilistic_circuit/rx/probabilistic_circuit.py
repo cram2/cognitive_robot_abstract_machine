@@ -1072,10 +1072,9 @@ class ProductUnit(InnerUnit):
 
     @property
     def variables(self) -> SortedSet:
-        result = SortedSet()
-        for subcircuit in self.subcircuits:
-            result = result.union(subcircuit.variables)
-        return result
+        return SortedSet().union(
+            *(subcircuit.variables for subcircuit in self.subcircuits)
+        )
 
     def is_product_over(self, *, variables: SortedSet[Variable]) -> bool:
         """
@@ -1659,8 +1658,8 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
 
         # clean the circuit up
         self.remove_unreachable_nodes(root=root)
-        self.simplify()
         self.normalize()
+        self.simplify()
 
         return LogTruncation(
             distribution=self, log_probability=root.result_of_current_query
@@ -2807,6 +2806,19 @@ class UnivariateDiscreteLeaf(UnivariateLeaf):
 
     distribution: DiscreteDistribution | None
     __hash__ = Unit.__hash__
+
+    def log_truncated_of_simple_event_in_place(
+        self, *, event: SimpleEvent, singleton_allowed: bool = False
+    ) -> None:
+        """
+        Like :meth:`LeafUnit.log_truncated_of_simple_event_in_place`, without an event
+        of its own for the values of the variable.
+        """
+        self.adopt_truncation(
+            truncation=self.distribution.log_conditional_of_composite_set(
+                event=event[self.variable], singleton_allowed=singleton_allowed
+            )
+        )
 
     def to_deterministic_sum(self) -> SumUnit:
         """

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import copy
+
 import numpy as np
 import pytest
 from scipy.special import logsumexp as scipy_logsumexp
 
-from krrood.probabilistic_models.utils import logsumexp
+from krrood.probabilistic_models.utils import MissingDict, logsumexp
 
 # %% agreement with scipy
 
@@ -49,3 +51,17 @@ def test_is_numerically_stable_for_large_values():
 
 def test_all_negative_infinity_reduces_to_negative_infinity():
     assert logsumexp(np.array([-np.inf, -np.inf])) == -np.inf
+
+
+# %% copying dictionaries with a default
+
+
+def test_a_deep_copy_of_a_missing_dict_shares_no_entry():
+    original = MissingDict(float, {0: [0.25], 1: [0.75]})
+    copied = copy.deepcopy(original)
+    copied[0].append(1.0)
+    assert type(copied) is MissingDict
+    assert original == {0: [0.25], 1: [0.75]}
+    assert copied == {0: [0.25, 1.0], 1: [0.75]}
+    assert copied[2] == 0.0
+    assert 2 not in copied
