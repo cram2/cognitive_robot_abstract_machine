@@ -236,8 +236,21 @@ class Unit(SubclassJSONSerializer, ABC):
         raise NotImplementedError
 
     @property
+    def variables(self) -> SortedSet[Variable]:
+        """
+        :return: The variables this unit is a distribution over.
+        """
+        variables: set[Variable] = set()
+        self.add_variables_to(variables=variables)
+        return SortedSet(variables)
+
     @abstractmethod
-    def variables(self) -> SortedSet:
+    def add_variables_to(self, *, variables: set[Variable]) -> None:
+        """
+        Add the variables of this unit to a set.
+
+        :param variables: The set, which is changed in place.
+        """
         raise NotImplementedError
 
     def is_product_over(self, *, variables: SortedSet[Variable]) -> bool:
@@ -418,9 +431,8 @@ class LeafUnit(Unit):
     def __repr__(self):
         return f"leaf({repr(self.distribution)}"
 
-    @property
-    def variables(self) -> Iterable[Variable]:
-        return SortedSet(self.distribution.variables)
+    def add_variables_to(self, *, variables: set[Variable]) -> None:
+        variables.update(self.distribution.variables)
 
     @property
     def subcircuits(self) -> list[Unit]:
@@ -831,9 +843,8 @@ class SumUnit(InnerUnit):
             for product in subcircuit.weighted_leaf_products()
         ]
 
-    @property
-    def variables(self) -> SortedSet:
-        return self.subcircuits[0].variables
+    def add_variables_to(self, *, variables: set[Variable]) -> None:
+        self.subcircuits[0].add_variables_to(variables=variables)
 
     @property
     def latent_variable(self) -> Symbolic:
@@ -1234,19 +1245,9 @@ class ProductUnit(InnerUnit):
 
     moment = log_forward
 
-    @property
-    def variables(self) -> SortedSet:
-        variables: set[Variable] = set()
-        units: list[Unit] = [self]
-        while units:
-            unit = units.pop()
-            if isinstance(unit, ProductUnit):
-                units.extend(unit.subcircuits)
-            elif isinstance(unit, SumUnit):
-                units.append(unit.subcircuits[0])
-            else:
-                variables.update(unit.distribution.variables)
-        return SortedSet(variables)
+    def add_variables_to(self, *, variables: set[Variable]) -> None:
+        for subcircuit in self.subcircuits:
+            subcircuit.add_variables_to(variables=variables)
 
     def is_product_over(self, *, variables: SortedSet[Variable]) -> bool:
         """
