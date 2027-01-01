@@ -585,7 +585,7 @@ def test_a_leaf_over_an_integer_truncates_like_its_distribution(
     truncation = distribution.log_truncated(event=event.as_composite_set())
     circuit = ProbabilisticCircuit()
     unit = leaf(distribution, circuit)
-    unit.log_truncated_of_simple_event_in_place(event=event)
+    unit.log_truncated_of_simple_events_in_place(events=[event])
     assert unit.result_of_current_query == pytest.approx(expected_log_probability)
     assert truncation.log_probability == pytest.approx(expected_log_probability)
     assert unit.distribution == truncation.distribution

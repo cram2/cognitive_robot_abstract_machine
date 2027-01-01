@@ -27,6 +27,9 @@ from krrood.probabilistic_models.distributions.distributions import (
 )
 from krrood.probabilistic_models.distributions.helper import make_dirac
 from krrood.probabilistic_models.exceptions import IntractableError
+from krrood.probabilistic_models.probabilistic_circuit.disjoint_simple_events import (
+    DisjointSimpleEvents,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,
     DenseEdgeValues,
@@ -92,7 +95,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache im
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.edge_matrix import (
     EdgeMatrix,
-    SparseEntries,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
     LayerWithLogProbabilities,
@@ -563,7 +565,8 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         results become the children of a new root sum layer weighted by the probability
         of the set they were truncated to.
 
-        :param event: The event to truncate to.
+        :param event: The event to truncate to; what it says about variables this
+            circuit does not have is ignored.
         :param singleton_allowed: Whether singletons are allowed in the event.
         :return: This circuit and the log-probability of the event.
         """
@@ -572,6 +575,8 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
                 return LogTruncation.impossible()
 
             event.fill_missing_variables(variables=set(self.variables))
+            if len(event.variables) > len(self.variables):
+                event = event.marginal(variables=self.variables)
 
             if len(event.simple_sets) == 1:
                 return self.log_truncated_of_simple_event_in_place(
@@ -646,18 +651,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         truncated = self.root.log_truncated_of_simple_event(
             event=event, query=query, cache=QueryCache()
         )
-
-        log_probability = float(truncated.log_probabilities[0])
-        if log_probability == -np.inf:
-            return LogTruncation.impossible()
-
-        pruned = truncated.layer.prune(log_probabilities=query.log_probabilities)
-        if pruned is None:
-            return LogTruncation.impossible()
-
-        root = pruned.simplify()
-        root.normalize()
-        return LogTruncation(distribution=root, log_probability=log_probability)
+        return self.cleaned_truncation(truncated=truncated, query=query)
 
     def can_truncate_in_one_batch(
         self, *, events: list[SimpleEvent], singleton_allowed: bool = False
@@ -682,14 +676,9 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         """
         Build the root of this circuit truncated to several simple events in one pass.
 
-        Every layer is replicated once per event, so the result has the same number of
-        *layers* as this circuit and blocks that are as many times taller as there are
-        events. Truncating once per event and mixing the results instead would produce
-        one set of layers per event, which is what makes the following queries slow:
-        with a hundred simple sets, the same circuit ends up spread over hundreds of
-        layers of a few nodes each.
-
-        Only valid if :meth:`can_truncate_in_one_batch` holds.
+        Only nodes over some but not all of the variables the events differ in are
+        copied per event, within their layers. Only valid if
+        :meth:`can_truncate_in_one_batch` holds.
 
         :param events: The simple events to truncate to.
         :param singleton_allowed: Whether singletons are allowed in the events.
@@ -698,41 +687,30 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         query = StructuralQuery(
             variables=self.variables, singleton_allowed=singleton_allowed
         )
-        replicated = self.root.log_truncated_of_simple_events(
-            events=events, query=query, cache=QueryCache()
+        truncated = self.root.log_truncated_of_simple_events(
+            events=DisjointSimpleEvents(simple_events=events),
+            query=query,
+            cache=QueryCache(),
         )
-        node_log_probabilities = replicated.log_probabilities
+        return self.cleaned_truncation(truncated=truncated, query=query)
 
-        # the simple sets of an event are disjoint, so P(E) = sum_k P(E_k)
-        total_log_probability = float(logsumexp(node_log_probabilities))
-        if total_log_probability == -np.inf:
+    def cleaned_truncation(
+        self, *, truncated: LayerWithLogProbabilities, query: StructuralQuery
+    ) -> LogTruncation[Layer]:
+        """
+        :param truncated: The truncated root, with a single node.
+        :param query: The query that truncated it.
+        :return: The root without impossible nodes, simplified and normalized, and the
+            log-probability of its node.
+        """
+        [log_probability] = truncated.log_probabilities
+        if log_probability == -np.inf:
             return LogTruncation.impossible()
 
-        # mix the copy of the root that belongs to each event by the probability of that
-        # event, which turns the replicated root into the single root of the result
-        number_of_copies = len(node_log_probabilities)
-        mixture = SumLayer.from_entries(
-            child_layers=[replicated.layer],
-            log_weights=SparseEntries(
-                data=node_log_probabilities,
-                rows=np.zeros(number_of_copies, dtype=np.int64),
-                columns=np.arange(number_of_copies),
-            ),
-            number_of_nodes=1,
-        )
-        query.log_probabilities.record(
-            result=LayerWithLogProbabilities(
-                layer=mixture, log_probabilities=np.array([total_log_probability])
-            )
-        )
-
-        pruned = mixture.prune(log_probabilities=query.log_probabilities)
-        if pruned is None:
-            return LogTruncation.impossible()
-
-        root = pruned.simplify()
+        root = truncated.layer.prune(log_probabilities=query.log_probabilities)
+        root = root.simplify()
         root.normalize()
-        return LogTruncation(distribution=root, log_probability=total_log_probability)
+        return LogTruncation(distribution=root, log_probability=float(log_probability))
 
     def log_truncated_of_simple_event_in_place(
         self, *, event: SimpleEvent, singleton_allowed: bool = False

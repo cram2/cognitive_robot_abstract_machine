@@ -39,6 +39,9 @@ from krrood.probabilistic_models.distributions.distributions import (
 )
 from krrood.probabilistic_models.distributions.helper import make_dirac
 from krrood.probabilistic_models.exceptions import IntractableError
+from krrood.probabilistic_models.probabilistic_circuit.disjoint_simple_events import (
+    DisjointSimpleEvents,
+)
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
     GroundableCircuit,
     ProductsOfCopies,
@@ -64,9 +67,10 @@ from krrood.probabilistic_models.query_results import (
     LogTruncation,
 )
 from krrood.probabilistic_models.utils import MissingDict, logsumexp
-from krrood.random_events.interval import SimpleInterval, Interval
+from krrood.random_events.interval import SimpleInterval
 from krrood.random_events.product_algebra import VariableMap, SimpleEvent, Event
 from krrood.random_events.set import Set
+from krrood.random_events.sigma_algebra import AbstractCompositeSet
 from krrood.adapters.json_serializer import SubclassJSONSerializer, to_json, from_json
 from krrood.random_events.variable import Variable, Symbolic, Continuous, Integer
 
@@ -115,6 +119,50 @@ class WeightedLeafProduct:
     """
     The leaves whose distributions are multiplied.
     """
+
+
+@dataclass(kw_only=True)
+class TruncatedUnit:
+    """
+    What truncating a unit to an event leaves of it.
+    """
+
+    unit: Unit | None
+    """
+    The truncated unit, ``None`` if the event is impossible under the unit.
+    """
+
+    log_probability: float
+    """
+    The log-probability of the event under the unit.
+    """
+
+
+@dataclass(kw_only=True)
+class UnitTruncatedToEvents:
+    """
+    A unit truncated to disjoint simple events.
+    """
+
+    truncations: list[TruncatedUnit]
+    """
+    One truncation per event for a unit the events split, else the only truncation, to
+    all the events together.
+    """
+
+    @property
+    def is_split(self) -> bool:
+        """
+        :return: Whether every event has a truncation of its own.
+        """
+        return len(self.truncations) > 1
+
+    def truncation_to(self, *, event_index: int) -> TruncatedUnit:
+        """
+        :param event_index: The position of an event.
+        :return: The truncation of the unit that holds for that event.
+        """
+        return self.truncations[event_index if self.is_split else 0]
 
 
 @dataclass(kw_only=True)
@@ -266,6 +314,26 @@ class Unit(SubclassJSONSerializer, ABC):
             }
         )
 
+    @abstractmethod
+    def truncated_to_events(
+        self,
+        *,
+        events: DisjointSimpleEvents,
+        truncated_subcircuits: dict[Unit, UnitTruncatedToEvents],
+        singleton_allowed: bool = False,
+    ) -> UnitTruncatedToEvents:
+        """
+        Truncate this unit to disjoint simple events, adding the truncated units to its
+        circuit and leaving this unit unchanged.
+
+        :param events: The events to truncate to.
+        :param truncated_subcircuits: The truncations of every subcircuit.
+        :param singleton_allowed: Whether a single value in an event is conditioned on.
+        :return: One truncation per event if the events split the variables of this
+            unit, else one to all of them.
+        """
+        raise NotImplementedError
+
     @property
     def impossible_condition_result(self) -> LogTruncation[Unit]:
         """
@@ -410,24 +478,60 @@ class LeafUnit(Unit):
         if self.distribution is None:
             self.probabilistic_circuit.remove_node(unit=self)
 
-    def log_truncated_of_simple_event_in_place(
-        self, *, event: SimpleEvent, singleton_allowed: bool = False
-    ):
-        """
-        Truncate the distribution of this leaf to the event, keeping the log-probability
-        of the event as the result of the current query.
-
-        :param event: The event to truncate to.
-        :param singleton_allowed: Whether a single value in the event is conditioned on.
-        """
-        self.adopt_truncation(
-            truncation=self.distribution.log_truncated(
-                event=SimpleEvent.from_data(
-                    {variable: event[variable] for variable in self.variables}
-                ).as_composite_set(),
-                singleton_allowed=singleton_allowed,
-            )
+    def truncated_to_events(
+        self,
+        *,
+        events: DisjointSimpleEvents,
+        truncated_subcircuits: dict[Unit, UnitTruncatedToEvents],
+        singleton_allowed: bool = False,
+    ) -> UnitTruncatedToEvents:
+        events_of_truncations = (
+            [[event] for event in events.simple_events]
+            if events.is_scope_split(variables=self.variables)
+            else [events.distinct_events(variables=self.variables)]
         )
+        return UnitTruncatedToEvents(
+            truncations=[
+                self.truncated_to_any_of(
+                    events=events_of_truncation, singleton_allowed=singleton_allowed
+                )
+                for events_of_truncation in events_of_truncations
+            ]
+        )
+
+    def truncated_to_any_of(
+        self, *, events: list[SimpleEvent], singleton_allowed: bool
+    ) -> TruncatedUnit:
+        """
+        :param events: Events that are disjoint over the variables of this leaf.
+        :param singleton_allowed: Whether a single value in an event is conditioned on.
+        :return: The truncation of a copy of this leaf to the union of the events.
+        """
+        copy_of_leaf = self.copy_without_graph()
+        self.probabilistic_circuit.add_node(node=copy_of_leaf)
+        truncated = copy_of_leaf.log_truncated_of_simple_events_in_place(
+            events=events, singleton_allowed=singleton_allowed
+        )
+        if truncated is None or truncated.result_of_current_query == -np.inf:
+            return TruncatedUnit(unit=None, log_probability=-np.inf)
+        return TruncatedUnit(
+            unit=truncated, log_probability=truncated.result_of_current_query
+        )
+
+    @abstractmethod
+    def log_truncated_of_simple_events_in_place(
+        self, *, events: list[SimpleEvent], singleton_allowed: bool = False
+    ) -> Unit | None:
+        """
+        Truncate the distribution of this leaf to the union of the events, keeping the
+        log-probability of the union as the result of the current query.
+
+        :param events: Events that are disjoint over the variables of this leaf.
+        :param singleton_allowed: Whether a single value in an event is conditioned on.
+        :return: The unit that takes the place of this leaf; ``None`` if this leaf would
+            become a mixture, but the union is impossible.
+        """
+        raise NotImplementedError
 
     def adopt_truncation(self, *, truncation: LogTruncation) -> None:
         """
@@ -754,6 +858,30 @@ class SumUnit(InnerUnit):
             )
 
         self.result_of_current_query = logsumexp(result, axis=0)
+
+    def truncated_to_events(
+        self,
+        *,
+        events: DisjointSimpleEvents,
+        truncated_subcircuits: dict[Unit, UnitTruncatedToEvents],
+        singleton_allowed: bool = False,
+    ) -> UnitTruncatedToEvents:
+        log_weighted_components = [
+            (log_weight, truncated_subcircuits[subcircuit])
+            for log_weight, subcircuit in self.log_weighted_subcircuits
+        ]
+        is_split = any(component.is_split for _, component in log_weighted_components)
+        return UnitTruncatedToEvents(
+            truncations=[
+                self.probabilistic_circuit.mixture_of_truncated_units(
+                    log_weighted_components=[
+                        (log_weight, component.truncation_to(event_index=event_index))
+                        for log_weight, component in log_weighted_components
+                    ]
+                )
+                for event_index in range(len(events) if is_split else 1)
+            ]
+        )
 
     def support(self):
         support = self.subcircuits[0].result_of_current_query
@@ -1084,6 +1212,65 @@ class ProductUnit(InnerUnit):
         :return: Whether this unit models all of the variables.
         """
         return variables.issubset(self.variables)
+
+    def truncated_to_events(
+        self,
+        *,
+        events: DisjointSimpleEvents,
+        truncated_subcircuits: dict[Unit, UnitTruncatedToEvents],
+        singleton_allowed: bool = False,
+    ) -> UnitTruncatedToEvents:
+        factors = [truncated_subcircuits[factor] for factor in self.subcircuits]
+        if events.is_scope_split(variables=self.variables):
+            return UnitTruncatedToEvents(
+                truncations=self.products_per_event(factors=factors, events=events)
+            )
+        split_factors = [factor for factor in factors if factor.is_split]
+        joint_factors = [
+            factor.truncation_to(event_index=0)
+            for factor in factors
+            if not factor.is_split
+        ]
+        if not split_factors:
+            return UnitTruncatedToEvents(
+                truncations=[
+                    self.probabilistic_circuit.product_of_truncated_units(
+                        factors=joint_factors
+                    )
+                ]
+            )
+        mixture = self.probabilistic_circuit.mixture_of_truncated_units(
+            log_weighted_components=[
+                (0.0, product)
+                for product in self.products_per_event(
+                    factors=split_factors, events=events
+                )
+            ]
+        )
+        return UnitTruncatedToEvents(
+            truncations=[
+                self.probabilistic_circuit.product_of_truncated_units(
+                    factors=[*joint_factors, mixture]
+                )
+            ]
+        )
+
+    def products_per_event(
+        self, *, factors: list[UnitTruncatedToEvents], events: DisjointSimpleEvents
+    ) -> list[TruncatedUnit]:
+        """
+        :param factors: Truncated subcircuits of this unit.
+        :param events: The events they are truncated to.
+        :return: The product of the truncations of the factors to every event.
+        """
+        return [
+            self.probabilistic_circuit.product_of_truncated_units(
+                factors=[
+                    factor.truncation_to(event_index=event_index) for factor in factors
+                ]
+            )
+            for event_index in range(len(events))
+        ]
 
     def support(self):
         support: Event = self.subcircuits[0].result_of_current_query
@@ -1636,8 +1823,8 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             for unit in layer:
                 if unit.is_leaf:
                     unit: LeafUnit
-                    unit.log_truncated_of_simple_event_in_place(
-                        event=simple_event, singleton_allowed=singleton_allowed
+                    unit.log_truncated_of_simple_events_in_place(
+                        events=[simple_event], singleton_allowed=singleton_allowed
                     )
                 else:
                     unit: InnerUnit
@@ -1671,10 +1858,8 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         """
         Truncate the circuit to an Event in place.
 
-        A composite event is handled by truncating a deep copy of the circuit to each of
-        its (disjoint) simple sets and combining the results into a normalized mixture.
-
-        :param event: The event to condition on.
+        :param event: The event to condition on; what it says about variables this
+            circuit does not have is ignored.
         :param singleton_allowed: Whether to allow singletons in the simple sets of the
             event.
         :return: The truncated circuit and the log-probability of the event, or ``(None,
@@ -1686,53 +1871,98 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             self._invalidate_topology_cache()
             return LogTruncation.impossible()
 
-        # if the event is easy, don't create a proxy node
-        elif len(event.simple_sets) == 1:
+        event = event.fill_missing_variables_pure(variables=self.variables)
+        if len(event.variables) > len(self.variables):
+            event = event.marginal(variables=self.variables)
+
+        if len(event.simple_sets) == 1:
             return self.log_truncated_of_simple_event_in_place(
                 simple_event=event.simple_sets[0], singleton_allowed=singleton_allowed
             )
 
-        # truncate a deep copy of the circuit to each simple set
-        truncations = list(
-            copy.deepcopy(self).log_truncated_of_simple_event_in_place(
-                simple_event=simple_event, singleton_allowed=singleton_allowed
-            )
-            for simple_event in event.simple_sets
+        return self.log_truncated_of_simple_events_in_place(
+            events=DisjointSimpleEvents(simple_events=list(event.simple_sets)),
+            singleton_allowed=singleton_allowed,
         )
 
-        # clear this circuit
-        self.remove_nodes_from(units=list(self.graph.nodes()))
+    def log_truncated_of_simple_events_in_place(
+        self, *, events: DisjointSimpleEvents, singleton_allowed: bool = False
+    ) -> LogTruncation[Self]:
+        """
+        Truncate the circuit to the union of disjoint simple events in place.
 
-        # filter out impossible truncations
-        truncations = [
-            truncation
-            for truncation in truncations
-            if truncation.log_probability > -np.inf
-        ]
+        Only units over some but not all of the variables the events differ in are
+        copied per event.
 
-        # if all truncations are impossible
-        if len(truncations) == 0:
+        :param events: The events, over every variable of this circuit.
+        :param singleton_allowed: Whether to allow singletons in the events.
+        :return: The truncated circuit and the log-probability of the union.
+        """
+        root = self.root
+        truncated_units: dict[Unit, UnitTruncatedToEvents] = {}
+        for layer in reversed(self.layers):
+            for unit in layer:
+                truncated_units[unit] = unit.truncated_to_events(
+                    events=events,
+                    truncated_subcircuits=truncated_units,
+                    singleton_allowed=singleton_allowed,
+                )
+        [truncated_root] = truncated_units[root].truncations
+        if truncated_root.unit is None:
+            self.remove_nodes_from(units=list(self.graph.nodes()))
             return LogTruncation.impossible()
 
-        # create a new sum unit
-        result = SumUnit(probabilistic_circuit=self)
-
-        # add the truncations to the sum unit
-        for truncation in truncations:
-            root = truncation.distribution.root
-            new_nodes = result.probabilistic_circuit.add_from_subgraph(
-                subgraph=truncation.distribution.graph
-            )
-            result.add_subcircuit(
-                subcircuit=new_nodes[root.index], log_weight=truncation.log_probability
-            )
-
-        # the simple sets of an event are disjoint, so P(E) = sum_k P(E_k)
-        total_log_probability = logsumexp(
-            np.array([truncation.log_probability for truncation in truncations])
+        self.remove_unreachable_nodes(root=truncated_root.unit)
+        self.simplify()
+        return LogTruncation(
+            distribution=self, log_probability=truncated_root.log_probability
         )
-        result.normalize()
-        return LogTruncation(distribution=self, log_probability=total_log_probability)
+
+    def mixture_of_truncated_units(
+        self, *, log_weighted_components: list[tuple[float, TruncatedUnit]]
+    ) -> TruncatedUnit:
+        """
+        Add a normalized sum unit over truncated units to this circuit.
+
+        :param log_weighted_components: The components with their logarithmic weights
+            before the truncation.
+        :return: The mixture and the log-probability of the event under it.
+        """
+        possible_components = [
+            (log_weight + component.log_probability, component.unit)
+            for log_weight, component in log_weighted_components
+            if log_weight + component.log_probability > -np.inf
+        ]
+        if not possible_components:
+            return TruncatedUnit(unit=None, log_probability=-np.inf)
+        log_probability = logsumexp(
+            np.array([log_weight for log_weight, _ in possible_components])
+        )
+        mixture = SumUnit(probabilistic_circuit=self)
+        for log_weight, component in possible_components:
+            mixture.add_subcircuit(
+                subcircuit=component, log_weight=log_weight - log_probability
+            )
+        return TruncatedUnit(unit=mixture, log_probability=log_probability)
+
+    def product_of_truncated_units(
+        self, *, factors: list[TruncatedUnit]
+    ) -> TruncatedUnit:
+        """
+        Add a product unit over truncated units to this circuit.
+
+        :param factors: The factors.
+        :return: The product and the log-probability of the event under it.
+        """
+        if any(factor.unit is None for factor in factors):
+            return TruncatedUnit(unit=None, log_probability=-np.inf)
+        product = ProductUnit(probabilistic_circuit=self)
+        for factor in factors:
+            product.add_subcircuit(subcircuit=factor.unit)
+        return TruncatedUnit(
+            unit=product,
+            log_probability=sum(factor.log_probability for factor in factors),
+        )
 
     def log_truncated(
         self, *, event: Event, singleton_allowed: bool = False
@@ -2737,6 +2967,31 @@ class UnivariateLeaf(LeafUnit):
     def variable(self) -> Variable:
         return self.distribution.variables[0]
 
+    def log_truncated_of_simple_events_in_place(
+        self, *, events: list[SimpleEvent], singleton_allowed: bool = False
+    ) -> Unit | None:
+        return self.log_truncated_to_values_in_place(
+            values=DisjointSimpleEvents(simple_events=events).allowed_values(
+                variable=self.variable
+            ),
+            singleton_allowed=singleton_allowed,
+        )
+
+    @abstractmethod
+    def log_truncated_to_values_in_place(
+        self, *, values: AbstractCompositeSet, singleton_allowed: bool = False
+    ) -> Unit | None:
+        """
+        Truncate the distribution of this leaf to values of its variable, keeping their
+        log-probability as the result of the current query.
+
+        :param values: The values to truncate to.
+        :param singleton_allowed: Whether a single value is conditioned on.
+        :return: The unit that takes the place of this leaf; ``None`` if this leaf would
+            become a mixture, but the values are impossible.
+        """
+        raise NotImplementedError
+
 
 @dataclass(kw_only=True)
 class UnivariateContinuousLeaf(UnivariateLeaf):
@@ -2756,46 +3011,19 @@ class UnivariateContinuousLeaf(UnivariateLeaf):
         """
         super().log_likelihood(events=np.asarray(events, dtype=float))
 
-    def log_truncated_of_simple_event_in_place(
-        self, *, event: SimpleEvent, singleton_allowed: bool = False
-    ):
-        """
-        Truncate to what the event allows for the variable of this leaf, as
-        :meth:`LeafUnit.log_truncated_of_simple_event_in_place` does.
-
-        :param event: The event to truncate to.
-        :param singleton_allowed: Whether a single value in the event is conditioned on.
-        """
-        return self.univariate_log_truncated_of_simple_event_in_place(
-            event=event[self.variable], singleton_allowed=singleton_allowed
-        )
-
-    def univariate_log_truncated_of_simple_event_in_place(
-        self, *, event: Interval, singleton_allowed: bool = False
-    ):
-        """
-        Condition this distribution on a simple event in-place but use sum units to
-        create conditions on composite intervals.
-
-        :param event: The simple event to condition on.
-        """
-        # if it is a simple truncation
-        if len(event.simple_sets) == 1:
-            self.adopt_truncation(
-                truncation=self.distribution.log_conditional_from_simple_interval(
-                    interval=event.simple_sets[0], singleton_allowed=singleton_allowed
-                )
+    def log_truncated_to_values_in_place(
+        self, *, values: AbstractCompositeSet, singleton_allowed: bool = False
+    ) -> Unit | None:
+        truncations = [
+            self.distribution.log_conditional_from_simple_interval(
+                interval=simple_interval, singleton_allowed=singleton_allowed
             )
+            for simple_interval in values.simple_sets
+        ]
+        if len(truncations) == 1:
+            self.adopt_truncation(truncation=truncations[0])
             return self
-
-        return self.replace_by_mixture(
-            truncations=(
-                self.distribution.log_conditional_from_simple_interval(
-                    interval=simple_interval, singleton_allowed=singleton_allowed
-                )
-                for simple_interval in event.simple_sets
-            )
-        )
+        return self.replace_by_mixture(truncations=truncations)
 
 
 @dataclass(kw_only=True)
@@ -2807,18 +3035,15 @@ class UnivariateDiscreteLeaf(UnivariateLeaf):
     distribution: DiscreteDistribution | None
     __hash__ = Unit.__hash__
 
-    def log_truncated_of_simple_event_in_place(
-        self, *, event: SimpleEvent, singleton_allowed: bool = False
-    ) -> None:
-        """
-        Like :meth:`LeafUnit.log_truncated_of_simple_event_in_place`, without an event
-        of its own for the values of the variable.
-        """
+    def log_truncated_to_values_in_place(
+        self, *, values: AbstractCompositeSet, singleton_allowed: bool = False
+    ) -> Unit | None:
         self.adopt_truncation(
             truncation=self.distribution.log_conditional_of_composite_set(
-                event=event[self.variable], singleton_allowed=singleton_allowed
+                event=values, singleton_allowed=singleton_allowed
             )
         )
+        return self
 
     def to_deterministic_sum(self) -> SumUnit:
         """
@@ -2965,18 +3190,13 @@ class MultivariateLeaf(LeafUnit):
         self.probabilistic_circuit.remove_node(unit=self)
         return result
 
-    def log_truncated_of_simple_event_in_place(
-        self, *, event: SimpleEvent, singleton_allowed: bool = False
-    ):
+    def event_boxes(self, *, event: SimpleEvent) -> list[Event]:
         """
-        Truncate the distribution to every box the event makes of this leaf's variables,
-        and mix the truncations when there is more than one.
-
-        :param event: The simple event to truncate to.
-        :param singleton_allowed: Whether singletons are allowed in the event.
+        :param event: A simple event.
+        :return: Every box the event makes of the variables of this leaf.
         """
         variables = self.distribution.variables
-        boxes = [
+        return [
             SimpleEvent.from_data(
                 {
                     variable: simple_interval.as_composite_set()
@@ -2987,6 +3207,11 @@ class MultivariateLeaf(LeafUnit):
                 *(event[variable].simple_sets for variable in variables)
             )
         ]
+
+    def log_truncated_of_simple_events_in_place(
+        self, *, events: list[SimpleEvent], singleton_allowed: bool = False
+    ) -> Unit | None:
+        boxes = [box for event in events for box in self.event_boxes(event=event)]
         if len(boxes) == 1:
             self.adopt_truncation(
                 truncation=self.distribution.log_truncated(

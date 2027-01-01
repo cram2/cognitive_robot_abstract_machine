@@ -23,6 +23,9 @@ from krrood.probabilistic_models.distributions.distributions import (
     UnivariateDistribution,
 )
 from krrood.probabilistic_models.probabilistic_model import PartialPointType
+from krrood.probabilistic_models.probabilistic_circuit.disjoint_simple_events import (
+    DisjointSimpleEvents,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     LeafValues,
     BackendArray,
@@ -67,6 +70,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache im
     memoized,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
+    LayerTruncatedToEvents,
     LayerWithLogProbabilities,
     StructuralQuery,
 )
@@ -152,6 +156,14 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
         return self.structure_array_copies.derived(
             array=self.node_variables, structure_type=NodeVariableGroups
         )
+
+    @property
+    def node_groups_of_copies(self) -> NodeIndices:
+        """
+        Like :attr:`Layer.node_groups_of_copies`, with one group per variable, so that
+        the copies stay sorted by variable.
+        """
+        return self.node_variables
 
     @property
     def is_over_one_variable(self) -> bool:
@@ -544,43 +556,52 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
     ) -> bool:
         """
         The truncations to the events are joined with :meth:`concatenate`, which needs
-        them all to be input layers of one type, from a layer over one variable.
+        them all to be input layers of one type for every variable of this layer.
         """
-        if not self.is_over_one_variable:
-            return False
-        variable = query.variables[self.variable]
-        types = {
-            self.type_of_truncated_layer(
-                assignment=event[variable], singleton_allowed=query.singleton_allowed
-            )
-            for event in events
-        }
-        return len(types) == 1 and issubclass(types.pop(), UnivariateInputLayer)
+        for group in self.groups_of_one_variable():
+            variable = query.variables[group.variable]
+            types = {
+                group.type_of_truncated_layer(
+                    assignment=event[variable],
+                    singleton_allowed=query.singleton_allowed,
+                )
+                for event in events
+            }
+            if len(types) != 1 or not issubclass(types.pop(), UnivariateInputLayer):
+                return False
+        return True
 
     @memoized
     def log_truncated_of_simple_events(
         self,
         *,
-        events: list[SimpleEvent],
+        events: DisjointSimpleEvents,
         query: StructuralQuery,
         cache: QueryCache | None = None,
-    ) -> LayerWithLogProbabilities:
-        variable = query.variables[self.variable]
-        truncated = [
-            self.log_truncated_of_assignment(
-                assignment=event[variable],
-                variable=variable,
-                singleton_allowed=query.singleton_allowed,
+    ) -> LayerTruncatedToEvents:
+        copies = self.node_copies(events=events, query=query, cache=cache)
+        pieces = []
+        for group in self.groups_of_one_variable():
+            variable = query.variables[group.variable]
+            assignments = (
+                [event[variable] for event in events.simple_events]
+                if events.is_scope_split(variables=[variable])
+                else [events.allowed_values(variable=variable)]
             )
-            for event in events
-        ]
-        layers = [piece.layer for piece in truncated]
+            pieces.extend(
+                group.log_truncated_of_assignment(
+                    assignment=assignment,
+                    variable=variable,
+                    singleton_allowed=query.singleton_allowed,
+                )
+                for assignment in assignments
+            )
+        result = SumLayer.concatenation_of_pieces(pieces=pieces)
         return query.log_probabilities.record(
-            result=LayerWithLogProbabilities(
-                layer=type(layers[0]).concatenate(layers=layers),
-                log_probabilities=np.concatenate(
-                    [piece.log_probabilities for piece in truncated]
-                ),
+            result=LayerTruncatedToEvents(
+                layer=result.layer,
+                log_probabilities=result.log_probabilities,
+                copies=copies,
             )
         )
 
