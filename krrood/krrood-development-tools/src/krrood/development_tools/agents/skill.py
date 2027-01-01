@@ -9,7 +9,8 @@ from abc import ABC, abstractmethod
 from enum import StrEnum
 from pathlib import Path
 
-from krrood.development_tools.agents.rule import ClassNamedDeclaration, Section
+from basstler.code_rules.rule import Section
+from krrood.development_tools.class_named_declaration import ClassNamedDeclaration
 from krrood.patterns.classproperty import classproperty
 
 # %% tools

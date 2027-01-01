@@ -1,6 +1,5 @@
 """
-Generates a repository's ``AGENTS.md`` from the rules krrood ships and the rules the
-repository declares, and the ``SKILL.md`` of each skill the repository declares.
+Generates the ``SKILL.md`` of each skill a repository declares.
 """
 
 from __future__ import annotations
@@ -8,15 +7,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from basstler.code_rules.commands import CodeRulesCommand
+from basstler.code_rules.rule import Section
+from basstler.code_rules.ruleset import ProjectCodeRules
 from krrood.code_generation.generator import CodeGenerator
-from krrood.development_tools.agents import shipped_rules
 from krrood.development_tools.agents.repository_files import (
     RepositoryInstructionsFile,
 )
-from krrood.development_tools.agents.checker import CodeRuleChecker
-from krrood.development_tools.agents.rule import Section
-from krrood.development_tools.agents.rule_module import RuleModule
 from krrood.development_tools.agents.skill import Skill
+from krrood.development_tools.declaration_module import DeclarationModule
 from krrood.development_tools.generated_file import GeneratedFile
 from krrood.development_tools.subcommand import Subcommand
 from krrood.patterns.path_enumeration import PathEnumeration
@@ -29,74 +28,11 @@ class TemplateFile(PathEnumeration):
     The templates the generated files are rendered from.
     """
 
-    SECTIONS = Path(__file__).parent / "templates" / "sections.md.jinja"
-    """
-    The content of ``AGENTS.md``: rules under the headings of their sections.
-    """
-
     SKILL = Path(__file__).parent / "templates" / "skill.md.jinja"
     """
-    The content of a ``SKILL.md``: :attr:`SECTIONS` with the skill's front matter and
-    introduction in place of the ``AGENTS.md`` notice, and every heading one level lower.
+    The content of a ``SKILL.md``: the skill's front matter and introduction, then its
+    rules under the headings of their sections, each one level below the title.
     """
-
-
-# %% AGENTS.md
-
-
-@dataclass(kw_only=True)
-class AgentsInstructions(GeneratedFile):
-    """
-    The ``AGENTS.md`` of one repository, listing the rules of the given sections.
-    """
-
-    repository_root: Path
-    """
-    The directory holding the repository's ``AGENTS.md``.
-    """
-
-    sections: list[type[Section]]
-    """
-    The top-level sections the file lists, each with the sections nested under it.
-    """
-
-    @classmethod
-    def from_repository(cls, *, repository_root: Path) -> AgentsInstructions:
-        """
-        :param repository_root: The directory holding the repository's ``AGENTS.md``.
-        :return: The file listing the sections krrood ships, then the repository's own.
-        """
-        sections = RuleModule(module=shipped_rules).sections
-        project_rules = RuleModule.import_from(
-            directory=repository_root,
-            module_name=RepositoryInstructionsFile.PROJECT_RULES,
-        )
-        if project_rules is not None:
-            sections += project_rules.sections
-        return cls(repository_root=repository_root, sections=sections)
-
-    @property
-    def checkers(self) -> tuple[CodeRuleChecker, ...]:
-        """
-        The checker of every rule in :attr:`sections` and the sections nested in them.
-        """
-        return tuple(
-            checker for section in self.sections for checker in section.checkers
-        )
-
-    @property
-    def path(self) -> Path:
-        return self.repository_root / RepositoryInstructionsFile.AGENTS
-
-    @property
-    def text(self) -> str:
-        return CodeGenerator(
-            template_directory=str(TemplateFile.SECTIONS.parent)
-        ).render(
-            template_name=TemplateFile.SECTIONS.name,
-            sections=self.sections,
-            check_command=Subcommand.CHECK.invocation,
-        )
 
 
 # %% skills
@@ -118,6 +54,11 @@ class SkillInstructions(GeneratedFile):
     The skill the file instructs.
     """
 
+    disabled_rules: tuple[Section, ...] = ()
+    """
+    The rules the repository does not follow, which the file leaves out.
+    """
+
     @property
     def path(self) -> Path:
         return self.repository_root / self.skill.path
@@ -128,8 +69,9 @@ class SkillInstructions(GeneratedFile):
             template_name=TemplateFile.SKILL.name,
             skill=self.skill,
             sections=self.skill.sections,
+            disabled_rules=self.disabled_rules,
             generate_command=Subcommand.SKILLS.invocation,
-            check_command=Subcommand.CHECK.invocation,
+            check_command=CodeRulesCommand.CHECK.invocation,
         )
 
 
@@ -148,16 +90,27 @@ class RepositorySkills:
     @property
     def instructions(self) -> list[SkillInstructions]:
         """
-        The ``SKILL.md`` of every declared skill; none if the repository has no such
-        module.
+        The ``SKILL.md`` of every declared skill, without the rules the repository
+        disables, in alphabetical order of their names; none if the repository has
+        no such module.
         """
-        project_skills = RuleModule.import_from(
+        project_skills = DeclarationModule.import_from(
             directory=self.repository_root,
             module_name=RepositoryInstructionsFile.PROJECT_SKILLS,
         )
         if project_skills is None:
             return []
+        disabled_rules = ProjectCodeRules.from_project(
+            project_root=self.repository_root
+        ).disabled_rules
         return [
-            SkillInstructions(repository_root=self.repository_root, skill=skill)
-            for skill in project_skills.skills
+            SkillInstructions(
+                repository_root=self.repository_root,
+                skill=skill,
+                disabled_rules=disabled_rules,
+            )
+            for skill in sorted(
+                project_skills.defined_subclasses(base=Skill),
+                key=lambda skill: skill.name,
+            )
         ]

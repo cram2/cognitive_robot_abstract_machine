@@ -311,6 +311,8 @@ class JointProbabilityTree(
             the initialized ones, or infers them from the data if none were given at
             initialization either.
         :return: The fitted model.
+        :raises UnknownValuesError: If the value of a numeric variable is unknown in a
+            row.
         """
         if variables is None and not self.annotated_variables:
             variables = infer_variables_from_dataframe(data)
@@ -323,6 +325,7 @@ class JointProbabilityTree(
         self.probabilistic_circuit = ProbabilisticCircuit()
         self.root = SumUnit(probabilistic_circuit=self.probabilistic_circuit)
         preprocessed_data = self.preprocess_data(data=data)
+        self.check_for_unknown_values(data=preprocessed_data, variables=self.variables)
 
         self.total_samples = len(preprocessed_data)
 

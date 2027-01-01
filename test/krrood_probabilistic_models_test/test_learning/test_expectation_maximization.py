@@ -19,6 +19,7 @@ from krrood.probabilistic_models.distributions.gaussian import (
     GaussianDistribution,
     TruncatedGaussianDistribution,
 )
+from krrood.probabilistic_models.learning.exceptions import UnknownValuesError
 from krrood.probabilistic_models.learning.parameters.expectation_maximization.exceptions import (
     UnsupportedLeafDistributionError,
 )
@@ -198,6 +199,18 @@ def test_learn_returns_empty_history_for_empty_data():
     history = _learn_all_units(_make_gaussian_leaf_circuit(), np.empty((0, 1)))
 
     assert history == []
+
+
+def test_learn_refuses_unknown_values():
+    circuit = fully_factorized([Continuous(name="x"), Continuous(name="y")])
+    unknown_variable = _leaf_of(circuit, "y").distribution.variable
+    data = np.random.default_rng(42).normal(size=(100, 2))
+    data[:50, circuit.variable_to_index_map[unknown_variable]] = np.nan
+
+    with pytest.raises(UnknownValuesError) as refusal:
+        _learn_all_units(circuit, data)
+
+    assert refusal.value.variables == [unknown_variable]
 
 
 def test_learnable_units_reject_truncated_gaussian_leaf():

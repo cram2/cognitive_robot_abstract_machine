@@ -12,8 +12,8 @@ dependencies = [
     "sortedcontainers",
     "pybind11",
     "setuptools-scm",
-    "krrood-core==26.12.0",
-    "krrood-serialization==26.12.0",
+    "krrood-core==26.12.1",
+    "krrood-serialization==26.12.1",
 ]
 description = "Random events and sigma algebras for probabilistic reasoning."
 readme = "README.md"
@@ -66,7 +66,7 @@ dev = [
     "cvxopt",
 ]
 
-[tool.krrood.core-boundary]
+[tool.basstler.core-boundary]
 # The modules a plain `pip install krrood-random-events` must be able to load;
 # krrood.random_events.polytope needs the extra of the same name.
 core = [

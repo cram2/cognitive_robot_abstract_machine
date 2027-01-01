@@ -27,6 +27,7 @@ from typing_extensions import (
     Dict,
     Any,
     ClassVar,
+    Iterable,
     Iterator,
     Self,
     TYPE_CHECKING,
@@ -395,7 +396,7 @@ class SymbolicExpression(
             context of its own (see :meth:`_create_new_context_and_evaluate_`).
             An expression that is not a :class:`TruthValuedExpression` records a
             selectable value rather than a truth, so its results pass through
-            unfiltered regardless of that value's truthiness.
+            wherever it has a value, regardless of that value's truthiness.
         """
         evaluation_context = get_evaluation_context()
         if evaluation_context is None or evaluation_context.has_running_evaluation:
@@ -407,7 +408,8 @@ class SymbolicExpression(
         return (
             result
             for result in results
-            if not isinstance(self, TruthValuedExpression) or result.is_true
+            if result.is_decided
+            and (not isinstance(self, TruthValuedExpression) or result.is_true)
         )
 
     def _replace_child_(
@@ -600,11 +602,26 @@ class SymbolicExpression(
             bindings=bindings, operand=self, previous_operation_result=child_result
         )
 
+    def _build_undecided_result_(
+        self, *, operand_result: OperationResult
+    ) -> OperationResult:
+        """
+        :param operand_result: The result of the operands this expression has no value
+            for.
+        :return: A result of this expression that is neither true nor false.
+        """
+        return OperationResult(
+            bindings=copy(operand_result.bindings),
+            operand=self,
+            previous_operation_result=operand_result,
+            is_decided=False,
+        )
+
     def _evaluate_(
         self,
         *,
         sources: OperationResult | None = None,
-    ):
+    ) -> Iterator[OperationResult]:
         """
         Wrapper for ``SymbolicExpression._evaluate__`` that manages evaluation context
         lifecycle.
@@ -821,7 +838,9 @@ class SymbolicExpression(
 
         :param sources: The current OperationResult carrying bindings of variables.
         :return: An Iterator of OperationResult instances containing the bindings
-            resulting from the evaluation of this expression.
+            resulting from the evaluation of this expression. They include the undecided
+            ones, which bind no value for this expression; see
+            :attr:`OperationResult.is_decided`.
         """
         pass
 
@@ -1415,17 +1434,23 @@ class TruthValueOperator(SymbolicExpression, ABC):
     results.
     """
 
+    @property
+    def _distinguishes_false_from_undecided_(self) -> bool:
+        """
+        :return: Whether a false child and an undecided child can lead to different
+            results of the query.
+        """
+        return True
+
     def _evaluate_child_as_condition_(
         self, *, child: SymbolicExpression, sources: OperationResult | None
     ) -> Iterator[OperationResult]:
         """
         Evaluate ``child`` in a truth-value context.
 
-        A child that bound a value is re-emitted as a result of its own, so that this
-        evaluation is observed as a fresh one: the observers that record which
-        expressions were evaluated and which conditions were satisfied fill those in only
-        where they are still unset, and would otherwise carry a nested evaluation's
-        record outwards.
+        A child that bound a value is re-emitted as a fresh result, since the observers
+        only fill in records that are still unset and would otherwise carry those of a
+        nested evaluation outwards.
 
         :param child: The child expression to evaluate in a truth-value context.
         :param sources: The current OperationResult carrying bindings, or None.
@@ -1441,6 +1466,49 @@ class TruthValueOperator(SymbolicExpression, ABC):
                 yield result._as_fresh_observation_()
             else:
                 yield result
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class RequiresOperandValues(SymbolicExpression, ABC):
+    """
+    An expression that has a value only where each of its operands has one, and is
+    undecided everywhere else.
+
+    A disjunction is not one, for example: one true operand suffices for it.
+    """
+
+    def _evaluate__(self, *, sources: OperationResult) -> Iterator[OperationResult]:
+        for operands_result in self._evaluate_operands_(sources=sources):
+            has_value = False
+            if operands_result.is_decided:
+                for result in self._compute_results_(
+                    operands_result=operands_result, sources=sources
+                ):
+                    has_value = True
+                    yield result
+            if not has_value:
+                yield self._build_undecided_result_(operand_result=operands_result)
+
+    @abstractmethod
+    def _evaluate_operands_(
+        self, *, sources: OperationResult
+    ) -> Iterator[OperationResult]:
+        """
+        :param sources: The current bindings.
+        :return: A result for every combination of values of the operands, and an
+            undecided one wherever an operand is undecided.
+        """
+
+    @abstractmethod
+    def _compute_results_(
+        self, *, operands_result: OperationResult, sources: OperationResult
+    ) -> Iterable[OperationResult]:
+        """
+        :param operands_result: A result that binds a value of every operand.
+        :param sources: The bindings the operands were evaluated with.
+        :return: The results of this expression for those values; none if it has no
+            value for them.
+        """
 
 
 @dataclass(kw_only=True, eq=False, repr=False)
@@ -1473,6 +1541,14 @@ class Filter(DerivedExpression, TruthValueOperator, ABC):
     condition expression and filters out the data points that do not satisfy the
     condition.
     """
+
+    @property
+    def _distinguishes_false_from_undecided_(self) -> bool:
+        """
+        Overrides :attr:`TruthValueOperator._distinguishes_false_from_undecided_`: only
+        what is true passes a filter.
+        """
+        return False
 
     @property
     def _original_expression_(self) -> SymbolicExpression:
@@ -1530,6 +1606,13 @@ class OperationResult:
     ``satisfied_condition_ids``, this is populated on every yielded result, not only at the conditions root.
     """
 
+    is_decided: bool = True
+    """
+    Whether the operand has a value for the bound objects. An undecided result is
+    neither true nor false, such as that of a condition on ``menu.courses[1]`` for a
+    menu of one course.
+    """
+
     _is_false_: bool | None = field(default=None, init=False, repr=False)
     """
     The truth read from the operand, once it has been read. See :attr:`is_false`.
@@ -1583,20 +1666,14 @@ class OperationResult:
     @property
     def is_false(self) -> bool:
         """
-        Whether the operation was not satisfied, as read by the operand that produced
-        this result.
+        Whether the operation was not satisfied. An undecided result is not satisfied
+        either.
 
-        Read from the operand once and kept, since a bound value's truth can be
-        arbitrarily expensive to obtain — a predicate reads as its own truth, and
-        evaluating one runs whatever that predicate does — while truth is read many
-        times over a single result as it flows through the operators that filter on it.
-
-        ..note:: The operand answers this rather than the result reading its binding
-            itself, because what a binding says about truth depends on what the
-            expression records there: a truth for an operator, a value whose truthiness
-            is its truth in a condition for a variable, and a selection saying nothing
-            at all for a query.
+        ..note:: The truth is read from the operand once and kept, since reading it can
+            run a whole predicate.
         """
+        if not self.is_decided:
+            return True
         if self._is_false_ is None:
             self._is_false_ = (
                 self.operand is not None and self.operand._result_is_false_(result=self)
@@ -1606,6 +1683,13 @@ class OperationResult:
     @property
     def is_true(self) -> bool:
         return not self.is_false
+
+    @property
+    def truth(self) -> bool | None:
+        """
+        Whether the operation was satisfied; none if it is undecided.
+        """
+        return self.is_true if self.is_decided else None
 
     @property
     def value(self) -> Any:
@@ -1639,9 +1723,14 @@ class OperationResult:
         return id(self)
 
     def __eq__(self, other):
+        """
+        :return: Whether both results bind the same values to the same operands and have
+            the same truth.
+        """
         return (
             self.bindings == other.bindings
             and self.is_true == other.is_true
+            and self.is_decided == other.is_decided
             and self.operand == other.operand
             and self.previous_operation_result == other.previous_operation_result
         )

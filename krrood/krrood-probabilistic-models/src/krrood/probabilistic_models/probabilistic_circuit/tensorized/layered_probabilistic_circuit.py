@@ -759,6 +759,27 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         result = copy.deepcopy(self)
         return result.log_conditional_in_place(point=point)
 
+    def marginal_log_likelihood(self, *, point: PartialPointType) -> float:
+        with self.parameters_moved_to_host():
+            conditioned = self._root_conditioned_on_point(
+                point=point, query=StructuralQuery(variables=self.variables)
+            )
+        return float(conditioned.log_probabilities[0])
+
+    def _root_conditioned_on_point(
+        self, *, point: PartialPointType, query: StructuralQuery
+    ) -> LayerWithLogProbabilities:
+        """
+        :param point: A value for some of the variables of the circuit.
+        :param query: The arguments of the conditioning, which records the log-
+            probabilities of the new layers.
+        :return: The root conditioned on the point, not pruned, and the log-likelihood
+            of the point under it; the circuit is left unchanged.
+        """
+        return self.root.log_conditional_of_point(
+            point=self.encoded_point(point=point), query=query, cache=QueryCache()
+        )
+
     def log_conditional_in_place(
         self, *, point: PartialPointType
     ) -> LogConditioning[Self]:
@@ -769,13 +790,14 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         reattached as Dirac layers under a new product root.
 
         :param point: The partial point.
-        :return: This circuit and the log-density at the point.
+        :return: This circuit and the log-density at the point; an empty point leaves
+            the circuit as it is.
         """
+        if not point:
+            return LogConditioning(distribution=self, log_likelihood=0.0)
         with self.parameters_moved_to_host():
             query = StructuralQuery(variables=self.variables)
-            conditioned = self.root.log_conditional_of_point(
-                point=self.encoded_point(point=point), query=query, cache=QueryCache()
-            )
+            conditioned = self._root_conditioned_on_point(point=point, query=query)
 
             log_probability = float(conditioned.log_probabilities[0])
             if log_probability == -np.inf:
@@ -1149,9 +1171,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         if not point:
             return True
         query = StructuralQuery(variables=self.variables)
-        conditioned = self.root.log_conditional_of_point(
-            point=self.encoded_point(point=point), query=query, cache=QueryCache()
-        )
+        conditioned = self._root_conditioned_on_point(point=point, query=query)
         if conditioned.log_probabilities[0] == -np.inf:
             return False
         self.root = conditioned.layer.prune(log_probabilities=query.log_probabilities)

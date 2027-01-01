@@ -181,6 +181,32 @@ def test_the_function_runs_in_a_thread_of_its_own(
     assert calling_threads != [threading.current_thread()]
 
 
+def test_waiting_for_a_function_ends_once_it_returned_or_the_timeout_passed(
+    statechart_executor: StatechartExecutor,
+) -> None:
+    call = CallReleasedByTheTest()
+    function = FunctionReleasedByTheTest(calls=[call])
+    function_call = FunctionCall(function=function.wait_for_release)
+    statechart = Statechart(context=statechart_executor.context)
+    statechart.add_node(node=function_call)
+    statechart_executor.compile(statechart=statechart)
+
+    function_call.wait_until_finished(timeout=timedelta(milliseconds=1))
+    assert not function_call.has_finished
+
+    call.release.set()
+    function_call.wait_until_finished(timeout=timedelta(seconds=10))
+    assert function_call.has_finished
+
+
+def test_waiting_for_a_function_that_never_started_ends_at_once() -> None:
+    function_call = FunctionCall(function=CallReleasedByTheTest)
+
+    function_call.wait_until_finished(timeout=timedelta(seconds=10))
+
+    assert not function_call.has_finished
+
+
 def test_an_expected_failure_makes_the_node_fail(
     statechart_executor: StatechartExecutor,
 ) -> None:
