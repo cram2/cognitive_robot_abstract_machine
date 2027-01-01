@@ -15,6 +15,7 @@ from typing_extensions import Iterable, Iterator
 
 from krrood.entity_query_language.core.base_expressions import (
     MultiArityExpression,
+    RequiresOperandValues,
     TruthValuedExpression,
     Bindings,
     OperationResult,
@@ -50,6 +51,7 @@ class EvaluatesChildrenInSequence(MultiArityExpression, ABC):
             for child_result in itertools.chain(
                 *(var._evaluate_(sources=sources) for var in self._operation_children_)
             )
+            if child_result.is_decided
         )
 
     def add_child(self, *, child: SymbolicExpression) -> None:
@@ -99,7 +101,8 @@ class PerformsCartesianProduct(SymbolicExpression, ABC):
         their evaluation generators.
 
         :param sources: The current OperationResult carrying bindings, or None.
-        :return: An Iterable of Bindings for each combination of values.
+        :return: An Iterable of Bindings for each combination of values, and an
+            undecided result wherever an operand is undecided.
         """
         ordered_operands = self._optimize_operands_order_(sources=sources)
         return cartesian_product_while_passing_the_bindings_around(
@@ -113,6 +116,20 @@ class PerformsCartesianProduct(SymbolicExpression, ABC):
         Should be overridden by derived classes if they can optimize the operands order.
         """
         return self._product_operands_
+
+
+@dataclass(kw_only=True, eq=False, repr=False)
+class ComputedFromCartesianProduct(
+    RequiresOperandValues, PerformsCartesianProduct, ABC
+):
+    """
+    An expression that computes a value for every combination of its operands' values.
+    """
+
+    def _evaluate_operands_(
+        self, *, sources: OperationResult
+    ) -> Iterator[OperationResult]:
+        return self._evaluate_product_(sources=sources)
 
 
 @dataclass(kw_only=True, eq=False, repr=False)

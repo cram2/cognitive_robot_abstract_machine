@@ -7,14 +7,13 @@ from __future__ import annotations
 import unittest
 
 import pytest
-
-from krrood.development_tools.agents.rule import CodeReference, Section
-from krrood.development_tools.agents.ruff_rules import (
+from basstler.code_rules.ruff_rules import (
     CheckedModules,
     RuffRule,
     RuffRuleChecker,
     RuffSetting,
 )
+from basstler.code_rules.rule import CodeReference, Section
 from krrood.patterns.classproperty import classproperty
 
 
@@ -92,7 +91,7 @@ class AssertionsRules(Section):
 
     ASSERT_AGAINST_THE_DEFINITION = (
         "Assert against the definition, not a retyped copy of it: the enum member, "
-        f"the {CodeReference(target=classproperty).name}, or the value from the fixture the code under test "
+        f"the {CodeReference(target=classproperty).path}, or the value from the fixture the code under test "
         "consumed. Where a type distinguishes the case - a distinct exception "
         "class, an enum member - assert the type instead of matching message text. "
         "A retyped literal keeps passing when the original changes"

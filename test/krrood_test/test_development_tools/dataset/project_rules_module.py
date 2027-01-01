@@ -4,7 +4,7 @@ A repository's own rules module, standing in for the one a repository declares.
 
 from __future__ import annotations
 
-from krrood.development_tools.agents.rule import Section
+from basstler.code_rules.rule import Section
 
 
 class DeploymentRules(Section):

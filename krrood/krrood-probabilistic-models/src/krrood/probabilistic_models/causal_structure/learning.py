@@ -69,6 +69,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import SplineTransformer
 from typing_extensions import Any, Callable, Collection, Generic
 
+from krrood.entity_query_language.core.mapped_variable import Index
 from krrood.parametrization.causal_relation import (
     AttributeEndpoint,
     CausalEndpoint,
@@ -76,6 +77,7 @@ from krrood.parametrization.causal_relation import (
     CausalRelationsOfClass,
     PartClassCountEndpoint,
     StatisticEndpoint,
+    SuccessionCountEndpoint,
 )
 from krrood.class_diagrams.class_diagram import ClassDiagram
 from krrood.class_diagrams.wrapped_field import WrappedField
@@ -2098,9 +2100,9 @@ class PartOfCollection:
 
     def __str__(self) -> str:
         """
-        :return: The part as ``collection[index]``.
+        :return: The name of the part, as :class:`Index` names an element.
         """
-        return f"{self.collection}[{self.index}]"
+        return Index._name_of_element_(container_name=self.collection, key=self.index)
 
 
 @dataclass(kw_only=True)
@@ -2262,12 +2264,15 @@ class RelationalCausalStructureLearner:
         :return: The structure learned from the circuit's training tables.
         """
         domain_knowledge = domain_knowledge or DomainCausalKnowledge()
-        tables = circuit.training_tables(instances=instances)
+        tables = circuit.training_tables(
+            instances=instances
+        ).without_position_variables(circuit=circuit)
         statistic_names = {
             variable.name
             for template in circuit.collection_distribution_templates.values()
             for variable in template.latent_variables
         }
+        position_variables = set(circuit.position_variables)
         example_nodes = [
             GraphNode(
                 variable=variable,
@@ -2278,6 +2283,7 @@ class RelationalCausalStructureLearner:
                 ),
             )
             for variable in circuit.class_probabilistic_circuit.variables
+            if variable not in position_variables
         ]
         if not self.learner.graph_class.is_closed_under_union:
             return self.learn_per_scope(
@@ -2478,6 +2484,16 @@ class RelationalCausalStructureLearner:
             for relation in relations
             for part_class in relation.counted_part_classes
         ]
+        count_endpoints += [
+            SuccessionCountEndpoint(
+                relation=relation,
+                predecessor_class=predecessor_class,
+                successor_class=successor_class,
+                collection=collection,
+            )
+            for relation in relations
+            for predecessor_class, successor_class in relation.counted_successions
+        ]
         return count_endpoints + [
             (
                 StatisticEndpoint(statistic=feature, collection=collection)
@@ -2500,10 +2516,13 @@ class RelationalCausalStructureLearner:
         """
         :param circuit: A fitted relational circuit.
         :param part: One of its exchangeable parts.
-        :return: One template node per attribute of the part.
+        :return: One template node per attribute of the part, the classes at the
+            positions of its relations left out.
         """
         template = circuit.collection_distribution_templates[part]
         statistic_names = {variable.name for variable in template.latent_variables}
+        part_circuit = template.template_distribution
+        position_variables = set(part_circuit.position_variables)
         return [
             GraphNode(
                 variable=replace(
@@ -2513,8 +2532,9 @@ class RelationalCausalStructureLearner:
                 level=NodeLevel.PART_ATTRIBUTE,
                 collection=part,
             )
-            for variable in template.template_distribution.class_probabilistic_circuit.variables
+            for variable in part_circuit.class_probabilistic_circuit.variables
             if variable.name not in statistic_names
+            and variable not in position_variables
         ]
 
     @staticmethod

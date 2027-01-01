@@ -19,11 +19,6 @@ class Subcommand(StrEnum):
     Format Python files with ruff and docformatter.
     """
 
-    AGENTS_MD = "agents-md"
-    """
-    Generate the repository's ``AGENTS.md``.
-    """
-
     SKILLS = "skills"
     """
     Generate the ``SKILL.md`` of every skill the repository declares.
@@ -38,11 +33,6 @@ class Subcommand(StrEnum):
     """
     Print the answer an issue's body, read from standard input, gives to one field of an
     issue form.
-    """
-
-    CHECK = "check"
-    """
-    Report the code that breaks a rule a checker enforces.
     """
 
     @classproperty

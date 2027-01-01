@@ -1,6 +1,6 @@
 # The hooks of .pre-commit-hooks.yaml, run from krrood's development tools in this
 # repository's development environment (`uv sync --extra dev` installs them), so a change
-# to them applies here before it is released.
+# to them applies here before it is released, and the checks of basstler's code rules.
 repos:
   - repo: local
     hooks:
@@ -10,16 +10,16 @@ repos:
         language: system
         types: [python]
         exclude: (?x)^(.*/ormatic_interface\.py|test/krrood_test/test_development_tools/dataset/.*)$
-      - id: krrood-check
+      - id: code-rules-check
         name: Check the staged code against the rules that have a checker
-        # The files it leaves alone are excluded in [tool.krrood.check] of pyproject.toml,
+        # The files it leaves alone are excluded in [tool.basstler.code-rules] of pyproject.toml,
         # so CI skips them too.
-        entry: krrood check
+        entry: basstler code-rules check
         language: system
         types: [python]
-      - id: krrood-agents-md
+      - id: code-rules-agents-md
         name: Update the rules in AGENTS.md
-        entry: krrood agents-md
+        entry: basstler code-rules agents-md
         language: system
         pass_filenames: false
         always_run: true
