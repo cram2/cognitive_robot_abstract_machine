@@ -109,13 +109,14 @@ class NodeCopies:
         result[nodes_of_copies[order][::-1]] = np.arange(len(order))[::-1]
         return result
 
-    def copy_indices(
+    def indices_in_truncated_layer(
         self, *, nodes: NodeIndices, event_indices: npt.NDArray[np.int64]
     ) -> NodeIndices:
         """
         :param nodes: Nodes of the original layer.
         :param event_indices: The position of an event for each of the nodes.
-        :return: The copy of each node that holds for its event.
+        :return: The index in the truncated layer of the copy of each node that holds for
+            its event.
         """
         steps = self.number_of_split_nodes_in_group[nodes] * self.split_nodes[nodes]
         return self.first_copies[nodes] + event_indices * steps

@@ -652,7 +652,7 @@ class ProductLayer(InnerLayer):
             )
 
         tying_nodes, tied_nodes = np.unique(edges.nodes[is_tied], return_inverse=True)
-        tied_edges = edges.select(mask=is_tied)
+        tied_edges = edges.filter_by_mask(mask=is_tied)
         tied_edges.nodes = tied_nodes
         mixtures = query.log_probabilities.record(
             result=SumLayer.mixture_of_copies(
@@ -678,7 +678,7 @@ class ProductLayer(InnerLayer):
         result = self.products_of_copies(
             edges=InnerLayerEdges.concatenate(
                 parts=[
-                    edges.select(mask=~is_tied),
+                    edges.filter_by_mask(mask=~is_tied),
                     InnerLayerEdges(
                         nodes=tying_nodes,
                         child_layer_indices=np.full(
@@ -725,7 +725,7 @@ class ProductLayer(InnerLayer):
         :return: The layer that multiplies, for every copy, the copies of its factors
             that hold for the same event, and the log-probabilities of its nodes.
         """
-        repeated = edges.between_copies(
+        repeated = edges.connect_node_copies(
             copies=copies,
             copies_of_child_layers=[
                 child_result.copies for child_result in child_results
