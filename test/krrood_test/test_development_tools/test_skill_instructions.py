@@ -8,8 +8,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from typing_extensions import Callable, Iterator
-
 from krrood.development_tools.agents.instructions import (
     RepositorySkills,
     SkillInstructions,
@@ -17,7 +15,6 @@ from krrood.development_tools.agents.instructions import (
 from krrood.development_tools.agents.repository_files import (
     RepositoryInstructionsFile,
 )
-from krrood.development_tools.agents.rule_module import RuleModule
 from krrood.development_tools.agents.shipped_rules.documentation import (
     DocumentationRules,
 )
@@ -28,8 +25,8 @@ from krrood.development_tools.command_line import (
 )
 from krrood.development_tools.pyproject import Pyproject
 from krrood.development_tools.subcommand import Subcommand
+from typing_extensions import Callable, Iterator
 
-from .dataset import project_skills_module
 from .dataset.project_skills_module import (
     AuditingSkill,
     DeployingTheServiceSkill,
@@ -46,20 +43,6 @@ def test_a_skill_is_named_by_the_words_of_its_class_name_in_kebab_case() -> None
 
 def test_a_skill_is_titled_by_the_words_of_its_class_name_in_sentence_case() -> None:
     assert DeployingTheServiceSkill.title == "Deploying the service"
-
-
-def test_a_module_lists_the_skills_it_defines_alphabetically() -> None:
-    assert RuleModule(module=project_skills_module).skills == [
-        AuditingSkill,
-        DeployingTheServiceSkill,
-    ]
-
-
-def test_a_module_lists_no_skill_it_only_imports() -> None:
-    """
-    A skill imported into a module is listed only by the module defining it.
-    """
-    assert RuleModule(module=sys.modules[__name__]).skills == []
 
 
 # %% the generated file
@@ -163,6 +146,7 @@ def test_a_repository_has_a_file_for_every_skill_it_declares(
 
 
 def test_the_files_leave_out_the_rules_the_repository_disables(
+    playbook_repository: Path,
     project_skills_repository: Path,
     copy_into_temporary_directory: Callable[[DatasetFile, str], Path],
 ) -> None:
@@ -176,7 +160,7 @@ def test_the_files_leave_out_the_rules_the_repository_disables(
 
     assert [file.disabled_rules for file in instructions] == [
         (DocumentationRules.SHORT_PROSE,)
-    ] * len(RuleModule(module=project_skills_module).skills)
+    ] * len(instructions)
 
 
 # %% command line

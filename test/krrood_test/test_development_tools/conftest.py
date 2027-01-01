@@ -9,15 +9,13 @@ import sys
 from pathlib import Path
 
 import pytest
-from typing_extensions import Callable, Iterator
-
+from basstler.locations import ProjectLocation
 from krrood.development_tools.issue_forms.issue_form_files import (
     RepositoryIssueFormsModule,
 )
+from typing_extensions import Callable, Iterator
 
-
-from .dataset_files import DatasetFile, ProseSnippet
-from .git_repository import git
+from .dataset_files import DatasetFile
 
 
 @pytest.fixture
@@ -51,17 +49,17 @@ def repository_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
-def repository(tmp_path: Path) -> Path:
+def playbook_repository(
+    repository_root: Path,
+    copy_into_temporary_directory: Callable[[DatasetFile, str], Path],
+) -> Path:
     """
-    :return: A git repository whose one commit holds an overlong module docstring.
+    :return: :func:`repository_root`, holding a playbook that chooses krrood's rules.
     """
-    git(tmp_path, "init", "--quiet")
-    git(tmp_path, "config", "user.name", "Tester")
-    git(tmp_path, "config", "user.email", "tester@example.com")
-    shutil.copy(ProseSnippet.OVERLONG_MODULE_DOCSTRING, tmp_path / "module.py")
-    git(tmp_path, "add", "module.py")
-    git(tmp_path, "commit", "--quiet", "-m", "Add")
-    return tmp_path
+    copy_into_temporary_directory(
+        DatasetFile.PROJECT_PLAYBOOK, ProjectLocation.PLAYBOOK.name
+    )
+    return repository_root
 
 
 @pytest.fixture

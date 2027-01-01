@@ -19,14 +19,14 @@ def core_packages(*, source_directory: Path) -> list[str] | None:
     """
     :param source_directory: The ``src`` directory of a distribution.
     :return: The packages and modules of the core its ``pyproject.toml`` declares in
-        ``[tool.krrood.core-boundary]``, or none if it declares no core.
+        ``[tool.basstler.core-boundary]``, or none if it declares no core.
     """
     declaration = tomllib.loads(
         (source_directory.parent / "pyproject.toml").read_text(encoding="utf-8")
     )
     return (
         declaration.get("tool", {})
-        .get("krrood", {})
+        .get("basstler", {})
         .get("core-boundary", {})
         .get("core")
     )

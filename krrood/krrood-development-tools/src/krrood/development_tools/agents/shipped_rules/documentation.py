@@ -4,13 +4,12 @@ The rules on documentation.
 
 from __future__ import annotations
 
-
-from krrood.development_tools.agents.docstring_presence import (
+from basstler.code_rules.docstring_presence import (
     MissingDocstringChecker,
 )
-from krrood.development_tools.agents.prose_length import ProseLengthChecker
-from krrood.development_tools.agents.rule import Section
-from krrood.development_tools.agents.ruff_rules import RuffRule, RuffRuleChecker
+from basstler.code_rules.prose_length import ProseLengthChecker
+from basstler.code_rules.ruff_rules import RuffRule, RuffRuleChecker
+from basstler.code_rules.rule import Section
 
 
 class DocumentationRules(Section):

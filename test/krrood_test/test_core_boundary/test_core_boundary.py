@@ -10,17 +10,12 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import krrood.exceptions
 import pytest
-
-from packaging.utils import canonicalize_name
+from basstler.code_rules.core_boundary import CoreBoundary, CoreBoundaryChecker
+from basstler.python_module import PythonModule
 
 import krrood
-import krrood.exceptions
-from krrood.development_tools.agents.core_boundary import (
-    CoreBoundary,
-    CoreBoundaryChecker,
-    DeclarationFile,
-)
 
 
 @pytest.fixture
@@ -28,9 +23,20 @@ def krrood_core_boundary() -> CoreBoundary:
     """
     :return: The core boundary krrood's own ``pyproject.toml`` declares.
     """
-    return CoreBoundary.from_pyproject(
-        path=Path(krrood.exceptions.__file__).parents[2] / DeclarationFile.PYPROJECT
+    return CoreBoundary.from_directory(
+        directory=Path(krrood.exceptions.__file__).parents[2]
     )
+
+
+def core_modules(*, boundary: CoreBoundary) -> list[str]:
+    """
+    :return: The dotted names of the modules of *boundary*'s core.
+    """
+    return [
+        module
+        for module in boundary.graph.paths
+        if boundary.includes_module(module=module)
+    ]
 
 
 # %% the imports core runs when it is loaded
@@ -45,7 +51,7 @@ def test_no_core_module_imports_outside_core(
     """
     crossings = [
         f"{violation.path}:{violation.first_line}: {violation.description}"
-        for module in krrood_core_boundary.core_modules
+        for module in core_modules(boundary=krrood_core_boundary)
         for violation in CoreBoundaryChecker().violations(
             path=krrood_core_boundary.graph.paths[module]
         )
@@ -123,7 +129,7 @@ def test_loading_core_loads_only_the_distributions_its_import_graph_predicts(
     installed, is not core's to predict.
     """
     boundary = krrood_core_boundary
-    source = "\n".join(f"import {module}" for module in boundary.core_modules)
+    source = "\n".join(f"import {module}" for module in core_modules(boundary=boundary))
     startup_packages = {
         imported.package for imported in packages_imported_while_running("")
     }
@@ -132,17 +138,18 @@ def test_loading_core_loads_only_the_distributions_its_import_graph_predicts(
         for imported in packages_imported_while_running(source)
         if imported.importer in (None, krrood.__name__)
     } - startup_packages
-    distributions_by_package = boundary.distributions_by_package
     loaded_distributions = {
-        canonicalize_name(distribution)
-        for package in loaded_by_core
-        for distribution in distributions_by_package.get(package, [])
+        distribution
+        for package in loaded_by_core - boundary.graph.top_level_packages
+        for distribution in boundary.installed_libraries.distributions_providing_package(
+            package=PythonModule.from_dotted_name(dotted_name=package)
+        )
     }
-    predicted = boundary.requirement_closure(
-        distributions=set().union(
+    predicted = boundary.installed_libraries.resolve_required_distributions(
+        names=set().union(
             *(
                 boundary.distributions_loaded_beyond_core(module=module)
-                for module in boundary.core_modules
+                for module in core_modules(boundary=boundary)
             )
         )
     )

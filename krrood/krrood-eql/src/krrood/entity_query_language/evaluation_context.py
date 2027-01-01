@@ -421,6 +421,17 @@ class EvaluationContext:
         return cls.current_term_reader().value_of_term(term=term)
 
     @classmethod
+    def yield_value_of_term(cls, *, term: GroundTerm) -> Iterator[Any]:
+        """
+        :param term: The ground term to read.
+        :return: The one value of *term*, which may be ``None``; nothing where *term*
+            has no value.
+        """
+        term_value = cls.current_value_of_term(term=term)
+        if term_value is not None:
+            yield term_value.value
+
+    @classmethod
     def iterate_reading_from(
         cls, *, term_reader: TermReader | None, results: Iterator[ResultType]
     ) -> Iterator[ResultType]:
