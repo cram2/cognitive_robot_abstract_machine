@@ -579,14 +579,14 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
         query: StructuralQuery,
         cache: QueryCache | None = None,
     ) -> LayerTruncatedToEvents:
-        copies = self.copies_for(events=events, query=query, cache=cache)
+        copies = self.node_copies(events=events, query=query, cache=cache)
         pieces = []
         for group in self.groups_of_one_variable():
             variable = query.variables[group.variable]
             assignments = (
                 [event[variable] for event in events.simple_events]
-                if events.split_by(variables=[variable])
-                else [events.union_over(variable=variable)]
+                if events.is_scope_split(variables=[variable])
+                else [events.allowed_values(variable=variable)]
             )
             pieces.extend(
                 group.log_truncated_of_assignment(

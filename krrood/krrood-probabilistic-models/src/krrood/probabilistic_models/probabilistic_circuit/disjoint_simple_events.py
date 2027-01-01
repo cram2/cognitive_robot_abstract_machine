@@ -44,7 +44,7 @@ class DisjointSimpleEvents:
             if any(other[variable] != assignment for other in others)
         )
 
-    def split_by(self, *, variables: Iterable[Variable]) -> bool:
+    def is_scope_split(self, *, variables: Iterable[Variable]) -> bool:
         """
         :param variables: The variables of a part of a circuit.
         :return: Whether the part holds some but not all of the varying variables, so
@@ -53,7 +53,7 @@ class DisjointSimpleEvents:
         varying = self.varying_variables.intersection(variables)
         return 0 < len(varying) < len(self.varying_variables)
 
-    def distinct_over(self, *, variables: Iterable[Variable]) -> list[SimpleEvent]:
+    def distinct_events(self, *, variables: Iterable[Variable]) -> list[SimpleEvent]:
         """
         :param variables: Variables the events do not split.
         :return: Events that are disjoint over the variables and have the same union.
@@ -62,7 +62,7 @@ class DisjointSimpleEvents:
             return self.simple_events[:1]
         return self.simple_events
 
-    def union_over(self, *, variable: Variable) -> AbstractCompositeSet:
+    def allowed_values(self, *, variable: Variable) -> AbstractCompositeSet:
         """
         :param variable: A variable of the events.
         :return: The values of the variable any of the events allows.

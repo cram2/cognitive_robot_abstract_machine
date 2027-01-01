@@ -106,11 +106,10 @@ class NodeCopies:
         )
         order = np.argsort(self.node_groups[nodes_of_copies], kind="stable")
         result = np.empty(len(self.split_nodes), dtype=np.int64)
-        # reversed, so that the first copy of a node is the one that stays
         result[nodes_of_copies[order][::-1]] = np.arange(len(order))[::-1]
         return result
 
-    def copies_of(
+    def copy_indices(
         self, *, nodes: NodeIndices, event_indices: npt.NDArray[np.int64]
     ) -> NodeIndices:
         """
