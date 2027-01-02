@@ -102,7 +102,9 @@ def test_a_training_that_records_its_steps_is_freed_without_the_garbage_collecto
     training = torch_expectation_maximization.TorchExpectationMaximization(
         layer=circuit.root, batches_per_update=1, records_cuda_graphs=True
     ).start_training(
-        arguments=(namespace.asarray(host.sample(amount=400), device=cuda_device),),
+        arguments=(
+            namespace.asarray(host.sample(number_of_samples=400), device=cuda_device),
+        ),
         mini_batches=MiniBatches(
             batch_size=100, seed_sequence=ComparableSeedSequence(entropy=(0,))
         ),

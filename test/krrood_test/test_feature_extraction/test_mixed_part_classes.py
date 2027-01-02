@@ -200,7 +200,9 @@ def test_grounding_conditions_the_owner_on_the_counts_of_the_query(
         for variable in grounded.variables
         if variable.name == "Toolbox.capacity"
     )
-    capacities = grounded.marginal(variables=[capacity]).sample(amount=2000)[:, 0]
+    capacities = grounded.marginal(variables=[capacity]).sample(number_of_samples=2000)[
+        :, 0
+    ]
     assert capacities.min() >= 3 * toolbox_packing.litres_per_tool - 0.05
     assert capacities.max() <= 3 * toolbox_packing.litres_per_tool + 0.15
 

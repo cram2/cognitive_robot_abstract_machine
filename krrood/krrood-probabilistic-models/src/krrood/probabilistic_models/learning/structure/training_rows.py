@@ -11,7 +11,7 @@ from functools import cached_property
 
 import numpy as np
 import numpy.typing as npt
-from krrood.random_events.variable import Integer
+from krrood.random_events.variable import HasVariables, Integer
 from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.learning.structure.mutual_information import (
@@ -28,7 +28,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
 
 
 @dataclass(kw_only=True)
-class TrainingRows:
+class TrainingRows(HasVariables):
     """
     The rows a circuit is learned from, encoded as the circuits read them.
     """

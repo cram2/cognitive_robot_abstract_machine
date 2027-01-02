@@ -189,7 +189,7 @@ def test_a_deep_copy_of_a_model_does_not_move_with_the_original(
     Changing a model after deep copying it leaves the copy as it was.
     """
     copied = copy.deepcopy(model)
-    samples = copied.sample(amount=10)
+    samples = copied.sample(number_of_samples=10)
     log_likelihood_before = copied.log_likelihood(events=samples)
     model.apply_translation(
         translation={

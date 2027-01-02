@@ -94,7 +94,7 @@ def test_mode(product, x, y):
 
 
 def test_distinct_samples_lie_in_the_support(product):
-    samples = product.sample(amount=100)
+    samples = product.sample(number_of_samples=100)
     assert np.all(product.likelihood(events=samples) > 0)
     assert len(np.unique(samples, axis=0)) == len(samples)
 

@@ -66,7 +66,7 @@ def mixture_of_products(x, y) -> ProbabilisticCircuit:
 
 
 def test_samples_are_distinct(mixture_of_products):
-    samples = mixture_of_products.sample(amount=100)
+    samples = mixture_of_products.sample(number_of_samples=100)
     assert len(np.unique(samples, axis=0)) > 95
 
 

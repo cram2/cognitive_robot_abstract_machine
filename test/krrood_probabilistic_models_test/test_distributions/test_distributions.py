@@ -123,7 +123,7 @@ def test_the_likelihood_of_a_value_is_that_of_conditioning_on_it(
 )
 def test_samples_lie_in_the_support(distribution_fixture, request):
     distribution: UnivariateDistribution = request.getfixturevalue(distribution_fixture)
-    samples = distribution.sample(amount=100)
+    samples = distribution.sample(number_of_samples=100)
     assert np.all(distribution.likelihood(events=samples) > 0)
 
 
@@ -541,7 +541,9 @@ def test_dirac_delta_mode(dirac_delta):
 
 
 def test_dirac_delta_samples_are_its_location(dirac_delta):
-    assert np.all(dirac_delta.likelihood(events=dirac_delta.sample(amount=100)) == 2)
+    assert np.all(
+        dirac_delta.likelihood(events=dirac_delta.sample(number_of_samples=100)) == 2
+    )
 
 
 def test_dirac_delta_moments(dirac_delta, x):

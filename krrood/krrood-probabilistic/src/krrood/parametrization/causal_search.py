@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import krrood.random_events.variable
 from krrood.random_events.product_algebra import Event
+from krrood.random_events.variable import HasVariables
 from typing_extensions import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -86,7 +87,7 @@ class ScoredIntervention:
 
 
 @dataclass(kw_only=True)
-class CandidateAdjustment:
+class CandidateAdjustment(HasVariables):
     """
     One set of a query's variables that the effect of a cause may be identified by
     adjusting for.
@@ -99,7 +100,7 @@ class CandidateAdjustment:
 
 
 @dataclass(kw_only=True)
-class AdjustmentCandidates:
+class AdjustmentCandidates(HasVariables):
     """
     What a learned causal structure says one cause candidate adjusts for.
     """

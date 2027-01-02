@@ -178,7 +178,7 @@ def samples(mixture: MixtureOverFourVariables) -> np.ndarray:
     :return: Samples of the mixture, symbolic values as positions in the domain.
     """
     np.random.seed(0)
-    return mixture.separate.sample(amount=200)
+    return mixture.separate.sample(number_of_samples=200)
 
 
 @pytest.fixture
@@ -350,7 +350,7 @@ def test_samples_of_mixed_leaves_follow_the_circuit(mixture):
     """
     x, y, _, _ = mixture.variables
     np.random.seed(1)
-    samples = mixture.mixed.sample(amount=20000)
+    samples = mixture.mixed.sample(number_of_samples=20000)
     means = mixture.separate.moment(
         order=VariableMap({x: 1, y: 1}), center=VariableMap({x: 0.0, y: 0.0})
     )

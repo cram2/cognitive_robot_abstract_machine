@@ -14,7 +14,7 @@ from anytree import NodeMixin, PreOrderIter, findall
 from krrood.random_events.interval import closed
 from krrood.random_events.product_algebra import SimpleEvent, Event
 from krrood.random_events.sigma_algebra import AbstractCompositeSet, AbstractSimpleSet
-from krrood.random_events.variable import Variable, compatible_types
+from krrood.random_events.variable import HasVariables, Variable, compatible_types
 from sortedcontainers import SortedSet
 from tabulate import tabulate
 
@@ -40,7 +40,7 @@ from krrood.probabilistic_models.probabilistic_circuit.causal.exceptions import 
 
 
 @dataclass(kw_only=True)
-class MarginalDeterminismTreeNode(NodeMixin):
+class MarginalDeterminismTreeNode(NodeMixin, HasVariables):
     """
     One node of a Marginal Determinism Variable Tree.
 

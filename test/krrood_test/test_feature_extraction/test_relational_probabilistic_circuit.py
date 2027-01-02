@@ -453,7 +453,7 @@ def test_deserialized_circuit_preserves_likelihoods(
     The class distribution itself must be preserved numerically, not only structurally.
     """
     samples = relational_probabilistic_circuit.class_probabilistic_circuit.sample(
-        amount=10
+        number_of_samples=10
     )
     assert np.allclose(
         relational_probabilistic_circuit.class_probabilistic_circuit.log_likelihood(
@@ -520,7 +520,7 @@ def test_a_circuit_from_the_database_has_the_same_likelihoods(
 ):
     original = stored_circuit.class_probabilistic_circuit
     loaded = relational_probabilistic_circuit_from_database.class_probabilistic_circuit
-    samples = original.sample(amount=10)
+    samples = original.sample(number_of_samples=10)
     assert np.allclose(
         loaded.log_likelihood(events=samples), original.log_likelihood(events=samples)
     )

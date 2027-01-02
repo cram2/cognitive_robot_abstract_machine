@@ -354,7 +354,7 @@ def measure_query_durations(
     results = []
 
     for amount in (100, 1000, 10000):
-        samples = rustworkx_circuit.sample(amount=amount)
+        samples = rustworkx_circuit.sample(number_of_samples=amount)
         rustworkx_call = TimedCall.measure(
             function=lambda: rustworkx_circuit.log_likelihood(events=samples)
         )
@@ -378,10 +378,10 @@ def measure_query_durations(
                 stage=stage,
                 query=f"sample, {amount}",
                 rustworkx_call=TimedCall.measure(
-                    function=lambda: rustworkx_circuit.sample(amount=amount)
+                    function=lambda: rustworkx_circuit.sample(number_of_samples=amount)
                 ),
                 layered_call=TimedCall.measure(
-                    function=lambda: layered.sample(amount=amount)
+                    function=lambda: layered.sample(number_of_samples=amount)
                 ),
             )
         )
@@ -583,7 +583,7 @@ def measure_conditioning(
     :param layered: The layered circuit it was converted from.
     :return: One result per number of conditioned variables.
     """
-    sample = rustworkx_circuit.sample(amount=1)[0]
+    sample = rustworkx_circuit.sample(number_of_samples=1)[0]
     variables = layered.variables
     results = []
 

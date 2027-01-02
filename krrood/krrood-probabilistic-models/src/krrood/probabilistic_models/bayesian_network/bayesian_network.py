@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import rustworkx as rx
 from matplotlib import pyplot as plt
-from krrood.random_events.variable import Symbolic, Variable
+from krrood.random_events.variable import HasVariables, Symbolic, Variable
 from typing_extensions import Any, Self
 
 from krrood.probabilistic_models.graph import DirectedAcyclicGraph
@@ -25,7 +25,7 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
 
 
 @dataclass(kw_only=True)
-class Node:
+class Node(HasVariables):
     """
     A node in the bayesian network These distributions do not inherit from probabilistic
     models, since inference in Bayesian Networks is intractable.

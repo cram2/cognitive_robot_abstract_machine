@@ -70,7 +70,7 @@ def test_a_loaded_circuit_has_the_variables_of_the_stored_one(
 def test_a_loaded_circuit_has_the_log_likelihoods_of_the_stored_one(
     circuit: ProbabilisticCircuit, loaded_circuit: ProbabilisticCircuit
 ):
-    samples = circuit.sample(amount=50)
+    samples = circuit.sample(number_of_samples=50)
     np.testing.assert_allclose(
         loaded_circuit.log_likelihood(events=samples),
         circuit.log_likelihood(events=samples),

@@ -512,7 +512,7 @@ def tree_of_gaussian_samples(product_of_gaussians) -> ProbabilisticCircuit:
     A tree fitted to samples of :func:`product_of_gaussians`.
     """
     data = pd.DataFrame(
-        product_of_gaussians.sample(amount=1000),
+        product_of_gaussians.sample(number_of_samples=1000),
         columns=[variable.name for variable in product_of_gaussians.variables],
     )
     variables = infer_variables_from_dataframe(data, minimum_samples_per_quantile=20)

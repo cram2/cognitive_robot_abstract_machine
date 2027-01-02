@@ -139,7 +139,7 @@ def samples(circuit: LayeredProbabilisticCircuit) -> np.ndarray:
     :return: Samples of the circuit.
     """
     np.random.seed(1)
-    return circuit.sample(amount=100)
+    return circuit.sample(number_of_samples=100)
 
 
 @pytest.fixture
@@ -373,7 +373,7 @@ def test_folded_samples_follow_the_circuit(circuit):
     continuous = [v for v in circuit.variables if isinstance(v, Continuous)]
     columns = [circuit.variables.index(v) for v in continuous]
     np.random.seed(2)
-    samples = circuit.folded().sample(amount=20000)
+    samples = circuit.folded().sample(number_of_samples=20000)
     means = circuit.moment(
         order=VariableMap({variable: 1 for variable in continuous}),
         center=VariableMap({variable: 0.0 for variable in continuous}),

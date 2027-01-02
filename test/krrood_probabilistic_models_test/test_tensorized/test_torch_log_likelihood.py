@@ -70,7 +70,8 @@ def test_replayed_log_likelihood_is_the_log_likelihood_of_the_circuit(
     circuit = host.to_namespace(namespace=namespace, device=cuda_device)
     log_likelihood = torch_log_likelihood.RecordedLogLikelihood(circuit=circuit)
     batches = [
-        namespace.asarray(host.sample(amount=64), device=cuda_device) for _ in range(6)
+        namespace.asarray(host.sample(number_of_samples=64), device=cuda_device)
+        for _ in range(6)
     ]
 
     results = [log_likelihood.log_likelihood(events=events) for events in batches]

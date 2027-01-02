@@ -31,7 +31,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     CircuitNotFittedError,
     InvalidMonteCarloSampleCountError,
     PartCircuitGroundingFailedError,
-    UndeterminedLatentsNotModeledError,
+    UndeterminedLatentsNotModelledError,
     UndeterminedLatentsNotPartitionedError,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
@@ -386,14 +386,14 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
 
         :return: The branches, a representative assignment of each, and their weights
             at every mounting node.
-        :raises UndeterminedLatentsNotModeledError: If the class circuit does not model
+        :raises UndeterminedLatentsNotModelledError: If the class circuit does not model
             the undetermined statistics.
         :raises UndeterminedLatentsNotPartitionedError: If the regions of the branches
             are not pairwise disjoint.
         """
         proposal = self.circuit.marginal(variables=self.undetermined_latents)
         if proposal is None:
-            raise UndeterminedLatentsNotModeledError(
+            raise UndeterminedLatentsNotModelledError(
                 undetermined_latents=list(self.undetermined_latents)
             )
         branch_regions = self._distinct_component_regions(proposal=proposal)
@@ -439,7 +439,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             circuit.
         :return: The distinct sampled assignments of the undetermined latents.
         :raises InvalidMonteCarloSampleCountError: If the sample count is not positive.
-        :raises UndeterminedLatentsNotModeledError: If the circuit does not model the
+        :raises UndeterminedLatentsNotModelledError: If the circuit does not model the
             undetermined latents.
         """
         if self.monte_carlo_sample_count < 1:
@@ -449,10 +449,10 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         source = self.circuit if node is None else self.circuit.subcircuit_at(node=node)
         proposal = source.marginal(variables=self.undetermined_latents)
         if proposal is None:
-            raise UndeterminedLatentsNotModeledError(
+            raise UndeterminedLatentsNotModelledError(
                 undetermined_latents=list(self.undetermined_latents)
             )
-        samples = proposal.sample(amount=self.monte_carlo_sample_count)
+        samples = proposal.sample(number_of_samples=self.monte_carlo_sample_count)
         index_of_variable = proposal.variable_to_index_map
         unique_rows = {tuple(row) for row in samples.tolist()}
         return [

@@ -1014,7 +1014,7 @@ def torch_parameters_after_learning(
         step_size=0.5,
         records_cuda_graphs=records_cuda_graphs,
     ).minimize_until_converged(
-        namespace.asarray(host.sample(amount=450), device="cuda"),
+        namespace.asarray(host.sample(number_of_samples=450), device="cuda"),
         convergence=epochs_of(4),
         mini_batches=MiniBatches(
             batch_size=100, seed_sequence=ComparableSeedSequence(entropy=(0,))

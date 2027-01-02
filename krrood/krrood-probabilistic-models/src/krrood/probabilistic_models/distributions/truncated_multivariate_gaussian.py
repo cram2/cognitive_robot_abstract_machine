@@ -477,7 +477,7 @@ class TruncatedMultivariateGaussianDistribution(
 
     # %% sampling
 
-    def sample(self, *, amount: int) -> npt.NDArray:
+    def sample(self, *, number_of_samples: int) -> npt.NDArray:
         """
         Draw by Gibbs sampling: every sweep draws each variable from
         :mod:`scipy.stats.truncnorm`, the Gaussian of that variable given the current
@@ -490,7 +490,7 @@ class TruncatedMultivariateGaussianDistribution(
             sweeps each chain makes. Variables that do not co-vary do not depend on each
             other, so for them the first sweep is already exact.
 
-        :param amount: How many samples to draw.
+        :param number_of_samples: How many samples to draw.
         :return: That many samples, all of them inside the box.
         """
         intervals = [self.interval_of(variable=variable) for variable in self.variables]
@@ -500,7 +500,9 @@ class TruncatedMultivariateGaussianDistribution(
         precision = self.untruncated.precision
         conditional_deviation = 1 / np.sqrt(np.diag(precision))
 
-        samples = np.tile(self._most_likely_point(precision=precision), (amount, 1))
+        samples = np.tile(
+            self._most_likely_point(precision=precision), (number_of_samples, 1)
+        )
         for _ in range(self.burn_in_period_length):
             for index in range(len(self.variables)):
                 conditional_mean = (
@@ -516,6 +518,6 @@ class TruncatedMultivariateGaussianDistribution(
                     b=(upper[index] - conditional_mean) / conditional_deviation[index],
                     loc=conditional_mean,
                     scale=conditional_deviation[index],
-                    size=amount,
+                    size=number_of_samples,
                 )
         return samples

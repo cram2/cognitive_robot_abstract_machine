@@ -20,6 +20,7 @@ from typing_extensions import (
     get_origin,
 )
 
+from krrood.patterns.interface import Interface
 from krrood.patterns.specificity_ranking import concrete_subclasses
 
 
@@ -350,3 +351,27 @@ def most_appropriate_variable_type(
         return bool
     else:
         return None
+
+
+# %% what has variables
+
+
+class HasVariables(Interface):
+    """
+    Interface of everything that is over some random variables, such as an event or a
+    probabilistic model.
+    """
+
+    variables: Iterable[Variable]
+    """
+    The variables, each once.
+    """
+
+    def get_variable_by_name(self, *, name: str) -> Variable:
+        """
+        :param name: The name of one of the :attr:`variables`.
+        :return: The variable.
+        :raises ValueError: If not exactly one variable has the name.
+        """
+        [variable] = [variable for variable in self.variables if variable.name == name]
+        return variable

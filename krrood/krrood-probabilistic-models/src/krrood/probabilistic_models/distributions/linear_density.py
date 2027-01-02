@@ -165,12 +165,12 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
             assignment = singleton(self.upper if self.slope > 0 else self.lower)
         return UnivariateLogMode(assignment=assignment, log_likelihood=log_likelihood)
 
-    def sample(self, *, amount: int) -> npt.NDArray:
+    def sample(self, *, number_of_samples: int) -> npt.NDArray:
         """
         Draws by inverting the cumulative distribution function, a quadratic in the
         value.
         """
-        probabilities = np.random.uniform(0.0, 1.0, amount)
+        probabilities = np.random.uniform(0.0, 1.0, number_of_samples)
         density_at_lower = self.height + self.slope * (self.lower - self.anchor)
         mass = probabilities * self.normalizing_constant
         root = np.sqrt(np.maximum(density_at_lower**2 + 2 * self.slope * mass, 0.0))

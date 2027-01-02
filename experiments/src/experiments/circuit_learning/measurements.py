@@ -332,7 +332,7 @@ class QueryMeasurement(DependsOnSeedSequence):
         :return: How fast the circuit draws samples.
         """
         timing = self.timed_calls(
-            query=lambda: circuit.sample(amount=self.sampled_rows)
+            query=lambda: circuit.sample(number_of_samples=self.sampled_rows)
         )
         return SamplingSpeedResult(
             configuration=self.configuration,

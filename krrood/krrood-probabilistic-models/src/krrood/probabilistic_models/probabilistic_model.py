@@ -49,7 +49,13 @@ from krrood.probabilistic_models.query_results import (
 from krrood.probabilistic_models.utils import neighbouring_points
 from krrood.random_events.plotting import EventPlotter, SimpleEventPlotter
 from krrood.random_events.product_algebra import VariableMap, Event, SimpleEvent
-from krrood.random_events.variable import Integer, Continuous, Variable, Symbolic
+from krrood.random_events.variable import (
+    Continuous,
+    HasVariables,
+    Integer,
+    Symbolic,
+    Variable,
+)
 
 # Type definitions
 FullEvidenceType = np.array  # [Union[float, int, SetElement]]
@@ -71,7 +77,7 @@ else:
 
 
 @dataclass(kw_only=True)
-class EventsOverVariables:
+class EventsOverVariables(HasVariables):
     """
     Events over some of the variables of a model.
     """
@@ -87,7 +93,7 @@ class EventsOverVariables:
     """
 
 
-class ProbabilisticModel(Interface):
+class ProbabilisticModel(HasVariables, Interface):
     """
     Interface of any probabilistic model, tractable or not.
 
@@ -106,15 +112,6 @@ class ProbabilisticModel(Interface):
         The symbol used to represent this distribution.
         """
         return self.__class__.__name__
-
-    def get_variable_by_name(self, *, name: str) -> Variable:
-        """
-        :param name: The name of a variable of this model.
-        :return: The variable.
-        :raises ValueError: If not exactly one variable has the name.
-        """
-        [variable] = [v for v in self.variables if v.name == name]
-        return variable
 
     @property
     @abstractmethod
@@ -332,11 +329,11 @@ class ProbabilisticModel(Interface):
         """
 
     @abstractmethod
-    def sample(self, *, amount: int) -> npt.NDArray:
+    def sample(self, *, number_of_samples: int) -> npt.NDArray:
         """
         Sample from the model.
 
-        :param amount: The number of samples to draw.
+        :param number_of_samples: The number of samples to draw.
         :return: The samples.
         """
 
@@ -549,7 +546,7 @@ class ProbabilisticModel(Interface):
         :return: The traces.
         """
         # sample for the plot
-        samples = self.sample(amount=number_of_samples)[:, 0]
+        samples = self.sample(number_of_samples=number_of_samples)[:, 0]
 
         # prepare pdf trace
         supporting_interval: Interval = self.support.simple_sets[0][self.variables[0]]
@@ -710,7 +707,7 @@ class ProbabilisticModel(Interface):
         :param mode: If True, plot the mode of the model.
         :return: The traces.
         """
-        samples = self.sample(amount=number_of_samples)
+        samples = self.sample(number_of_samples=number_of_samples)
         likelihood = self.likelihood(events=samples)
         expectation = self.expectation(variables=self.variables)
         likelihood_trace = go.Scatter(
@@ -742,7 +739,7 @@ class ProbabilisticModel(Interface):
         :param number_of_samples: The number of samples to draw.
         :return: The traces.
         """
-        samples = self.sample(amount=math.ceil(math.sqrt(number_of_samples)))
+        samples = self.sample(number_of_samples=math.ceil(math.sqrt(number_of_samples)))
         support = self.support
         likelihood = self.likelihood(events=samples)
         max_likelihood = max(likelihood)
@@ -904,7 +901,7 @@ class ProbabilisticModel(Interface):
         :param mode: If True, plot the mode of the model.
         :return: The traces.s
         """
-        samples = self.sample(amount=number_of_samples)
+        samples = self.sample(number_of_samples=number_of_samples)
         likelihood = self.likelihood(events=samples)
         expectation = self.expectation(variables=self.variables)
         likelihood_trace = go.Scatter3d(
