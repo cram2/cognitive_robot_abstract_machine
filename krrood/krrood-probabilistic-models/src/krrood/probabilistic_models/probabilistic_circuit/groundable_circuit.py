@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 from krrood.random_events.product_algebra import VariableMap
-from krrood.random_events.variable import Variable
+from krrood.random_events.variable import HasVariables, Variable
 from sortedcontainers import SortedSet
 from typing_extensions import Any, Generic, Iterable, Self, TypeVar
 
@@ -32,7 +32,7 @@ The type of the nodes of a circuit type.
 
 
 @dataclass(kw_only=True)
-class ConditionedCopies:
+class ConditionedCopies(HasVariables):
     """
     Copies of a circuit, one per point of a :class:`ProductsOfCopies`, each conditioned
     on its point and restricted to some variables of the circuit, which are renamed.

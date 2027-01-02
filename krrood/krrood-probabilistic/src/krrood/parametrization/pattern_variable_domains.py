@@ -20,7 +20,7 @@ from krrood.parametrization.sampled_variable import SampledVariable
 from krrood.probabilistic_models.probabilistic_model import EventsOverVariables
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import Set
-from krrood.random_events.variable import variable_from_name_and_type
+from krrood.random_events.variable import HasVariables, variable_from_name_and_type
 
 # %% domains of the variables of a pattern
 
@@ -103,7 +103,7 @@ class ValueDomain(PatternVariableDomain):
 
 
 @dataclass(kw_only=True, eq=False)
-class DomainObjectPoints(PatternVariableDomain):
+class DomainObjectPoints(PatternVariableDomain, HasVariables):
     """
     The objects a pattern variable ranges over, each as the point of its identifier and
     its features that a model is truncated to.

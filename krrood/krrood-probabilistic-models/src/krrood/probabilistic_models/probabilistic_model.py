@@ -49,7 +49,13 @@ from krrood.probabilistic_models.query_results import (
 from krrood.probabilistic_models.utils import neighbouring_points
 from krrood.random_events.plotting import EventPlotter, SimpleEventPlotter
 from krrood.random_events.product_algebra import VariableMap, Event, SimpleEvent
-from krrood.random_events.variable import Integer, Continuous, Variable, Symbolic
+from krrood.random_events.variable import (
+    Continuous,
+    HasVariables,
+    Integer,
+    Symbolic,
+    Variable,
+)
 
 # Type definitions
 FullEvidenceType = np.array  # [Union[float, int, SetElement]]
@@ -71,7 +77,7 @@ else:
 
 
 @dataclass(kw_only=True)
-class EventsOverVariables:
+class EventsOverVariables(HasVariables):
     """
     Events over some of the variables of a model.
     """
@@ -87,7 +93,7 @@ class EventsOverVariables:
     """
 
 
-class ProbabilisticModel(Interface):
+class ProbabilisticModel(HasVariables, Interface):
     """
     Interface of any probabilistic model, tractable or not.
 
@@ -106,15 +112,6 @@ class ProbabilisticModel(Interface):
         The symbol used to represent this distribution.
         """
         return self.__class__.__name__
-
-    def get_variable_by_name(self, *, name: str) -> Variable:
-        """
-        :param name: The name of a variable of this model.
-        :return: The variable.
-        :raises ValueError: If not exactly one variable has the name.
-        """
-        [variable] = [v for v in self.variables if v.name == name]
-        return variable
 
     @property
     @abstractmethod

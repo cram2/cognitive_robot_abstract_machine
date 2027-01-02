@@ -72,7 +72,13 @@ from krrood.random_events.product_algebra import VariableMap, SimpleEvent, Event
 from krrood.random_events.set import Set
 from krrood.random_events.sigma_algebra import AbstractCompositeSet
 from krrood.adapters.json_serializer import SubclassJSONSerializer, to_json, from_json
-from krrood.random_events.variable import Variable, Symbolic, Continuous, Integer
+from krrood.random_events.variable import (
+    Continuous,
+    HasVariables,
+    Integer,
+    Symbolic,
+    Variable,
+)
 
 
 def invalidates_topology_cache(method):
@@ -166,7 +172,7 @@ class UnitTruncatedToEvents:
 
 
 @dataclass(kw_only=True)
-class Unit(SubclassJSONSerializer, ABC):
+class Unit(SubclassJSONSerializer, HasVariables, ABC):
     """
     Class for all units of a probabilistic circuit.
 

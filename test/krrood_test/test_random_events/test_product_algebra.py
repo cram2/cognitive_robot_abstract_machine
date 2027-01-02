@@ -525,6 +525,15 @@ def test_fill_missing_variables_updates_simple_sets_read_before():
     assert event.simple_sets[0][y] == y.domain
 
 
+# %% the variables of an event
+
+
+def test_an_event_finds_its_variable_by_name():
+    x, y = Continuous(name="x"), Continuous(name="y")
+    event = SimpleEvent.from_data({x: closed(0, 1), y: closed(0, 1)}).as_composite_set()
+    assert event.get_variable_by_name(name="y") == y
+
+
 # %% hashes of equal events
 
 

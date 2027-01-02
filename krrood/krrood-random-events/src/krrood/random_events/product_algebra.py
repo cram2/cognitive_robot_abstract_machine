@@ -24,7 +24,7 @@ from sortedcontainers import SortedDict, SortedValuesView, SortedSet
 
 from krrood.adapters.json_serializer import SubclassJSONSerializer, from_json, to_json
 from krrood.random_events.sigma_algebra import AbstractSimpleSet, AbstractCompositeSet
-from krrood.random_events.variable import Variable, Continuous
+from krrood.random_events.variable import Continuous, HasVariables, Variable
 from krrood.random_events import random_events_lib as rl
 
 # Type definitions
@@ -37,7 +37,7 @@ VariableMapKey = Union[str, Variable]
 VariableSet = teSet[Variable]
 
 
-class VariableMap(VariableMapSuperClassType):
+class VariableMap(VariableMapSuperClassType, HasVariables):
     """
     A map from variables to values.
 
@@ -303,7 +303,7 @@ class SimpleEvent(AbstractSimpleSet, VariableMap):
 
 
 @dataclass(eq=False, kw_only=True)
-class Event(AbstractCompositeSet):
+class Event(AbstractCompositeSet, HasVariables):
     """
     An event is a disjoint set of simple events.
 
