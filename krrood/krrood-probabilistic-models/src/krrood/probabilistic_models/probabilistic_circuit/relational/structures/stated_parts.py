@@ -170,8 +170,8 @@ class StatedParts(ABC):
     ) -> Event:
         """
         :param limits: How many parts a relation left open may have.
-        :return: The :meth:`allowed_structures_event` of stated parts that are all of classes the relation
-            was fitted on.
+        :return: The :meth:`allowed_structures_event` of stated parts that are all of
+            classes the relation was fitted on.
         """
 
     def part_classes_of_values(self, *, values: Mapping[Variable, Any]) -> list[type]:
@@ -220,8 +220,10 @@ class StatedSequence(StatedParts):
 
     def structure_parts(self, *, part_classes: Sequence[type]) -> list[Any] | None:
         """
-        The first ``...`` takes as few parts as it can. Every stated pattern after it is
-        copied, since its position differs between the structures.
+        The first ``...`` takes as few parts as it can.
+
+        Every stated pattern after it is copied, since its position differs between the
+        structures.
         """
         stated_before_ellipsis = list(
             itertools.takewhile(lambda part: part is not ..., self.parts)

@@ -42,8 +42,8 @@ class StatedStructure:
 @dataclass(kw_only=True)
 class SampledStructure(StatedStructure):
     """
-    A structure sampled from a :class:`~krrood.probabilistic_models.probabilistic_circuit.relational.structures.distributions.StructureDistribution`,
-    with how often it was sampled.
+    A structure sampled from the distribution over the structures of a query, with how
+    often it was sampled.
     """
 
     number_of_samples: int

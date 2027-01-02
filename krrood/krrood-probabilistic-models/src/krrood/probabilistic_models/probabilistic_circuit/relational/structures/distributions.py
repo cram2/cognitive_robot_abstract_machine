@@ -35,7 +35,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.structures.sta
     SampledStructure,
     WeightedStructure,
 )
-from krrood.random_events.variable import (HasVariables, Symbolic)
+from krrood.random_events.variable import HasVariables, Symbolic
 
 if TYPE_CHECKING:
     from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (

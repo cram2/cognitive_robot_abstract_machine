@@ -77,20 +77,10 @@ class ConditionEventTranslator:
     Represents an EQL condition as a random event over one boolean variable per
     proposition the condition states.
 
-    Every leaf is built over the whole variable set rather than over the single variable
-    it constrains, because the product algebra's operations combine events by the
-    variables they already carry and would otherwise silently drop the variables an
-    operand does not mention.
-
-    ..note::
+    .. note::
         :class:`~krrood.parametrization.random_events_translator.AttributeConditionTranslator`
-        does not translate these conditions. Its leaves are comparisons between an
-        attribute of a queried object and a literal value, which it represents as the
-        interval or the set of states that attribute is left with. A condition read from
-        a suite's source has no such leaf: it applies a relation, or compares a value the
-        suite measures against whatever bound the source writes, a name as often as a
-        number. What is asked of it here is the size of its logical skeleton, for which
-        one boolean variable per proposition is enough.
+        translates only comparisons of an attribute with a literal, which the conditions
+        read from the source of a suite do not have.
     """
 
     def translate(self, *, condition: StatedTaskCondition) -> Event:

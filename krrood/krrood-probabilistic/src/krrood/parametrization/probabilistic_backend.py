@@ -418,9 +418,9 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             state itself, which the samples satisfy too.
         :param feature_values_of_objects: The features of candidate objects computed for
             earlier samples of the same unchanged world; ``None`` for none.
-        :param validate_samples_with_query: Whether the instances constructed from the samples
-            are checked against the match, so that conditions the model cannot express
-            are left out instead of refused.
+        :param validate_samples_with_query: Whether the instances constructed from the
+            samples are checked against the match, so that conditions the model cannot
+            express are left out instead of refused.
         :return: The bindings of the pattern variables, one row per sample, each with
             its log-likelihood under the model, most likely first.
         :raises NoSolutionFound: If the match's conditions leave the model no solution.

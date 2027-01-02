@@ -117,8 +117,8 @@ class StructureGrounding:
         default_factory=OpenStructureLimits
     )
     """
-    How many parts a relation left open may have, and how many structures are weighed
-    by the models of their parameters.
+    How many parts a relation left open may have, and how many structures are weighed by
+    the models of their parameters.
     """
 
     parameter_models: StructureParameterModels | None = None

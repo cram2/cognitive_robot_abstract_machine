@@ -182,8 +182,8 @@ class CausalQueryLeavesStructureOpenError(ProbabilisticModelException):
 @dataclass(kw_only=True)
 class StructureOfNoAlternativeError(ProbabilisticModelException):
     """
-    Raised when a structure of a :class:`~krrood.probabilistic_models.probabilistic_circuit.relational.structures.distributions.CircuitStructureDistribution` is one of none of the
-    alternatives of its query.
+    Raised when a structure of the distribution over the structures of a query is one of
+    none of the alternatives of the query.
     """
 
     part_classes: PartClasses

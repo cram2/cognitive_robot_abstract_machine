@@ -120,8 +120,8 @@ class StructureConditionTranslator(ConditionTranslator):
     @cached_property
     def variables(self) -> dict[SymbolicExpression, Variable]:
         """
-        Unlike :attr:`ConditionTranslator.variables`, leaves out the
-        class of a part counted from the end, which no single variable stands for.
+        Unlike :attr:`ConditionTranslator.variables`, leaves out the class of a part
+        counted from the end, which no single variable stands for.
         """
         return {
             subject: self.subject_variable(subject=subject)
@@ -152,16 +152,15 @@ class StructureConditionTranslator(ConditionTranslator):
     @property
     def event_variables(self) -> list[Variable]:
         """
-        Unlike :attr:`ConditionTranslator.event_variables`, also has
-        every position of a relation that a condition counts from the end.
+        Unlike :attr:`ConditionTranslator.event_variables`, also has every position of a
+        relation that a condition counts from the end.
         """
         return list(dict.fromkeys([*self.variables.values(), *self.positions]))
 
     def subject_variable(self, *, subject: SymbolicExpression) -> Variable:
         """
-        Unlike :meth:`ConditionTranslator.subject_variable`, gives
-        the class of a part the variable of its position, as
-        :meth:`~krrood.parametrization.feature_extraction.collection_association.CollectionAssociation.position_variables` gives it.
+        Unlike :meth:`ConditionTranslator.subject_variable`, gives the class of a part
+        its :meth:`position_variable`.
         """
         position = self.class_position(subject=subject)
         if position is None:
