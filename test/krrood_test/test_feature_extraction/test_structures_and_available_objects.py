@@ -257,6 +257,99 @@ def test_using_one_object_twice_does_not_make_a_step_more_probable_in_a_small_wo
     )
 
 
+# %% one variable assigned to several attributes
+
+
+@pytest.fixture(scope="module")
+def registry_of_changed_grippers() -> RelationalCircuitRegistry:
+    """
+    Learned from plans of which half regrasp and half lift, where no regrasp takes with
+    the gripper it releases with: two thirds change between heights, a third changes
+    between two high grippers.
+    """
+    low, high, other_high = [
+        Gripper(mount_height=mount_height, serial_number=serial_number)
+        for serial_number, mount_height in enumerate([0.5, 1.5, 1.5])
+    ]
+    regrasps = [
+        RegraspStep(releasing_gripper=releasing, taking_gripper=taking)
+        for releasing, taking in [(low, high), (high, low), (high, other_high)]
+    ]
+    [lift, _] = [
+        step
+        for plan in GripperUsePlanWriter().plans(repetitions=1)
+        for step in plan.steps
+        if isinstance(step, LiftStep)
+    ]
+    return RelationalCircuitRegistry(
+        relational_probabilistic_circuit=RelationalProbabilisticCircuit(
+            part_learning_methods=PartLearningMethods(
+                default=JointProbabilityTree(minimum_samples_per_leaf=1)
+            )
+        ).fit(
+            instances=[StepPlan(steps=[step]) for step in [*regrasps, *[lift] * 3] * 10]
+        )
+    )
+
+
+def regrasp_with_one_of(*, grippers: list[Gripper]) -> Match[StepPlan]:
+    """
+    :param grippers: The grippers to choose among.
+    :return: A plan of one regrasp that takes with the gripper it releases with.
+    """
+    gripper = variable(Gripper, grippers)
+    return a(StepPlan)(
+        steps=[a(RegraspStep)(releasing_gripper=gripper, taking_gripper=gripper)]
+    )
+
+
+def test_an_object_chosen_for_two_attributes_fits_both_of_them(
+    registry_of_changed_grippers,
+):
+    grippers = [
+        Gripper(mount_height=mount_height, serial_number=serial_number)
+        for serial_number, mount_height in enumerate([0.5, 1.5, 1.5])
+    ]
+    np.random.seed(0)
+    steps = [
+        plan.steps[0]
+        for plan in regrasp_with_one_of(grippers=grippers)
+        .limit(n=100)
+        .evaluate(
+            backend=ProbabilisticBackend(model_registry=registry_of_changed_grippers)
+        )
+    ]
+    assert all(step.releasing_gripper is step.taking_gripper for step in steps)
+    assert {step.releasing_gripper.serial_number for step in steps} == {1, 2}
+
+
+def test_a_step_is_not_taken_if_no_object_fits_both_of_its_attributes(
+    registry_of_changed_grippers,
+):
+    low = [GripperRack().low_gripper]
+    probabilities = probabilities_of_plans(
+        registry=registry_of_changed_grippers,
+        plan=or_(regrasp_with_one_of(grippers=low), a(StepPlan)(steps=[a(LiftStep)()])),
+    )
+    assert probabilities == pytest.approx({(LiftStep,): 1.0})
+
+
+def test_choosing_one_object_for_two_attributes_is_not_compared_to_choosing_it_for_one():
+    gripper = variable(Gripper, GripperRack().grippers)
+    parameters_of_one, parameters_of_two = [
+        UnderspecifiedParameters(statement=statement)
+        for statement in (
+            a(GraspStep)(gripper=gripper),
+            a(RegraspStep)(releasing_gripper=gripper, taking_gripper=gripper),
+        )
+    ]
+    assert parameters_of_one.modelled_choices(
+        modelled_variables=parameters_of_one.variables.values()
+    ) != parameters_of_two.modelled_choices(
+        modelled_variables=parameters_of_two.variables.values()
+    )
+
+
 # %% plans of several steps
 
 

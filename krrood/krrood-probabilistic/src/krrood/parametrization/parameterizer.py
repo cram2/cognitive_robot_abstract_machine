@@ -169,8 +169,8 @@ class UnderspecifiedParameters(ModelQueryParameters):
         SymbolicExpression, dict[str, krrood.random_events.variable.Variable]
     ] = field(init=False, default_factory=dict)
     """
-    The variables, keyed by their name, extracted from each assigned expression that
-    ranges over objects, so an expression assigned twice has the same variables.
+    The variables, keyed by their name, extracted from each assigned expression, of
+    every attribute it is assigned to.
     """
 
     _domain_objects_cache: dict[SymbolicExpression, list[Any]] = field(
@@ -325,10 +325,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         result = {v.name: v for v in self._condition_translator.variables.values()}
 
-        for attribute_match in [
-            *self.statement._matches_with_variables_,
-            *self._matches_choosing_instances,
-        ]:
+        for attribute_match in self._matches_to_translate:
             if attribute_match.assigned_value is None:
                 continue
 
@@ -339,6 +336,30 @@ class UnderspecifiedParameters(ModelQueryParameters):
             )
 
         return result
+
+    @cached_property
+    def _matches_to_translate(self) -> list[AttributeMatch]:
+        """
+        The attribute matches whose assigned values a model has variables for.
+        """
+        return [
+            *self.statement._matches_with_variables_,
+            *self._matches_choosing_instances,
+        ]
+
+    def _matches_assigned_like(
+        self, *, attribute_match: AttributeMatch
+    ) -> list[AttributeMatch]:
+        """
+        :param attribute_match: An attribute match assigned an expression.
+        :return: The attribute matches assigned the same expression, which therefore
+            hold the same value; the given one included.
+        """
+        return [
+            match
+            for match in self._matches_to_translate
+            if match.assigned_value is attribute_match.assigned_value
+        ]
 
     @property
     def _matches_choosing_instances(self) -> list[AttributeMatch]:
@@ -914,18 +935,23 @@ class UnderspecifiedParameters(ModelQueryParameters):
 
         :param attribute_match: The attribute match.
         :param domain_objects: The objects in the variable's domain.
-        :return: A dictionary of extracted variables.
+        :return: A dictionary of extracted variables, one for every attribute the KRROOD
+            variable is assigned to.
         """
-        name = attribute_match.name_from_variable_access_path
-        type_ = RandomVariableGeneration.type_without_union(
-            type_=attribute_match.assigned_variable._type_
-        )
-        random_events_variable = variable_from_name_and_type(name=name, type_=type_)
-        result = {random_events_variable.name: random_events_variable}
-
+        random_events_variables = [
+            variable_from_name_and_type(
+                name=match.name_from_variable_access_path,
+                type_=RandomVariableGeneration.type_without_union(
+                    type_=match.assigned_variable._type_
+                ),
+            )
+            for match in self._matches_assigned_like(attribute_match=attribute_match)
+        ]
         self._domains_of_variables.append(
-            ValueDomain(variable=random_events_variable, values=domain_objects)
+            ValueDomain(variables=random_events_variables, values=domain_objects)
         )
+        result = {variable_.name: variable_ for variable_ in random_events_variables}
+        self._variables_of_assigned_expressions[attribute_match.assigned_value] = result
         return result
 
     def _feature_values_of(
@@ -953,11 +979,17 @@ class UnderspecifiedParameters(ModelQueryParameters):
 
         :param attribute_match: The attribute match.
         :param domain_objects: The objects in the variable's domain.
-        :return: A dictionary of extracted variables.
+        :return: A dictionary of extracted variables, those of every attribute the
+            KRROOD variable is assigned to.
         """
         domain = DomainObjectPoints.from_feature_values(
             feature_values=self._feature_values_of(domain_objects=domain_objects),
-            access_path=attribute_match.name_from_variable_access_path,
+            access_paths=[
+                match.name_from_variable_access_path
+                for match in self._matches_assigned_like(
+                    attribute_match=attribute_match
+                )
+            ],
         )
         for feature in domain.domain_object_features(
             assigned_variable=attribute_match.assigned_variable,
