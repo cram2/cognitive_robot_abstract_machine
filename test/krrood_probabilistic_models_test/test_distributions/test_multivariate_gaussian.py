@@ -727,14 +727,17 @@ class TestTranslationAndScaling:
 
 class TestSampling:
     def test_every_sample_carries_one_number_per_variable(self, *, correlated):
-        assert correlated.sample(amount=7).shape == (7, 2)
+        assert correlated.sample(number_of_samples=7).shape == (7, 2)
 
     def test_samples_of_one_variable_are_still_a_column(self, *, horizontal):
-        assert one_variable(horizontal, 0.0, 1.0).sample(amount=5).shape == (5, 1)
+        assert one_variable(horizontal, 0.0, 1.0).sample(number_of_samples=5).shape == (
+            5,
+            1,
+        )
 
     def test_samples_fall_where_the_distribution_says_they_should(self, *, independent):
         np.random.seed(69)
-        samples = independent.sample(amount=20000)
+        samples = independent.sample(number_of_samples=20000)
         assert samples.mean(axis=0) == pytest.approx(np.array([1.0, -2.0]), abs=0.1)
 
 
@@ -1062,7 +1065,7 @@ class TestTruncation:
         np.random.seed(69)
         box = box_over(horizontal, vertical, 0.0, 1.0).as_composite_set()
         truncated = correlated.truncated(event=box).distribution
-        samples = truncated.sample(amount=200)
+        samples = truncated.sample(number_of_samples=200)
         assert samples.shape == (200, 2)
         assert all(truncated.support.contains(item=sample) for sample in samples)
 
@@ -1088,7 +1091,7 @@ class TestTruncation:
             {horizontal: closed(1.0, np.inf), vertical: closed(-np.inf, np.inf)}
         ).as_composite_set()
         truncated = correlated.truncated(event=confined).distribution
-        samples = truncated.sample(amount=5000)
+        samples = truncated.sample(number_of_samples=5000)
         assert samples[:, 1].mean() == pytest.approx(
             rho * norm.pdf(1.0) / norm.sf(1.0), abs=0.05
         )
@@ -1103,7 +1106,7 @@ class TestTruncation:
         np.random.seed(69)
         unlikely = box_over(horizontal, vertical, 8.0, 9.0).as_composite_set()
         truncated = correlated.truncated(event=unlikely).distribution
-        samples = truncated.sample(amount=50)
+        samples = truncated.sample(number_of_samples=50)
         assert samples.shape == (50, 2)
         assert all(truncated.support.contains(item=sample) for sample in samples)
 
@@ -1115,7 +1118,7 @@ class TestTruncation:
             {horizontal: closed(20.0, 21.0), vertical: closed(20.0, 21.0)}
         ).as_composite_set()
         truncated = independent.truncated(event=unlikely).distribution
-        samples = truncated.sample(amount=50)
+        samples = truncated.sample(number_of_samples=50)
         assert samples.shape == (50, 2)
         assert all(truncated.support.contains(item=sample) for sample in samples)
 

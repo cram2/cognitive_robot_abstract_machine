@@ -214,7 +214,7 @@ class InvalidMonteCarloSampleCountError(ProbabilisticModelException):
 
 
 @dataclass(kw_only=True)
-class UndeterminedLatentsNotModeledError(ProbabilisticModelException):
+class UndeterminedLatentsNotModelledError(ProbabilisticModelException):
     """
     Raised when the conditioned class circuit does not model the undetermined
     aggregation statistics, so they cannot be sampled and integrated out.

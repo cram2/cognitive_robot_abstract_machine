@@ -116,7 +116,7 @@ def test_probability(mixture, x):
 
 
 def test_distinct_samples_lie_in_the_support(mixture):
-    samples = mixture.sample(amount=100)
+    samples = mixture.sample(number_of_samples=100)
     assert np.all(mixture.likelihood(events=samples) > 0)
     assert len(np.unique(samples, axis=0)) == len(samples)
 

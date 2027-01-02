@@ -60,7 +60,7 @@ def test_mode_is_the_support(uniform):
 
 
 def test_samples_have_the_density(uniform):
-    samples = uniform.sample(amount=100)
+    samples = uniform.sample(number_of_samples=100)
     assert len(samples) == 100
     assert np.all(uniform.likelihood(events=samples) == 0.5)
 

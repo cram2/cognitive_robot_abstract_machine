@@ -19,7 +19,7 @@ from krrood.parametrization.exceptions import (
     JointQueryAcrossClassesNotSupported,
 )
 from krrood.parametrization.random_events_translator import (
-    WhereExpressionToRandomEventTranslator,
+    AttributeConditionTranslator,
 )
 from krrood.random_events.product_algebra import Event
 from krrood.random_events.variable import variable_from_name_and_type
@@ -154,7 +154,7 @@ class ConditionParameters(ModelQueryParameters):
     The variables and event of a condition given to
     :class:`~krrood.parametrization.probabilistic_queries.Probability`, translated as
     a match's ``where`` conditions are, by
-    :class:`~krrood.parametrization.random_events_translator.WhereExpressionToRandomEventTranslator`.
+    :class:`~krrood.parametrization.random_events_translator.AttributeConditionTranslator`.
     """
 
     condition: ConditionType
@@ -163,11 +163,11 @@ class ConditionParameters(ModelQueryParameters):
     """
 
     @cached_property
-    def _translator(self) -> WhereExpressionToRandomEventTranslator:
+    def _translator(self) -> AttributeConditionTranslator:
         """
         :return: What translates the condition to a random event.
         """
-        return WhereExpressionToRandomEventTranslator(conditions_root=self.condition)
+        return AttributeConditionTranslator(conditions_root=self.condition)
 
     @cached_property
     def event(self) -> Event:

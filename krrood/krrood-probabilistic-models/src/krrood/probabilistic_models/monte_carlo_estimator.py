@@ -45,8 +45,8 @@ class MonteCarloEstimator:
         """
         samples = np.concatenate(
             [
-                self.model.sample(amount=self.sample_size),
-                other.sample(amount=self.sample_size),
+                self.model.sample(number_of_samples=self.sample_size),
+                other.sample(number_of_samples=self.sample_size),
             ]
         )
         likelihood_of_model = self.model.likelihood(events=samples)

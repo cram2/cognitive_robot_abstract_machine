@@ -77,7 +77,7 @@ class MultinomialDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
     def support(self) -> Event:
         raise NotImplementedError
 
-    def sample(self, *, amount: int) -> npt.NDArray:
+    def sample(self, *, number_of_samples: int) -> npt.NDArray:
         return None
 
     def marginal(self, *, variables: Iterable[Symbolic]) -> Self:

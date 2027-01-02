@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 
 
 @dataclass(kw_only=True)
-class WhereExpressionToRandomEventTranslator:
+class AttributeConditionTranslator:
     """
     Class that translates a query into a random event.
 

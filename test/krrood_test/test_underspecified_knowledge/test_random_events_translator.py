@@ -15,7 +15,7 @@ from krrood.parametrization.exceptions import (
     WhereExpressionIsFirstOrder,
 )
 from krrood.parametrization.random_events_translator import (
-    WhereExpressionToRandomEventTranslator,
+    AttributeConditionTranslator,
 )
 from krrood.random_events.interval import closed, closed_open, open, singleton
 from krrood.random_events.product_algebra import Event, SimpleEvent
@@ -44,7 +44,7 @@ def translate(condition) -> Event:
     :param condition: The where condition to translate.
     :return: The random event that corresponds to the condition.
     """
-    return WhereExpressionToRandomEventTranslator(conditions_root=condition).translate()
+    return AttributeConditionTranslator(conditions_root=condition).translate()
 
 
 def translate_where_conditions(query) -> Event:

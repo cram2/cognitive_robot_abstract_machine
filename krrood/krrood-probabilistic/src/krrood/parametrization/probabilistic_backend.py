@@ -217,7 +217,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             expression._get_expression_()._limit_ or self.number_of_samples
         )
 
-        samples = model.sample(amount=number_of_samples)
+        samples = model.sample(number_of_samples=number_of_samples)
         log_likelihoods = model.log_likelihood(events=samples)
         most_likely_first = log_likelihoods.argsort()[::-1]
         for bindings, log_likelihood in zip(

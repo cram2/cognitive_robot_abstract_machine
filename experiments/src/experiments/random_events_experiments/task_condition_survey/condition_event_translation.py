@@ -83,7 +83,7 @@ class ConditionEventTranslator:
     operand does not mention.
 
     ..note::
-        :class:`~krrood.parametrization.random_events_translator.WhereExpressionToRandomEventTranslator`
+        :class:`~krrood.parametrization.random_events_translator.AttributeConditionTranslator`
         does not translate these conditions. Its leaves are comparisons between an
         attribute of a queried object and a literal value, which it represents as the
         interval or the set of states that attribute is left with. A condition read from

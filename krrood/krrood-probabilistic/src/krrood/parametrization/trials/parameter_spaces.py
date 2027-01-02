@@ -91,17 +91,17 @@ class ParameterSpace(Generic[ParametersTypeVar], SubClassSafeGeneric, ABC):
         """
         return True
 
-    def drawn_parameters(
-        self, *, number_of_draws: int, model_registry: ModelRegistry
+    def sample_parameters(
+        self, *, number_of_samples: int, model_registry: ModelRegistry
     ) -> list[ParametersTypeVar]:
         """
-        :param number_of_draws: How many parameters to draw.
+        :param number_of_samples: How many parameters to draw.
         :param model_registry: Answers the statement of :meth:`statement`.
         :return: The draws :meth:`accepts`; fewer than asked for where some are not.
         """
         drawn = (
             self.statement()
-            .limit(n=number_of_draws)
+            .limit(n=number_of_samples)
             .evaluate(backend=ProbabilisticBackend(model_registry=model_registry))
         )
         return [
@@ -137,7 +137,7 @@ class ParameterSource(Generic[ParametersTypeVar], SubClassSafeGeneric, ABC):
 
 
 @dataclass(kw_only=True)
-class DrawnParameters(ParameterSource[ParametersTypeVar]):
+class SampledParameters(ParameterSource[ParametersTypeVar]):
     """
     Parameters a model draws from a space.
     """
@@ -152,21 +152,21 @@ class DrawnParameters(ParameterSource[ParametersTypeVar]):
     Answers the statement of :attr:`parameter_space`.
     """
 
-    number_of_draws: int = 10
+    number_of_samples: int = 10
     """
     How many parameters to draw; fewer are tried where the space does not accept some.
     """
 
-    draw_seed: int = 0
+    sampling_seed: int = 0
     """
     Seeds the draws, so the same source draws the same parameters.
     """
 
     def parameters_to_try(self) -> list[ParametersTypeVar]:
         # the probabilistic models draw from numpy's global random state
-        np.random.seed(self.draw_seed)
-        return self.parameter_space.drawn_parameters(
-            number_of_draws=self.number_of_draws, model_registry=self.model_registry
+        np.random.seed(self.sampling_seed)
+        return self.parameter_space.sample_parameters(
+            number_of_samples=self.number_of_samples, model_registry=self.model_registry
         )
 
 

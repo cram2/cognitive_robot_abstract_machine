@@ -332,11 +332,11 @@ class ProbabilisticModel(Interface):
         """
 
     @abstractmethod
-    def sample(self, *, amount: int) -> npt.NDArray:
+    def sample(self, *, number_of_samples: int) -> npt.NDArray:
         """
         Sample from the model.
 
-        :param amount: The number of samples to draw.
+        :param number_of_samples: The number of samples to draw.
         :return: The samples.
         """
 
@@ -549,7 +549,7 @@ class ProbabilisticModel(Interface):
         :return: The traces.
         """
         # sample for the plot
-        samples = self.sample(amount=number_of_samples)[:, 0]
+        samples = self.sample(number_of_samples=number_of_samples)[:, 0]
 
         # prepare pdf trace
         supporting_interval: Interval = self.support.simple_sets[0][self.variables[0]]
@@ -710,7 +710,7 @@ class ProbabilisticModel(Interface):
         :param mode: If True, plot the mode of the model.
         :return: The traces.
         """
-        samples = self.sample(amount=number_of_samples)
+        samples = self.sample(number_of_samples=number_of_samples)
         likelihood = self.likelihood(events=samples)
         expectation = self.expectation(variables=self.variables)
         likelihood_trace = go.Scatter(
@@ -742,7 +742,7 @@ class ProbabilisticModel(Interface):
         :param number_of_samples: The number of samples to draw.
         :return: The traces.
         """
-        samples = self.sample(amount=math.ceil(math.sqrt(number_of_samples)))
+        samples = self.sample(number_of_samples=math.ceil(math.sqrt(number_of_samples)))
         support = self.support
         likelihood = self.likelihood(events=samples)
         max_likelihood = max(likelihood)
@@ -904,7 +904,7 @@ class ProbabilisticModel(Interface):
         :param mode: If True, plot the mode of the model.
         :return: The traces.s
         """
-        samples = self.sample(amount=number_of_samples)
+        samples = self.sample(number_of_samples=number_of_samples)
         likelihood = self.likelihood(events=samples)
         expectation = self.expectation(variables=self.variables)
         likelihood_trace = go.Scatter3d(

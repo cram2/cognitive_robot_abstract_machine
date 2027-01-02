@@ -211,7 +211,7 @@ def test_a_pose_2d_built_by_a_query_takes_the_values_sampled_from_the_learned_mo
         ).create_dataframe(instances=scattered_poses_2d)
     )
     np.random.seed(0)
-    [expected_row] = model.sample(amount=1)
+    [expected_row] = model.sample(number_of_samples=1)
     expected = {
         learned.name: value for learned, value in zip(model.variables, expected_row)
     }

@@ -68,8 +68,8 @@ class UniformDistribution(ContinuousDistributionWithConstrainedSupport):
             log_likelihood=self.log_probability_density_function_value(),
         )
 
-    def sample(self, *, amount: int) -> npt.NDArray:
-        return np.random.uniform(self.lower, self.upper, (amount, 1))
+    def sample(self, *, number_of_samples: int) -> npt.NDArray:
+        return np.random.uniform(self.lower, self.upper, (number_of_samples, 1))
 
     def probability_density_function_value(self) -> float:
         """

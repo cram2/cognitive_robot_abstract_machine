@@ -66,7 +66,7 @@ def standard_gaussian(x) -> GaussianDistribution:
 @pytest.mark.parametrize("distribution_fixture", ["gaussian", "truncated_gaussian"])
 def test_samples_lie_in_the_support(distribution_fixture, request):
     distribution = request.getfixturevalue(distribution_fixture)
-    samples = distribution.sample(amount=100)
+    samples = distribution.sample(number_of_samples=100)
     assert samples.shape == (100, 1)
     likelihoods = distribution.likelihood(events=samples)
     assert likelihoods.shape == (100,)
@@ -320,7 +320,7 @@ def test_truncated_samples_average_to_the_expectation(x, lower, upper, scale):
         location=0,
         scale=scale,
     )
-    samples = distribution.sample(amount=1000)
+    samples = distribution.sample(number_of_samples=1000)
     assert samples.shape == (1000, 1)
     assert np.all(distribution.likelihood(events=samples) > 0)
     assert samples.mean() == pytest.approx(

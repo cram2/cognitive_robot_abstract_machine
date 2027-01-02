@@ -485,13 +485,16 @@ class DiscreteDistribution(UnivariateDistribution):
         probability = self.probabilities.get(key, 0.0)
         return float(np.log(probability)) if probability > 0 else -np.inf
 
-    def sample(self, *, amount: int) -> npt.NDArray:
+    def sample(self, *, number_of_samples: int) -> npt.NDArray:
         sample_space = np.array(list(self.probabilities.keys()))
         sample_probabilities = np.array(
             [value for value in self.probabilities.values()]
         )
         return np.random.choice(
-            sample_space, size=(amount, 1), replace=True, p=sample_probabilities
+            sample_space,
+            size=(number_of_samples, 1),
+            replace=True,
+            p=sample_probabilities,
         )
 
 
@@ -840,8 +843,8 @@ class DiracDeltaDistribution(ContinuousDistribution):
             assignment=self.univariate_support, log_likelihood=np.log(self.density_cap)
         )
 
-    def sample(self, *, amount: int) -> npt.NDArray:
-        return np.full((amount, 1), self.location)
+    def sample(self, *, number_of_samples: int) -> npt.NDArray:
+        return np.full((number_of_samples, 1), self.location)
 
     def moment(self, *, order: OrderType, center: CenterType) -> MomentType:
         """

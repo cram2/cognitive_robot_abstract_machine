@@ -540,7 +540,9 @@ def test_a_jax_step_on_rows_learns_what_a_step_on_the_batch_of_those_rows_learns
     stepping on the batches of those rows.
     """
     np.random.seed(0)
-    data = jnp.asarray(mixture_of_products_case.circuit(namespace=np).sample(amount=12))
+    data = jnp.asarray(
+        mixture_of_products_case.circuit(namespace=np).sample(number_of_samples=12)
+    )
     row_indices = [np.asarray([3, 0, 7, 11]), np.asarray([5, 1]), np.asarray([9])]
 
     def trained_parameters(steps_on_rows: bool) -> list[np.ndarray]:
@@ -693,7 +695,7 @@ def torch_parameters_after_training(
     np.random.seed(0)
     namespace = array_namespace(torch.zeros(0))
     circuit = host.to_namespace(namespace=namespace, device=device)
-    data = namespace.asarray(host.sample(amount=450), device=device)
+    data = namespace.asarray(host.sample(number_of_samples=450), device=device)
     trainer = torch_gradient_descent.TorchGradientDescent(
         layer=circuit.root,
         loss=AverageNegativeLogLikelihood(),
@@ -994,7 +996,7 @@ def test_training_a_jax_circuit_on_mini_batches_raises_the_log_likelihood(
     """
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(namespace=np).sample(amount=500)
+    data = case.circuit(namespace=np).sample(number_of_samples=500)
     start = case.circuit(namespace=np)
     with jax.enable_x64(True):
         circuit = start.copy_with_parameters(
@@ -1031,7 +1033,7 @@ def test_training_a_torch_circuit_on_mini_batches_raises_the_log_likelihood(
 
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(namespace=np).sample(amount=500)
+    data = case.circuit(namespace=np).sample(number_of_samples=500)
     start = case.circuit(namespace=np)
     namespace = array_namespace(torch.zeros(0))
     circuit = start.copy_with_parameters(

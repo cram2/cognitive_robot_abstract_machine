@@ -614,7 +614,7 @@ class LeafUnit(Unit):
             variable_to_index_map[variable] for variable in self.distribution.variables
         ]
         samples[rows[:, None], column_indices] = self.distribution.sample(
-            amount=len(rows)
+            number_of_samples=len(rows)
         )
 
     def marginal(self, *, variables: Iterable[Variable]) -> Self | None:
@@ -2462,7 +2462,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         result = copy.deepcopy(self)
         return result.restrict_to_variables_in_place(variables=variables)
 
-    def sample(self, *, amount: int) -> npt.NDArray:
+    def sample(self, *, number_of_samples: int) -> npt.NDArray:
         # initialize all results
         for node in self.graph.nodes():
             node.result_of_current_query = []
@@ -2470,10 +2470,10 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
         variable_to_index_map = self.variable_to_index_map
 
         # the root is responsible for every row of the output array
-        self.root.result_of_current_query.append(np.arange(amount))
+        self.root.result_of_current_query.append(np.arange(number_of_samples))
 
         # initialize the samples
-        samples = np.full((amount, len(variable_to_index_map)), np.nan)
+        samples = np.full((number_of_samples, len(variable_to_index_map)), np.nan)
 
         # forward through the circuit to sample
         [

@@ -132,7 +132,7 @@ class TestReadingTheColumnsOfTheLeaf:
         self, *, circuit, correlated, first, second
     ):
         np.random.seed(69)
-        samples = circuit.sample(amount=500)
+        samples = circuit.sample(number_of_samples=500)
         assert columns_of(circuit, samples, first, second).mean(
             axis=0
         ) == pytest.approx(

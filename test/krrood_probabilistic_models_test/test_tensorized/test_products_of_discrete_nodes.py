@@ -342,7 +342,7 @@ def test_folded_networks_over_symbolic_variables_multiply_their_leaves_at_once(
         .create_random_region_graph()
         .to_probabilistic_circuit(input_units=4, sum_units=3)
     )
-    events = network.sample(amount=50).astype(float)
+    events = network.sample(number_of_samples=50).astype(float)
     events[0, 2] = np.nan
     expected = (
         network.store_discrete_probabilities_as(table_type=SparseProbabilityTable)

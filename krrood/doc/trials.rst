@@ -55,10 +55,10 @@ trials of one starting state:
     setup = ThrowingSetup(database_url="sqlite:///throws.sqlite", starting_state_id=1)
     campaign = TrialCampaign(
         setup=setup,
-        parameter_source=DrawnParameters(
+        parameter_source=SampledParameters(
             parameter_space=ThrowSpace(),
             model_registry=UniformPriorRegistry(),
-            number_of_draws=160,
+            number_of_samples=160,
         ),
         pilot_trials=20,
         worker_pool=WorkerPool(
@@ -154,10 +154,10 @@ replace:
             action = variable(ThrowBall, domain=[])
             return [InformedField(parameter=parameters.angle, informed=action.aim_angle)]
 
-    next_source = DrawnParameters(
+    next_source = SampledParameters(
         parameter_space=ThrowSpace(),
         model_registry=model.registry_near_successes(),
-        number_of_draws=160,
+        number_of_samples=160,
     )
     for adopted in ThrowSpace().adopted_values(parameters=best):
         print(adopted.informed_field.current_default, "->", adopted.value)

@@ -1101,7 +1101,7 @@ class HasSupportingSurface(IsStorageSpace, Mixin):
         if surface_circuit is None:
             return []
 
-        samples = surface_circuit.sample(amount=amount)
+        samples = surface_circuit.sample(number_of_samples=amount)
         samples = samples[
             np.argsort(surface_circuit.log_likelihood(events=samples))[::-1]
         ]
