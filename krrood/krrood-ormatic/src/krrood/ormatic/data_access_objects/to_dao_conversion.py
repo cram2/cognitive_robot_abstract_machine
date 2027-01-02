@@ -78,10 +78,9 @@ class ToDataAccessObjectConversion:
         result = cls()
 
         if register:
-            state.register(source=source_object, target=result)
-            if id(source_object) != id(resolved_source):
-                state.register(source=resolved_source, target=result)
-            result._store_derived_associations(source_object=source_object, state=state)
+            state.register_allocated(
+                source=source_object, mapped_source=resolved_source, target=result
+            )
 
         # Phase 3: Queueing & Processing
         is_entry_call = len(state.work_items) == 0
@@ -430,10 +429,9 @@ class ToDataAccessObjectConversion:
 
         # Create new DAO instance
         result = dao_clazz()
-        state.register(source=source_object, target=result)
-        if id(source_object) != id(mapped_object):
-            state.register(source=mapped_object, target=result)
-        result._store_derived_associations(source_object=source_object, state=state)
+        state.register_allocated(
+            source=source_object, mapped_source=mapped_object, target=result
+        )
 
         # Queue for filling
         alternative_base = get_dao_schema(dao_clazz).alternative_base
