@@ -217,7 +217,6 @@ class Unit(SubclassJSONSerializer, ABC):
         """
         Calculate the support of this unit.
         """
-        raise NotImplementedError
 
     @abstractmethod
     def weighted_leaf_products(self) -> list[WeightedLeafProduct]:
@@ -225,7 +224,6 @@ class Unit(SubclassJSONSerializer, ABC):
         :return: The weighted products of leaves whose mixture is the distribution of
             this unit.
         """
-        raise NotImplementedError
 
     @property
     @abstractmethod
@@ -233,7 +231,6 @@ class Unit(SubclassJSONSerializer, ABC):
         """
         :return: If this unit is a leaf unit.
         """
-        raise NotImplementedError
 
     @property
     def variables(self) -> SortedSet[Variable]:
@@ -241,17 +238,16 @@ class Unit(SubclassJSONSerializer, ABC):
         :return: The variables this unit is a distribution over.
         """
         variables: set[Variable] = set()
-        self.add_variables_to(variables=variables)
+        self.extend_variable_set(variable_set=variables)
         return SortedSet(variables)
 
     @abstractmethod
-    def add_variables_to(self, *, variables: set[Variable]) -> None:
+    def extend_variable_set(self, *, variable_set: set[Variable]) -> None:
         """
         Add the variables of this unit to a set.
 
-        :param variables: The set, which is changed in place.
+        :param variable_set: The set, which is changed in place.
         """
-        raise NotImplementedError
 
     def is_product_over(self, *, variables: SortedSet[Variable]) -> bool:
         """
@@ -345,7 +341,6 @@ class Unit(SubclassJSONSerializer, ABC):
         :return: One truncation per event if the events split the variables of this
             unit, else one to all of them.
         """
-        raise NotImplementedError
 
     @property
     def impossible_condition_result(self) -> LogTruncation[Unit]:
@@ -414,7 +409,10 @@ class Unit(SubclassJSONSerializer, ABC):
 
     @abstractmethod
     def moment(self, *args, **kwargs):
-        raise NotImplementedError
+        """
+        Calculate the moment of this unit from those of its subcircuits, if it has any,
+        and keep it as the result of the current query.
+        """
 
 
 @dataclass(eq=False, kw_only=True)
@@ -431,8 +429,8 @@ class LeafUnit(Unit):
     def __repr__(self):
         return f"leaf({repr(self.distribution)}"
 
-    def add_variables_to(self, *, variables: set[Variable]) -> None:
-        variables.update(self.distribution.variables)
+    def extend_variable_set(self, *, variable_set: set[Variable]) -> None:
+        variable_set.update(self.distribution.variables)
 
     @property
     def subcircuits(self) -> list[Unit]:
@@ -497,7 +495,7 @@ class LeafUnit(Unit):
         truncated_subcircuits: dict[Unit, UnitTruncatedToEvents],
         singleton_allowed: bool = False,
     ) -> UnitTruncatedToEvents:
-        if not self.is_constrained_by(event=events.simple_events[0]):
+        if not self.shares_variables_with_event(event=events.simple_events[0]):
             return UnitTruncatedToEvents(
                 truncations=[TruncatedUnit(unit=self, log_probability=0.0)]
             )
@@ -515,10 +513,10 @@ class LeafUnit(Unit):
             ]
         )
 
-    def is_constrained_by(self, *, event: SimpleEvent) -> bool:
+    def shares_variables_with_event(self, *, event: SimpleEvent) -> bool:
         """
         :param event: An event over all or none of the variables of this leaf.
-        :return: Whether it is over them.
+        :return: Whether the event is over them.
         """
         return self.distribution.variables[0] in event
 
@@ -554,7 +552,6 @@ class LeafUnit(Unit):
         :return: The unit that takes the place of this leaf; ``None`` if this leaf would
             become a mixture, but the union is impossible.
         """
-        raise NotImplementedError
 
     def adopt_truncation(self, *, truncation: LogTruncation) -> None:
         """
@@ -742,11 +739,16 @@ class InnerUnit(Unit, ABC):
 
     @abstractmethod
     def forward(self, *args, **kwargs):
-        raise NotImplementedError
+        """
+        Combine the results the subcircuits have for the current query to that of this
+        unit.
+        """
 
     @abstractmethod
     def log_forward(self, *args, **kwargs):
-        raise NotImplementedError
+        """
+        Like :meth:`forward`, for results that are logarithms.
+        """
 
     def marginal(self, *args, **kwargs) -> Self | None:
         """
@@ -843,8 +845,8 @@ class SumUnit(InnerUnit):
             for product in subcircuit.weighted_leaf_products()
         ]
 
-    def add_variables_to(self, *, variables: set[Variable]) -> None:
-        self.subcircuits[0].add_variables_to(variables=variables)
+    def extend_variable_set(self, *, variable_set: set[Variable]) -> None:
+        self.subcircuits[0].extend_variable_set(variable_set=variable_set)
 
     @property
     def latent_variable(self) -> Symbolic:
@@ -1245,9 +1247,9 @@ class ProductUnit(InnerUnit):
 
     moment = log_forward
 
-    def add_variables_to(self, *, variables: set[Variable]) -> None:
+    def extend_variable_set(self, *, variable_set: set[Variable]) -> None:
         for subcircuit in self.subcircuits:
-            subcircuit.add_variables_to(variables=variables)
+            subcircuit.extend_variable_set(variable_set=variable_set)
 
     def is_product_over(self, *, variables: SortedSet[Variable]) -> bool:
         """
@@ -1869,7 +1871,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             for unit in layer:
                 if unit.is_leaf:
                     unit: LeafUnit
-                    if not unit.is_constrained_by(event=simple_event):
+                    if not unit.shares_variables_with_event(event=simple_event):
                         unit.result_of_current_query = 0.0
                         continue
                     unit.log_truncated_of_simple_events_in_place(
@@ -1920,7 +1922,7 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             self._invalidate_topology_cache()
             return LogTruncation.impossible()
 
-        variables = self.variables_of_leaves_over_any_of(variables=event.variables)
+        variables = self.variables_sharing_a_leaf(variables=event.variables)
         if not variables:
             return LogTruncation(distribution=self, log_probability=0.0)
         if not variables.issubset(event.variables):
@@ -1938,13 +1940,13 @@ class ProbabilisticCircuit(GroundableCircuit[Unit], SubclassJSONSerializer):
             singleton_allowed=singleton_allowed,
         )
 
-    def variables_of_leaves_over_any_of(
+    def variables_sharing_a_leaf(
         self, *, variables: SortedSet[Variable]
     ) -> SortedSet[Variable]:
         """
         :param variables: Variables.
-        :return: The variables of every leaf whose distribution is over at least one of
-            the variables.
+        :return: The variables that one leaf models together with any of these,
+            including those of these that the circuit has.
         """
         return SortedSet(
             leaf_variable
@@ -3078,7 +3080,6 @@ class UnivariateLeaf(LeafUnit):
         :return: The unit that takes the place of this leaf; ``None`` if this leaf would
             become a mixture, but the values are impossible.
         """
-        raise NotImplementedError
 
 
 @dataclass(kw_only=True)
