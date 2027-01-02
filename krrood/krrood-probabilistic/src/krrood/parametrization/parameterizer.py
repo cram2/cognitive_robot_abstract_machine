@@ -522,16 +522,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :param attribute_match: The attribute match with a ``Cause`` assigned value.
         :return: A dictionary of extracted variables.
         """
-        name, type_ = self._resolve_search_variable_name_and_type(
-            attribute_match=attribute_match
-        )
-
-        if not is_variable_type(type_):
-            raise InvalidEllipsis(type_=type_)
-
-        cause_variable = variable_from_name_and_type(name=name, type_=type_)
+        cause_variable = self._create_search_variable(attribute_match=attribute_match)
         self.search_cause_variables.append(cause_variable)
-        return {name: cause_variable}
+        return {cause_variable.name: cause_variable}
 
     def _handle_confounder_attribute_match(
         self, *, attribute_match: AttributeMatch
@@ -548,6 +541,20 @@ class UnderspecifiedParameters(ModelQueryParameters):
             value.
         :return: A dictionary of extracted variables.
         """
+        confounder_variable = self._create_search_variable(
+            attribute_match=attribute_match
+        )
+        self.search_confounder_variables.append(confounder_variable)
+        return {confounder_variable.name: confounder_variable}
+
+    def _create_search_variable(
+        self, *, attribute_match: AttributeMatch
+    ) -> krrood.random_events.variable.Variable:
+        """
+        :param attribute_match: An attribute match marked as a cause or a confounder.
+        :return: The variable to search over.
+        :raises InvalidEllipsis: If no variable ranges over values of its type.
+        """
         name, type_ = self._resolve_search_variable_name_and_type(
             attribute_match=attribute_match
         )
@@ -555,9 +562,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         if not is_variable_type(type_):
             raise InvalidEllipsis(type_=type_)
 
-        confounder_variable = variable_from_name_and_type(name=name, type_=type_)
-        self.search_confounder_variables.append(confounder_variable)
-        return {name: confounder_variable}
+        return variable_from_name_and_type(name=name, type_=type_)
 
     def _resolve_search_variable_name_and_type(
         self, *, attribute_match: AttributeMatch

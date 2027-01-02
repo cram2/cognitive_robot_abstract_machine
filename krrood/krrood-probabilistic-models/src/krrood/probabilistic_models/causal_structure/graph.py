@@ -797,14 +797,7 @@ class CausalGraph(GraphWithMembers):
         :return: Every collider among the directed edges whose two parents are not
             adjacent.
         """
-        directed = MemberGraph()
-        directed.add_nodes_from(nodes=self.nodes())
-        directed.add_edges_from(
-            edges=(
-                (edge.parent, edge.child) for edge in self.edges() if edge.is_directed
-            )
-        )
-        return self.colliders_of(directed=directed)
+        return self.colliders_of(directed=self.directed_part)
 
     def colliders_of(
         self, *, directed: MemberGraph
@@ -840,13 +833,7 @@ class CausalGraph(GraphWithMembers):
             exactly the graph's unshielded colliders.
         """
         undirected = self.undirected_edges_in_connected_order()
-        directed = MemberGraph()
-        directed.add_nodes_from(nodes=self.nodes())
-        directed.add_edges_from(
-            edges=(
-                (edge.parent, edge.child) for edge in self.edges() if edge.is_directed
-            )
-        )
+        directed = self.directed_part.copy()
         if not directed.is_acyclic:
             return []
         if not undirected:

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 import plotly.graph_objects as go
+from krrood.patterns.interface import Interface
 from krrood.random_events.interval import SimpleInterval, singleton
 from krrood.random_events.product_algebra import VariableMap
 from typing_extensions import TYPE_CHECKING, Any, Self
@@ -34,8 +35,77 @@ if TYPE_CHECKING:
 # %% linear density
 
 
+class LineOnInterval(Interface):
+    """
+    Interface of a line on an interval, or of several at once, each an entry of the
+    attributes: :math:`h + b (x - r)` with :math:`r` the :attr:`anchor`, :math:`h` the
+    :attr:`height` and :math:`b` the :attr:`slope`.
+    """
+
+    lower: npt.NDArray | float
+    """
+    The lower bound of the interval.
+    """
+
+    upper: npt.NDArray | float
+    """
+    The upper bound of the interval.
+    """
+
+    anchor: npt.NDArray | float
+    """
+    The value the line is given at.
+    """
+
+    height: npt.NDArray | float
+    """
+    The line at the anchor.
+    """
+
+    slope: npt.NDArray | float
+    """
+    The change of the line per unit.
+    """
+
+    @property
+    def normalizing_constant(self) -> npt.NDArray | float:
+        """
+        :return: The integral of the line over the interval.
+        """
+        return self.mass_from_lower(values=self.upper)
+
+    def mass_from_lower(self, *, values: npt.NDArray | float) -> npt.NDArray | float:
+        """
+        :param values: Values within the interval, a row per sample for several lines.
+        :return: The integral of the line from the lower bound to every value.
+        """
+        return (
+            self.height * (values - self.lower)
+            + self.slope
+            * ((values - self.anchor) ** 2 - (self.lower - self.anchor) ** 2)
+            / 2
+        )
+
+    def antiderivative_of_moment_at(
+        self, *, bound: npt.NDArray | float, order: int, center: float
+    ) -> npt.NDArray | float:
+        """
+        :param bound: A bound of the interval.
+        :param order: The order of the moment.
+        :param center: The center of the moment.
+        :return: The antiderivative of ``line * (value - center) ** order`` at the
+            bound, which splits the line into its height at the center and its slope.
+        """
+        shifted = bound - center
+        return (self.height + self.slope * (center - self.anchor)) * shifted ** (
+            order + 1
+        ) / (order + 1) + self.slope * shifted ** (order + 2) / (order + 2)
+
+
 @dataclass(eq=False, kw_only=True)
-class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
+class LinearDensityDistribution(
+    LineOnInterval, ContinuousDistributionWithConstrainedSupport
+):
     """
     The distribution whose density on its interval is proportional to
     :math:`h + b (x - r)`, with :math:`r` the :attr:`anchor`, :math:`h` the
@@ -83,25 +153,6 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
         """
         return self.height + self.slope * (values - self.anchor)
 
-    @property
-    def normalizing_constant(self) -> float:
-        """
-        :return: The integral of the line over the interval.
-        """
-        return self.mass_from_lower(value=self.upper)
-
-    def mass_from_lower(self, *, value: npt.NDArray | float) -> npt.NDArray | float:
-        """
-        :param value: Values of the variable within the interval.
-        :return: The integral of the line from the lower bound to every value.
-        """
-        return (
-            self.height * (value - self.lower)
-            + self.slope
-            * ((value - self.anchor) ** 2 - (self.lower - self.anchor) ** 2)
-            / 2
-        )
-
     def log_likelihood_without_bounds_check(self, *, x: npt.NDArray) -> npt.NDArray:
         with np.errstate(divide="ignore"):
             return np.log(
@@ -118,7 +169,7 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
         """
         values = np.clip(events[:, 0], self.lower, self.upper)
         return np.clip(
-            self.mass_from_lower(value=values) / self.normalizing_constant, 0.0, 1.0
+            self.mass_from_lower(values=values) / self.normalizing_constant, 0.0, 1.0
         )
 
     def log_conditional_from_simple_interval_if_not_singleton(
@@ -197,22 +248,6 @@ class LinearDensityDistribution(ContinuousDistributionWithConstrainedSupport):
             )
         ) / self.normalizing_constant
         return VariableMap({self.variable: result})
-
-    def antiderivative_of_moment_at(
-        self, *, bound: float, order: int, center: float
-    ) -> float:
-        """
-        :param bound: A bound of the interval.
-        :param order: The order of the moment.
-        :param center: The center of the moment.
-        :return: The antiderivative of the unnormalized density times the centered
-            power at the bound.
-        """
-        # the line around the center c is (h + b (c - r)) + b (x - c)
-        shifted = bound - center
-        return (self.height + self.slope * (center - self.anchor)) * shifted ** (
-            order + 1
-        ) / (order + 1) + self.slope * shifted ** (order + 2) / (order + 2)
 
     def apply_translation(self, *, translation: dict[Variable, float]) -> None:
         """

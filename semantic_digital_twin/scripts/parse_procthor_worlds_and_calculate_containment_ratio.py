@@ -17,7 +17,8 @@ import semantic_digital_twin.adapters.procthor.procthor_resolver
 from krrood.symbol_graph.symbol_graph import SymbolGraph
 from krrood.ormatic.data_access_objects.helper import to_data_access_object
 from krrood.ormatic.data_access_objects.to_dao import ToDataAccessObjectState
-from krrood.ormatic.utils import classes_of_module, create_engine
+from krrood.class_diagrams.utils import classes_of_module
+from krrood.ormatic.utils import create_engine
 from semantic_digital_twin.adapters.procthor.procthor_parser import ProcTHORParser
 from semantic_digital_twin.adapters.procthor.procthor_resolver import (
     ProcthorResolver,

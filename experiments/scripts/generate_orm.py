@@ -13,7 +13,7 @@ import experiments.control_loop_experiments.scenarios
 import coraplex.orm.ormatic_interface
 
 from krrood.ormatic.ormatic import ORMatic
-from krrood.ormatic.utils import classes_of_module
+from krrood.class_diagrams.utils import classes_of_module
 import experiments.control_loop_experiments.control_loop_profiler
 import experiments.spatial_math_experiments.benchmark
 

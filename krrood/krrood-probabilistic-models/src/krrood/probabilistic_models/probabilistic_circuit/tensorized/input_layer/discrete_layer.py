@@ -11,12 +11,11 @@ from dataclasses import dataclass
 
 import numpy as np
 from krrood.random_events.interval import Interval
-from krrood.random_events.product_algebra import SimpleEvent
 from krrood.random_events.set import Set
 from krrood.random_events.sigma_algebra import AbstractCompositeSet
 from krrood.random_events.variable import Variable
 from sortedcontainers import SortedSet
-from typing_extensions import TYPE_CHECKING, Any, Self
+from typing_extensions import Any, Self
 
 from krrood.probabilistic_models.distributions.distributions import (
     DiscreteDistribution,
@@ -272,27 +271,11 @@ class DiscreteLayer(UnivariateInputLayer, ABC):
     ) -> SampleNodeValues:
         raise UndefinedCumulativeDistributionError(layer_type=self.__class__)
 
-    @memoized
-    def probability_of_simple_event_of_nodes(
-        self,
-        *,
-        event: SimpleEvent,
-        variables: SortedSet,
-        cache: QueryCache | None = None,
+    def probability_of_assignment_of_nodes(
+        self, *, assignment: AbstractCompositeSet, variable: Variable
     ) -> NodeValues:
-        if not self.is_over_one_variable:
-            return self.namespace.concat(
-                [
-                    group.probability_of_simple_event_of_nodes(
-                        event=event, variables=variables
-                    )
-                    for group in self.groups_of_one_variable()
-                ],
-                axis=0,
-            )
-        variable = variables[self.variable]
         return self.table.probability_of_states(
-            selected=self.selected_states(assignment=event[variable], variable=variable)
+            selected=self.selected_states(assignment=assignment, variable=variable)
         )
 
     def type_of_truncated_layer(

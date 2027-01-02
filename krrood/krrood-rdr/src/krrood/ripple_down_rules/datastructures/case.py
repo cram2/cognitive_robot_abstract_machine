@@ -1,3 +1,7 @@
+"""
+The cases that ripple down rules classify, and the values of their attributes.
+"""
+
 from __future__ import annotations
 
 from collections import UserDict
@@ -8,7 +12,7 @@ from enum import Enum
 from pandas import DataFrame
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase as SQLTable, registry
-from typing_extensions import Any, Set, Hashable, Union, TYPE_CHECKING
+from typing_extensions import Any, Callable, Set, Hashable, Union, TYPE_CHECKING
 
 from krrood.ripple_down_rules.utils import (
     make_set,
@@ -109,14 +113,21 @@ class Case(UserDict):
             copied.
         :return: A deep copy of the case.
         """
+        return self._create_copy(copy_value=deepcopy)
+
+    def _create_copy(self, *, copy_value: Callable[[Any], Any]) -> Case:
+        """
+        :param copy_value: Copies the value of one attribute.
+        :return: A case of the same object with the copied values.
+        """
         new_case = Case(
             self._obj_type,
             _id=self._id,
             _name=self._name,
             original_object=self._original_object,
         )
-        for k, v in self.items():
-            new_case[k] = deepcopy(v)
+        for name, value in self.items():
+            new_case[name] = copy_value(value)
         return new_case
 
     def __copy__(self) -> Case:
@@ -125,15 +136,7 @@ class Case(UserDict):
 
         :return: A shallow copy of the case.
         """
-        new_case = Case(
-            self._obj_type,
-            _id=self._id,
-            _name=self._name,
-            original_object=self._original_object,
-        )
-        for k, v in self.items():
-            new_case[k] = copy(v)
-        return new_case
+        return self._create_copy(copy_value=copy)
 
 
 @dataclass(kw_only=True)

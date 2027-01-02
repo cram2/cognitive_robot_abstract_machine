@@ -11,7 +11,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import numpy as np
-from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.product_algebra import SimpleEvent
 from krrood.random_events.variable import Variable
 from sortedcontainers import SortedSet
 from typing_extensions import Any, Self
@@ -237,15 +237,6 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
 
     # %% queries
 
-    @memoized
-    def support_of_nodes(
-        self, *, variables: SortedSet, cache: QueryCache | None = None
-    ) -> list[Event]:
-        return [
-            distribution.support
-            for distribution in self.node_distributions(variables=variables)
-        ]
-
     def sample_forward(
         self,
         *,
@@ -253,17 +244,11 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         samples: SampleArray,
         variables: SortedSet,
     ):
-        rows, nodes = [], []
-        for node, rows_of_node in enumerate(assignment.rows_of(layer=self)):
-            if rows_of_node.is_empty:
-                continue
-            rows.append(rows_of_node.rows)
-            nodes.append(np.full(len(rows_of_node.rows), node))
-        if not rows:
+        assigned = assignment.collect_assigned_rows(layer=self)
+        if assigned is None:
             return
-        rows = np.concatenate(rows)
-        samples[rows[:, None], self.scope[None, :]] = self.samples_of_nodes(
-            nodes=np.concatenate(nodes)
+        samples[assigned.rows[:, None], self.scope[None, :]] = self.samples_of_nodes(
+            nodes=assigned.nodes
         )
 
     @abstractmethod
@@ -310,18 +295,11 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
         :return: The truncated layer and the log-probabilities of its nodes. A node
             truncated to several hyperrectangles becomes a mixture of its truncations.
         """
-        if not hyperrectangles:
-            return LayerWithLogProbabilities(
-                layer=copy.deepcopy(self),
-                log_probabilities=np.full(self.number_of_nodes, -np.inf),
-            )
         pieces = [
             self.log_truncated_of_hyperrectangle(hyperrectangle=hyperrectangle)
             for hyperrectangle in hyperrectangles
         ]
-        if len(pieces) == 1:
-            return pieces[0]
-        return SumLayer.mixture_of_pieces(pieces=pieces)
+        return SumLayer.union_of_pieces(layer=self, pieces=pieces)
 
     def type_of_truncated_layer(
         self, *, event: SimpleEvent, variables: SortedSet
@@ -475,17 +453,6 @@ class AbstractMultivariateGaussianLayer(LeafLayer, ABC):
             under every node.
         """
         raise NotImplementedError
-
-    def rebuild(
-        self,
-        *,
-        needed: dict[int, NodeMask],
-        rebuilt: dict[int, Layer | None],
-    ) -> Layer | None:
-        alive = needed[id(self)]
-        if not alive.any():
-            return None
-        return self.select_nodes(mask=alive)
 
     @memoized
     def node_scopes(

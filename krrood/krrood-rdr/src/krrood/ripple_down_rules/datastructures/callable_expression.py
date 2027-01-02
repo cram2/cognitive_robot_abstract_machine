@@ -162,14 +162,10 @@ class CallableExpression:
             self.expected_types.add(set)
         self.scope: dict[str, Any] | None = scope if scope is not None else {}
         self.scope = get_used_scope(self.user_input, self.scope)
-        self.expression_tree: AST = (
-            expression_tree
-            if expression_tree
-            else parse_string_to_expression(self.user_input)
+        self._compile(
+            expression_tree=expression_tree
+            or parse_string_to_expression(self.user_input)
         )
-        self.code = compile_expression_to_code(self.expression_tree)
-        self.visitor = VariableVisitor()
-        self.visitor.visit(self.expression_tree)
         self.mutually_exclusive: bool = mutually_exclusive
 
     @classmethod
@@ -269,6 +265,17 @@ class CallableExpression:
                 f.write(imports + "\n\n\n")
                 f.write(self.user_input)
 
+    def _compile(self, *, expression_tree: AST) -> None:
+        """
+        Compile an expression and collect the variables it uses.
+
+        :param expression_tree: The expression to call from now on.
+        """
+        self.expression_tree: AST = expression_tree
+        self.code = compile_expression_to_code(self.expression_tree)
+        self.visitor = VariableVisitor()
+        self.visitor.visit(self.expression_tree)
+
     @property
     def user_input(self):
         """
@@ -290,10 +297,7 @@ class CallableExpression:
                 value, self.get_encapsulating_function()
             )
             self.scope = get_used_scope(self.user_input, self.scope)
-            self.expression_tree = parse_string_to_expression(self.user_input)
-            self.code = compile_expression_to_code(self.expression_tree)
-            self.visitor = VariableVisitor()
-            self.visitor.visit(self.expression_tree)
+            self._compile(expression_tree=parse_string_to_expression(self.user_input))
 
     def __eq__(self, other):
         """

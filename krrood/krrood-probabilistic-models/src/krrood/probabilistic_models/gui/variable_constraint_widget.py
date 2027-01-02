@@ -644,6 +644,27 @@ class VariableConstraintWidget(QFrame):
                     widget.slider.setEnabled(not read_only)
                     widget.remove_button.setVisible(not read_only)
 
+    @staticmethod
+    def event_of_constraints(*, widgets: list[VariableConstraintWidget]) -> Event:
+        """
+        :param widgets: The constraints.
+        :return: The event of the constraints, uniting those on one variable. It is empty
+            without constraints.
+        """
+        simple_event = SimpleEvent.from_data()
+        for widget in widgets:
+            constraint = widget.get_constraint()
+            if not constraint:
+                continue
+            variable, allowed = constraint
+            if variable in simple_event:
+                allowed = simple_event[variable].union_with(other=allowed)
+            simple_event[variable] = allowed
+
+        if not simple_event:
+            return Event()
+        return Event.from_simple_sets(simple_event)
+
     def get_constraint(self) -> tuple[Variable, Interval | Set] | None:
         variable = self.variable_combo.currentData()
         if not variable:
