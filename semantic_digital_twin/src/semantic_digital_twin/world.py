@@ -630,9 +630,6 @@ class WorldModelManager:
             publish()
 
 
-_LRU_CACHE_SIZE: int = 2048
-
-
 @dataclass(kw_only=True)
 class World(HasSimulatorProperties, EuclideanSpace):
     """

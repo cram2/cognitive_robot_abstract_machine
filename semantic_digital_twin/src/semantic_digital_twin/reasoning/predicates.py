@@ -462,19 +462,11 @@ class ViewDependentSpatialRelation(PointSpatialRelation, ABC):
     """
     A small value to avoid division by zero.
     """
-    spatial_relation_result: bool = False
 
     def _signed_distance_along_direction(self, *, index: int) -> float:
         """
-        Calculate the spatial relation between self.point and self.other with respect to
-        a given reference point (self.point_of_semantic_annotation) and a specified axis
-        index. This function computes the signed distance along a specified direction
-        derived from the reference point to compare the positions.
-
-        :param index: The index of the axis in the transformation matrix along which the
-            spatial relation is computed.
-        :return: The signed distance between the first and the second points along the
-            given direction.
+        :param index: The index of the axis of :attr:`point_of_view` to measure along.
+        :return: How much further :attr:`point` lies along that axis than :attr:`other`.
         """
         ref_np = self.point_of_view.to_np()
         front_world = ref_np[:3, index]
@@ -494,83 +486,61 @@ class ViewDependentSpatialRelation(PointSpatialRelation, ABC):
 @dataclass(eq=False, kw_only=True)
 class LeftOf(ViewDependentSpatialRelation):
     """
-    The "left" direction is taken as the -Y axis of the given point of
-    semantic_annotation.
+    The "left" direction is taken as the +Y axis of the point of view.
     """
 
     def __call__(self) -> bool:
-        self.spatial_relation_result = (
-            self._signed_distance_along_direction(index=1) > 0.0
-        )
-        return self.spatial_relation_result
+        return self._signed_distance_along_direction(index=1) > 0.0
 
 
 @dataclass(eq=False, kw_only=True)
 class RightOf(ViewDependentSpatialRelation):
     """
-    The "right" direction is taken as the +Y axis of the given point of
-    semantic_annotation.
+    The "right" direction is taken as the -Y axis of the point of view.
     """
 
     def __call__(self) -> bool:
-        self.spatial_relation_result = (
-            self._signed_distance_along_direction(index=1) < 0.0
-        )
-        return self.spatial_relation_result
+        return self._signed_distance_along_direction(index=1) < 0.0
 
 
 @dataclass(eq=False, kw_only=True)
 class Above(ViewDependentSpatialRelation):
     """
-    The "above" direction is taken as the +Z axis of the given point of
-    semantic_annotation.
+    The "above" direction is taken as the +Z axis of the point of view.
     """
 
     def __call__(self) -> bool:
-        self.spatial_relation_result = (
-            self._signed_distance_along_direction(index=2) > 0.0
-        )
-        return self.spatial_relation_result
+        return self._signed_distance_along_direction(index=2) > 0.0
 
 
 @dataclass(eq=False, kw_only=True)
 class Below(ViewDependentSpatialRelation):
     """
-    The "below" direction is taken as the -Z axis of the given point of
-    semantic_annotation.
+    The "below" direction is taken as the -Z axis of the point of view.
     """
 
     def __call__(self) -> bool:
-        self.spatial_relation_result = (
-            self._signed_distance_along_direction(index=2) < 0.0
-        )
-        return self.spatial_relation_result
+        return self._signed_distance_along_direction(index=2) < 0.0
 
 
 @dataclass(eq=False, kw_only=True)
 class Behind(ViewDependentSpatialRelation):
     """
-    The "behind" direction is defined as the -X axis of the given point of semantic
-    annotation.
+    The "behind" direction is defined as the -X axis of the point of view.
     """
 
     def __call__(self) -> bool:
-        self.spatial_relation_result = (
-            self._signed_distance_along_direction(index=0) < 0.0
-        )
-        return self.spatial_relation_result
+        return self._signed_distance_along_direction(index=0) < 0.0
 
 
 @dataclass(eq=False, kw_only=True)
 class InFrontOf(ViewDependentSpatialRelation):
     """
-    The "in front of" direction is defined as the +X axis of the given point of semantic
-    annotation.
+    The "in front of" direction is defined as the +X axis of the point of view.
     """
 
     def __call__(self) -> bool:
-        self.result = self._signed_distance_along_direction(index=0) > 0.0
-        return self.result
+        return self._signed_distance_along_direction(index=0) > 0.0
 
 
 @dataclass(eq=False, kw_only=True)

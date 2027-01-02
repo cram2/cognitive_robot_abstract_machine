@@ -6,10 +6,8 @@ between them, and the semantic annotations that give them meaning.
 from __future__ import annotations
 
 import hashlib
-import inspect
 import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Iterable
 from copy import deepcopy
 from dataclasses import MISSING, dataclass, field, Field, replace
 from dataclasses import fields
@@ -1607,54 +1605,6 @@ class Connection(WorldEntityWithSimulatorProperties, ABC):
 
 
 GenericConnection = TypeVar("GenericConnection", bound=Connection)
-
-
-def _is_entity_semantic_annotation_or_iterable(
-    obj: object, aggregation_type: type[KinematicStructureEntity]
-) -> bool:
-    """
-    Determines if an object is a KinematicStructureEntity, a semantic annotation, or an
-    Iterable (excluding strings and bytes).
-    """
-    return isinstance(obj, (aggregation_type, SemanticAnnotation)) or (
-        isinstance(obj, Iterable) and not isinstance(obj, (str, bytes, bytearray))
-    )
-
-
-def _attr_values(
-    semantic_annotation: SemanticAnnotation,
-    aggregation_type: type[GenericKinematicStructureEntity],
-) -> Iterable[object]:
-    """
-    Yields all dataclass fields and set properties of this semantic annotation.
-
-    Skips private fields (those starting with '_'), as well as the 'bodies' property.
-
-    :param semantic_annotation: The semantic annotation to extract attributes from.
-    """
-    for f in fields(semantic_annotation):
-        if f.name.startswith("_"):
-            continue
-        v = getattr(semantic_annotation, f.name, None)
-        if _is_entity_semantic_annotation_or_iterable(v, aggregation_type):
-            yield v
-
-    for name, prop in inspect.getmembers(
-        type(semantic_annotation), lambda o: isinstance(o, property)
-    ):
-        if name in {
-            "kinematic_structure_entities",
-            "bodies",
-            "bodies_with_collision",
-            "regions",
-        } or name.startswith("_"):
-            continue
-        try:
-            v = getattr(semantic_annotation, name)
-        except Exception:
-            continue
-        if _is_entity_semantic_annotation_or_iterable(v, aggregation_type):
-            yield v
 
 
 @dataclass(eq=False, kw_only=True)

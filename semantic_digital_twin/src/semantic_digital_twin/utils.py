@@ -1,19 +1,15 @@
 """
-Helpers for caches, output suppression, URDF strings and optional dependencies.
+Helpers for caches, output suppression, URDF documents and optional dependencies.
 """
 
 from __future__ import annotations
 
 import importlib
 import os
-import weakref
-from copy import deepcopy
 from dataclasses import dataclass
-from functools import lru_cache, wraps
 from pathlib import Path
-from typing_extensions import Any, ClassVar
 
-from krrood.class_diagrams.mocking import MockedModule, MockedClass
+from krrood.class_diagrams.mocking import MockedClass
 from platformdirs import user_cache_dir
 
 from xml.etree import ElementTree as ET
@@ -21,8 +17,8 @@ from xml.etree import ElementTree as ET
 
 def create_cache_dir(folder_name: str) -> Path:
     """
-    Returns a directory inside the user's cache that downloaded and generated data can be
-    kept in, creating it if it does not exist yet.
+    Returns a directory inside the user's cache that downloaded and generated data can
+    be kept in, creating it if it does not exist yet.
 
     :param folder_name: The name of the directory inside the package's cache.
     :return: The path of the directory.
@@ -36,14 +32,10 @@ def create_cache_dir(folder_name: str) -> Path:
 
 class suppress_stdout_stderr(object):
     """
-    A context manager for doing a "deep suppression" of stdout and stderr in
-    Python, i.e. will suppress all prints, even if the print originates in a
-    compiled C/Fortran sub-function.
+    Suppresses what is written to stderr, also by compiled code.
 
-    This will not suppress raised exceptions, since exceptions are printed
-    to stderr just before a script exits, and after the context manager has
-    exited (at least, I think that is why it lets exceptions through).
-    Copied from https://stackoverflow.com/questions/11130156/suppress-stdout-stderr-print-from-python-functions
+    Exceptions still pass.     Copied from
+    https://stackoverflow.com/questions/11130156/suppress-stdout-stderr-print-from-python-functions
     """
 
     def __init__(self):
@@ -86,24 +78,6 @@ def hacky_urdf_parser_fix(
     return ET.tostring(root, encoding="unicode")
 
 
-def robot_name_from_urdf_string(urdf_string: str) -> str:
-    """
-    Returns the name defined in the robot tag, e.g., 'pr2' from <robot name="pr2"> ... </robot>.
-    :param urdf_string: URDF string
-    :return: Extracted name
-    """
-    return urdf_string.split('robot name="')[1].split('"')[0]
-
-
-def bpy_installed() -> bool:
-    try:
-        import bpy
-
-        return True
-    except ImportError:
-        return False
-
-
 def rclpy_installed() -> bool:
     try:
         import rclpy
@@ -117,7 +91,8 @@ def type_string_to_type(type_string: str) -> type:
     """
     Convert a string representation of a type to the actual type.
 
-    :param type_string: The string representation of the type, e.g., 'module.submodule.ClassName'.
+    :param type_string: The string representation of the type, e.g.,
+        'module.submodule.ClassName'.
     :return: The actual type.
     """
     module_path, class_name = type_string.rsplit(".", 1)
@@ -143,34 +118,7 @@ def camel_case_split(word: str) -> list[str]:
 @dataclass(kw_only=True)
 class MockedNodeClass(MockedClass):
     """
-    Mocked class for Node in rclpy
+    Mocked class for Node in rclpy.
     """
 
     ...
-
-
-@dataclass(kw_only=True)
-class MockedNodeModule(MockedModule):
-    """
-    Mocked module for rclpy.node.
-    """
-
-    Node: type[MockedNodeClass] = MockedNodeClass
-    """
-    A mocked Node class.
-    """
-
-
-@dataclass(kw_only=True)
-class MockedRCLPY(MockedModule):
-    """
-    Mocked module for rclpy.
-    """
-
-    node: ClassVar[MockedNodeModule] = MockedNodeModule()
-
-
-mocked_rclpy = MockedRCLPY()
-"""
-A mocked rclpy module.
-"""

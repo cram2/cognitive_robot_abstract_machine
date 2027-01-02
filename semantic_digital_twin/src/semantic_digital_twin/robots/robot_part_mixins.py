@@ -676,8 +676,6 @@ class HasLeftRightArm(
         :return: The arm left of this part's root body.
         :raises UnexpectedArmCountError: If other than two arms are attached.
         """
-        from semantic_digital_twin.reasoning.predicates import LeftOf
-
         return self._assign_left_right_arms(relation=LeftOf)
 
     @cached_property
@@ -686,8 +684,6 @@ class HasLeftRightArm(
         :return: The arm right of this part's root body.
         :raises UnexpectedArmCountError: If other than two arms are attached.
         """
-        from semantic_digital_twin.reasoning.predicates import RightOf
-
         return self._assign_left_right_arms(relation=RightOf)
 
     def _assign_left_right_arms(

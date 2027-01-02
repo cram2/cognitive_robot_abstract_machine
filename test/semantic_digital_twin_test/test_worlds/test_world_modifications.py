@@ -340,11 +340,8 @@ def test_body_inertial_survives_world_deepcopy():
 
 def test_design_09_failed_atomic_modification_is_not_recorded():
     """
-    world.py:283-289: atomic_world_modification appends the modification to the current
-    block *before* executing the function.
-
-    If the function raises and the caller catches the error inside the modify_world
-    block, a phantom modification stays in the history.
+    A modification whose function raises is not recorded, so a caller that catches the
+    error inside the modify_world block leaves no phantom modification in the history.
     """
     world = World()
     root = Body(name=PrefixedName(name="root", prefix="review"))
