@@ -726,7 +726,8 @@ class Match(
 
         :param bindings: The values of the pattern's variables, keyed by the identifier
             of the variable assigned to each attribute.
-        :return: The constructed instance.
+        :return: The constructed instance, to which the bindings bind the variable of
+            this match from then on, as they do for every match nested in it.
         :raises UnboundPatternVariable: If the bindings do not bind a variable that
             states no value of its own.
         """
@@ -739,7 +740,9 @@ class Match(
                 for keyword in self._factory_keyword_arguments_
             }
         )
-        return self._value_conversion_(built)
+        instance = self._value_conversion_(built)
+        bindings[self._variable_._id_] = instance
+        return instance
 
     def _construct_argument_from_bindings_(
         self, *, keyword: str, bindings: Bindings
