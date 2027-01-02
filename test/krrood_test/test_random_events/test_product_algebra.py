@@ -6,9 +6,11 @@ from __future__ import annotations
 
 import unittest
 
+import pytest
 from sortedcontainers import SortedSet
 
 from krrood.adapters.json_serializer import to_json, from_json
+from krrood.random_events.exceptions import UnknownVariableNameError
 from krrood.random_events.interval import *
 from krrood.random_events.product_algebra import SimpleEvent, Event
 from krrood.random_events.set import SetElement, Set
@@ -588,6 +590,15 @@ def test_an_event_finds_its_variable_by_name():
     x, y = Continuous(name="x"), Continuous(name="y")
     event = SimpleEvent.universal_event(variables=[x, y]).as_composite_set()
     assert event.get_variable_by_name(name="y") == y
+
+
+def test_an_event_has_no_variable_of_an_unknown_name():
+    x, y = Continuous(name="x"), Continuous(name="y")
+    event = SimpleEvent.universal_event(variables=[x, y])
+    for of_event in (event, event.as_composite_set()):
+        with pytest.raises(UnknownVariableNameError) as raised:
+            of_event.get_variable(key="z")
+        assert raised.value.known_names == [x.name, y.name]
 
 
 # %% hashes of equal events

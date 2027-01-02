@@ -55,21 +55,6 @@ class VariableMap(VariableMapSuperClassType, HasVariables):
     def assignments(self) -> SortedValuesView:
         return self.values()
 
-    def get_variable(self, *, key: VariableMapKey) -> Variable:
-        """
-        Get the variable matching the key.
-
-        :param key: The variable or its name.
-        :return: The matching variable.
-        """
-        if isinstance(key, Variable):
-            return key
-
-        variable = [variable for variable in self.variables if variable.name == key]
-        if len(variable) == 0:
-            raise KeyError(f"Variable {key} not found in event {self}")
-        return variable[0]
-
     def __getitem__(self, key: str | Variable):
         return super().__getitem__(self.get_variable(key=key))
 
@@ -260,16 +245,9 @@ class SimpleEvent(AbstractSimpleSet, VariableMap):
 
     @classmethod
     def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
-        variables = [from_json(variable) for variable in data["variables"]]
-        assignments = [
-            AbstractCompositeSet.from_json(data=assignment)
-            for assignment in data["assignments"]
-        ]
-        return cls.from_data(
-            {
-                variable: assignment
-                for variable, assignment in zip(variables, assignments)
-            }
+        return cls.from_json_given_variables(
+            data=data,
+            variables=[from_json(variable) for variable in data["variables"]],
         )
 
     @classmethod
@@ -412,21 +390,6 @@ class Event(AbstractCompositeSet, HasVariables):
         )
         self._variables = variables_set
         return variables_set
-
-    def get_variable(self, *, key: VariableMapKey) -> Variable:
-        """
-        Get the variable matching the key.
-
-        :param key: The variable or its name.
-        :return: The matching variable.
-        """
-        if isinstance(key, Variable):
-            return key
-
-        variable = [variable for variable in self.variables if variable.name == key]
-        if len(variable) == 0:
-            raise KeyError(f"Variable {key} not found in event {self}")
-        return variable[0]
 
     def update_simple_set_example(self):
         """
