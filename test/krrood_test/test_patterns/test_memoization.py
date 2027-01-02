@@ -5,6 +5,7 @@ Storage and ownership contract of :mod:`krrood.patterns.caching`'s memoization.
 from __future__ import annotations
 
 import gc
+import logging
 import pickle
 import weakref
 from copy import deepcopy
@@ -79,6 +80,27 @@ class FrozenSquaringOwner:
             a recomputed one by identity.
         """
         return [self.value * self.value]
+
+
+@dataclass(kw_only=True, eq=False)
+class PairingOwner:
+    """
+    An owner of two memoized methods that take the same keyword arguments.
+    """
+
+    @memoize
+    def pair(self, *, first: int, second: int) -> list[int]:
+        """
+        :return: A new list on every computation.
+        """
+        return [first, second]
+
+    @memoize
+    def reversed_pair(self, *, first: int, second: int) -> list[int]:
+        """
+        :return: A new list on every computation.
+        """
+        return [second, first]
 
 
 ElementType = TypeVar("ElementType")
@@ -229,3 +251,42 @@ def test_frozen_dataclass_is_a_supported_owner():
     owner = FrozenSquaringOwner(value=3)
 
     assert owner.square() is owner.square()
+
+
+# %% caches that keep growing
+
+
+def test_a_cache_reaching_the_unexpected_size_is_reported_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    owner = SquaringOwner()
+    owner.square(value=0)
+    cache = MemoizationCache.existing_for(owner=owner)
+    cache.unexpected_size = 3
+
+    with caplog.at_level(logging.WARNING, logger=memoize.__module__):
+        owner.square(value=1)
+        records_below_the_size = len(caplog.records)
+        for value in range(2, 6):
+            owner.square(value=value)
+
+    assert records_below_the_size == 0
+    assert len(caplog.records) == 1
+    assert SquaringOwner.square.__qualname__ in caplog.records[0].message
+    assert len(cache) == 6
+
+
+# %% keys
+
+
+def test_the_order_of_keyword_arguments_does_not_matter() -> None:
+    owner = PairingOwner()
+
+    assert owner.pair(first=1, second=2) is owner.pair(second=2, first=1)
+
+
+def test_equal_arguments_of_different_methods_are_cached_apart() -> None:
+    owner = PairingOwner()
+
+    assert owner.pair(first=1, second=2) == [1, 2]
+    assert owner.reversed_pair(first=1, second=2) == [2, 1]

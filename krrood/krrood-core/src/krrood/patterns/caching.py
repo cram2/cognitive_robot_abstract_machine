@@ -4,6 +4,7 @@ Caches of the results of function calls, kept per key or per receiver of the cal
 
 from __future__ import annotations
 
+import logging
 import threading
 import weakref
 from copy import deepcopy
@@ -12,7 +13,10 @@ from functools import partial, wraps
 
 from typing_extensions import Any, Callable, ClassVar, TypeVar
 
+from krrood.patterns.classproperty import classproperty
 from krrood.patterns.exceptions import UnmemoizableOwnerError
+
+logger = logging.getLogger(__name__)
 
 _Key = TypeVar("_Key")
 _Value = TypeVar("_Value")
@@ -65,74 +69,12 @@ def weak_key_cache(
 TCallable = TypeVar("TCallable", bound=Callable[..., Any])
 
 
-@dataclass(kw_only=True, frozen=True)
-class MemoizationKey:
-    """
-    Identifies one memoized call within the cache of a single owner.
-    """
-
-    function: Callable[..., Any]
-    """
-    The undecorated function whose result is cached.
-    """
-
-    arguments: tuple[Any, ...]
-    """
-    The positional arguments the call was made with, excluding the owner.
-    """
-
-    keyword_arguments: frozenset[tuple[str, Any]]
-    """
-    The keyword arguments the call was made with, as name-value pairs.
-    """
-
-
-@dataclass(kw_only=True)
-class MemoizedValue:
-    """
-    The result of one memoized call, together with the lock that keeps its computation
-    and its copies single-threaded.
-    """
-
-    lock: threading.RLock = field(default_factory=threading.RLock)
-    """
-    Guards this one result: at most one thread computes it, and at most one thread
-    copies it, at a time.
-
-    Reentrant so a memoized call that re-enters itself fails with a recursion error
-    rather than silently deadlocking on its own frame.
-    """
-
-    value: Any = _MISSING
-    """
-    The computed result, or the sentinel while it has not been computed yet.
-    """
-
-    def resolve(self, *, computation: Callable[[], Any]) -> Any:
-        """
-        Returns the result, running the computation if it has not run yet.
-
-        :param computation: The call that produces the result on the first request.
-        """
-        with self.lock:
-            if self.value is _MISSING:
-                self.value = computation()
-            return self.value
-
-    def resolve_copy(self, *, computation: Callable[[], Any]) -> Any:
-        """
-        Returns an independent copy of the result, running the computation if it has not
-        run yet.
-
-        Copying happens under the lock so one cached value is never copied by two
-        threads at once.
-
-        :param computation: The call that produces the result on the first request.
-        """
-        with self.lock:
-            if self.value is _MISSING:
-                self.value = computation()
-            return deepcopy(self.value)
+MemoizationKey = tuple[Any, ...]
+"""
+Identifies one memoized call within the cache of a single owner: the undecorated
+function, the positional arguments without the owner and, if there are any, the keyword
+arguments as a set of name-value pairs.
+"""
 
 
 @dataclass(kw_only=True)
@@ -141,18 +83,8 @@ class MemoizationCache:
     The memoized results of one owner.
 
     An owner keeps its cache as an attribute of its own, never one inherited from its
-    class, so a class never shares a cache with its subclasses or with its instances.
-    The cache copies and pickles as an empty one, so memoizing a call does not stop an
-    owner from being copied.
-    """
-
-    attribute_name: ClassVar[str] = "__memoization_cache__"
-    """
-    The attribute an owner keeps its cache under.
-
-    Spelled as a dunder because a parametrized generic forwards the assignment of every
-    other name to the class it parametrizes, which would make all of its
-    parametrizations share one cache.
+    class. The cache copies and pickles as an empty one, so memoizing a call does not
+    stop an owner from being copied.
     """
 
     registration_lock: ClassVar[threading.Lock] = threading.Lock()
@@ -161,17 +93,54 @@ class MemoizationCache:
     on the same owner cannot end up with a cache each.
     """
 
-    entries: dict[MemoizationKey, MemoizedValue] = field(default_factory=dict)
+    results: dict[MemoizationKey, Any] = field(default_factory=dict)
     """
     The result of every memoized call made on the owner so far.
+
+    A result enters it only once it is complete, and :meth:`clear` replaces the table
+    instead of emptying it, so it can be read without a lock.
     """
 
-    entries_lock: threading.Lock = field(default_factory=threading.Lock)
+    computation_locks: dict[MemoizationKey, threading.RLock] = field(
+        default_factory=dict
+    )
     """
-    Guards the entry table itself.
+    The lock of every call whose result is being computed, held by the thread computing
+    it.
+
+    Reentrant so a memoized call that re-enters itself fails with a recursion error
+    rather than silently deadlocking on its own frame.
+    """
+
+    tables_lock: threading.Lock = field(default_factory=threading.Lock)
+    """
+    Keeps :attr:`results` and :attr:`computation_locks` replaced and read together, and
+    :attr:`size_was_reported` read and set by one thread at a time.
 
     Never held while a memoized call runs, so unrelated keys do not wait for each other.
     """
+
+    unexpected_size: int = 10_000
+    """
+    The number of results at which the cache logs a warning, because a cache this large
+    usually holds calls that are never repeated.
+    """
+
+    size_was_reported: bool = False
+    """
+    Whether the cache was reported to have reached :attr:`unexpected_size`.
+    """
+
+    @classproperty
+    def attribute_name(cls) -> str:
+        """
+        The attribute an owner keeps its cache under.
+
+        Spelled as a dunder because a parametrized generic forwards the assignment of
+        every other name to the class it parametrizes, which would make all of its
+        parametrizations share one cache.
+        """
+        return "__memoization_cache__"
 
     @classmethod
     def find_or_create(cls, *, owner: Any, function_name: str) -> MemoizationCache:
@@ -234,33 +203,66 @@ class MemoizationCache:
         """
         return type(owner).__dictoffset__ != 0
 
-    def entry_for(self, *, key: MemoizationKey) -> MemoizedValue:
+    def resolve(self, *, key: MemoizationKey, computation: Callable[[], Any]) -> Any:
         """
-        Returns the entry holding the result of one call, creating it on first use.
+        Return the result of one call, running the computation if no other thread has
+        completed it.
+
+        A result whose computation :meth:`clear` overtakes is returned, but not kept.
 
         :param key: The call to look up.
+        :param computation: The call that produces the result on the first request.
         """
-        entry = self.entries.get(key)
-        if entry is not None:
-            return entry
-        with self.entries_lock:
-            return self.entries.setdefault(key, MemoizedValue())
+        with self.tables_lock:
+            results = self.results
+            computation_locks = self.computation_locks
+            computation_lock = computation_locks.setdefault(key, threading.RLock())
+        with computation_lock:
+            result = results.get(key, _MISSING)
+            if result is _MISSING:
+                result = computation()
+                results[key] = result
+                self._report_unexpected_size(size=len(results), key=key)
+        # whoever takes a new lock for this key from now on finds the result
+        computation_locks.pop(key, None)
+        return result
+
+    def _report_unexpected_size(self, *, size: int, key: MemoizationKey) -> None:
+        """
+        Log a warning the first time the cache holds :attr:`unexpected_size` results.
+
+        :param size: The number of results the cache holds.
+        :param key: The call whose result was added last.
+        """
+        if size < self.unexpected_size:
+            return
+        with self.tables_lock:
+            if self.size_was_reported:
+                return
+            self.size_was_reported = True
+        function = key[0]
+        logger.warning(
+            f"A memoization cache holds {size} results, the last one of "
+            f"{function.__module__}.{function.__qualname__}. It keeps them and their "
+            f"arguments until it is cleared; check that the memoized calls repeat."
+        )
 
     def clear(self) -> None:
         """
-        Forgets every memoized result.
+        Forget every memoized result.
 
-        A computation that is still running keeps the entry it started on, so its result
-        is discarded rather than resurrecting the cleared cache.
+        A computation that is still running does not add its result to the cleared
+        cache.
         """
-        with self.entries_lock:
-            self.entries.clear()
+        with self.tables_lock:
+            self.results = {}
+            self.computation_locks = {}
 
     def __len__(self) -> int:
         """
         :return: The number of calls whose result the owner has cached.
         """
-        return len(self.entries)
+        return len(self.results)
 
     def __deepcopy__(self, memo: dict[int, Any]) -> MemoizationCache:
         """
@@ -277,38 +279,30 @@ class MemoizationCache:
         return MemoizationCache, ()
 
 
-def _wrap_with_memoization(
-    function: TCallable,
-    resolve: Callable[[MemoizedValue, Callable[[], Any]], Any],
-) -> TCallable:
+@dataclass(kw_only=True)
+class CopiedValue:
     """
-    Wraps a function so its result is looked up in, and computed into, the cache of the
-    owner it is called on.
-
-    :param function: The function whose result is cached.
-    :param resolve: How the entry hands out its result, which is what separates
-        :func:`memoize` from :func:`copy_memoize`.
+    A value that is only handed out as copies, made by one thread at a time.
     """
 
-    @wraps(function)
-    def wrapper(owner: Any, *arguments: Any, **keyword_arguments: Any) -> Any:
-        """
-        The result of ``function`` for ``owner`` and these arguments, computed on the
-        first such call and taken from the owner's cache afterwards.
-        """
-        key = MemoizationKey(
-            function=function,
-            arguments=arguments,
-            keyword_arguments=frozenset(keyword_arguments.items()),
-        )
-        entry = MemoizationCache.find_or_create(
-            owner=owner, function_name=function.__name__
-        ).entry_for(key=key)
-        return resolve(
-            entry, computation=partial(function, owner, *arguments, **keyword_arguments)
-        )
+    value: Any
+    """
+    The value that is copied.
+    """
 
-    return wrapper  # type: ignore
+    lock: threading.RLock = field(default_factory=threading.RLock)
+    """
+    Held by the thread that copies the value.
+
+    Reentrant so copying a value whose copy needs the value itself does not deadlock.
+    """
+
+    def create_copy(self) -> Any:
+        """
+        :return: An independent copy of the value.
+        """
+        with self.lock:
+            return deepcopy(self.value)
 
 
 def memoize(function: TCallable) -> TCallable:
@@ -318,7 +312,38 @@ def memoize(function: TCallable) -> TCallable:
     Thread-safe: each cached result is computed once, however many threads ask for it at
     the same time, and results of different calls are computed independently.
     """
-    return _wrap_with_memoization(function, MemoizedValue.resolve)
+    # Every cached call runs the wrapper, so it calls no Python function on a hit.
+    attribute_name = MemoizationCache.attribute_name
+
+    @wraps(function)
+    def wrapper(owner: Any, *arguments: Any, **keyword_arguments: Any) -> Any:
+        """
+        The result of ``function`` for ``owner`` and these arguments, computed on the
+        first such call and taken from the owner's cache afterwards.
+        """
+        key = (
+            (function, arguments, frozenset(keyword_arguments.items()))
+            if keyword_arguments
+            else (function, arguments)
+        )
+        cache = (
+            owner.__dict__.get(attribute_name)
+            if type(owner).__dictoffset__ != 0
+            else None
+        )
+        if cache is None:
+            cache = MemoizationCache.find_or_create(
+                owner=owner, function_name=function.__name__
+            )
+        result = cache.results.get(key, _MISSING)
+        if result is not _MISSING:
+            return result
+        return cache.resolve(
+            key=key,
+            computation=partial(function, owner, *arguments, **keyword_arguments),
+        )
+
+    return wrapper  # type: ignore
 
 
 def copy_memoize(function: TCallable) -> TCallable:
@@ -329,7 +354,27 @@ def copy_memoize(function: TCallable) -> TCallable:
     Thread-safe like :func:`memoize`, and additionally never copies one cached value
     from two threads at once.
     """
-    return _wrap_with_memoization(function, MemoizedValue.resolve_copy)
+
+    @memoize
+    @wraps(function)
+    def compute_copied_value(
+        owner: Any, *arguments: Any, **keyword_arguments: Any
+    ) -> CopiedValue:
+        """
+        The result of ``function``, to be copied for every caller.
+        """
+        return CopiedValue(value=function(owner, *arguments, **keyword_arguments))
+
+    @wraps(function)
+    def wrapper(owner: Any, *arguments: Any, **keyword_arguments: Any) -> Any:
+        """
+        A copy of the result of ``function`` for ``owner`` and these arguments.
+        """
+        return compute_copied_value(
+            owner, *arguments, **keyword_arguments
+        ).create_copy()
+
+    return wrapper  # type: ignore
 
 
 def clear_memoization_cache(owner: Any) -> None:
