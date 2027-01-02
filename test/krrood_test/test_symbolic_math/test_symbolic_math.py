@@ -1697,6 +1697,13 @@ class TestMatrix:
                 f"{op.__name__} result shape is wrong"
             )
 
+    @pytest.mark.parametrize("minuend", [1, 1.0, sm.Scalar(1)])
+    def test_a_matrix_is_subtracted_from_a_scalar(self, minuend):
+        subtrahend = np.array([[3, 2, 1], [23, 23, 23], [4, 5, 6]])
+        difference = minuend - sm.Matrix(subtrahend)
+        assert isinstance(difference, sm.Matrix)
+        assert np.allclose(difference, 1 - subtrahend)
+
     def test_abs(self):
         f1 = -sm.Matrix.eye(size=3)
         assert np.allclose(abs(f1), abs(f1.to_np()))

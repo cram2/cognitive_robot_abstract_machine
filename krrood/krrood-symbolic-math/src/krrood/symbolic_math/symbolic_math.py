@@ -1730,9 +1730,13 @@ class Matrix(SerializableSymbolicMathType):
         )
 
     def __rsub__(self, other: ScalarData | Vector | Matrix) -> Self:
+        """
+        :param other: The left operand, which this matrix is subtracted from.
+        :return: The elementwise difference ``other - self``.
+        """
         other_sx = self._broadcast_like_self(other=other)
         return Matrix.from_casadi_sx(
-            casadi_sx=ca.SX.binary(ca.OP_SUB, self.casadi_sx, other_sx)
+            casadi_sx=ca.SX.binary(ca.OP_SUB, other_sx, self.casadi_sx)
         )
 
     def __mul__(self, other: ScalarData | Vector | Matrix) -> Self:
