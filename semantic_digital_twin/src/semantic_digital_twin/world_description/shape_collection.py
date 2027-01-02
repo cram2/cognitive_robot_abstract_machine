@@ -7,7 +7,6 @@ from __future__ import annotations
 import itertools
 import logging
 from dataclasses import dataclass, field
-from functools import cached_property
 
 import numpy as np
 import numpy.typing as npt
@@ -52,6 +51,36 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+@dataclass(kw_only=True, frozen=True)
+class CombinedShape:
+    """
+    A shape as it was when it became part of a combined mesh.
+
+    Two equal ones contribute the same mesh at the same place.
+    """
+
+    mesh_source: tuple[float | tuple[float, float, float, float] | Trimesh, ...]
+    """
+    The :attr:`~semantic_digital_twin.world_description.geometry.Shape.mesh_source` of
+    the shape.
+    """
+
+    origin_values: tuple[float, ...]
+    """
+    The numbers of the shape's origin, row by row.
+    """
+
+    @classmethod
+    def from_shape(cls, *, shape: Shape) -> Self:
+        """
+        :param shape: The shape to remember as it is now.
+        """
+        return cls(
+            mesh_source=shape.mesh_source,
+            origin_values=tuple(shape.origin.to_np().ravel().tolist()),
+        )
+
+
 @dataclass(kw_only=True)
 class ShapeCollection(SubclassJSONSerializer):
     """
@@ -66,6 +95,20 @@ class ShapeCollection(SubclassJSONSerializer):
     reference_frame: KinematicStructureEntity | None = None
     """
     Backreference to the kinematic structure entity this collection belongs to.
+    """
+
+    _last_combined_mesh: Trimesh | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+    """
+    The mesh :attr:`combined_mesh` returned last, or ``None`` if it was never read.
+    """
+
+    _last_combined_shapes: list[CombinedShape] = field(
+        default_factory=list, init=False, repr=False, compare=False
+    )
+    """
+    The shapes :attr:`_last_combined_mesh` was combined from, in their order.
     """
 
     @property
@@ -158,16 +201,33 @@ class ShapeCollection(SubclassJSONSerializer):
             shapes=[shape.copy_without_reference_frame() for shape in self.shapes]
         )
 
-    @cached_property
+    @property
     def combined_mesh(self) -> Trimesh:
         """
-        Combines all shapes into a single mesh, applying the respective transformations.
-        Shapes painted with the same texture image share it in the combined mesh.
+        All shapes as a single mesh, each placed at its origin.
+
+        It is the same object until a shape is added, removed, moved or changed. Shapes
+        painted with the same texture image share it in the combined mesh.
 
         .. warning:: The combined mesh shares the materials of textured shapes, so
             changing its material in place changes the shape's material too.
 
         :return: A single Trimesh representing the combined collision geometry.
+        """
+        combined_shapes = [
+            CombinedShape.from_shape(shape=shape) for shape in self.shapes
+        ]
+        if (
+            self._last_combined_mesh is None
+            or self._last_combined_shapes != combined_shapes
+        ):
+            self._last_combined_mesh = self._combine_meshes()
+            self._last_combined_shapes = combined_shapes
+        return self._last_combined_mesh
+
+    def _combine_meshes(self) -> Trimesh:
+        """
+        :return: A new mesh made of all shapes, each placed at its origin.
         """
         transformed_meshes = []
         for shape in self.shapes:

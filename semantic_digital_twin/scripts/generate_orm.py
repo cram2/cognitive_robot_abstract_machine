@@ -64,6 +64,7 @@ from semantic_digital_twin.world import (
     WorldStateBatchContextManager,
 )
 from semantic_digital_twin.world_description.mesh_file_storage import MeshFileStorage
+from semantic_digital_twin.world_description.shape_collection import CombinedShape
 
 # remove classes that should not be mapped
 ignore_classes = {
@@ -78,6 +79,7 @@ ignore_classes = {
     CheckedGeometry,
     PlacedGeometry,
     MeshFileStorage,
+    CombinedShape,
     SphereApproximationLossTerm,
     MeshSamples,
     NearestSphereDistances,

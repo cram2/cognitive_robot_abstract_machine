@@ -377,6 +377,15 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
         This should be implemented by subclasses.
         """
 
+    @property
+    def mesh_source(
+        self,
+    ) -> tuple[float | tuple[float, float, float, float] | trimesh.Trimesh, ...]:
+        """
+        What :attr:`mesh` is made from. While it stays equal, so does the mesh.
+        """
+        return (self.mesh,)
+
     def mesh_in_frame(
         self, *, target_frame: KinematicStructureEntity
     ) -> trimesh.Trimesh:
@@ -1234,6 +1243,14 @@ class Sphere(Shape):
         return mesh
 
     @property
+    def mesh_source(self) -> tuple[float, tuple[float, float, float, float]]:
+        """
+        Overrides :attr:`Shape.mesh_source`: :attr:`mesh` is a new object on every
+        access, so its dimensions and colour are compared instead.
+        """
+        return (self.radius, self.color.to_red_green_blue_opacity())
+
+    @property
     def local_frame_bounding_box(self) -> VolumetricBoundingBox:
         """
         Returns the bounding box of the sphere.
@@ -1283,6 +1300,14 @@ class Cylinder(Shape):
         return mesh
 
     @property
+    def mesh_source(self) -> tuple[float, float, tuple[float, float, float, float]]:
+        """
+        Overrides :attr:`Shape.mesh_source`: :attr:`mesh` is a new object on every
+        access, so its dimensions and colour are compared instead.
+        """
+        return (self.width, self.height, self.color.to_red_green_blue_opacity())
+
+    @property
     def local_frame_bounding_box(self) -> VolumetricBoundingBox:
         """
         Returns the bounding box of the cylinder.
@@ -1328,6 +1353,21 @@ class Box(Shape):
             self.color.to_red_green_blue_opacity()
         )
         return mesh
+
+    @property
+    def mesh_source(
+        self,
+    ) -> tuple[float, float, float, tuple[float, float, float, float]]:
+        """
+        Overrides :attr:`Shape.mesh_source`: :attr:`mesh` is a new object on every
+        access, so its dimensions and colour are compared instead.
+        """
+        return (
+            self.scale.x,
+            self.scale.y,
+            self.scale.z,
+            self.color.to_red_green_blue_opacity(),
+        )
 
     @property
     def local_frame_bounding_box(self) -> VolumetricBoundingBox:
