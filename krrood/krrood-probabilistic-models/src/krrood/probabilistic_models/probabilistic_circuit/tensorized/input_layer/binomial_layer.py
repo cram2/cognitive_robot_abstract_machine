@@ -10,7 +10,6 @@ from dataclasses import dataclass
 
 import numpy as np
 from krrood.random_events.interval import Interval, singleton
-from krrood.random_events.product_algebra import SimpleEvent
 from krrood.random_events.sigma_algebra import AbstractCompositeSet
 from krrood.random_events.variable import Variable
 from scipy.special import gammaln
@@ -305,26 +304,11 @@ class BinomialLayer(UnivariateInputLayer):
         )
         return namespace.where(successes < 0, 0.0, reached)
 
-    @memoized
-    def probability_of_simple_event_of_nodes(
-        self,
-        *,
-        event: SimpleEvent,
-        variables: SortedSet,
-        cache: QueryCache | None = None,
+    def probability_of_assignment_of_nodes(
+        self, *, assignment: AbstractCompositeSet, variable: Variable
     ) -> NodeValues:
         namespace = self.namespace
-        if not self.is_over_one_variable:
-            return namespace.concat(
-                [
-                    group.probability_of_simple_event_of_nodes(
-                        event=event, variables=variables
-                    )
-                    for group in self.groups_of_one_variable()
-                ],
-                axis=0,
-            )
-        selected = self.selected_successes(assignment=event[variables[self.variable]])
+        selected = self.selected_successes(assignment=assignment)
         return namespace.sum(
             namespace.where(
                 namespace.asarray(selected, device=self.device),

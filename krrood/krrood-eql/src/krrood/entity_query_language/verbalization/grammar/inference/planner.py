@@ -80,6 +80,26 @@ class AntecedentInformation:
     plan's.
     """
 
+    @property
+    def referent_id(self) -> uuid.UUID | None:
+        """
+        The id of the variable the THEN clause refers back to: the selected variable of an
+        entity root, else the root itself.
+
+        >>> from krrood.entity_query_language.factories import inference
+        >>> connection = variable(FixedConnection, [])
+        >>> drawer = inference(Drawer)(container=connection.parent, handle=connection.child)
+        >>> verbalize_expression(entity(drawer).where(
+        ...     connection.parent == variable(Container, []))).count("FixedConnection")
+        3
+        """
+        root = self.root
+        if not isinstance(root, Entity):
+            return root._id_
+        root.build()
+        selected_variable = root.selected_variable
+        return None if selected_variable is None else selected_variable._id_
+
 
 @dataclass(kw_only=True)
 class ConsequentBinding:
@@ -387,8 +407,7 @@ class InferencePlanner(Planner[Entity, RuleStructure]):
         0
         """
         id_to_antecedent = {
-            self._antecedent_variable_id(antecedent=antecedent): antecedent
-            for antecedent in antecedents
+            antecedent.referent_id: antecedent for antecedent in antecedents
         }
         unmatched: list[SymbolicExpression] = []
         for condition in extra_conditions:
@@ -398,17 +417,6 @@ class InferencePlanner(Planner[Entity, RuleStructure]):
             else:
                 unmatched.append(condition)
         return unmatched
-
-    def _antecedent_variable_id(
-        self, *, antecedent: AntecedentInformation
-    ) -> uuid.UUID | None:
-        """:return: The stable ``_id_`` of the underlying variable for an antecedent."""
-        root = antecedent.root
-        if isinstance(root, Entity):
-            root.build()
-            selected_variable = root.selected_variable
-            return selected_variable._id_ if selected_variable is not None else None
-        return root._id_
 
     def _condition_left_owner_id(
         self, *, condition: SymbolicExpression

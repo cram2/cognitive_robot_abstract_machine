@@ -23,9 +23,8 @@ from PySide6.QtGui import QPainter, QColor, QCursor, QMouseEvent
 
 from krrood.patterns.called_positionally import called_positionally
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
-from krrood.random_events.variable import Symbolic, Continuous, Integer
-from krrood.random_events.interval import SimpleInterval, Interval
-from krrood.probabilistic_models.utils import neighbouring_points
+from krrood.random_events.variable import Symbolic, Continuous, Integer, Variable
+from krrood.random_events.interval import SimpleInterval
 from krrood.probabilistic_models.exceptions import UndefinedOperationError
 from .utils import (
     get_primary_color,
@@ -149,11 +148,12 @@ class ProbabilisticModelPlotWidget(QWidget):
         else:
             self.plot_1d_symbolic(model=model)
 
-    def plot_1d_symbolic(self, *, model: ProbabilisticModel) -> None:
+    @staticmethod
+    def create_chart(*, variable: Variable) -> QChart:
         """
-        Plots a 1D symbolic model using a pie chart.
+        :param variable: The variable whose distribution is plotted.
+        :return: An empty chart in the theme of the application, titled by the variable.
         """
-        variable: Symbolic = model.variables[0]
         chart = QChart()
         if is_dark_theme():
             chart.setTheme(QChart.ChartTheme.ChartThemeDark)
@@ -161,6 +161,14 @@ class ProbabilisticModelPlotWidget(QWidget):
             chart.setTheme(QChart.ChartTheme.ChartThemeLight)
         chart.setBackgroundVisible(False)
         chart.setTitle(f"Distribution of {variable.name}")
+        return chart
+
+    def plot_1d_symbolic(self, *, model: ProbabilisticModel) -> None:
+        """
+        Plots a 1D symbolic model using a pie chart.
+        """
+        variable: Symbolic = model.variables[0]
+        chart = self.create_chart(variable=variable)
 
         # Calculate probabilities
         probabilities = {}
@@ -209,43 +217,9 @@ class ProbabilisticModelPlotWidget(QWidget):
         Plots a 1D numeric model using a line chart.
         """
         variable = model.variables[0]
-        chart = QChart()
-        if is_dark_theme():
-            chart.setTheme(QChart.ChartTheme.ChartThemeDark)
-        else:
-            chart.setTheme(QChart.ChartTheme.ChartThemeLight)
-        chart.setBackgroundVisible(False)
-        chart.setTitle(f"Distribution of {variable.name}")
+        chart = self.create_chart(variable=variable)
 
-        # Sample and prepare points
-        samples = model.sample(number_of_samples=number_of_samples)[:, 0]
-
-        # Supporting interval
-        supporting_interval: Interval = model.support.simple_sets[0][variable]
-
-        # Border points
-        for simple_interval in supporting_interval.simple_sets:
-            lower, upper = simple_interval.lower, simple_interval.upper
-            if lower > -np.inf:
-                samples = np.concatenate((samples, neighbouring_points(lower)))
-            if upper < np.inf:
-                samples = np.concatenate((samples, neighbouring_points(upper)))
-
-        samples = np.sort(samples)
-        lowest = samples[0]
-        highest = samples[-1]
-        size = highest - lowest
-
-        if size == 0:
-            size = 1.0
-
-        samples = np.concatenate(
-            (
-                np.array([lowest - size * 0.05]),
-                samples,
-                np.array([highest + size * 0.05]),
-            )
-        )
+        samples = model.values_to_plot(number_of_samples=number_of_samples)
 
         # PDF Series
         pdf = model.likelihood(events=samples.reshape(-1, 1))

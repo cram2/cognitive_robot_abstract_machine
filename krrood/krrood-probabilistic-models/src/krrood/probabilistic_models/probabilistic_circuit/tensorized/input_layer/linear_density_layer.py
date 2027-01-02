@@ -35,7 +35,7 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.co
 
 
 @dataclass(eq=False, repr=False, kw_only=True)
-class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
+class LinearDensityLayer(LineOnInterval, ContinuousLayerWithConstrainedSupport):
     """
     A layer of :class:`LinearDensityDistribution` nodes over one continuous variable:
 
@@ -92,27 +92,6 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
             and np.array_equal(self.slope, other.slope)
         )
 
-    @property
-    def normalizing_constant(self) -> NodeValues:
-        """
-        :return: The integral of the line of every node over its interval.
-        """
-        return self.mass_from_lower(values=self.upper)
-
-    def mass_from_lower(self, *, values: NodeValues) -> NodeValues:
-        """
-        :param values: Values of the variable within the intervals, one per node or
-            one row per sample with a column per node.
-        :return: The integral of the line of every node from its lower bound to the
-            values.
-        """
-        return (
-            self.height * (values - self.lower)
-            + self.slope
-            * ((values - self.anchor) ** 2 - (self.lower - self.anchor) ** 2)
-            / 2
-        )
-
     def log_likelihood_of_nodes_from_column(
         self, *, values: SampleColumn
     ) -> SampleNodeValues:
@@ -153,22 +132,6 @@ class LinearDensityLayer(ContinuousLayerWithConstrainedSupport):
                 bound=self.lower, order=order, center=center
             )
         ) / self.normalizing_constant
-
-    def antiderivative_of_moment_at(
-        self, *, bound: NodeValues, order: int, center: float
-    ) -> NodeValues:
-        """
-        :param bound: One value per node.
-        :param order: The order of the moment.
-        :param center: The center of the moment.
-        :return: The antiderivative of ``line * (value - center) ** order`` of every
-            node at its bound.
-        """
-        shifted = bound - center
-        # the line around the center c is (h + b (c - r)) + b (x - c)
-        return (self.height + self.slope * (center - self.anchor)) * shifted ** (
-            order + 1
-        ) / (order + 1) + self.slope * shifted ** (order + 2) / (order + 2)
 
     def node_distribution(
         self, *, index: int, variable: Variable

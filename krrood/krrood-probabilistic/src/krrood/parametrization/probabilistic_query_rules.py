@@ -89,16 +89,10 @@ class DistributionRule(PhraseRule):
             parts=[Directive.DISTRIBUTION_OVER.as_fragment(), subject]
         )
 
-        items: list[VerbalizationFragment] = []
-        given = assembler._given_that_block(plan=plan)
-        if given is not None:
-            items.append(given)
-        where = assembler._where_block(plan=plan)
-        if where is not None:
-            items.append(where)
-
         return BlockFragment(
-            header=header, items=items, source=node.match._get_expression_()
+            header=header,
+            items=assembler.condition_blocks(plan=plan),
+            source=node.match._get_expression_(),
         )
 
 

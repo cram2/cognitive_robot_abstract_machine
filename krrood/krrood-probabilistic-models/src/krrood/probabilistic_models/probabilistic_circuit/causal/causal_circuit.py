@@ -877,9 +877,24 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         :returns: Composite set event of the highest-probability disjoint region, or
             None.
         """
+        return self._most_probable_region(
+            regions=self._extract_disjoint_regions_for_variable(variable=variable),
+            interventional_circuit=interventional_circuit,
+        )
+
+    @staticmethod
+    def _most_probable_region(
+        *, regions: Iterable[SupportRegion], interventional_circuit: RepresentationType
+    ) -> Event | None:
+        """
+        :param regions: Regions of the support of a variable.
+        :param interventional_circuit: The circuit that gives their probabilities.
+        :return: The event of the most probable region, the first one if several are, or
+            ``None`` without regions.
+        """
         best_probability = -1.0
         best_region: Event | None = None
-        for region in self._extract_disjoint_regions_for_variable(variable=variable):
+        for region in regions:
             region_probability = float(
                 interventional_circuit.probability(
                     event=region.event.fill_missing_variables_pure(
@@ -981,20 +996,10 @@ class CausalCircuit(Generic[RepresentationType], SubClassSafeGeneric):
         :param interventional_circuit: Joint circuit used to score each region.
         :returns: Composite set event of the highest-probability region, or None.
         """
-        best_probability = -1.0
-        best_region: Event | None = None
-        for region in self._extract_leaf_regions_for_variable(variable=cause_variable):
-            region_probability = float(
-                interventional_circuit.probability(
-                    event=region.event.fill_missing_variables_pure(
-                        variables=interventional_circuit.variables
-                    )
-                )
-            )
-            if region_probability > best_probability:
-                best_probability = region_probability
-                best_region = region.event
-        return best_region
+        return self._most_probable_region(
+            regions=self._extract_leaf_regions_for_variable(variable=cause_variable),
+            interventional_circuit=interventional_circuit,
+        )
 
     def _diagnose_single_cause_variable(
         self,

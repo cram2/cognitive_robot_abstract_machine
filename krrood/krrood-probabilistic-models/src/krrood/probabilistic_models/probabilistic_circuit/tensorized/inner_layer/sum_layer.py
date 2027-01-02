@@ -3,6 +3,8 @@ The layer of sum units of a layered probabilistic circuit.
 """
 
 from __future__ import annotations
+
+import copy
 import dataclasses
 from dataclasses import dataclass
 
@@ -13,7 +15,6 @@ from sortedcontainers import SortedSet
 from typing_extensions import Iterable, Self
 
 from krrood.probabilistic_models.exceptions import ShapeMismatchError
-from krrood.probabilistic_models.probabilistic_model import PartialPointType
 from krrood.probabilistic_models.probabilistic_circuit.disjoint_simple_events import (
     DisjointSimpleEvents,
 )
@@ -30,7 +31,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types im
     SampleArray,
     SampleNodeValues,
     SampleRows,
-    VariableIndices,
     VariableMask,
 )
 from krrood.probabilistic_models.exceptions import NumberOfWeightsMismatchError
@@ -191,6 +191,25 @@ class SumLayer(HasParameterArrays, InnerLayer):
         )
 
     @classmethod
+    def union_of_pieces(
+        cls, *, layer: Layer, pieces: list[LayerWithLogProbabilities]
+    ) -> LayerWithLogProbabilities:
+        """
+        :param layer: The layer that was truncated.
+        :param pieces: Its truncations to disjoint sets, each with as many nodes.
+        :return: The truncation to the union of the sets and the log-probabilities of
+            its nodes, which are all impossible without any piece.
+        """
+        if not pieces:
+            return LayerWithLogProbabilities(
+                layer=copy.deepcopy(layer),
+                log_probabilities=np.full(layer.number_of_nodes, -np.inf),
+            )
+        if len(pieces) == 1:
+            return pieces[0]
+        return cls.mixture_of_pieces(pieces=pieces)
+
+    @classmethod
     def mixture_of_pieces(
         cls, *, pieces: list[LayerWithLogProbabilities]
     ) -> LayerWithLogProbabilities:
@@ -308,16 +327,6 @@ class SumLayer(HasParameterArrays, InnerLayer):
             ),
             log_probabilities=log_probabilities,
         )
-
-    @property
-    def variables(self) -> VariableIndices:
-        if self._variables_cache is None:
-            self._variables_cache = np.unique(
-                np.concatenate(
-                    [child_layer.variables for child_layer in self.child_layers]
-                )
-            )
-        return self._variables_cache
 
     @property
     def number_of_own_parameters(self) -> int:
@@ -796,22 +805,6 @@ class SumLayer(HasParameterArrays, InnerLayer):
         )
 
     @memoized
-    def log_truncated_of_simple_event(
-        self,
-        *,
-        event: SimpleEvent,
-        query: StructuralQuery,
-        cache: QueryCache | None = None,
-    ) -> LayerWithLogProbabilities:
-        child_results = [
-            child_layer.log_truncated_of_simple_event(
-                event=event, query=query, cache=cache
-            )
-            for child_layer in self.child_layers
-        ]
-        return self._structural_pass(child_results=child_results, query=query)
-
-    @memoized
     def log_truncated_of_simple_events(
         self,
         *,
@@ -851,20 +844,6 @@ class SumLayer(HasParameterArrays, InnerLayer):
                 copies=copies,
             )
         )
-
-    @memoized
-    def log_conditional_of_point(
-        self,
-        *,
-        point: PartialPointType,
-        query: StructuralQuery,
-        cache: QueryCache | None = None,
-    ) -> LayerWithLogProbabilities:
-        child_results = [
-            child_layer.log_conditional_of_point(point=point, query=query, cache=cache)
-            for child_layer in self.child_layers
-        ]
-        return self._structural_pass(child_results=child_results, query=query)
 
     def live_edges(
         self, *, alive: NodeMask, log_probabilities: LogProbabilitiesOfLayers

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from krrood.random_events.interval import Bound, Interval
-from krrood.random_events.product_algebra import SimpleEvent
+from krrood.random_events.sigma_algebra import AbstractCompositeSet
 from krrood.random_events.variable import Variable
 from sortedcontainers import SortedSet
 from typing_extensions import Self
@@ -33,10 +33,6 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.ba
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.base import (
     AbstractContinuousLayer,
-)
-from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache import (
-    QueryCache,
-    memoized,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
     LayerWithLogProbabilities,
@@ -227,25 +223,16 @@ class DiracDeltaLayer(AbstractContinuousLayer):
             ),
         )
 
-    @memoized
-    def probability_of_simple_event_of_nodes(
-        self,
-        *,
-        event: SimpleEvent,
-        variables: SortedSet,
-        cache: QueryCache | None = None,
+    def probability_of_assignment_of_nodes(
+        self, *, assignment: AbstractCompositeSet, variable: Variable
     ) -> NodeValues:
         """
-        Like :meth:`~krrood.probabilistic_models.probabilistic_circuit.tensorized.input_layer.base.AbstractContinuousLayer.probability_of_simple_event_of_nodes`, but a
-        node has probability one if the event reaches its location up to
-        :attr:`tolerance` and zero otherwise.
+        Like :meth:`AbstractContinuousLayer.probability_of_assignment_of_nodes`, but a
+        node has probability one if the set reaches its location up to :attr:`tolerance`
+        and zero otherwise.
         """
-        if not self.is_over_one_variable:
-            return super().probability_of_simple_event_of_nodes(
-                event=event, variables=variables
-            )
         return self.namespace.astype(
-            self.contains(assignment=event[variables[self.variable]]),
+            self.contains(assignment=assignment),
             self.floating_point_type,
         )
 

@@ -815,9 +815,7 @@ class EQLTranslator:
         """
         selected = self.select_like._selected_variables_
 
-        all_variables = all(
-            isinstance(v, Variable) and not isinstance(v, Attribute) for v in selected
-        )
+        all_variables = self._selects_only_entities
 
         if all_variables:
             dao_classes = [
@@ -1064,6 +1062,16 @@ class EQLTranslator:
             for result in results
         ]
 
+    @property
+    def _selects_only_entities(self) -> bool:
+        """
+        Whether every selected variable stands for an entity, and none for an attribute.
+        """
+        return all(
+            isinstance(selected, Variable) and not isinstance(selected, Attribute)
+            for selected in self.select_like._selected_variables_
+        )
+
     def _evaluate_set_of(self) -> list[Any]:
         """
         Evaluate a set_of() query.
@@ -1076,9 +1084,7 @@ class EQLTranslator:
         :return: List of dicts mapping each variable to its value
         """
         selected = self.select_like._selected_variables_
-        all_variables = all(
-            isinstance(v, Variable) and not isinstance(v, Attribute) for v in selected
-        )
+        all_variables = self._selects_only_entities
 
         if not self.result_loading.loads_selected_rows:
             raise UnsupportedResultLoadingError(result_loading=self.result_loading)
@@ -1751,21 +1757,14 @@ class EQLTranslator:
             return OperatorMapper().map_comparison_operator(
                 operation=condition.operation, left=left, right=right
             )
-        if isinstance(condition, AND):
+        if isinstance(condition, (AND, OR)):
             children = self._extract_logical_children(node=condition)
             parts = [
                 self._translate_exists_condition(condition=child) for child in children
             ]
             return self._combine_logical_parts(
-                parts=[part for part in parts if part is not None], combiner=and_
-            )
-        if isinstance(condition, OR):
-            children = self._extract_logical_children(node=condition)
-            parts = [
-                self._translate_exists_condition(condition=child) for child in children
-            ]
-            return self._combine_logical_parts(
-                parts=[part for part in parts if part is not None], combiner=or_
+                parts=[part for part in parts if part is not None],
+                combiner=and_ if isinstance(condition, AND) else or_,
             )
         if isinstance(condition, Not):
             inner = self._translate_exists_condition(condition=condition._child_)

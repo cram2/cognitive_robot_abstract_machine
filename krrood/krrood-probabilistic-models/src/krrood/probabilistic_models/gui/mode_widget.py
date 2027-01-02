@@ -4,7 +4,7 @@ The page of the model GUI that computes the mode of the model.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, InitVar
+from dataclasses import dataclass, field
 from typing_extensions import Union
 from PySide6.QtWidgets import (
     QWidget,
@@ -17,35 +17,18 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt
 
-from .controller import ModelController
+from krrood.probabilistic_models.gui.evidence_page import EvidencePage
 from .variable_constraint_widget import VariableConstraintWidget
 from PySide6.QtGui import QIcon
-from krrood.random_events.product_algebra import SimpleEvent, Event
+from krrood.random_events.product_algebra import SimpleEvent
 
 
 @dataclass(kw_only=True)
-class ModeWidget(QWidget):
+class ModeWidget(EvidencePage):
     """
     The Mode page widget of the GUI.
 
     Calculates and displays the Most Probable Explanation (MPE).
-    """
-
-    controller: ModelController
-    """
-    The model controller.
-    """
-
-    parent: InitVar[QWidget | None] = None
-    """
-    The parent widget.
-    """
-
-    evidence_widgets: list[VariableConstraintWidget] = field(
-        default_factory=list, init=False, repr=False, compare=False
-    )
-    """
-    The list of variable constraint widgets for the evidence.
     """
 
     modes: list[SimpleEvent] = field(
@@ -110,15 +93,12 @@ class ModeWidget(QWidget):
     The layout for the mode rows.
     """
 
-    def __post_init__(self, parent: QWidget | None):
-        super().__init__(parent)
-        self.init_ui()
-
     def init_ui(self):
         main_layout = QVBoxLayout(self)
 
         # Evidence Section
         evidence_section = self.create_evidence_section()
+        self.evidence_scroll_area.setMaximumHeight(200)
         main_layout.addWidget(evidence_section)
 
         # Calculate Button
@@ -164,101 +144,6 @@ class ModeWidget(QWidget):
         self.result_layout.addWidget(self.mode_details_scroll)
 
         main_layout.addWidget(self.result_container)
-
-    def create_evidence_section(self) -> QWidget:
-        section = QWidget()
-        layout = QVBoxLayout(section)
-
-        header_layout = QHBoxLayout()
-        header_label = QLabel("Evidence")
-        header_label.setStyleSheet("font-size: 16pt; font-weight: bold;")
-        header_layout.addWidget(header_label)
-
-        add_button = QPushButton()
-        add_button.setIcon(QIcon("icon:/primary/checklist.svg"))
-        add_button.setFixedWidth(30)
-        add_button.clicked.connect(self.add_evidence_row)
-        header_layout.addWidget(add_button)
-
-        layout.addLayout(header_layout)
-
-        self.evidence_scroll_area = QScrollArea()
-        self.evidence_scroll_area.setWidgetResizable(True)
-        self.evidence_scroll_area.setMaximumHeight(200)
-        self.evidence_container = QWidget()
-        self.evidence_rows_layout = QVBoxLayout(self.evidence_container)
-        self.evidence_rows_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.evidence_scroll_area.setWidget(self.evidence_container)
-
-        layout.addWidget(self.evidence_scroll_area)
-
-        # Add initial row if model is already loaded
-        if self.controller.model:
-            self.add_evidence_row()
-
-        return section
-
-    def add_evidence_row(self):
-        """
-        Add a row for one more evidence constraint, if a model is loaded.
-        """
-        if not self.controller.model:
-            return
-
-        var_widget = VariableConstraintWidget(
-            variables=self.controller.model.variables, priors=self.controller.priors
-        )
-        var_widget.changed.connect(self.update_variable_options)
-        var_widget.removed.connect(
-            lambda variable_widget=var_widget: self.remove_evidence_row(
-                row_widget=variable_widget, var_widget=variable_widget
-            )
-        )
-        self.evidence_widgets.append(var_widget)
-        self.evidence_rows_layout.addWidget(var_widget)
-        self.update_variable_options()
-
-    def remove_evidence_row(
-        self, *, row_widget: QWidget, var_widget: VariableConstraintWidget
-    ):
-        """
-        Remove a row of evidence.
-
-        :param row_widget: The widget of the row.
-        :param var_widget: The constraint of the row.
-        """
-        self.evidence_widgets.remove(var_widget)
-        row_widget.deleteLater()
-        self.update_variable_options()
-
-    def update_variable_options(self):
-        """
-        Updates the available variables in all evidence widgets.
-        """
-        selected_vars = {
-            w.variable_combo.currentData()
-            for w in self.evidence_widgets
-            if w.variable_combo.currentData() is not None
-        }
-        for w in self.evidence_widgets:
-            w.update_available_variables(excluded_variables=selected_vars)
-
-    def build_evidence_event(self) -> Event:
-        simple_event = SimpleEvent.from_data()
-        for widget in self.evidence_widgets:
-            constraint = widget.get_constraint()
-            if constraint:
-                var, val = constraint
-                if var in simple_event:
-                    # Treat multiple constraints on the same variable as a union
-                    simple_event[var] = simple_event[var].union_with(other=val)
-                else:
-                    simple_event[var] = val
-
-        if not simple_event:
-            return Event()
-
-        return Event.from_simple_sets(simple_event)
 
     def on_calculate(self):
         """
@@ -356,10 +241,7 @@ class ModeWidget(QWidget):
         Called when a new model is loaded.
         """
         # Clear evidence rows
-        for w in self.evidence_widgets:
-            # The parent widget of VariableConstraintWidget is the row_widget
-            w.parentWidget().deleteLater()
-        self.evidence_widgets.clear()
+        self.clear_evidence_rows()
 
         # Clear results
         self.clear_mode_details()

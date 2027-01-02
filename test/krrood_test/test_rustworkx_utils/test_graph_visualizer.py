@@ -44,3 +44,13 @@ def test_create_and_visualize_graph(tmp_path):
         assert out_file.stat().st_size > 1000
     finally:
         os.chdir(cwd)
+
+
+# %% how close a point is to an edge
+
+
+def test_the_distance_to_an_edge_is_measured_to_its_nearest_point():
+    distance = GraphVisualizer._dist_pt_seg(
+        px=2.0, py=1.0, ax_=0.0, ay_=0.0, bx_=2.0, by_=2.0
+    )
+    assert distance == pytest.approx(2**0.5 / 2)

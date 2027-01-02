@@ -71,6 +71,7 @@ dev = [
 # krrood.random_events.polytope needs the extra of the same name.
 core = [
     "krrood.random_events._version",
+    "krrood.random_events.exceptions",
     "krrood.random_events.interval",
     "krrood.random_events.plotting",
     "krrood.random_events.product_algebra",

@@ -5,8 +5,6 @@ constrained support.
 
 from __future__ import annotations
 
-import copy
-
 import dataclasses
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -98,14 +96,19 @@ class ContinuousLayerWithDensity(AbstractContinuousLayer, ABC):
             )
             for interval in assignment.simple_sets
         ]
-        if not pieces:
-            return LayerWithLogProbabilities(
-                layer=copy.deepcopy(self),
-                log_probabilities=np.full(self.number_of_nodes, -np.inf),
-            )
-        if len(pieces) == 1:
-            return pieces[0]
-        return SumLayer.mixture_of_pieces(pieces=pieces)
+        return SumLayer.union_of_pieces(layer=self, pieces=pieces)
+
+    def log_probabilities_of_interval(self, *, interval: SimpleInterval) -> NodeValues:
+        """
+        :param interval: An interval, which is not a singleton.
+        :return: The log-probability of the interval under every node.
+        """
+        cumulative = self.cumulative_distribution_of_nodes_from_column(
+            values=np.array([float(interval.lower), float(interval.upper)])
+        )
+        probability = cumulative[1] - cumulative[0]
+        alive = probability > 0
+        return np.where(alive, np.log(np.where(alive, probability, 1.0)), -np.inf)
 
     def log_truncated_of_simple_interval(
         self, *, interval: SimpleInterval, singleton_allowed: bool
@@ -291,11 +294,8 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
         lower, upper = float(interval.lower), float(interval.upper)
         left_bound, right_bound = int(interval.left), int(interval.right)
 
-        cumulative = self.cumulative_distribution_of_nodes_from_column(
-            values=np.array([lower, upper])
-        )
-        probability = cumulative[1] - cumulative[0]
-        alive = probability > 0
+        log_probabilities = self.log_probabilities_of_interval(interval=interval)
+        alive = log_probabilities > -np.inf
 
         # the bounds of the intersection: the tighter side wins, and where the two
         # bounds coincide the interval is open if either of them is open. Bound.OPEN is
@@ -322,9 +322,6 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
         )
         bounds_of_nodes = np.where(
             alive[:, None], np.stack([new_left, new_right], axis=1), self.bounds
-        )
-        log_probabilities = np.where(
-            alive, np.log(np.where(alive, probability, 1.0)), -np.inf
         )
         return LayerWithLogProbabilities(
             layer=self.replace_supports(

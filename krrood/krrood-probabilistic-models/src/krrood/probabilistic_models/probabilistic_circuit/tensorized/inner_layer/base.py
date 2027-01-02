@@ -902,8 +902,64 @@ class InnerLayer(Layer, ABC):
                 received_shape=expected_shape, expected_shape=self.edges.shape
             )
 
+    @property
+    def variables(self) -> VariableIndices:
+        if self._variables_cache is None:
+            self._variables_cache = np.unique(
+                np.concatenate(
+                    [child_layer.variables for child_layer in self.child_layers]
+                )
+            )
+        return self._variables_cache
+
     def reset_variables(self):
         self._variables_cache = None
+
+    @abstractmethod
+    def _structural_pass(
+        self,
+        *,
+        child_results: list[LayerWithLogProbabilities],
+        query: StructuralQuery,
+    ) -> LayerWithLogProbabilities:
+        """
+        Combine the results of a structural query on the child layers.
+
+        :param child_results: The new child layers and the log-probabilities of their
+            nodes.
+        :param query: The query to record the result in.
+        :return: The new layer and the log-probabilities of its nodes.
+        """
+
+    @memoized
+    def log_truncated_of_simple_event(
+        self,
+        *,
+        event: SimpleEvent,
+        query: StructuralQuery,
+        cache: QueryCache | None = None,
+    ) -> LayerWithLogProbabilities:
+        child_results = [
+            child_layer.log_truncated_of_simple_event(
+                event=event, query=query, cache=cache
+            )
+            for child_layer in self.child_layers
+        ]
+        return self._structural_pass(child_results=child_results, query=query)
+
+    @memoized
+    def log_conditional_of_point(
+        self,
+        *,
+        point: PartialPointType,
+        query: StructuralQuery,
+        cache: QueryCache | None = None,
+    ) -> LayerWithLogProbabilities:
+        child_results = [
+            child_layer.log_conditional_of_point(point=point, query=query, cache=cache)
+            for child_layer in self.child_layers
+        ]
+        return self._structural_pass(child_results=child_results, query=query)
 
     def copy_with_child_layers(self, *, child_layers: list[Layer]) -> Self:
         return dataclasses.replace(self, child_layers=child_layers)
@@ -1070,6 +1126,52 @@ class LeafLayer(Layer, ABC):
 
     def nodes_with_child_in(self, *, nodes_of_layers: dict[int, NodeMask]) -> NodeMask:
         return np.zeros(self.number_of_nodes, dtype=bool)
+
+    @abstractmethod
+    def node_distributions(self, *, variables: SortedSet) -> list[ProbabilisticModel]:
+        """
+        :param variables: The variables of the circuit.
+        :return: The distribution of every node.
+        """
+
+    @abstractmethod
+    def select_nodes(self, *, mask: NodeMask) -> Self:
+        """
+        :param mask: The nodes to keep.
+        :return: A layer of only those nodes, in the same order.
+        """
+
+    @memoized
+    def support_of_nodes(
+        self, *, variables: SortedSet, cache: QueryCache | None = None
+    ) -> list[Event]:
+        return [
+            distribution.support
+            for distribution in self.node_distributions(variables=variables)
+        ]
+
+    @memoized
+    def log_mode_of_nodes(
+        self, *, variables: SortedSet, cache: QueryCache | None = None
+    ) -> tuple[list[Event], NodeValues]:
+        modes = [
+            distribution.log_mode()
+            for distribution in self.node_distributions(variables=variables)
+        ]
+        return [mode.event for mode in modes], np.array(
+            [mode.log_likelihood for mode in modes], dtype=float
+        )
+
+    def rebuild(
+        self,
+        *,
+        needed: dict[int, NodeMask],
+        rebuilt: dict[int, Layer | None],
+    ) -> Layer | None:
+        alive = needed[id(self)]
+        if not alive.any():
+            return None
+        return self.select_nodes(mask=alive)
 
     @classmethod
     @abstractmethod

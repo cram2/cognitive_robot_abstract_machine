@@ -376,3 +376,18 @@ class HasVariables(Interface):
         """
         [variable] = [variable for variable in self.variables if variable.name == name]
         return variable
+
+    def get_variable(self, *, key: str | Variable) -> Variable:
+        """
+        :param key: A variable, or the name of one of the :attr:`variables`.
+        :return: The variable, the first one of that name if several have it.
+        :raises UnknownVariableNameError: If no variable has the name.
+        """
+        if isinstance(key, Variable):
+            return key
+        for variable in self.variables:
+            if variable.name == key:
+                return variable
+        raise UnknownVariableNameError(
+            name=key, known_names=[variable.name for variable in self.variables]
+        )

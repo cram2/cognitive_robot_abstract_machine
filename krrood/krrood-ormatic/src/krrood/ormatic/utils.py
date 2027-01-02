@@ -5,10 +5,7 @@ dropping databases, and reading column types.
 
 from __future__ import annotations
 
-import inspect
-
 import json
-import types
 from contextlib import suppress
 from functools import lru_cache
 from typing_extensions import TypeVar, Iterable, Any, get_type_hints
@@ -26,20 +23,6 @@ from sqlalchemy import (
 from krrood.adapters.json_serializer import to_json, from_json
 from krrood.ormatic.custom_types import ValueType
 from krrood.ormatic.exceptions import UnsupportedColumnType
-
-
-def classes_of_module(module: types.ModuleType) -> list[type]:
-    """
-    Get all classes of a given module.
-
-    :param module: The module to inspect.
-    :return: All classes of the given module.
-    """
-    result = []
-    for name, obj in inspect.getmembers(module):
-        if inspect.isclass(obj) and obj.__module__ == module.__name__:
-            result.append(obj)
-    return result
 
 
 T = TypeVar("T")

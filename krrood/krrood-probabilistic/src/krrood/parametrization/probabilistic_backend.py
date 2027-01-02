@@ -63,7 +63,6 @@ from krrood.probabilistic_models.causal_structure.graph import (
     NodeReference,
 )
 from krrood.probabilistic_models.causal_structure.identification import (
-    AdjustmentSelector,
     AdjustmentSet,
     DeclaredAdjustmentPolicy,
     InvalidDeclaredAdjustmentRefusal,
@@ -371,12 +370,6 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             candidates = self.adjustment_candidates(
                 parameters=parameters,
                 structure=structure,
-                selector=self._selector_for(
-                    structure=structure,
-                    parameters=parameters,
-                    cause_variable=cause_variable,
-                    effect_variable=cause_effect.effect_variable,
-                ),
                 cause_variable=cause_variable,
                 effect_variable=cause_effect.effect_variable,
             )
@@ -389,6 +382,19 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             parameters.derived_adjustment_variables[cause_variable] = (
                 candidates.adjustments[0].variables
             )
+
+    def _causal_circuit_model(
+        self, *, parameters: UnderspecifiedParameters
+    ) -> CausalCircuit:
+        """
+        :param parameters: The parameters of a query that intervenes.
+        :return: The model of the queried class.
+        :raises DoRequiresCausalCircuitModel: If the model is no causal circuit.
+        """
+        model = self.model_registry.get_model(parameters=parameters)
+        if not isinstance(model, CausalCircuit):
+            raise DoRequiresCausalCircuitModel(resolved_model=model)
+        return model
 
     def possible_causes(
         self, *, parameters: UnderspecifiedParameters, expression: Match[T]
@@ -419,38 +425,11 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             and reference.part_index in (None, effect.part_index)
         ]
 
-    @staticmethod
-    def _selector_for(
-        *,
-        structure: LearnedCausalStructure,
-        parameters: UnderspecifiedParameters,
-        cause_variable: krrood.random_events.variable.Variable,
-        effect_variable: krrood.random_events.variable.Variable,
-    ) -> AdjustmentSelector:
-        """
-        :param structure: The structure learned for the queried class.
-        :param parameters: The query's parameters.
-        :param cause_variable: One cause.
-        :param effect_variable: The effect.
-        :return: The structure's selector of the scope the cause, the effect and the
-            variables marked ``confounder`` fall in.
-        :raises QuerySpansSeveralParts: If they reach two collections, or two parts of
-            one, of a structure learned one graph per collection.
-        """
-        return structure.selector_covering(
-            variable_names=[
-                cause_variable.name,
-                effect_variable.name,
-                *(variable.name for variable in parameters.search_confounder_variables),
-            ]
-        )
-
     def adjustment_candidates(
         self,
         *,
         parameters: UnderspecifiedParameters,
         structure: LearnedCausalStructure,
-        selector: AdjustmentSelector,
         cause_variable: krrood.random_events.variable.Variable,
         effect_variable: krrood.random_events.variable.Variable,
     ) -> AdjustmentCandidates:
@@ -462,14 +441,21 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
 
         :param parameters: The query's parameters.
         :param structure: The structure learned for the queried class.
-        :param selector: The structure's selector, built from its causal relations as
-            they are now.
         :param cause_variable: The cause.
         :param effect_variable: The effect.
         :return: What the structure says, with the variables of every candidate set.
         :raises VariableNotInCausalGraph: If the cause, the effect or a variable marked
             ``confounder`` has no node in the learned graph.
+        :raises QuerySpansSeveralParts: If they reach two collections, or two parts of
+            one, of a structure learned one graph per collection.
         """
+        selector = structure.selector_covering(
+            variable_names=[
+                cause_variable.name,
+                effect_variable.name,
+                *(variable.name for variable in parameters.search_confounder_variables),
+            ]
+        )
         cause = self._reference_in(graph=selector.graph, variable=cause_variable)
         effect = self._reference_in(graph=selector.graph, variable=effect_variable)
         eligible = self._eligible_references(
@@ -552,12 +538,6 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             candidates = self.adjustment_candidates(
                 parameters=parameters,
                 structure=structure,
-                selector=self._selector_for(
-                    structure=structure,
-                    parameters=parameters,
-                    cause_variable=cause_variable,
-                    effect_variable=cause_effect.effect_variable,
-                ),
                 cause_variable=cause_variable,
                 effect_variable=cause_effect.effect_variable,
             )
@@ -571,9 +551,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
                 candidates.variables
             )
             candidates_by_cause.append(candidates)
-        model = self.model_registry.get_model(parameters=parameters)
-        if not isinstance(model, CausalCircuit):
-            raise DoRequiresCausalCircuitModel(resolved_model=model)
+        model = self._causal_circuit_model(parameters=parameters)
         effect_event = parameters.truncation_assignments_from_where_conditions
         return [
             self._range_of(
@@ -835,9 +813,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         if not parameters.search_cause_variables:
             raise NoCauseVariablesForRanking(expression=expression._get_expression_())
         self.choose_adjustment_sets(parameters=parameters, expression=expression)
-        model = self.model_registry.get_model(parameters=parameters)
-        if not isinstance(model, CausalCircuit):
-            raise DoRequiresCausalCircuitModel(resolved_model=model)
+        model = self._causal_circuit_model(parameters=parameters)
         cause_effect = self._resolve_cause_and_effect_variables(
             parameters=parameters, expression=expression
         )

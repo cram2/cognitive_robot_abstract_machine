@@ -318,21 +318,15 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
         :return: The truncated layer and the log-probability of the interval under every
             node.
         """
-        lower, upper = float(interval.lower), float(interval.upper)
-        cumulative = self.cumulative_distribution_of_nodes_from_column(
-            values=np.array([lower, upper])
-        )
-        probability = cumulative[1] - cumulative[0]
-        alive = probability > 0
-        log_probabilities = np.where(
-            alive, np.log(np.where(alive, probability, 1.0)), -np.inf
-        )
+        log_probabilities = self.log_probabilities_of_interval(interval=interval)
         if self.type_of_layer_truncated_to_interval(interval=interval) is GaussianLayer:
             return LayerWithLogProbabilities(
                 layer=copy.deepcopy(self), log_probabilities=log_probabilities
             )
 
-        interval_of_nodes = np.tile([lower, upper], (self.number_of_nodes, 1))
+        interval_of_nodes = np.tile(
+            [interval.lower, interval.upper], (self.number_of_nodes, 1)
+        ).astype(float)
         bounds_of_nodes = np.tile(
             np.array([int(interval.left), int(interval.right)], dtype=np.int64),
             (self.number_of_nodes, 1),
