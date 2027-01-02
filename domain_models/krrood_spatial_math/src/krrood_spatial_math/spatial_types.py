@@ -11,6 +11,7 @@ from abc import ABC, abstractmethod
 from copy import deepcopy, copy
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
+from functools import lru_cache
 
 import math
 import sys
@@ -1411,7 +1412,7 @@ class RotationMatrix(
         """
         :return: The rotation this matrix describes.
         """
-        return Quaternion.from_rotation_matrix(r=self)
+        return Quaternion.from_rotation_matrix(rotation_matrix=self)
 
     def normalize(self) -> RotationMatrix:
         """
@@ -2414,25 +2415,26 @@ class Quaternion(
 
     @classmethod
     def from_rotation_matrix(
-        cls, *, r: RotationMatrix | HomogeneousTransformationMatrix3Dimensional
+        cls,
+        *,
+        rotation_matrix: RotationMatrix | HomogeneousTransformationMatrix3Dimensional,
     ) -> Quaternion:
         """
-        Creates a Quaternion object initialized from a given rotation matrix.
-
-        This method constructs a quaternion representation of the provided rotation
-        matrix. It is designed to handle different cases of rotation matrix
-        configurations to ensure numerical stability during computation. The resultant
-        quaternion adheres to the expected mathematical relationship with the given
-        rotation matrix.
-
-        :param r: The input matrix representing a rotation. It can be either a
-            `RotationMatrix` or `TransformationMatrix`. This matrix is expected to have
-            a valid mathematical structure typical for rotation matrices.
-        :return: A new instance of `Quaternion` corresponding to the given rotation
-            matrix `r`.
+        :param rotation_matrix: The rotation to describe, of which a transformation
+            matrix contributes only its rotation.
+        :return: The quaternion describing the same rotation.
         """
-        q = rotation_matrix_to_quaternion(r.generic_matrix)
-        return cls.from_iterable(data=q, reference_frame=r.reference_frame)
+        if rotation_matrix.is_constant():
+            quaternion = (
+                _compiled_rotation_matrix_to_quaternion()(rotation_matrix.to_np())
+                .full()
+                .ravel()
+            )
+        else:
+            quaternion = rotation_matrix_to_quaternion(rotation_matrix.generic_matrix)
+        return cls.from_iterable(
+            data=quaternion, reference_frame=rotation_matrix.reference_frame
+        )
 
     def conjugate(self) -> Quaternion:
         return Quaternion(
@@ -2450,7 +2452,7 @@ class Quaternion(
     def from_coordinate_change(
         cls, *, change: HomogeneousTransformationMatrix3Dimensional
     ) -> Quaternion:
-        return cls.from_rotation_matrix(r=change.rotation_matrix)
+        return cls.from_rotation_matrix(rotation_matrix=change.rotation_matrix)
 
     def multiply(self, *, q: Quaternion) -> Quaternion:
         """
@@ -3634,74 +3636,149 @@ class Pose3Dimensional(
 
 
 @sm.substitution_cache
-def rotation_matrix_to_quaternion(r: Matrix):
+def rotation_matrix_to_quaternion(rotation_matrix: Matrix) -> sm.Vector:
     """
-    This method constructs a quaternion representation of the provided rotation matrix.
+    Convert a rotation matrix, dividing by a component of the quaternion that is far from
+    zero, so the conversion stays numerically stable.
 
-    It is designed to handle different cases of rotation matrix configurations to ensure numerical stability during computation. The resultant
-    quaternion adheres to the expected mathematical relationship with the given rotation matrix.
-
-    .. note:: this method uses basic symbolic types and substitution caching, because it is building a large computational graph.
-
-    :param r: The input 3x3 matrix representing a rotation.
-    :return: A new instance of `Vector` corresponding to the quaternion for the given rotation matrix `r`.
+    :param rotation_matrix: The 4x4 matrix of the rotation.
+    :return: The x, y, z and w components of the quaternion describing the same rotation.
     """
-    q = sm.Vector(data=(0, 0, 0, 0))
-    t = r.trace()
+    quaternion = sm.Vector(data=(0, 0, 0, 0))
+    trace = rotation_matrix.trace()
+    rotation_trace = trace - rotation_matrix[3, 3]
 
-    if0 = t - r[3, 3]
+    diagonal_y_minus_x = rotation_matrix[1, 1] - rotation_matrix[0, 0]
 
-    if1 = r[1, 1] - r[0, 0]
+    # The entries are named by the axis with the largest diagonal entry and the two axes
+    # that follow it, going from z back to x.
+    entry_largest_largest = sm.if_greater_zero(
+        diagonal_y_minus_x, rotation_matrix[1, 1], rotation_matrix[0, 0]
+    )
+    entry_largest_next = sm.if_greater_zero(
+        diagonal_y_minus_x, rotation_matrix[1, 2], rotation_matrix[0, 1]
+    )
+    entry_largest_last = sm.if_greater_zero(
+        diagonal_y_minus_x, rotation_matrix[1, 0], rotation_matrix[0, 2]
+    )
 
-    m_i_i = sm.if_greater_zero(if1, r[1, 1], r[0, 0])
-    m_i_j = sm.if_greater_zero(if1, r[1, 2], r[0, 1])
-    m_i_k = sm.if_greater_zero(if1, r[1, 0], r[0, 2])
+    entry_next_largest = sm.if_greater_zero(
+        diagonal_y_minus_x, rotation_matrix[2, 1], rotation_matrix[1, 0]
+    )
+    entry_next_next = sm.if_greater_zero(
+        diagonal_y_minus_x, rotation_matrix[2, 2], rotation_matrix[1, 1]
+    )
+    entry_next_last = sm.if_greater_zero(
+        diagonal_y_minus_x, rotation_matrix[2, 0], rotation_matrix[1, 2]
+    )
 
-    m_j_i = sm.if_greater_zero(if1, r[2, 1], r[1, 0])
-    m_j_j = sm.if_greater_zero(if1, r[2, 2], r[1, 1])
-    m_j_k = sm.if_greater_zero(if1, r[2, 0], r[1, 2])
+    entry_last_largest = sm.if_greater_zero(
+        diagonal_y_minus_x, rotation_matrix[0, 1], rotation_matrix[2, 0]
+    )
+    entry_last_next = sm.if_greater_zero(
+        diagonal_y_minus_x, rotation_matrix[0, 2], rotation_matrix[2, 1]
+    )
+    entry_last_last = sm.if_greater_zero(
+        diagonal_y_minus_x, rotation_matrix[0, 0], rotation_matrix[2, 2]
+    )
 
-    m_k_i = sm.if_greater_zero(if1, r[0, 1], r[2, 0])
-    m_k_j = sm.if_greater_zero(if1, r[0, 2], r[2, 1])
-    m_k_k = sm.if_greater_zero(if1, r[0, 0], r[2, 2])
+    diagonal_z_minus_larger = rotation_matrix[2, 2] - entry_largest_largest
 
-    if2 = r[2, 2] - m_i_i
+    entry_largest_largest = sm.if_greater_zero(
+        diagonal_z_minus_larger, rotation_matrix[2, 2], entry_largest_largest
+    )
+    entry_largest_next = sm.if_greater_zero(
+        diagonal_z_minus_larger, rotation_matrix[2, 0], entry_largest_next
+    )
+    entry_largest_last = sm.if_greater_zero(
+        diagonal_z_minus_larger, rotation_matrix[2, 1], entry_largest_last
+    )
 
-    m_i_i = sm.if_greater_zero(if2, r[2, 2], m_i_i)
-    m_i_j = sm.if_greater_zero(if2, r[2, 0], m_i_j)
-    m_i_k = sm.if_greater_zero(if2, r[2, 1], m_i_k)
+    entry_next_largest = sm.if_greater_zero(
+        diagonal_z_minus_larger, rotation_matrix[0, 2], entry_next_largest
+    )
+    entry_next_next = sm.if_greater_zero(
+        diagonal_z_minus_larger, rotation_matrix[0, 0], entry_next_next
+    )
+    entry_next_last = sm.if_greater_zero(
+        diagonal_z_minus_larger, rotation_matrix[0, 1], entry_next_last
+    )
 
-    m_j_i = sm.if_greater_zero(if2, r[0, 2], m_j_i)
-    m_j_j = sm.if_greater_zero(if2, r[0, 0], m_j_j)
-    m_j_k = sm.if_greater_zero(if2, r[0, 1], m_j_k)
+    entry_last_largest = sm.if_greater_zero(
+        diagonal_z_minus_larger, rotation_matrix[1, 2], entry_last_largest
+    )
+    entry_last_next = sm.if_greater_zero(
+        diagonal_z_minus_larger, rotation_matrix[1, 0], entry_last_next
+    )
+    entry_last_last = sm.if_greater_zero(
+        diagonal_z_minus_larger, rotation_matrix[1, 1], entry_last_last
+    )
 
-    m_k_i = sm.if_greater_zero(if2, r[1, 2], m_k_i)
-    m_k_j = sm.if_greater_zero(if2, r[1, 0], m_k_j)
-    m_k_k = sm.if_greater_zero(if2, r[1, 1], m_k_k)
-
-    t = sm.if_greater_zero(if0, t, m_i_i - (m_j_j + m_k_k) + r[3, 3])
-    q[0] = sm.if_greater_zero(
-        if0,
-        r[2, 1] - r[1, 2],
+    four_times_squared_component = sm.if_greater_zero(
+        rotation_trace,
+        trace,
+        entry_largest_largest
+        - (entry_next_next + entry_last_last)
+        + rotation_matrix[3, 3],
+    )
+    quaternion[0] = sm.if_greater_zero(
+        rotation_trace,
+        rotation_matrix[2, 1] - rotation_matrix[1, 2],
         sm.if_greater_zero(
-            if2, m_i_j + m_j_i, sm.if_greater_zero(if1, m_k_i + m_i_k, t)
+            diagonal_z_minus_larger,
+            entry_largest_next + entry_next_largest,
+            sm.if_greater_zero(
+                diagonal_y_minus_x,
+                entry_last_largest + entry_largest_last,
+                four_times_squared_component,
+            ),
         ),
     )
-    q[1] = sm.if_greater_zero(
-        if0,
-        r[0, 2] - r[2, 0],
+    quaternion[1] = sm.if_greater_zero(
+        rotation_trace,
+        rotation_matrix[0, 2] - rotation_matrix[2, 0],
         sm.if_greater_zero(
-            if2, m_k_i + m_i_k, sm.if_greater_zero(if1, t, m_i_j + m_j_i)
+            diagonal_z_minus_larger,
+            entry_last_largest + entry_largest_last,
+            sm.if_greater_zero(
+                diagonal_y_minus_x,
+                four_times_squared_component,
+                entry_largest_next + entry_next_largest,
+            ),
         ),
     )
-    q[2] = sm.if_greater_zero(
-        if0,
-        r[1, 0] - r[0, 1],
+    quaternion[2] = sm.if_greater_zero(
+        rotation_trace,
+        rotation_matrix[1, 0] - rotation_matrix[0, 1],
         sm.if_greater_zero(
-            if2, t, sm.if_greater_zero(if1, m_i_j + m_j_i, m_k_i + m_i_k)
+            diagonal_z_minus_larger,
+            four_times_squared_component,
+            sm.if_greater_zero(
+                diagonal_y_minus_x,
+                entry_largest_next + entry_next_largest,
+                entry_last_largest + entry_largest_last,
+            ),
         ),
     )
-    q[3] = sm.if_greater_zero(if0, t, m_k_j - m_j_k)
+    quaternion[3] = sm.if_greater_zero(
+        rotation_trace, four_times_squared_component, entry_last_next - entry_next_last
+    )
 
-    q *= 0.5 / sm.sqrt(t * r[3, 3])
-    return q
+    quaternion *= 0.5 / sm.sqrt(four_times_squared_component * rotation_matrix[3, 3])
+    return quaternion
+
+
+@lru_cache(maxsize=None)
+def _compiled_rotation_matrix_to_quaternion() -> ca.Function:
+    """
+    :return: :func:`rotation_matrix_to_quaternion` as a numeric function of the entries
+        of a 4x4 matrix, which any thread may call.
+    """
+    with sm.CasadiLock():
+        matrix = ca.SX.sym("rotation_matrix", 4, 4)
+        quaternion = rotation_matrix_to_quaternion(
+            sm.Matrix.from_casadi_sx(casadi_sx=matrix)
+        )
+        return ca.Function(
+            "rotation_matrix_to_quaternion", [matrix], [quaternion.casadi_sx]
+        )

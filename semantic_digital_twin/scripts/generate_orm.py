@@ -63,6 +63,11 @@ from semantic_digital_twin.world import (
     WorldModelUpdateContextManager,
     WorldStateBatchContextManager,
 )
+from semantic_digital_twin.world_description.geometry import (
+    MeshGeometryKey,
+    SerializedMeshGeometries,
+    SerializedMeshGeometry,
+)
 from semantic_digital_twin.world_description.mesh_file_storage import MeshFileStorage
 
 # remove classes that should not be mapped
@@ -78,6 +83,9 @@ ignore_classes = {
     CheckedGeometry,
     PlacedGeometry,
     MeshFileStorage,
+    MeshGeometryKey,
+    SerializedMeshGeometries,
+    SerializedMeshGeometry,
     SphereApproximationLossTerm,
     MeshSamples,
     NearestSphereDistances,

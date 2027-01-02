@@ -2526,7 +2526,9 @@ class TestQuaternion:
         """
         matrix = rotation_matrix_from_quaternion(*q)
         q2 = quaternion_from_rotation_matrix(matrix)
-        q1_2 = Quaternion.from_rotation_matrix(r=RotationMatrix(data=matrix))
+        q1_2 = Quaternion.from_rotation_matrix(
+            rotation_matrix=RotationMatrix(data=matrix)
+        )
         assert_same_orientation(q2, q1_2)
 
     @pytest.mark.parametrize("q1", quaternions)

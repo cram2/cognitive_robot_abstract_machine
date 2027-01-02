@@ -15,6 +15,7 @@ import weakref
 from abc import ABC, abstractmethod
 from copy import deepcopy
 from dataclasses import dataclass, field, fields, Field, replace
+from datetime import datetime, timezone
 from enum import StrEnum, auto
 from functools import cached_property
 from pathlib import Path
@@ -34,6 +35,7 @@ from krrood.bounds import Bounds, BoundsInterface
 from krrood.patterns.classproperty import classproperty
 from krrood.random_events.interval import SimpleInterval, Bound, closed
 from krrood.random_events.product_algebra import SimpleEvent
+from krrood.singleton import SingletonMeta
 from semantic_digital_twin.datastructures.variables import SpatialVariables
 from krrood_image.color import Color
 from semantic_digital_twin.mixin import HasSimulatorProperties
@@ -459,11 +461,10 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
         new_origin = HomogeneousTransformationMatrix3Dimensional(
             self.origin.to_np(),
         )
-        shape_props = fields(self)
         new_props = {
-            f.name: deepcopy(getattr(self, f.name))
-            for f in shape_props
-            if f.name not in ["origin"]
+            field_.name: deepcopy(getattr(self, field_.name))
+            for field_ in fields(self)
+            if field_.init and field_.name != "origin"
         }
         return self.__class__(origin=new_origin, **new_props)
 
@@ -558,6 +559,97 @@ class DecodedTextureImages:
         return self.images_by_content.setdefault(content.digest(), image)
 
 
+# %% serialized mesh files
+
+
+@dataclass(frozen=True, kw_only=True)
+class MeshGeometryKey:
+    """
+    What the serialized geometry of a mesh follows from.
+    """
+
+    file: Path
+    """
+    The mesh's file on this machine.
+    """
+
+    modification_timestamp: datetime
+    """
+    When the file was last written, in UTC.
+    """
+
+    file_T_mesh: bytes
+    """
+    The numbers of :attr:`Mesh.file_T_mesh`, because two transforms of equal numbers
+    are not equal themselves. It is only compared, never serialized.
+    """
+
+
+@dataclass(eq=False, kw_only=True)
+class SerializedMeshGeometry:
+    """
+    The json of the geometry of a mesh file, shared by every mesh and every copy of a
+    mesh that reads the file.
+    """
+
+    json_data: dict[str, Any]
+    """
+    The json of the geometry, never handed out itself.
+    """
+
+    def copy_json_data(self) -> dict[str, Any]:
+        """
+        :return: The json of the geometry in containers of its own, sharing only the
+            immutable strings that hold the vertices, faces and colours.
+        """
+        return deepcopy(self.json_data)
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+        """
+        The copy of a mesh shares the geometry of the original.
+        """
+        return self
+
+
+@dataclass(eq=False, kw_only=True)
+class SerializedMeshGeometries(metaclass=SingletonMeta):
+    """
+    The serialized geometries of the mesh files this process serialized, each kept only
+    while a mesh uses it.
+    """
+
+    geometries: weakref.WeakValueDictionary[MeshGeometryKey, SerializedMeshGeometry] = (
+        field(default_factory=weakref.WeakValueDictionary)
+    )
+    """
+    Each geometry in use.
+    """
+
+    def geometry_in_use(self, *, mesh: Mesh) -> SerializedMeshGeometry:
+        """
+        :param mesh: The mesh to serialize.
+        :return: The serialized geometry of its file, read from the file if no mesh uses
+            it yet.
+
+        .. note:: A file is read again once its modification time changes. A changed
+            material or texture file beside it goes unnoticed.
+        """
+        file = mesh.local_file
+        key = MeshGeometryKey(
+            file=file,
+            modification_timestamp=datetime.fromtimestamp(
+                file.stat().st_mtime, tz=timezone.utc
+            ),
+            file_T_mesh=mesh.file_T_mesh.to_np().tobytes(),
+        )
+        geometry = self.geometries.get(key)
+        if geometry is not None:
+            return geometry
+        return self.geometries.setdefault(
+            key, SerializedMeshGeometry(json_data=to_json(mesh.read_geometry()))
+        )
+
+
 # %% meshes
 
 
@@ -572,6 +664,13 @@ class Mesh(Shape):
     decoded_texture_images: ClassVar[DecodedTextureImages] = DecodedTextureImages()
     """
     The texture images every mesh loaded in this process shares.
+    """
+
+    _serialized_geometry: SerializedMeshGeometry | None = field(
+        default=None, init=False, repr=False
+    )
+    """
+    The geometry this mesh was last serialized with, kept for the next time.
     """
 
     scale: Scale = field(default_factory=Scale)
@@ -691,6 +790,19 @@ class Mesh(Shape):
                 "package_uri": package_uri,
                 "file_T_mesh": to_json(self.file_T_mesh, **kwargs),
             }
+        self._serialized_geometry = SerializedMeshGeometries().geometry_in_use(
+            mesh=self
+        )
+        return {
+            **super().to_json(**kwargs),
+            "mesh": self._serialized_geometry.copy_json_data(),
+        }
+
+    def read_geometry(self) -> _MeshGeometry:
+        """
+        :return: The geometry of the mesh's file in the mesh's own frame, before this
+            shape's scale is applied.
+        """
         # Serialize the unscaled geometry and the scale separately. This is the same
         # mesh :attr:`mesh` exposes, so a deserialized mesh reproduces the original
         # rather than a differently tessellated version of the same file.
@@ -699,7 +811,7 @@ class Mesh(Shape):
         # survives serialization (e.g. across the ROS world synchronizer).
         if isinstance(base_mesh.visual, TextureVisuals):
             base_mesh.visual = base_mesh.visual.to_color()
-        geometry = _MeshGeometry(
+        return _MeshGeometry(
             vertices=base_mesh.vertices.view(np.ndarray),
             faces=base_mesh.faces.view(np.ndarray),
             vertex_colors=(
@@ -708,7 +820,6 @@ class Mesh(Shape):
                 else np.asarray(base_mesh.visual.vertex_colors)
             ),
         )
-        return {**super().to_json(**kwargs), "mesh": to_json(geometry, **kwargs)}
 
     @classmethod
     def _from_json(cls, *, data: dict[str, Any], **kwargs: Any) -> Mesh:

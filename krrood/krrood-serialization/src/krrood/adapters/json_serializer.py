@@ -10,6 +10,7 @@ import inspect
 import pathlib
 import re
 import uuid
+import weakref
 from datetime import datetime, timedelta, timezone
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, fields, is_dataclass
@@ -98,6 +99,20 @@ class JSONSerializableTypeRegistry(metaclass=SingletonMeta):
     logic for a type where you cannot control its inheritance.
     """
 
+    _external_serializers: weakref.WeakKeyDictionary[
+        type, type[ExternalClassJSONSerializer]
+    ] = field(default_factory=weakref.WeakKeyDictionary, init=False, repr=False)
+    """
+    The serializer found for each class looked up since the last serializer was defined.
+    """
+
+    def forget_external_serializers(self) -> None:
+        """
+        Search anew for the serializer of every class, as a newly defined serializer may
+        suit it better than the one found before.
+        """
+        self._external_serializers = weakref.WeakKeyDictionary()
+
     def get_external_serializer(
         self, *, clazz: type
     ) -> type[ExternalClassJSONSerializer]:
@@ -114,6 +129,24 @@ class JSONSerializableTypeRegistry(metaclass=SingletonMeta):
         if issubclass(clazz, enum.Enum):
             return EnumJSONSerializer
 
+        # A serializer defined during the search replaces this dictionary, so what the
+        # search finds is not remembered beyond it.
+        external_serializers = self._external_serializers
+        external_serializer = external_serializers.get(clazz)
+        if external_serializer is None:
+            external_serializer = self._search_external_serializer(clazz=clazz)
+            external_serializers[clazz] = external_serializer
+        return external_serializer
+
+    def _search_external_serializer(
+        self, *, clazz: type
+    ) -> type[ExternalClassJSONSerializer]:
+        """
+        :param clazz: The class to get the serializer for, which is no enum.
+        :return: The serializer :meth:`get_external_serializer` prefers among all that
+            are defined.
+        :raises ClassNotSerializableError: If none suits the class.
+        """
         serializers = recursive_subclasses(ExternalClassJSONSerializer)
         for serializer in serializers:
             if serializer.original_class() is clazz:
@@ -462,6 +495,13 @@ class ExternalClassJSONSerializer(HasGeneric[T], ABC):
     Create a new subclass of this class pointing to your original class whenever you
     can't change its inheritance path to `SubclassJSONSerializer`.
     """
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """
+        Make the new serializer known to :class:`JSONSerializableTypeRegistry`.
+        """
+        super().__init_subclass__(**kwargs)
+        JSONSerializableTypeRegistry().forget_external_serializers()
 
     @classmethod
     def to_json(cls, *, instance: Any, **kwargs) -> dict[str, Any]:
