@@ -404,26 +404,30 @@ class WorldModelUpdateContextManager:
                     self.world._model_manager.flush_pending_publications()
 
 
-def atomic_world_modification(func=None, modification: type[WorldModification] = None):
+def atomic_world_modification(
+    func: Callable | None = None, modification: type[WorldModification] | None = None
+) -> Callable:
     """
-    Decorator for ensuring atomicity in world modification operations.
+    Decorate a method so that each call is one atomic, recorded modification of the
+    world it is called on, after which the world's memoized queries answer for the
+    modified world.
 
-    This decorator ensures that no other atomic world modification is in progress when the decorated function is executed.
-    It records the function call along with its arguments for potential replay or tracking purposes.
-    If an operation is attempted when the world is locked, it raises an appropriate exception.
-
-    Raises:
-        AtomicWorldModificationNotAtomic: If the world is already locked during the execution of another atomic operation.
+    :param func: The method to decorate.
+    :param modification: The type each call is recorded as.
+    :raises AtomicWorldModificationNotAtomic: If another atomic modification of the
+        world is still running when the method is called.
+    :raises MissingWorldModificationContextError: If the method is called outside
+        :meth:`World.modify_world`.
     """
 
-    def _decorate(func):
+    def _decorate(func: Callable) -> Callable:
         """
         :return: ``func``, wrapped so that each call is recorded as a ``modification``.
         """
         sig = inspect.signature(func)
 
         @wraps(func)
-        def wrapper(current_world: World, *args, **kwargs):
+        def wrapper(current_world: World, *args: Any, **kwargs: Any) -> Any:
             """
             Call ``func`` on ``current_world`` and record the call as a modification of
             that world.
@@ -452,6 +456,7 @@ def atomic_world_modification(func=None, modification: type[WorldModification] =
                 result = func(current_world, *args, **kwargs)
             finally:
                 current_world._current_active_atomic_world_modification = None
+                clear_memoization_cache(current_world)
             # only record the modification after the function succeeded, otherwise a
             # caught exception leaves a phantom modification in the history
             current_world.get_world_model_manager().current_model_modification_block.append(
@@ -733,6 +738,13 @@ class World(HasSimulatorProperties, EuclideanSpace):
     executed. See `atomic_world_modification` for more information.
     """
 
+    _last_unique_root: KinematicStructureEntity | None = field(
+        init=False, default=None, repr=False
+    )
+    """
+    The root found when :attr:`root` was last computed for a structure with only one.
+    """
+
     _id: UUID = field(init=False, default_factory=uuid.uuid4)
     """
     Unique identifier for this world instance.
@@ -845,20 +857,31 @@ class World(HasSimulatorProperties, EuclideanSpace):
         """
         The root of the world is the unique node with in-degree 0.
 
+        While an open modification block leaves more than one such node, it is the last
+        unique root, so that an entity added to the block can be connected to it.
+
         :return: The root of the world.
+        :raises WorldHasNoUniqueRootError: If there is no such node, or more than one
+            and none of them is the last unique root of an open modification block.
         """
         if self.is_empty():
             return None
 
+        # an entity that another thread is adding has no index yet and no parent either
         possible_roots = [
-            node
-            for node in self.kinematic_structure_entities
-            if self.kinematic_structure.in_degree(node.index) == 0
+            entity
+            for entity in self.kinematic_structure_entities
+            if entity.index is None
+            or self.kinematic_structure.in_degree(entity.index) == 0
         ]
-        if len(possible_roots) != 1:
-            raise WorldHasNoUniqueRootError(world=self, possible_roots=possible_roots)
-
-        return possible_roots[0]
+        if len(possible_roots) == 1:
+            self._last_unique_root = possible_roots[0]
+            return self._last_unique_root
+        if self._model_manager.has_open_modification and any(
+            possible_root is self._last_unique_root for possible_root in possible_roots
+        ):
+            return self._last_unique_root
+        raise WorldHasNoUniqueRootError(world=self, possible_roots=possible_roots)
 
     @property
     def active_degrees_of_freedom(self) -> list[DegreeOfFreedom]:
@@ -1406,7 +1429,6 @@ class World(HasSimulatorProperties, EuclideanSpace):
         if dof._world is not self:
             return
         self._remove_degree_of_freedom(dof=dof)
-        clear_memoization_cache(self)
 
     @atomic_world_modification(modification=RemoveDegreeOfFreedomModification)
     def _remove_degree_of_freedom(self, *, dof: DegreeOfFreedom) -> None:
@@ -2932,6 +2954,7 @@ class World(HasSimulatorProperties, EuclideanSpace):
         )
         self._model_manager.version_at_last_clear = self._model_manager.version
         clear_memoization_cache(self)
+        self._last_unique_root = None
         self._model_manager.model_change_callbacks.clear()
         self.state.state_change_callbacks.clear()
         self.__post_init__()
