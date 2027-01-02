@@ -4,6 +4,7 @@ Circuits that are grounded into copies of themselves, one per object of a relati
 
 from __future__ import annotations
 
+import copy
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
@@ -144,6 +145,27 @@ class GroundableCircuit(ProbabilisticCircuitRepresentation[NodeType], ABC):
             unchanged.
         """
         raise NotImplementedError
+
+    def modelled_values(self, *, point: PartialPointType) -> PartialPointType:
+        """
+        :param point: Values of variables, also of some the circuit does not model.
+        :return: The values of those the circuit models.
+        """
+        modelled = self.variables
+        return {
+            variable: value for variable, value in point.items() if variable in modelled
+        }
+
+    def conditioned_on_point(self, *, point: PartialPointType) -> Self | None:
+        """
+        Unlike :meth:`condition_on_point_in_place`, the circuit is left unchanged.
+
+        :param point: The point.
+        :return: A copy of the circuit conditioned on the point, keeping its structure;
+            ``None`` if the point is impossible.
+        """
+        result = copy.deepcopy(self)
+        return result if result.condition_on_point_in_place(point=point) else None
 
     @abstractmethod
     def lowest_product_nodes_over(

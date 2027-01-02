@@ -1141,11 +1141,7 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
     # %% operations on nodes
 
     def condition_on_point_in_place(self, *, point: PartialPointType) -> bool:
-        point = {
-            variable: value
-            for variable, value in point.items()
-            if variable in self.variables
-        }
+        point = self.modelled_values(point=point)
         if not point:
             return True
         query = StructuralQuery(variables=self.variables)

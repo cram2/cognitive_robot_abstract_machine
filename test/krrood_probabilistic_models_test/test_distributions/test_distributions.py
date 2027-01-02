@@ -94,6 +94,30 @@ def dirac_delta(x) -> DiracDeltaDistribution:
 
 
 @pytest.mark.parametrize(
+    "distribution_fixture, values",
+    [
+        ("integer_distribution", [1, 3, 4]),
+        (
+            "letter_distribution",
+            [Letter.A, Letter.C, Set.from_iterable(iterable=[Letter.A, Letter.B])],
+        ),
+        ("dirac_delta", [0, 1]),
+    ],
+)
+def test_the_likelihood_of_a_value_is_that_of_conditioning_on_it(
+    distribution_fixture, values, request
+):
+    distribution: UnivariateDistribution = request.getfixturevalue(distribution_fixture)
+    for value in values:
+        conditioning = distribution.log_conditional(
+            point={distribution.variable: value}
+        )
+        assert distribution.log_likelihood_of_value(value=value) == pytest.approx(
+            conditioning.log_likelihood
+        )
+
+
+@pytest.mark.parametrize(
     "distribution_fixture",
     ["integer_distribution", "letter_distribution", "dirac_delta"],
 )

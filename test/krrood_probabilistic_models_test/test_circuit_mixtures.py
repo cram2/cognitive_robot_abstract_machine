@@ -233,3 +233,14 @@ def test_restriction_to_a_variable_the_circuit_does_not_model_gives_nothing(
     assert (
         circuit.restrict_to_variables(variables=[Continuous(name="unmodelled")]) is None
     )
+
+
+# %% the part of a point a circuit models
+
+
+def test_the_modelled_values_leave_out_unknown_variables(
+    two_independent_mixtures, circuit_type, x
+):
+    circuit = as_type(two_independent_mixtures, circuit_type)
+    point = {x: 0.5, Continuous(name="unknown"): 1.0}
+    assert circuit.modelled_values(point=point) == {x: 0.5}
