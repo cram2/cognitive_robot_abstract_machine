@@ -41,7 +41,8 @@ from krrood.ormatic.data_access_objects.alternative_mappings import *  # type: i
 from krrood.ormatic.helper import OrmaticInterfaceInformation
 from krrood.ormatic.ormatic import ORMatic
 from krrood.ormatic.type_dict import TypeDict
-from krrood.ormatic.utils import classes_of_module, create_engine
+from krrood.class_diagrams.utils import classes_of_module
+from krrood.ormatic.utils import create_engine
 from krrood.ormatic.utils import drop_database
 from krrood.patterns.role import Role
 from krrood.symbol_graph.symbol_graph import SymbolGraph
