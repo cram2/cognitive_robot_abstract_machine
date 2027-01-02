@@ -6,9 +6,11 @@ from __future__ import annotations
 
 import unittest
 
+import pytest
 from sortedcontainers import SortedSet
 
 from krrood.adapters.json_serializer import to_json, from_json
+from krrood.random_events.exceptions import UnknownVariableNameError
 from krrood.random_events.interval import *
 from krrood.random_events.product_algebra import SimpleEvent, Event
 from krrood.random_events.set import SetElement, Set
@@ -525,13 +527,78 @@ def test_fill_missing_variables_updates_simple_sets_read_before():
     assert event.simple_sets[0][y] == y.domain
 
 
+# %% building events from variables and other events
+
+
+def test_a_universal_event_leaves_every_variable_on_its_domain():
+    variables = [
+        Continuous(name="x"),
+        Symbolic(name="colour", domain=Set.from_iterable(iterable=["red", "blue"])),
+    ]
+    event = SimpleEvent.universal_event(variables=variables)
+    assert dict(event) == {variable: variable.domain for variable in variables}
+
+
+def test_an_event_from_constraints_satisfies_all_of_one_variable():
+    x = Continuous(name="x")
+    y = Continuous(name="y")
+    event = SimpleEvent.from_constraints(
+        constraints=[(x, closed(0, 2)), (y, closed(0, 1)), (x, closed(1, 3))]
+    )
+    assert dict(event) == {x: closed(1, 2), y: closed(0, 1)}
+
+
+def test_an_event_constrains_the_variables_it_excludes_values_of():
+    x = Continuous(name="x")
+    y = Continuous(name="y")
+    event = SimpleEvent.from_data({x: closed(0, 1), y: y.domain})
+    assert [variable for variable in (x, y) if event.constrains(variable=variable)] == [
+        x
+    ]
+
+
+def test_an_intersection_is_over_the_variables_of_every_event():
+    x = Continuous(name="x")
+    y = Continuous(name="y")
+    events = [
+        SimpleEvent.from_data({x: closed(0, 1)}).as_composite_set(),
+        SimpleEvent.from_data({y: closed(0, 1)}).as_composite_set(),
+    ]
+    assert Event.intersection(events=events) == (
+        SimpleEvent.from_data({x: closed(0, 1), y: closed(0, 1)}).as_composite_set()
+    )
+
+
+def test_a_union_holds_where_any_event_does():
+    x = Continuous(name="x")
+    events = [
+        SimpleEvent.from_data({x: closed(0, 1)}).as_composite_set(),
+        SimpleEvent.from_data({x: closed(2, 3)}).as_composite_set(),
+    ]
+    assert Event.union(events=events, variables=[x]) == events[0] | events[1]
+
+
+def test_a_union_of_no_events_holds_nowhere():
+    x = Continuous(name="x")
+    assert Event.union(events=[], variables=[x]).is_empty()
+
+
 # %% the variables of an event
 
 
 def test_an_event_finds_its_variable_by_name():
     x, y = Continuous(name="x"), Continuous(name="y")
-    event = SimpleEvent.from_data({x: closed(0, 1), y: closed(0, 1)}).as_composite_set()
+    event = SimpleEvent.universal_event(variables=[x, y]).as_composite_set()
     assert event.get_variable_by_name(name="y") == y
+
+
+def test_an_event_has_no_variable_of_an_unknown_name():
+    x, y = Continuous(name="x"), Continuous(name="y")
+    event = SimpleEvent.from_data({x: closed(0, 1), y: closed(0, 1)})
+    for of_event in (event, event.as_composite_set()):
+        with pytest.raises(UnknownVariableNameError) as raised:
+            of_event.get_variable(key="z")
+        assert raised.value.known_names == [x.name, y.name]
 
 
 # %% hashes of equal events

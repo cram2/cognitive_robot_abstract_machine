@@ -85,18 +85,22 @@ class MatchAssembler(Assembler[Match, MatchPlan]):
         items: list[VerbalizationFragment] = []
         if inline_predict is None and predict_groups:
             items.append(self._predict_block(predict_groups=predict_groups, plan=plan))
-        given = self._given_that_block(plan=plan)
-        if given is not None:
-            items.append(given)
-        where = self._where_block(plan=plan)
-        if where is not None:
-            items.append(where)
+        items += self.condition_blocks(plan=plan)
 
         return BlockFragment(
             header=PhraseFragment(parts=header_parts),
             items=items,
             source=node._get_expression_(),
         )
+
+    def condition_blocks(self, *, plan: MatchPlan) -> list[VerbalizationFragment]:
+        """
+        :param plan: The plan of a match.
+        :return: The *"given that"* and the *"where"* block, without those that have
+            nothing to say.
+        """
+        blocks = (self._given_that_block(plan=plan), self._where_block(plan=plan))
+        return [block for block in blocks if block is not None]
 
     # %% predict
 

@@ -27,6 +27,7 @@ from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit 
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.layered_probabilistic_circuit import (
     LayeredProbabilisticCircuit,
 )
+from krrood.probabilistic_models.query_results import LogTruncation
 
 from .circuit_building import mixture_of_intervals, uniform_leaf
 
@@ -232,6 +233,36 @@ def test_restriction_to_a_variable_the_circuit_does_not_model_gives_nothing(
     circuit = as_type(two_independent_mixtures, circuit_type)
     assert (
         circuit.restrict_to_variables(variables=[Continuous(name="unmodelled")]) is None
+    )
+
+
+# %% mixing truncations to disjoint events
+
+
+def test_a_mixture_of_truncations_is_the_truncation_to_their_union(
+    two_independent_mixtures, circuit_type, x
+):
+    circuit = as_type(two_independent_mixtures, circuit_type)
+    events = [
+        SimpleEvent.from_data({x: closed(lower, upper)})
+        .as_composite_set()
+        .fill_missing_variables_pure(variables=circuit.variables)
+        for lower, upper in [(0.0, 0.5), (1.0, 1.25), (5.0, 6.0)]
+    ]
+    mixture = LogTruncation.mixture(
+        truncations=[circuit.log_truncated(event=event) for event in events]
+    )
+    union = circuit.log_truncated(event=events[0] | events[1])
+    assert mixture.log_probability == pytest.approx(union.log_probability)
+    for event in events:
+        assert mixture.distribution.probability(event=event) == pytest.approx(
+            union.distribution.probability(event=event)
+        )
+
+
+def test_a_mixture_of_impossible_truncations_is_impossible():
+    assert LogTruncation.mixture(truncations=[LogTruncation.impossible()]) == (
+        LogTruncation.impossible()
     )
 
 

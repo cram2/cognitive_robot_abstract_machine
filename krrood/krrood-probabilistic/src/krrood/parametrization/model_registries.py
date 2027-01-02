@@ -5,14 +5,19 @@ Registries that provide the probabilistic model of each parametrized class.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from krrood.class_diagrams.factory_parameter import FactoryParameter
 from krrood.parametrization.exceptions import (
     RelationalCircuitRegistryRequiresMatch,
     UnboundedParameterError,
 )
 from krrood.parametrization.model_query_parameters import ModelQueryParameters
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
+from krrood.parametrization.random_variable_generation import (
+    RandomVariableGeneration,
+    RelationGeneration,
+)
 from krrood.utils import get_class_and_attribute_name
 from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit import (
     CausalCircuit,
@@ -20,12 +25,24 @@ from krrood.probabilistic_models.probabilistic_circuit.causal.causal_circuit imp
 from krrood.probabilistic_models.probabilistic_circuit.relational.causal import (
     RelationalCausalCircuit,
 )
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_grounding import (
+    RelationalGrounding,
+)
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     GroundingMode,
     RelationalProbabilisticCircuit,
 )
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
     GroundableCircuit,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.open_structure_limits import (
+    OpenStructureLimits,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.grounding import (
+    StructureGrounding,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.likelihoods import (
+    StructureParameterModels,
 )
 from krrood.probabilistic_models.probabilistic_circuit.probabilistic_circuit_representation import (
     RepresentationType,
@@ -120,7 +137,40 @@ class DictRegistry(ModelRegistry):
 
 
 @dataclass(kw_only=True)
-class RelationalCircuitRegistry(ModelRegistry):
+class StructureRegistry(ABC):
+    """
+    A registry that also draws the structures statements leave open, so the structure is
+    drawn before the parameters.
+    """
+
+    @abstractmethod
+    def structure_grounding(
+        self,
+        *,
+        field_generation: RandomVariableGeneration | None = None,
+        validate_samples_with_query: bool = False,
+    ) -> StructureGrounding:
+        """
+        :param field_generation: What draws the fields a statement does not state;
+            that of :class:`StructureGrounding` if ``None``.
+        :param validate_samples_with_query: Whether the instances drawn are checked against
+            the statement.
+        :return: What draws the structures of statements, whose results are reused
+            among the statements it is given.
+        """
+
+    @abstractmethod
+    def models_relation(self, *, unstated_field: FactoryParameter) -> bool:
+        """
+        :param unstated_field: A field a pattern does not state.
+        :return: Whether the structure of the field can be drawn.
+        """
+
+
+@dataclass(kw_only=True)
+class RelationalCircuitRegistry(
+    ModelRegistry, StructureRegistry, StructureParameterModels
+):
     """
     A registry that grounds a relational circuit for the queried statement, with
     :attr:`grounding_mode`, in the circuit type it was fitted in.
@@ -143,28 +193,48 @@ class RelationalCircuitRegistry(ModelRegistry):
     :class:`~krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit.GroundingMode`.
     """
 
-    def get_model(self, *, parameters: ModelQueryParameters) -> ProbabilisticModel:
-        if not isinstance(parameters, UnderspecifiedParameters):
-            raise RelationalCircuitRegistryRequiresMatch(parameters=parameters)
-        grounded = self._ground_and_rename(parameters=parameters)
-        if not parameters.search_cause_variables:
-            return grounded
-        return self._to_causal_circuit(grounded=grounded, parameters=parameters)
+    open_structure_limits: OpenStructureLimits = field(
+        default_factory=OpenStructureLimits
+    )
+    """
+    How many structures of a relation a statement leaves open are drawn from.
+    """
 
-    def _ground_and_rename(
-        self, *, parameters: UnderspecifiedParameters
+    def structure_grounding(
+        self,
+        *,
+        field_generation: RandomVariableGeneration | None = None,
+        validate_samples_with_query: bool = False,
+    ) -> StructureGrounding:
+        return StructureGrounding(
+            relational_circuit=self.relational_probabilistic_circuit,
+            open_structure_limits=self.open_structure_limits,
+            parameter_models=self,
+            field_generation=field_generation or RelationGeneration(),
+            validate_samples_with_query=validate_samples_with_query,
+        )
+
+    def models_relation(self, *, unstated_field: FactoryParameter) -> bool:
+        return self.relational_probabilistic_circuit.models_relation(
+            owner_class=unstated_field.owner_type, relation_name=unstated_field.name
+        )
+
+    def parameter_model(
+        self,
+        *,
+        relational_circuit: RelationalProbabilisticCircuit,
+        parameters: UnderspecifiedParameters,
     ) -> GroundableCircuit:
         """
-        Ground the relational circuit for ``parameters.statement`` and align its
-        variable names to the ``UnderspecifiedParameters`` convention.
-
-        :param parameters: The parameters extracted from the queried statement.
-        :return: The grounded, renamed circuit.
+        Like :meth:`StructureParameterModels.parameter_model`, the grounded circuit with
+        its variables named as those of the parameters.
         """
-        grounded = self.relational_probabilistic_circuit.ground(
-            query=parameters.statement, grounding_mode=self.grounding_mode
-        )
-        class_prefix = self.relational_probabilistic_circuit.class_.__name__
+        grounded = RelationalGrounding(
+            relational_circuit=relational_circuit,
+            grounding_mode=self.grounding_mode,
+            field_generation=parameters.field_generation,
+        ).ground(query=parameters.statement)
+        class_prefix = relational_circuit.class_.__name__
         rename_map = {}
         for circuit_var in grounded.variables:
             qualified_name = get_class_and_attribute_name(
@@ -174,6 +244,17 @@ class RelationalCircuitRegistry(ModelRegistry):
                 rename_map[circuit_var] = parameters.variables[qualified_name]
         grounded.update_variables(new_variables=rename_map)
         return grounded
+
+    def get_model(self, *, parameters: ModelQueryParameters) -> ProbabilisticModel:
+        if not isinstance(parameters, UnderspecifiedParameters):
+            raise RelationalCircuitRegistryRequiresMatch(parameters=parameters)
+        grounded = self.parameter_model(
+            relational_circuit=self.relational_probabilistic_circuit,
+            parameters=parameters,
+        )
+        if not parameters.search_cause_variables:
+            return grounded
+        return self._to_causal_circuit(grounded=grounded, parameters=parameters)
 
     @staticmethod
     def _to_causal_circuit(

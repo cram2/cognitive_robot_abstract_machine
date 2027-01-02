@@ -117,3 +117,19 @@ class ToDataAccessObjectState(DataAccessObjectState[ToDataAccessObjectWorkItem])
         """
         super().register(source=source, target=target)
         self.keep_alive[id(source)] = source
+
+    def register_allocated(
+        self, *, source: Any, mapped_source: Any, target: DataAccessObject
+    ) -> None:
+        """
+        Register a newly allocated DAO for an object and for what an alternative mapping
+        made of the object, and store the derived associations of the object.
+
+        :param source: The object being converted.
+        :param mapped_source: The mapped object, or the object itself without a mapping.
+        :param target: The DAO.
+        """
+        self.register(source=source, target=target)
+        if mapped_source is not source:
+            self.register(source=mapped_source, target=target)
+        target._store_derived_associations(source_object=source, state=self)

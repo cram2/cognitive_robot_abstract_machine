@@ -57,8 +57,8 @@ class ClassCircuitGroundingFailedError(ProbabilisticModelException):
 @dataclass(kw_only=True)
 class MixedCircuitTypesError(ProbabilisticModelException):
     """
-    Raised when the template of an exchangeable relation is fitted in another circuit
-    type than the class circuit, which grounding cannot combine.
+    Raised when the template of a collection relation is fitted in another circuit type
+    than the class circuit, which grounding cannot combine.
     """
 
     class_: type
@@ -68,7 +68,7 @@ class MixedCircuitTypesError(ProbabilisticModelException):
 
     exchangeable_part: str
     """
-    Field name of the exchangeable relation.
+    Field name of the collection relation.
     """
 
     class_circuit_type: type
@@ -164,30 +164,6 @@ class MissingPartLearningMethodError(ProbabilisticModelException):
     def suggest_correction(self) -> str:
         return (
             "Give the part a learning method or give `PartLearningMethods` a default."
-        )
-
-
-@dataclass(kw_only=True)
-class PartCircuitGroundingFailedError(ProbabilisticModelException):
-    """
-    Raised when grounding one exchangeable part leaves its circuit with no nodes at all.
-    """
-
-    class_: type
-    """
-    The domain class of the exchangeable part that failed to ground.
-    """
-
-    def error_message(self) -> str:
-        return (
-            f"Grounding the exchangeable part circuit for {self.class_.__name__} "
-            f"produced an empty circuit."
-        )
-
-    def suggest_correction(self) -> str:
-        return (
-            "Check that the conditioning aggregation statistics are consistent with "
-            "the fitted template's support."
         )
 
 
@@ -437,4 +413,30 @@ class UnknownPartClassError(ProbabilisticModelException):
         return (
             "Fit the circuit on instances that hold parts of this class, or ask only "
             "for parts of the fitted classes."
+        )
+
+
+@dataclass(kw_only=True)
+class OpenRelationNotGroundableError(ProbabilisticModelException):
+    """
+    Raised when a relation left open with ``...`` is grounded into one circuit, which
+    only a mixture over its structures can represent.
+    """
+
+    relation_name: str
+    """
+    The name of the relation left open.
+    """
+
+    def error_message(self) -> str:
+        return (
+            f"The relation {self.relation_name} is left open, which one grounded "
+            f"circuit cannot represent."
+        )
+
+    def suggest_correction(self) -> str:
+        return (
+            "Draw the structure first with `StructureGrounding`, which gives the "
+            "distribution over the structures of the relation, or give the relation "
+            "its parts."
         )

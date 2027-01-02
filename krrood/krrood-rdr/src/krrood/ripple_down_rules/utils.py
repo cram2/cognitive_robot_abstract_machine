@@ -819,29 +819,6 @@ def get_type_from_string(type_path: str):
     return getattr(module, class_name)
 
 
-def get_full_class_name(cls):
-    """
-    Returns the full name of a class, including the module name.
-    Copied from: https://github.com/tomsch420/random-events/blob/master/src/random_events/utils.py#L6C1-L21C101
-
-    :param cls: The class.
-    :return: The full name of the class
-    """
-    return cls.__module__ + "." + cls.__name__
-
-
-def recursive_subclasses(cls):
-    """
-    Copied from: https://github.com/tomsch420/random-events/blob/master/src/random_events/utils.py#L6C1-L21C101
-
-    :param cls: The class.
-    :return: A list of the classes subclasses.
-    """
-    return cls.__subclasses__() + [
-        g for s in cls.__subclasses__() for g in recursive_subclasses(s)
-    ]
-
-
 def _pickle_thread(thread_obj) -> Any:
     """
     Return a plain object with user-defined attributes but no thread behavior.

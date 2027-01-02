@@ -129,6 +129,21 @@ def test_conditioning_a_model_answers_with_a_conditioning(uniform, x):
     assert conditioning.likelihood == pytest.approx(0.5)
 
 
+def test_truncating_a_conditioned_model_multiplies_the_densities(uniform, x):
+    conditioning = LogConditioning(distribution=uniform, log_likelihood=math.log(0.25))
+    event = SimpleEvent.from_data({x: closed(0.0, 1.0)}).as_composite_set()
+    truncation = conditioning.log_truncated(event=event)
+    assert truncation.log_probability == pytest.approx(math.log(0.25 * 0.5))
+    assert truncation.distribution.interval == closed(0.0, 1.0).simple_sets[0]
+
+
+def test_truncating_an_impossible_conditioning_is_impossible(x):
+    event = SimpleEvent.from_data({x: closed(0.0, 1.0)}).as_composite_set()
+    assert LogConditioning.impossible().log_truncated(event=event) == (
+        LogTruncation.impossible()
+    )
+
+
 def test_the_mode_of_a_model_is_a_mode(uniform, x):
     mode = uniform.mode()
     assert isinstance(mode, Mode)

@@ -1,3 +1,7 @@
+"""
+Rendering a fragment tree as text, either as one paragraph or as an indented hierarchy.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -76,6 +80,38 @@ class FragmentRenderer(ABC):
                 return self.formatter.wrap_link(text=colored, url=url, tooltip=tooltip)
         return colored
 
+    def _render_prose(self, *, fragment: VerbalizationFragment) -> str:
+        """
+        :param fragment: Root of a fragment tree.
+        :return: The whole tree as one line. The items of a block follow its header,
+            separated by commas, the last one after the conjunction: *"a, b, and c"*.
+        """
+
+        def _prose_of_block(block: BlockFragment) -> str:
+            """
+            :param block: A block of the tree.
+            :return: The header and the items of the block as one line.
+            """
+            rendered = [self._render_prose(fragment=item) for item in block.items]
+            if block.conjunction is not None and len(rendered) > 1:
+                conjunction = self._render_prose(fragment=block.conjunction)
+                rendered[-1] = f"{conjunction}{self.formatter.space}{rendered[-1]}"
+            prose = ", ".join(rendered)
+            if block.header is None:
+                return prose
+            header = self._render_prose(fragment=block.header)
+            return f"{header}{self.formatter.space}{prose}" if prose else header
+
+        return fold_fragment(
+            fragment,
+            word=lambda text: text,
+            role=lambda text, role, reference: self._render_role(
+                text=text, role=role, source_reference=reference
+            ),
+            phrase=lambda parts, separator: separator.join(parts),
+            block=_prose_of_block,
+        )
+
 
 @dataclass(kw_only=True)
 class ParagraphRenderer(FragmentRenderer):
@@ -103,29 +139,7 @@ class ParagraphRenderer(FragmentRenderer):
         >>> ParagraphRenderer().render(fragment=tree)
         'Find a Robot whose battery is between 50 and 90'
         """
-
-        def _block(block: BlockFragment) -> str:
-            rendered = [self.render(fragment=item) for item in block.items]
-            if block.conjunction is not None and len(rendered) > 1:
-                # Oxford coordination: "a, b, and c" (the comma before the conjunction is the
-                # ", "-join itself, matching the project's house style, incl. "a, and b").
-                conjunction = self.render(fragment=block.conjunction)
-                rendered[-1] = f"{conjunction}{self.formatter.space}{rendered[-1]}"
-            prose = ", ".join(rendered)
-            if block.header is None:
-                return prose
-            header_str = self.render(fragment=block.header)
-            return f"{header_str}{self.formatter.space}{prose}" if prose else header_str
-
-        return fold_fragment(
-            fragment,
-            word=lambda text: text,
-            role=lambda text, role, reference: self._render_role(
-                text=text, role=role, source_reference=reference
-            ),
-            phrase=lambda parts, separator: separator.join(parts),
-            block=_block,
-        )
+        return self._render_prose(fragment=fragment)
 
 
 @dataclass(kw_only=True)
@@ -244,24 +258,4 @@ class HierarchicalRenderer(FragmentRenderer):
         >>> HierarchicalRenderer()._inline(fragment=tree)
         'Find a Robot whose battery is between 50 and 90'
         """
-
-        def _flatten(block: BlockFragment) -> str:
-            rendered = [self._inline(fragment=item) for item in block.items]
-            if block.conjunction is not None and len(rendered) > 1:
-                conjunction = self._inline(fragment=block.conjunction)
-                rendered[-1] = f"{conjunction}{self.formatter.space}{rendered[-1]}"
-            prose = ", ".join(rendered)
-            if block.header is None:
-                return prose
-            header_str = self._inline(fragment=block.header)
-            return f"{header_str}{self.formatter.space}{prose}" if prose else header_str
-
-        return fold_fragment(
-            fragment,
-            word=lambda text: text,
-            role=lambda text, role, reference: self._render_role(
-                text=text, role=role, source_reference=reference
-            ),
-            phrase=lambda parts, separator: separator.join(parts),
-            block=_flatten,
-        )
+        return self._render_prose(fragment=fragment)

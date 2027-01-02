@@ -6,8 +6,10 @@ values, and an :class:`Event` is a union of simple events.
 from __future__ import annotations
 
 import copy
+import functools
 import itertools
 import math
+import operator
 import textwrap
 from dataclasses import field, dataclass
 from typing_extensions import (
@@ -18,6 +20,7 @@ from typing_extensions import (
     Iterable,
     Self,
     Mapping,
+    Sequence,
 )
 
 from sortedcontainers import SortedDict, SortedValuesView, SortedSet
@@ -52,21 +55,6 @@ class VariableMap(VariableMapSuperClassType, HasVariables):
     def assignments(self) -> SortedValuesView:
         return self.values()
 
-    def get_variable(self, *, key: VariableMapKey) -> Variable:
-        """
-        Get the variable matching the key.
-
-        :param key: The variable or its name.
-        :return: The matching variable.
-        """
-        if isinstance(key, Variable):
-            return key
-
-        variable = [variable for variable in self.variables if variable.name == key]
-        if len(variable) == 0:
-            raise KeyError(f"Variable {key} not found in event {self}")
-        return variable[0]
-
     def __getitem__(self, key: str | Variable):
         return super().__getitem__(self.get_variable(key=key))
 
@@ -98,6 +86,37 @@ class SimpleEvent(AbstractSimpleSet, VariableMap):
             instance._setitem_without_cpp(key=key, value=value)
         instance._update_cpp_object()
         return instance
+
+    @classmethod
+    def universal_event(cls, *, variables: Iterable[Variable]) -> Self:
+        """
+        :param variables: The variables of the event.
+        :return: The event that leaves every variable on its full domain.
+        """
+        return cls.from_data({variable: variable.domain for variable in variables})
+
+    @classmethod
+    def from_constraints(
+        cls, *, constraints: Iterable[tuple[Variable, AbstractCompositeSet]]
+    ) -> Self:
+        """
+        :param constraints: Variables with the values each may take; a variable may have
+            several constraints.
+        :return: The event that satisfies all of them.
+        """
+        assignments = {}
+        for variable, values in constraints:
+            assignments[variable] = (
+                values & assignments[variable] if variable in assignments else values
+            )
+        return cls.from_data(assignments)
+
+    def constrains(self, *, variable: Variable) -> bool:
+        """
+        :param variable: A variable of the event.
+        :return: Whether the event excludes any value of the variable's domain.
+        """
+        return not self[variable].complement().is_empty()
 
     def _update_cpp_object(self):
         self.cpp_object = rl.SimpleEvent(
@@ -226,16 +245,9 @@ class SimpleEvent(AbstractSimpleSet, VariableMap):
 
     @classmethod
     def _from_json(cls, *, data: dict[str, Any], **kwargs) -> Self:
-        variables = [from_json(variable) for variable in data["variables"]]
-        assignments = [
-            AbstractCompositeSet.from_json(data=assignment)
-            for assignment in data["assignments"]
-        ]
-        return cls.from_data(
-            {
-                variable: assignment
-                for variable, assignment in zip(variables, assignments)
-            }
+        return cls.from_json_given_variables(
+            data=data,
+            variables=[from_json(variable) for variable in data["variables"]],
         )
 
     @classmethod
@@ -379,21 +391,6 @@ class Event(AbstractCompositeSet, HasVariables):
         self._variables = variables_set
         return variables_set
 
-    def get_variable(self, *, key: VariableMapKey) -> Variable:
-        """
-        Get the variable matching the key.
-
-        :param key: The variable or its name.
-        :return: The matching variable.
-        """
-        if isinstance(key, Variable):
-            return key
-
-        variable = [variable for variable in self.variables if variable.name == key]
-        if len(variable) == 0:
-            raise KeyError(f"Variable {key} not found in event {self}")
-        return variable[0]
-
     def update_simple_set_example(self):
         """
         Update the simple set example to the first simple set in the event.
@@ -450,6 +447,36 @@ class Event(AbstractCompositeSet, HasVariables):
                 simple_set.fill_missing_variables_pure(variables=all_variables)
                 for simple_set in self.simple_sets
             ]
+        )
+
+    @classmethod
+    def union(cls, *, events: Iterable[Event], variables: Iterable[Variable]) -> Event:
+        """
+        :param events: Events, each over exactly the variables.
+        :param variables: The variables of the union.
+        :return: The event that holds where any of the events does, which is nowhere if
+            there are none.
+        """
+        impossible = (
+            SimpleEvent.universal_event(variables=variables)
+            .as_composite_set()
+            .complement()
+        )
+        return functools.reduce(operator.or_, events, impossible)
+
+    @classmethod
+    def intersection(cls, *, events: Sequence[Event]) -> Event:
+        """
+        :param events: Events, at least one, each over some variables.
+        :return: The event over all of the variables that holds where every event does.
+        """
+        variables = {variable for event in events for variable in event.variables}
+        return functools.reduce(
+            operator.and_,
+            (
+                event.fill_missing_variables_pure(variables=variables)
+                for event in events
+            ),
         )
 
     def union_with(self, *, other: Self) -> Self:

@@ -15,7 +15,7 @@ import sys
 sys.modules["rclpy"] = None
 
 from krrood.class_diagrams.class_diagram import ClassDiagram
-from krrood.ormatic.utils import classes_of_module
+from krrood.class_diagrams.utils import classes_of_module
 
 import semantic_digital_twin.exceptions
 

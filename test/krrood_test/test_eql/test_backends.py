@@ -745,3 +745,27 @@ def test_a_sampled_row_is_a_role_of_the_operation_result_of_its_bindings(
     assert Role.roles_for(
         role_taker=row.associated_object, role_type=ProbabilisticOperationResult
     ) == [row]
+
+
+# %% conditions on the parameters
+
+
+def test_underspecified_parameters_truncate_on_a_parameter_condition_and_the_where():
+    query = a(KRROODPosition)()
+    query.where(query.x < 3.0)
+    condition_query = a(KRROODPosition)()
+    condition_query.where(condition_query.y > 1.0)
+    parameters = UnderspecifiedParameters(
+        statement=query,
+        parameter_condition=UnderspecifiedParameters(
+            statement=condition_query
+        ).truncation_assignments_from_where_conditions,
+    )
+    both = a(KRROODPosition)()
+    both.where(both.x < 3.0, both.y > 1.0)
+    assert (
+        parameters.truncation_assignments_from_where_conditions
+        == UnderspecifiedParameters(
+            statement=both
+        ).truncation_assignments_from_where_conditions
+    )

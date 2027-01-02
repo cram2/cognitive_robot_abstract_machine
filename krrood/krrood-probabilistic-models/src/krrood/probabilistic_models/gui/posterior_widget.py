@@ -4,14 +4,13 @@ The page of the model GUI that computes posteriors given evidence.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, InitVar
+from dataclasses import dataclass, field
 from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QScrollArea,
     QFrame,
     QListWidget,
     QAbstractItemView,
@@ -20,35 +19,16 @@ from .plotting import ProbabilisticModelPlotWidget
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon
 
-from .controller import ModelController
-from .variable_constraint_widget import VariableConstraintWidget
-from krrood.random_events.product_algebra import SimpleEvent, Event
+from krrood.probabilistic_models.gui.evidence_page import EvidencePage
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 
 
 @dataclass(kw_only=True)
-class PosteriorWidget(QWidget):
+class PosteriorWidget(EvidencePage):
     """
     The Posterior page widget of the GUI.
 
     Allows calculating and viewing posterior distributions given evidence.
-    """
-
-    controller: ModelController
-    """
-    The model controller.
-    """
-
-    parent: InitVar[QWidget | None] = None
-    """
-    The parent widget.
-    """
-
-    evidence_widgets: list[VariableConstraintWidget] = field(
-        default_factory=list, init=False, repr=False, compare=False
-    )
-    """
-    The list of variable constraint widgets for the evidence.
     """
 
     current_posterior_model: ProbabilisticModel | None = field(
@@ -80,16 +60,6 @@ class PosteriorWidget(QWidget):
     The list widget to select query variables.
     """
 
-    evidence_container: QWidget = field(init=False, repr=False, compare=False)
-    """
-    The container for evidence variable rows.
-    """
-
-    evidence_layout: QVBoxLayout = field(init=False, repr=False, compare=False)
-    """
-    The layout for evidence variable rows.
-    """
-
     prev_button: QPushButton = field(init=False, repr=False, compare=False)
     """
     The button to show the previous plot.
@@ -116,10 +86,6 @@ class PosteriorWidget(QWidget):
     """
     The widget that renders the distribution plots.
     """
-
-    def __post_init__(self, parent: QWidget | None):
-        super().__init__(parent)
-        self.init_ui()
 
     def init_ui(self):
         main_layout = QVBoxLayout(self)
@@ -200,82 +166,6 @@ class PosteriorWidget(QWidget):
         layout.addWidget(self.query_vars_list)
         return section
 
-    def create_evidence_section(self) -> QWidget:
-        section = QWidget()
-        layout = QVBoxLayout(section)
-
-        header_layout = QHBoxLayout()
-        header_label = QLabel("Evidence")
-        header_label.setStyleSheet("font-size: 16pt; font-weight: bold;")
-        header_layout.addWidget(header_label)
-
-        add_button = QPushButton()
-        add_button.setIcon(QIcon("icon:/primary/checklist.svg"))
-        add_button.setFixedWidth(30)
-        add_button.clicked.connect(self.add_evidence_row)
-        header_layout.addWidget(add_button)
-
-        layout.addLayout(header_layout)
-
-        scroll_area = QScrollArea()
-        scroll_area.setWidgetResizable(True)
-        self.evidence_container = QWidget()
-        self.evidence_layout = QVBoxLayout(self.evidence_container)
-        self.evidence_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        scroll_area.setWidget(self.evidence_container)
-
-        layout.addWidget(scroll_area)
-
-        # Add initial row
-        self.add_evidence_row()
-
-        return section
-
-    def add_evidence_row(self):
-        """
-        Add a row for one more evidence constraint, if a model is loaded.
-        """
-        if not self.controller.model:
-            return
-
-        var_widget = VariableConstraintWidget(
-            variables=self.controller.model.variables, priors=self.controller.priors
-        )
-        var_widget.changed.connect(self.update_variable_options)
-        var_widget.removed.connect(
-            lambda variable_widget=var_widget: self.remove_evidence_row(
-                row_widget=variable_widget, var_widget=variable_widget
-            )
-        )
-        self.evidence_widgets.append(var_widget)
-        self.evidence_layout.addWidget(var_widget)
-        self.update_variable_options()
-
-    def remove_evidence_row(
-        self, *, row_widget: QWidget, var_widget: VariableConstraintWidget
-    ):
-        """
-        Remove a row of evidence.
-
-        :param row_widget: The widget of the row.
-        :param var_widget: The constraint of the row.
-        """
-        self.evidence_widgets.remove(var_widget)
-        row_widget.deleteLater()
-        self.update_variable_options()
-
-    def update_variable_options(self):
-        """
-        Updates the available variables in all evidence widgets.
-        """
-        selected_vars = {
-            w.variable_combo.currentData()
-            for w in self.evidence_widgets
-            if w.variable_combo.currentData() is not None
-        }
-        for w in self.evidence_widgets:
-            w.update_available_variables(excluded_variables=selected_vars)
-
     def on_calculate(self):
         """
         Compute the posterior under the evidence and plot the selected variables.
@@ -283,7 +173,7 @@ class PosteriorWidget(QWidget):
         if not self.controller.model:
             return
 
-        evidence_event = self.build_event(widgets_list=self.evidence_widgets)
+        evidence_event = self.build_evidence_event()
         self.current_posterior_model = self.controller.calculate_posterior(
             evidence=evidence_event
         )
@@ -298,28 +188,6 @@ class PosteriorWidget(QWidget):
 
         self.current_var_index = 0
         self.update_plot()
-
-    def build_event(self, *, widgets_list: list[VariableConstraintWidget]) -> Event:
-        """
-        :param widgets_list: The constraints.
-        :return: The event of the constraints, uniting those on one variable. It is empty
-            without constraints.
-        """
-        simple_event = SimpleEvent()
-        for widget in widgets_list:
-            constraint = widget.get_constraint()
-            if constraint:
-                var, val = constraint
-                if var in simple_event:
-                    # Treat multiple constraints on the same variable as a union
-                    simple_event[var] = simple_event[var].union_with(other=val)
-                else:
-                    simple_event[var] = val
-
-        if not simple_event:
-            return Event()
-
-        return Event.from_simple_sets(simple_event)
 
     def update_plot(self):
         """
@@ -361,7 +229,7 @@ class PosteriorWidget(QWidget):
             self.current_var_index += 1
             self.update_plot()
 
-    def refresh(self):
+    def refresh(self) -> None:
         """
         Called when a new model is loaded.
         """
@@ -374,10 +242,7 @@ class PosteriorWidget(QWidget):
             self.query_vars_list.addItem(var.name)
 
         # Clear evidence rows
-        for w in self.evidence_widgets:
-            # The widget is inside a row_widget which is inside evidence_layout
-            w.parentWidget().deleteLater()
-        self.evidence_widgets.clear()
+        self.clear_evidence_rows()
         self.add_evidence_row()
 
         self.current_posterior_model = None

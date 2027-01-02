@@ -355,6 +355,17 @@ class ProbabilisticModel(HasVariables, Interface):
         """
         raise NotImplementedError
 
+    @property
+    def numeric_variables(self) -> list[Variable]:
+        """
+        The continuous and integer variables of the model.
+        """
+        return [
+            variable
+            for variable in self.variables
+            if isinstance(variable, (Continuous, Integer))
+        ]
+
     def expectation(self, *, variables: Iterable[Variable] | None = None) -> MomentType:
         """
         Calculate the expectation of the numeric variables in `variables`.
@@ -363,11 +374,7 @@ class ProbabilisticModel(HasVariables, Interface):
         :return: The expectation of the variable.
         """
         if variables is None:
-            variables = [
-                variable
-                for variable in self.variables
-                if isinstance(variable, (Continuous, Integer))
-            ]
+            variables = self.numeric_variables
 
         order = VariableMap({variable: 1 for variable in variables})
         center = VariableMap({variable: 0 for variable in variables})
@@ -381,11 +388,7 @@ class ProbabilisticModel(HasVariables, Interface):
         :return: The variance of the variable.
         """
         if variables is None:
-            variables = [
-                variable
-                for variable in self.variables
-                if isinstance(variable, (Continuous, Integer))
-            ]
+            variables = self.numeric_variables
 
         order = VariableMap({variable: 2 for variable in variables})
         center = self.expectation(variables=variables)
@@ -395,9 +398,7 @@ class ProbabilisticModel(HasVariables, Interface):
         """
         :return: A simple event that contains every possible value.
         """
-        return SimpleEvent.from_data(
-            {variable: variable.domain for variable in self.variables}
-        )
+        return SimpleEvent.universal_event(variables=self.variables)
 
     def apply_translation(self, *, translation: dict[Variable, float]) -> None:
         """
@@ -537,6 +538,24 @@ class ProbabilisticModel(HasVariables, Interface):
             )
         ]
 
+    def values_to_plot(self, *, number_of_samples: int) -> npt.NDArray:
+        """
+        :param number_of_samples: How many of the values are sampled.
+        :return: Ascending values of the only, numeric variable: the samples, the
+            neighbours of every finite bound of the support, and one value on each side
+            of all of them.
+        """
+        values = self.sample(number_of_samples=number_of_samples)[:, 0]
+        supporting_interval: Interval = self.support.simple_sets[0][self.variables[0]]
+        for simple_interval in supporting_interval.simple_sets:
+            for bound in (simple_interval.lower, simple_interval.upper):
+                if np.isfinite(bound):
+                    values = np.concatenate((values, neighbouring_points(bound)))
+
+        values = np.sort(values)
+        margin = ((values[-1] - values[0]) or 1.0) * 0.05
+        return np.concatenate(([values[0] - margin], values, [values[-1] + margin]))
+
     def plot_1d_numeric(self, *, number_of_samples: int, mode: bool = False) -> list:
         """
         Plot a one-dimensional model using samples.
@@ -545,32 +564,7 @@ class ProbabilisticModel(HasVariables, Interface):
         :param mode: If True, plot the mode of the model.
         :return: The traces.
         """
-        # sample for the plot
-        samples = self.sample(number_of_samples=number_of_samples)[:, 0]
-
-        # prepare pdf trace
-        supporting_interval: Interval = self.support.simple_sets[0][self.variables[0]]
-
-        # add border points to samples
-        for simple_interval in supporting_interval.simple_sets:
-            simple_interval: SimpleInterval
-            lower, upper = simple_interval.lower, simple_interval.upper
-            if lower > -np.inf:
-                samples = np.concatenate((samples, neighbouring_points(lower)))
-            if upper < np.inf:
-                samples = np.concatenate((samples, neighbouring_points(upper)))
-
-        samples = np.sort(samples)
-        lowest = samples[0]
-        highest = samples[-1]
-        size = highest - lowest
-        samples = np.concatenate(
-            (
-                np.array([lowest - size * 0.05]),
-                samples,
-                np.array([highest + size * 0.05]),
-            )
-        )
+        samples = self.values_to_plot(number_of_samples=number_of_samples)
 
         # add cdf trace if implemented
         try:

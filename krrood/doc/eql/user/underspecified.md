@@ -29,6 +29,7 @@ This page explains:
 3. The crucial difference between specifying something in the **factory kwargs** versus in a
    **`.where()` condition**.
 4. How to run the query with the {py:class}`~krrood.parametrization.probabilistic_backend.ProbabilisticBackend`.
+5. How to leave open which parts an instance has, and let a learned model draw them.
 
 ---
 
@@ -207,7 +208,12 @@ If your condition belongs to the *product algebra* (axis-aligned box constraints
 `x > 0.5` or `z in {1, 2, 3}`), the truncation is computed exactly and sampling remains fast.
 Conditions that fall *outside* the product algebra (e.g. `field_a > field_b`) cannot be
 expressed as a closed-form event and require **rejection sampling**, which is slower and may
-need many more samples to produce the requested number of results.
+need many more samples to produce the requested number of results. The same holds for conditions on
+values the model does not cover, such as a field that `__post_init__` computes.
+
+`ProbabilisticBackend` treats every sample as a proposal: it checks the instance against the whole
+query and draws rejected ones anew, up to `maximum_number_of_proposals`. Once that is reached, it
+gives fewer instances than asked for, or none.
 ```
 
 ---
@@ -348,6 +354,135 @@ query itself.
 
 ---
 
+## Leaving the Structure of an Instance Open
+
+The number, classes and order of the parts in a collection are its *structure*. A
+{py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit.RelationalProbabilisticCircuit`
+learns the structure of every relation of a class, so a query may leave it open. The backend then
+draws the structure of every instance first, and the values of its fields given that structure:
+
+```python
+from krrood.parametrization.model_registries import RelationalCircuitRegistry
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
+    RelationalProbabilisticCircuit,
+)
+
+@dataclass
+class Dish:
+    calories: float
+
+@dataclass
+class Starter(Dish): ...
+
+@dataclass
+class MainCourse(Dish): ...
+
+@dataclass
+class Dessert(Dish): ...
+
+@dataclass
+class Menu:
+    price: float
+    courses: list[Dish]
+
+circuit = RelationalProbabilisticCircuit().fit(instances=menus)  # menus seen before
+backend = ProbabilisticBackend(
+    model_registry=RelationalCircuitRegistry(relational_probabilistic_circuit=circuit)
+)
+drawn_menus = list(a(Menu)().limit(n=10).evaluate(backend=backend))
+```
+
+A query states as much of the structure as it needs to:
+
+| Query | Structures it allows |
+|---|---|
+| `a(Menu)()` | every structure the circuit gives a probability |
+| `a(Menu)(courses=[a(Starter)(), ...])` | the menus that begin with a starter |
+| `a(Menu)(courses=[..., a(Dessert)()])` | the menus that end with a dessert |
+| `or_(a(Menu)(courses=[a(MainCourse)()]), a(Menu)(courses=[a(Starter)(), a(MainCourse)()]))` | one of the two menus |
+
+In a set, `...` allows further parts besides the stated ones.
+
+### Conditions on the structure
+
+Conditions on the class of the part at a position restrict the structures, and combine with
+`and_`, `or_` and `not_`. A negative index counts from the end. A part that an instance lacks is of
+no class:
+
+```python
+menu = a(Menu)()
+menu.where(
+    type_(menu.courses[0]) == Starter,
+    HasType(variable=menu.courses[-1], types_=(MainCourse, Dessert)),
+)
+```
+
+### Values and conditions weigh the structures
+
+Everything a query states makes the structures more probable that fit it. `a(Menu)(price=20.5)` draws
+the structures that menus of that price have, and `menu.price > 25.0` those of expensive menus. A
+value that no structure can have raises `NoPossibleStructureError`.
+
+The same holds for the parts of an instance, and for the parts of parts:
+
+```python
+@dataclass
+class Restaurant:
+    seats: float
+    menus: list[Menu]
+
+restaurant = a(Restaurant)()
+restaurant.where(restaurant.menus[0].courses[-1].calories > 300.0)
+
+expensive_menu = a(Menu)()
+expensive_menu.where(expensive_menu.price > 25.0)
+restaurant = a(Restaurant)(menus=[expensive_menu, ...])
+```
+
+A condition on the class of a part of a part, such as the first course of a menu of a restaurant, is
+stated on the pattern of the part: `menu.where(type_(menu.courses[0]) == Starter)`, with
+`a(Restaurant)(menus=[menu, ...])`.
+
+A condition on a field of a part holds only for structures that have the part. The circuit of the
+class does not model the fields of parts, so only the most probable structures are weighed by what a
+query states about parts. `RelationalCircuitRegistry.open_structure_limits` sets how many, and how
+many parts a relation may have.
+
+A continuous value has a density instead of a probability. It weighs the alternatives of an `or_`
+against each other only if every alternative states it.
+
+Objects chosen from a domain weigh the structures too: the better the objects fit a part, the more
+probable the structures with that part become, and every object counts, even if no field tells it from
+another one. Only structures that choose equally often among the same objects are weighed against each
+other. A structure with a part that none of the objects fits is not drawn.
+
+A query that leaves its structure open is refused if it asks for a cause.
+
+A condition on a part that an instance lacks does not hold, negated or not, so
+`type_(menu.courses[1]) != Dessert` draws no menu of one course. To allow such menus, state the
+condition with `implies`, guarded by the number of courses.
+
+An optional part, such as `menu: Menu | None = None`, that a query does not state keeps its default.
+State it as `...` to leave it open.
+
+A domain that a condition gives to a field that only some parts have, as described above, also holds
+for the parts of a drawn structure.
+
+### Reading the probabilities of structures
+
+{py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structures.grounding.StructureGrounding`
+gives the distribution over the structures a query allows, without drawing instances:
+
+```python
+structures = StructureGrounding(relational_circuit=circuit).ground(query=a(Menu)())
+for structure in structures.most_probable_structures():
+    print(structure.part_classes["courses"], np.exp(structure.log_weight))
+```
+
+A query that allows only structures of probability zero raises `NoPossibleStructureError`.
+
+---
+
 ## API Reference
 
 - {py:func}`~krrood.entity_query_language.factories.an`
@@ -358,3 +493,7 @@ query itself.
 - {py:class}`~krrood.parametrization.model_registries.ModelRegistry`
 - {py:class}`~krrood.parametrization.model_registries.DictRegistry`
 - {py:data}`~krrood.random_events.variable.compatible_types`
+- {py:class}`~krrood.parametrization.model_registries.RelationalCircuitRegistry`
+- {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structures.grounding.StructureGrounding`
+- {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structures.distributions.CircuitStructureDistribution`
+- {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structures.open_structure_limits.OpenStructureLimits`

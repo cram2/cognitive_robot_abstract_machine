@@ -336,7 +336,7 @@ The theorem only gives *structural* determinism (the property `verify_support_de
 checks); it says nothing about whether the mixture weights $w_i$ are the right ones. Getting
 those right is a separate, per-mounting-node computation
 (`_node_local_latent_log_likelihoods` for `SAMPLED`, `_node_local_branch_log_probabilities`
-for `EXACT`): two product nodes that mount the same exchangeable relation can correlate $L$
+for `EXACT`): two product nodes that mount the same collection relation can correlate $L$
 differently with the rest of the scene, so each node's weights over the same global set of
 branches are computed from that node's own local marginal, not shared globally.
 

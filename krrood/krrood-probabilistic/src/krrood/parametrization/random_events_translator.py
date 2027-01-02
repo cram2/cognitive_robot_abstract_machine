@@ -4,11 +4,13 @@ Translation of the where clause of an entity query into a random event.
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import operator
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from functools import cached_property
-from typing_extensions import assert_never, TYPE_CHECKING
+from typing_extensions import assert_never, Self, TYPE_CHECKING
 
 import numpy as np
 
@@ -18,14 +20,15 @@ from krrood.entity_query_language.core.base_expressions import (
     BinaryExpression,
     SymbolicExpression,
 )
+from krrood.entity_query_language.factories import and_
 from krrood.entity_query_language.operators.causal import CausesEffect
-from krrood.entity_query_language.core.mapped_variable import MappedVariable
 from krrood.entity_query_language.core.variable import Literal
 from krrood.entity_query_language.operators.comparator import Comparator
 from krrood.entity_query_language.operators.core_logical_operators import OR, AND, Not
 from krrood.entity_query_language.operators.logical_quantifiers import (
     QuantifiedConditional,
 )
+from krrood.entity_query_language.query.operations import Where
 from krrood.parametrization.exceptions import (
     WhereExpressionHasNoRandomEventRepresentation,
     WhereExpressionIsFirstOrder,
@@ -41,59 +44,118 @@ if TYPE_CHECKING:
 
 
 @dataclass(kw_only=True)
-class AttributeConditionTranslator:
+class ConditionTranslator(ABC):
     """
-    Class that translates a query into a random event.
+    Translates the conditions of a query into a random event.
 
-    Conjunction, disjunction and negation are translated into the corresponding
-    operations of the product algebra, which normalizes the result itself, so the query
-    may have any propositional shape. Quantified conditions are refused, since a product
-    algebra constrains a fixed set of variables and states nothing about the objects a
-    quantifier ranges over.
+    The conditions may have any propositional shape. Quantified conditions are refused,
+    since a product algebra constrains a fixed set of variables and states nothing about
+    the objects a quantifier ranges over.
     """
 
-    conditions_root: ConditionType
+    conditions_root: ConditionType | None
     """
-    The query to translate.
+    The conditions to translate; ``None`` for a query without conditions.
     """
 
     @cached_property
-    def variables(self) -> dict[MappedVariable, krrood.random_events.variable.Variable]:
+    def subjects(self) -> list[SymbolicExpression]:
         """
-        The random variable of every attribute a literal comparison of the query
-        constrains.
+        What every condition of the query that this translator translates constrains,
+        each once, in the order of the query: the left side of a comparison, and any
+        other condition itself.
         """
-        result = {}
         if self.conditions_root is None:
-            return result
-        for comparator in itertools.chain(
-            [self.conditions_root], self.conditions_root._descendants_
-        ):
-            if (
-                not isinstance(comparator, BinaryExpression)
-                or not comparator._is_literal_comparator_()
-            ):
-                continue
-            # A random-events variable is identified by its name, so the two spellings
-            # of one field have to arrive here as one: a chain taken from a query is
-            # read in the variable-rooted form the same chain taken from the variable
-            # already has.
-            subject = comparator.left._variable_rooted_
-            result[comparator.left] = (
-                krrood.random_events.variable.variable_from_name_and_type(
-                    subject._name_, subject._type_
+            return []
+        subjects = {
+            id(subject): subject
+            for subject in (
+                condition.left if isinstance(condition, BinaryExpression) else condition
+                for condition in itertools.chain(
+                    [self.conditions_root], self.conditions_root._descendants_
                 )
+                if self.translates(expression=condition)
             )
-        return result
+        }
+        return list(subjects.values())
 
-    def _get_variable_from_comparator(
-        self, *, expression: Comparator
+    @cached_property
+    def variables(
+        self,
+    ) -> dict[SymbolicExpression, krrood.random_events.variable.Variable]:
+        """
+        The random variable that stands for every one of the :attr:`subjects`.
+        """
+        return {
+            subject: self.subject_variable(subject=subject) for subject in self.subjects
+        }
+
+    @abstractmethod
+    def translates(self, *, expression: SymbolicExpression) -> bool:
+        """
+        :param expression: A part of the query that is not a logical operator.
+        :return: Whether the expression is a condition this translator gives an event.
+        """
+
+    @staticmethod
+    def is_attribute_comparison(*, expression: SymbolicExpression) -> bool:
+        """
+        :param expression: A part of the query.
+        :return: Whether it compares an attribute with a literal.
+        """
+        return (
+            isinstance(expression, BinaryExpression)
+            and expression._is_literal_comparator_()
+        )
+
+    def subject_variable(
+        self, *, subject: SymbolicExpression
     ) -> krrood.random_events.variable.Variable:
         """
-        :param expression: The comparator to get the parameterization variable from.
-        :return: The parameterization variable that corresponds to the comparator's left side.
+        :param subject: One of the :attr:`subjects`.
+        :return: The random variable that stands for the subject.
         """
-        return self.variables[expression.left]
+        rooted = subject._variable_rooted_
+        return krrood.random_events.variable.variable_from_name_and_type(
+            rooted._name_, rooted._type_
+        )
+
+    def is_expressible(self, *, expression: SymbolicExpression) -> bool:
+        """
+        :param expression: A condition.
+        :return: Whether a random event represents it. The effect of a causal query
+            counts as such, since it cannot be left out of the query.
+        """
+        if isinstance(expression, QuantifiedConditional):
+            return False
+        if isinstance(expression, (AND, OR)):
+            return self.is_expressible(
+                expression=expression.left
+            ) and self.is_expressible(expression=expression.right)
+        if isinstance(expression, Not):
+            return self.is_expressible(expression=expression._child_)
+        return isinstance(expression, (CausesEffect, Literal)) or self.translates(
+            expression=expression
+        )
+
+    def without_inexpressible_conditions(self) -> Self:
+        """
+        :return: The translator of those of the conditions that hold together which
+            :meth:`is_expressible`; its event holds wherever all of them hold.
+        """
+        if self.conditions_root is None:
+            return self
+        conditions = Where.split_conjunctions(conditions=[self.conditions_root])
+        expressible = [
+            condition
+            for condition in conditions
+            if self.is_expressible(expression=condition)
+        ]
+        if len(expressible) == len(conditions):
+            return self
+        return dataclasses.replace(
+            self, conditions_root=and_(*expressible) if expressible else None
+        )
 
     def translate(self) -> Event:
         """
@@ -104,34 +166,24 @@ class AttributeConditionTranslator:
         """
         return self._translate_expression(expression=self.conditions_root).simplify()
 
+    @abstractmethod
     def _translate_expression(self, *, expression: SymbolicExpression) -> Event:
         """
-        Translate a where expression of any propositional shape into a random event.
-
-        :param expression: The expression to translate.
+        :param expression: An expression of any propositional shape.
         :return: The random event that holds exactly where the expression holds.
         :raises WhereExpressionIsFirstOrder: When the expression quantifies over a
             variable.
         :raises WhereExpressionHasNoRandomEventRepresentation: When the expression
             constrains nothing that a random event variable stands for.
         """
+
+    def _translate_condition(self, *, expression: SymbolicExpression) -> Event:
+        """
+        Like :meth:`_translate_expression`, but for an expression that is no
+        conjunction, disjunction or negation.
+        """
         if isinstance(expression, QuantifiedConditional):
             raise WhereExpressionIsFirstOrder(where_expression=expression)
-
-        if isinstance(expression, AND):
-            return self._translate_expression(
-                expression=expression.left
-            ) & self._translate_expression(expression=expression.right)
-
-        if isinstance(expression, OR):
-            return self._translate_expression(
-                expression=expression.left
-            ) | self._translate_expression(expression=expression.right)
-
-        if isinstance(expression, Not):
-            return self._translate_expression(
-                expression=expression._child_
-            ).complement()
 
         if isinstance(expression, CausesEffect):
             return self._translate_expression(expression=expression._child_)
@@ -143,15 +195,19 @@ class AttributeConditionTranslator:
                 else self.impossible_event()
             )
 
-        if (
-            not isinstance(expression, BinaryExpression)
-            or not expression._is_literal_comparator_()
-        ):
+        if not self.translates(expression=expression):
             raise WhereExpressionHasNoRandomEventRepresentation(
                 where_expression=expression
             )
 
         return self._translate_comparator(comparator=expression)
+
+    def complement(self, *, event: Event) -> Event:
+        """
+        :param event: An event over the :attr:`event_variables`, or the empty event.
+        :return: Where the event does not hold.
+        """
+        return self.unconstrained_event() if event.is_empty() else event.complement()
 
     def _translate_comparator(self, *, comparator: Comparator) -> Event:
         """
@@ -166,7 +222,7 @@ class AttributeConditionTranslator:
         :return: The random event that holds exactly where the comparison holds.
         """
         result = self.unconstrained_simple_event()
-        variable = self._get_variable_from_comparator(expression=comparator)
+        variable = self.variables[comparator.left]
 
         if isinstance(comparator.right._value_, type(Ellipsis)):
             return result.as_composite_set()
@@ -213,14 +269,19 @@ class AttributeConditionTranslator:
 
         return result.as_composite_set()
 
+    @property
+    def event_variables(self) -> list[krrood.random_events.variable.Variable]:
+        """
+        The variables of the events this translator gives.
+        """
+        return list(self.variables.values())
+
     def unconstrained_simple_event(self) -> SimpleEvent:
         """
-        :return: The simple event that leaves every variable of the query on its full
-            domain.
+        :return: The simple event that leaves every one of the :attr:`event_variables`
+            on its full domain.
         """
-        return SimpleEvent.from_data(
-            {variable: variable.domain for variable in self.variables.values()}
-        )
+        return SimpleEvent.universal_event(variables=self.event_variables)
 
     def unconstrained_event(self) -> Event:
         """
@@ -325,3 +386,31 @@ class AttributeConditionTranslator:
             comparator.right._value_,
             np.inf,
         )
+
+
+@dataclass(kw_only=True)
+class AttributeConditionTranslator(ConditionTranslator):
+    """
+    Translates conditions that compare attributes with literals.
+    """
+
+    def translates(self, *, expression: SymbolicExpression) -> bool:
+        return self.is_attribute_comparison(expression=expression)
+
+    def _translate_expression(self, *, expression: SymbolicExpression) -> Event:
+        if isinstance(expression, AND):
+            return self._translate_expression(
+                expression=expression.left
+            ) & self._translate_expression(expression=expression.right)
+
+        if isinstance(expression, OR):
+            return self._translate_expression(
+                expression=expression.left
+            ) | self._translate_expression(expression=expression.right)
+
+        if isinstance(expression, Not):
+            return self.complement(
+                event=self._translate_expression(expression=expression._child_)
+            )
+
+        return self._translate_condition(expression=expression)

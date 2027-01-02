@@ -5,8 +5,14 @@ The backend that answers entity queries from a tractable probabilistic model.
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable
 from dataclasses import dataclass, field
+
+import numpy as np
 from typing_extensions import Iterable, Iterator, TypeVar
+
+from krrood.class_diagrams.factory_parameter import FactoryParameter
+from krrood.entity_query_language.operators.core_logical_operators import OR
 
 import krrood.random_events.variable
 from krrood.random_events.product_algebra import Event
@@ -38,6 +44,9 @@ from krrood.entity_query_language.exceptions import (
     NoCausesEffectConditionForCause,
     NoSolutionFound,
 )
+from krrood.entity_query_language.query.constructed_instances import (
+    ConstructedInstances,
+)
 from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.query.query import Entity
 
@@ -48,13 +57,24 @@ from krrood.parametrization.exceptions import (
     DoRequiresCausalCircuitModel,
     MultipleEffectVariablesNotSupported,
 )
+from krrood.parametrization.feature_extraction.feature_definition import (
+    FeatureDefinition,
+)
 from krrood.parametrization.model_registries import (
     ModelRegistry,
     FullyFactorizedRegistry,
+    StructureRegistry,
 )
 from krrood.parametrization.model_query_parameters import SelectedAttributesParameters
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.random_variable_generation import RandomVariableGeneration
+from krrood.parametrization.pattern_variable_domains import FeatureValuesOfObjects
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.stated_structures import (
+    SampledStructure,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.grounding import (
+    StructureGrounding,
+)
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 from krrood.probabilistic_models.causal_structure.graph import (
     EdgeMarkedGraph,
@@ -63,7 +83,6 @@ from krrood.probabilistic_models.causal_structure.graph import (
     NodeReference,
 )
 from krrood.probabilistic_models.causal_structure.identification import (
-    AdjustmentSelector,
     AdjustmentSet,
     DeclaredAdjustmentPolicy,
     InvalidDeclaredAdjustmentRefusal,
@@ -82,8 +101,9 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
     """
     A backend that samples instances from a tractable probabilistic model.
 
-    A sample contradicting the match where the model does not cover it, such as in a
-    property, is rejected, so fewer than :attr:`number_of_samples` may be generated.
+    Every sample is a proposal: one the match would not select is rejected and drawn
+    anew. Fewer instances than asked for are generated only if
+    :attr:`maximum_number_of_proposals` is reached.
     """
 
     model_registry: ModelRegistry = field(default_factory=FullyFactorizedRegistry)
@@ -97,6 +117,11 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
     The number of samples to generate.
 
     This is only used if the query does not specify a limit.
+    """
+
+    maximum_number_of_proposals: int = 1_000
+    """
+    The most samples drawn to replace rejected ones, for one query.
     """
 
     causal_structures: dict[type, LearnedCausalStructure] = field(
@@ -131,7 +156,150 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         if bare_average is not None:
             yield self._resolve_average(average=bare_average)
             return
+        if isinstance(expression, (Match, OR)) and isinstance(
+            self.model_registry, StructureRegistry
+        ):
+            yield from self._evaluate_sampled_structures(
+                expression=expression,
+                grounding=self.model_registry.structure_grounding(
+                    field_generation=self, validate_samples_with_query=True
+                ),
+            )
+            return
         yield from super().evaluate(expression=expression)
+
+    def can_generate(self, *, unstated_field: FactoryParameter) -> bool:
+        """
+        Unlike :meth:`RandomVariableGeneration.can_generate`, a relation can be
+        generated as well when :attr:`model_registry` gives its structures or it has no
+        default to keep, unless the :class:`FeatureDefinition` of its owner excludes it.
+        """
+        if (
+            unstated_field.holds_collection
+            and isinstance(self.model_registry, StructureRegistry)
+            and unstated_field.name
+            not in FeatureDefinition.field_names_excluded_of(
+                described_class=unstated_field.owner_type
+            )
+            and (
+                not unstated_field.can_be_omitted
+                or self.model_registry.models_relation(unstated_field=unstated_field)
+            )
+        ):
+            return True
+        return super().can_generate(unstated_field=unstated_field)
+
+    def leaves_class_open(self, *, unstated_field: FactoryParameter) -> bool:
+        """
+        Unlike :meth:`RandomVariableGeneration.leaves_class_open`, a field of a
+        dataclass that :meth:`declares_itself_abstract` is left open when
+        :attr:`model_registry` gives the class of its object.
+        """
+        return (
+            isinstance(self.model_registry, StructureRegistry)
+            and self.declares_itself_abstract(unstated_field=unstated_field)
+            and self.model_registry.models_relation(unstated_field=unstated_field)
+        )
+
+    def number_of_results(self, *, expression: Match | OR) -> int:
+        """
+        :param expression: A statement, or alternatives of statements, which have no
+            limit.
+        :return: How many results to draw for it: its limit, or
+            :attr:`number_of_samples` without one.
+        """
+        limit = expression._limit_ if isinstance(expression, Match) else None
+        return limit or self.number_of_samples
+
+    def _evaluate_sampled_structures(
+        self, *, expression: Match[T] | OR, grounding: StructureGrounding
+    ) -> Iterable[T]:
+        """
+        Draw the structure of every instance first, if the expression or a part it
+        states leaves one open, then the instances of each drawn structure from the
+        model of its statement.
+
+        :param expression: A statement, or alternatives of statements.
+        :param grounding: What draws the structures.
+        :return: The instances.
+        """
+        self.state_fields_to_generate(expression=expression)
+        structures = grounding.structures_to_sample(query=expression)
+
+        def propose_instances(number_of_proposals: int) -> Iterable[T]:
+            """
+            :param number_of_proposals: How many instances to propose.
+            :return: The satisfying ones among them, their structures drawn anew.
+            """
+            sampled_structures = (
+                [
+                    SampledStructure(
+                        query=expression, number_of_samples=number_of_proposals
+                    )
+                ]
+                if structures is None
+                else structures.sample_structures(number_of_samples=number_of_proposals)
+            )
+            for structure in sampled_structures:
+                yield from self._sample_instances_of_structure(
+                    structure=structure,
+                    grounding=grounding,
+                )
+
+        yield from self._resample_rejected_instances(
+            propose_instances=propose_instances,
+            number_of_instances=self.number_of_results(expression=expression),
+        )
+
+    def _resample_rejected_instances(
+        self,
+        *,
+        propose_instances: Callable[[int], Iterable[T]],
+        number_of_instances: int,
+    ) -> Iterable[T]:
+        """
+        :param propose_instances: Gives the satisfying ones among as many independently
+            proposed instances as it is called with.
+        :param number_of_instances: How many instances to draw.
+        :return: The instances, fewer only once :attr:`maximum_number_of_proposals`
+            were proposed anew.
+        """
+        missing = number_of_instances
+        for instance in propose_instances(number_of_instances):
+            missing -= 1
+            yield instance
+        remaining_proposals = self.maximum_number_of_proposals
+        batch_size = number_of_instances
+        while missing > 0 and remaining_proposals > 0:
+            batch_size = min(2 * batch_size, remaining_proposals)
+            remaining_proposals -= batch_size
+            accepted = list(propose_instances(batch_size))
+            chosen = np.random.permutation(len(accepted))[:missing]
+            missing -= len(chosen)
+            yield from (accepted[index] for index in sorted(chosen))
+
+    def _sample_instances_of_structure(
+        self,
+        *,
+        structure: SampledStructure,
+        grounding: StructureGrounding,
+    ) -> Iterable[T]:
+        """
+        :param structure: A drawn structure.
+        :param grounding: What draws the structures of its parts.
+        :return: As many instances of it as it was drawn, each with its own drawn
+            structures of the parts that leave relations of their own open; those that
+            drew the same ones come from one model.
+        """
+        for statement in grounding.sample_statements(
+            query=structure.query, number_of_samples=structure.number_of_samples
+        ):
+            yield from self.sample_instances(
+                expression=statement.query,
+                number_of_instances=statement.number_of_samples,
+                parameter_condition=structure.parameter_condition,
+                feature_values_of_objects=grounding.feature_values_of_objects,
+            )
 
     @staticmethod
     def _bare_average_selection(*, expression: Evaluable) -> Average | None:
@@ -186,35 +354,90 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         ]
 
     def _evaluate(self, *, expression: Match[T]) -> Iterable[T]:
-        # Reject instances contradicting a value the model does not cover.
-        instances = (
-            expression._construct_instance_from_bindings_(bindings=row.bindings)
-            for row in self.sample_bindings(expression=expression)
+        yield from self._resample_rejected_instances(
+            propose_instances=lambda number_of_proposals: self.sample_instances(
+                expression=expression, number_of_instances=number_of_proposals
+            ),
+            number_of_instances=self.number_of_results(expression=expression),
         )
-        yield from expression._select_satisfying_(
-            instances=instances
-        )._evaluate_natively_()
+
+    def sample_instances(
+        self,
+        *,
+        expression: Match[T],
+        number_of_instances: int | None = None,
+        parameter_condition: Event | None = None,
+        feature_values_of_objects: (
+            dict[tuple[int, ...], FeatureValuesOfObjects] | None
+        ) = None,
+    ) -> Iterable[T]:
+        """
+        :param expression: The match whose instances to draw.
+        :param number_of_instances: How many instances to draw; ``None`` for the limit
+            of the match, or :attr:`number_of_samples` without one.
+        :param parameter_condition: A condition on the parameters the match does not
+            state itself, which the instances satisfy too.
+        :param feature_values_of_objects: The features of candidate objects computed
+            for earlier instances of the same unchanged world; ``None`` for none.
+        :return: The instances drawn from the model the match resolves to, without
+            those that the match, or one it is a copy of, would not select.
+        """
+        yield from ConstructedInstances(pattern=expression).satisfying_instances(
+            rows=(
+                row.bindings
+                for row in self.sample_bindings(
+                    expression=expression,
+                    number_of_rows=number_of_instances,
+                    parameter_condition=parameter_condition,
+                    feature_values_of_objects=feature_values_of_objects,
+                    validate_samples_with_query=True,
+                )
+            )
+        )
 
     def sample_bindings(
-        self, *, expression: Match[T]
+        self,
+        *,
+        expression: Match[T],
+        number_of_rows: int | None = None,
+        parameter_condition: Event | None = None,
+        feature_values_of_objects: (
+            dict[tuple[int, ...], FeatureValuesOfObjects] | None
+        ) = None,
+        validate_samples_with_query: bool = False,
     ) -> Iterator[ProbabilisticOperationResult]:
         """
         Sample values for the variables of a match's pattern from the model the match
         resolves to.
 
         :param expression: The match whose pattern variables to sample.
+        :param number_of_rows: How many rows to sample; ``None`` for the limit of the
+            match, or :attr:`number_of_samples` without one.
+        :param parameter_condition: A condition on the parameters the match does not
+            state itself, which the samples satisfy too.
+        :param feature_values_of_objects: The features of candidate objects computed for
+            earlier samples of the same unchanged world; ``None`` for none.
+        :param validate_samples_with_query: Whether the instances constructed from the
+            samples are checked against the match, so that conditions the model cannot
+            express are left out instead of refused.
         :return: The bindings of the pattern variables, one row per sample, each with
             its log-likelihood under the model, most likely first.
         :raises NoSolutionFound: If the match's conditions leave the model no solution.
         """
         parameters = UnderspecifiedParameters(
-            statement=expression, field_generation=self
+            statement=expression,
+            field_generation=self,
+            parameter_condition=parameter_condition,
+            feature_values_of_objects=(
+                {} if feature_values_of_objects is None else feature_values_of_objects
+            ),
+            validate_samples_with_query=validate_samples_with_query,
         )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
-        number_of_samples = (
-            expression._get_expression_()._limit_ or self.number_of_samples
+        number_of_samples = number_of_rows or self.number_of_results(
+            expression=expression
         )
 
         samples = model.sample(number_of_samples=number_of_samples)
@@ -290,9 +513,9 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
                 expression=expression,
                 adjustment_variables_by_cause=cause_effect.adjustment_variables_by_cause,
             )
-            truncated = parameters.apply_krrood_variable_truncation(
+            truncated = parameters.log_truncated_to_domains(
                 model=primary.narrowed_circuit
-            )
+            ).distribution
         else:
             # Same conditioning and truncation as distribution_of, without sampling.
             truncated = parameters.resolve_conditioned_and_truncated_model(model=model)
@@ -371,12 +594,6 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             candidates = self.adjustment_candidates(
                 parameters=parameters,
                 structure=structure,
-                selector=self._selector_for(
-                    structure=structure,
-                    parameters=parameters,
-                    cause_variable=cause_variable,
-                    effect_variable=cause_effect.effect_variable,
-                ),
                 cause_variable=cause_variable,
                 effect_variable=cause_effect.effect_variable,
             )
@@ -389,6 +606,19 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             parameters.derived_adjustment_variables[cause_variable] = (
                 candidates.adjustments[0].variables
             )
+
+    def _causal_circuit_model(
+        self, *, parameters: UnderspecifiedParameters
+    ) -> CausalCircuit:
+        """
+        :param parameters: The parameters of a query that intervenes.
+        :return: The model of the queried class.
+        :raises DoRequiresCausalCircuitModel: If the model is no causal circuit.
+        """
+        model = self.model_registry.get_model(parameters=parameters)
+        if not isinstance(model, CausalCircuit):
+            raise DoRequiresCausalCircuitModel(resolved_model=model)
+        return model
 
     def possible_causes(
         self, *, parameters: UnderspecifiedParameters, expression: Match[T]
@@ -419,38 +649,11 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             and reference.part_index in (None, effect.part_index)
         ]
 
-    @staticmethod
-    def _selector_for(
-        *,
-        structure: LearnedCausalStructure,
-        parameters: UnderspecifiedParameters,
-        cause_variable: krrood.random_events.variable.Variable,
-        effect_variable: krrood.random_events.variable.Variable,
-    ) -> AdjustmentSelector:
-        """
-        :param structure: The structure learned for the queried class.
-        :param parameters: The query's parameters.
-        :param cause_variable: One cause.
-        :param effect_variable: The effect.
-        :return: The structure's selector of the scope the cause, the effect and the
-            variables marked ``confounder`` fall in.
-        :raises QuerySpansSeveralParts: If they reach two collections, or two parts of
-            one, of a structure learned one graph per collection.
-        """
-        return structure.selector_covering(
-            variable_names=[
-                cause_variable.name,
-                effect_variable.name,
-                *(variable.name for variable in parameters.search_confounder_variables),
-            ]
-        )
-
     def adjustment_candidates(
         self,
         *,
         parameters: UnderspecifiedParameters,
         structure: LearnedCausalStructure,
-        selector: AdjustmentSelector,
         cause_variable: krrood.random_events.variable.Variable,
         effect_variable: krrood.random_events.variable.Variable,
     ) -> AdjustmentCandidates:
@@ -462,14 +665,21 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
 
         :param parameters: The query's parameters.
         :param structure: The structure learned for the queried class.
-        :param selector: The structure's selector, built from its causal relations as
-            they are now.
         :param cause_variable: The cause.
         :param effect_variable: The effect.
         :return: What the structure says, with the variables of every candidate set.
         :raises VariableNotInCausalGraph: If the cause, the effect or a variable marked
             ``confounder`` has no node in the learned graph.
+        :raises QuerySpansSeveralParts: If they reach two collections, or two parts of
+            one, of a structure learned one graph per collection.
         """
+        selector = structure.selector_covering(
+            variable_names=[
+                cause_variable.name,
+                effect_variable.name,
+                *(variable.name for variable in parameters.search_confounder_variables),
+            ]
+        )
         cause = self._reference_in(graph=selector.graph, variable=cause_variable)
         effect = self._reference_in(graph=selector.graph, variable=effect_variable)
         eligible = self._eligible_references(
@@ -552,12 +762,6 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             candidates = self.adjustment_candidates(
                 parameters=parameters,
                 structure=structure,
-                selector=self._selector_for(
-                    structure=structure,
-                    parameters=parameters,
-                    cause_variable=cause_variable,
-                    effect_variable=cause_effect.effect_variable,
-                ),
                 cause_variable=cause_variable,
                 effect_variable=cause_effect.effect_variable,
             )
@@ -571,9 +775,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
                 candidates.variables
             )
             candidates_by_cause.append(candidates)
-        model = self.model_registry.get_model(parameters=parameters)
-        if not isinstance(model, CausalCircuit):
-            raise DoRequiresCausalCircuitModel(resolved_model=model)
+        model = self._causal_circuit_model(parameters=parameters)
         effect_event = parameters.truncation_assignments_from_where_conditions
         return [
             self._range_of(
@@ -835,9 +1037,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         if not parameters.search_cause_variables:
             raise NoCauseVariablesForRanking(expression=expression._get_expression_())
         self.choose_adjustment_sets(parameters=parameters, expression=expression)
-        model = self.model_registry.get_model(parameters=parameters)
-        if not isinstance(model, CausalCircuit):
-            raise DoRequiresCausalCircuitModel(resolved_model=model)
+        model = self._causal_circuit_model(parameters=parameters)
         cause_effect = self._resolve_cause_and_effect_variables(
             parameters=parameters, expression=expression
         )

@@ -788,6 +788,18 @@ class InnerUnit(Unit, ABC):
             parent=self, child=subcircuit, log_weight=log_weight
         )
 
+    def detach_subcircuit(self, *, subcircuit: Unit) -> None:
+        """
+        Remove a subcircuit from this unit, if it has it, and from the circuit if no
+        other unit has it.
+
+        :param subcircuit: The subcircuit to remove.
+        """
+        if self.probabilistic_circuit.graph.has_edge(self.index, subcircuit.index):
+            self.probabilistic_circuit.remove_edge(parent=self, child=subcircuit)
+        if not self.probabilistic_circuit.in_edges(unit=subcircuit):
+            self.probabilistic_circuit.remove_node(unit=subcircuit)
+
 
 @dataclass(eq=False, kw_only=True)
 class SumUnit(InnerUnit):
@@ -1146,14 +1158,7 @@ class SumUnit(InnerUnit):
                         subcircuit=sub_subcircuit, log_weight=new_weight
                     )
 
-                if self.probabilistic_circuit.graph.has_edge(
-                    self.index, subcircuit.index
-                ):
-                    self.probabilistic_circuit.remove_edge(
-                        parent=self, child=subcircuit
-                    )
-                if not self.probabilistic_circuit.in_edges(unit=subcircuit):
-                    self.probabilistic_circuit.remove_node(unit=subcircuit)
+                self.detach_subcircuit(subcircuit=subcircuit)
 
     def normalize(self):
         """
@@ -1397,14 +1402,7 @@ class ProductUnit(InnerUnit):
                 for sub_subcircuit in subcircuit.subcircuits:
                     self.add_subcircuit(subcircuit=sub_subcircuit)
 
-                if self.probabilistic_circuit.graph.has_edge(
-                    self.index, subcircuit.index
-                ):
-                    self.probabilistic_circuit.remove_edge(
-                        parent=self, child=subcircuit
-                    )
-                if not self.probabilistic_circuit.in_edges(unit=subcircuit):
-                    self.probabilistic_circuit.remove_node(unit=subcircuit)
+                self.detach_subcircuit(subcircuit=subcircuit)
 
     def sample(self, *args, **kwargs):
         """

@@ -22,7 +22,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from typing_extensions import TYPE_CHECKING, Any
+from typing_extensions import TYPE_CHECKING, Any, Iterable
 
 from krrood.entity_query_language.rdr.backward_inference import (
     ConclusionSufficientConditionSets,
@@ -95,6 +95,34 @@ class ConditionResolver(ABC):
         :return: A :class:`ResolvedCondition`, or ``None`` if resolution is not possible.
         """
 
+    def _discriminating_condition(
+        self,
+        *,
+        sufficient_condition_sets: Iterable[SufficientConditionSet],
+        case: Any,
+        case_variable: Variable,
+        corner_case: Any,
+    ) -> ResolvedCondition | None:
+        """
+        :param sufficient_condition_sets: The condition sets to search.
+        :param case: The new case being fit.
+        :param case_variable: The RDR's shared EQL variable.
+        :param corner_case: The case that triggered the firing rule's creation.
+        :return: The first condition that holds for the case and not for the corner case,
+            or ``None`` if there is none.
+        """
+        for sufficient_condition_set in sufficient_condition_sets:
+            for guard in sufficient_condition_set.conditions:
+                if guard.holds_for(
+                    shared_variable=case_variable, case=case
+                ) and not guard.holds_for(
+                    shared_variable=case_variable, case=corner_case
+                ):
+                    return ResolvedCondition(
+                        expression=guard.as_expression, resolver_type=type(self)
+                    )
+        return None
+
 
 class TargetSufficientConditionsBasedResolver(ConditionResolver):
     """Primary strategy resolver: use backward inference on the target conclusion.
@@ -116,17 +144,12 @@ class TargetSufficientConditionsBasedResolver(ConditionResolver):
         current_knowledge: ConclusionSufficientConditionSets,
         firing_anchor: SymbolicExpression | None = None,
     ) -> ResolvedCondition | None:
-        for sufficient_condition_set in target_knowledge.sufficient_condition_sets:
-            for guard in sufficient_condition_set.conditions:
-                if guard.holds_for(
-                    shared_variable=case_variable, case=case
-                ) and not guard.holds_for(
-                    shared_variable=case_variable, case=corner_case
-                ):
-                    return ResolvedCondition(
-                        expression=guard.as_expression, resolver_type=type(self)
-                    )
-        return None
+        return self._discriminating_condition(
+            sufficient_condition_sets=target_knowledge.sufficient_condition_sets,
+            case=case,
+            case_variable=case_variable,
+            corner_case=corner_case,
+        )
 
 
 class CornerCaseKnowledgeResolver(ConditionResolver):
@@ -188,19 +211,16 @@ class CornerCaseKnowledgeResolver(ConditionResolver):
         active = self._active_path(
             firing_anchor=firing_anchor, current_knowledge=current_knowledge
         )
-        for sufficient_condition_set in current_knowledge.sufficient_condition_sets:
-            if sufficient_condition_set is active:
-                continue
-            for guard in sufficient_condition_set.conditions:
-                if guard.holds_for(
-                    shared_variable=case_variable, case=case
-                ) and not guard.holds_for(
-                    shared_variable=case_variable, case=corner_case
-                ):
-                    return ResolvedCondition(
-                        expression=guard.as_expression, resolver_type=type(self)
-                    )
-        return None
+        return self._discriminating_condition(
+            sufficient_condition_sets=[
+                sufficient_condition_set
+                for sufficient_condition_set in current_knowledge.sufficient_condition_sets
+                if sufficient_condition_set is not active
+            ],
+            case=case,
+            case_variable=case_variable,
+            corner_case=corner_case,
+        )
 
 
 @dataclass(kw_only=True)

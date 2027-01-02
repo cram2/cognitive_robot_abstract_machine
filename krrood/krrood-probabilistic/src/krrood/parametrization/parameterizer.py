@@ -5,17 +5,17 @@ and the events its conditions describe.
 
 from __future__ import annotations
 
-import copy
 import itertools
+import math
 import uuid
 from dataclasses import dataclass, field
-from enum import EnumType
 from functools import cached_property
 from types import EllipsisType
 
 import numpy as np
 from typing_extensions import (
     Any,
+    Collection,
     Hashable,
     Iterable,
     Iterator,
@@ -57,8 +57,10 @@ from krrood.entity_query_language.query.unstated_field_generation import (
 from krrood.parametrization.model_query_parameters import ModelQueryParameters
 from krrood.parametrization.pattern_variable_domains import (
     DomainObjectFeature,
+    CountedEvent,
     DomainObjectPoints,
     FeatureDensities,
+    ModelledChoices,
     FeatureValuesOfObjects,
     PatternVariableDomain,
     ValueDomain,
@@ -69,6 +71,7 @@ from krrood.parametrization.random_events_translator import (
 from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 from krrood.parametrization.sample_bindings import (
     DomainObjectChoice,
+    RandomPreference,
     SampleBinding,
     SampleColumn,
 )
@@ -78,9 +81,8 @@ from krrood.parametrization.feature_extraction.feature_definition import (
 )
 from krrood.parametrization.feature_extraction.feature_extractor import FeatureExtractor
 from krrood.entity_query_language.class_diagram_lookup import get_method_return_type
-from krrood.random_events.interval import singleton
+from krrood.probabilistic_models.query_results import LogTruncation
 from krrood.random_events.product_algebra import Event, SimpleEvent
-from krrood.random_events.set import Set
 from krrood.random_events.variable import (
     compatible_types,
     is_class_type,
@@ -116,6 +118,18 @@ class UnderspecifiedParameters(ModelQueryParameters):
     )
     """
     What generates the fields the statement does not state.
+    """
+
+    parameter_condition: Event | None = None
+    """
+    A condition on the parameters that the statement does not state itself, which the
+    model is truncated on together with the where conditions.
+    """
+
+    validate_samples_with_query: bool = False
+    """
+    Whether the instances drawn are checked against the statement, so that where
+    conditions no random event represents are left out instead of refused.
     """
 
     _condition_translator: AttributeConditionTranslator | None = field(init=False)
@@ -155,8 +169,8 @@ class UnderspecifiedParameters(ModelQueryParameters):
         SymbolicExpression, dict[str, krrood.random_events.variable.Variable]
     ] = field(init=False, default_factory=dict)
     """
-    The variables, keyed by their name, extracted from each assigned expression that
-    ranges over objects, so an expression assigned twice has the same variables.
+    The variables, keyed by their name, extracted from each assigned expression, of
+    every attribute it is assigned to.
     """
 
     _domain_objects_cache: dict[SymbolicExpression, list[Any]] = field(
@@ -193,12 +207,13 @@ class UnderspecifiedParameters(ModelQueryParameters):
     search should optimize the interventional probability of.
     """
 
-    _feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = field(
-        init=False, default_factory=dict
+    feature_values_of_objects: dict[tuple[int, ...], FeatureValuesOfObjects] = field(
+        default_factory=dict
     )
     """
     The features of the objects pattern variables range over, keyed by the identities of
-    the objects, computed once for every variable over the same objects.
+    the objects, computed once for every variable over the same objects, and shared by
+    the parameters of every instance drawn from one unchanged world.
     """
 
     _domain_object_features: dict[str, DomainObjectFeature] = field(
@@ -228,14 +243,34 @@ class UnderspecifiedParameters(ModelQueryParameters):
         self.statement._get_expression_().build()
         conditions = self.statement._where_conditions_beyond_stated_values_
         self._condition_translator = AttributeConditionTranslator(
-            conditions_root=and_(*conditions)
+            conditions_root=and_(*conditions) if conditions else None
         )
-        if conditions:
+        if self.validate_samples_with_query:
+            self._condition_translator = (
+                self._condition_translator.without_inexpressible_conditions()
+            )
+        if self._condition_translator.conditions_root is not None:
             self.truncation_assignments_from_where_conditions = (
                 self._condition_translator.translate()
             )
+        if self.parameter_condition is not None:
+            self.restrict_truncation(condition=self.parameter_condition)
         _ = self.variables  # make variables available
         self._extract_effect_variables_from_causes_effect_conditions()
+
+    def restrict_truncation(self, *, condition: Event) -> None:
+        """
+        Restrict :attr:`truncation_assignments_from_where_conditions` to where the
+        condition holds too.
+
+        :param condition: A condition on parameters of the statement.
+        """
+        if self.truncation_assignments_from_where_conditions is None:
+            self.truncation_assignments_from_where_conditions = condition
+            return
+        self.truncation_assignments_from_where_conditions = Event.intersection(
+            events=[self.truncation_assignments_from_where_conditions, condition]
+        )
 
     def adjustment_variables_of(
         self, *, cause_variable: krrood.random_events.variable.Variable
@@ -290,10 +325,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         result = {v.name: v for v in self._condition_translator.variables.values()}
 
-        for attribute_match in [
-            *self.statement._matches_with_variables_,
-            *self._matches_choosing_instances,
-        ]:
+        for attribute_match in self._matches_to_translate:
             if attribute_match.assigned_value is None:
                 continue
 
@@ -304,6 +336,30 @@ class UnderspecifiedParameters(ModelQueryParameters):
             )
 
         return result
+
+    @cached_property
+    def _matches_to_translate(self) -> list[AttributeMatch]:
+        """
+        The attribute matches whose assigned values a model has variables for.
+        """
+        return [
+            *self.statement._matches_with_variables_,
+            *self._matches_choosing_instances,
+        ]
+
+    def _matches_assigned_like(
+        self, *, attribute_match: AttributeMatch
+    ) -> list[AttributeMatch]:
+        """
+        :param attribute_match: An attribute match assigned an expression.
+        :return: The attribute matches assigned the same expression, which therefore
+            hold the same value; the given one included.
+        """
+        return [
+            match
+            for match in self._matches_to_translate
+            if match.assigned_value is attribute_match.assigned_value
+        ]
 
     @property
     def _matches_choosing_instances(self) -> list[AttributeMatch]:
@@ -341,22 +397,47 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :param model: The model to condition and truncate.
         :return: The resulting model, or ``None`` if any step leaves no solution.
         """
-        conditioned = model.conditional(
-            point=self.conditioning_assignments_from_literal_values
-        ).distribution
-        if conditioned is None:
-            return None
-
-        if self.truncation_assignments_from_where_conditions:
-            truncated = conditioned.truncated(
-                event=self.truncation_assignments_from_where_conditions
-            ).distribution
-        else:
-            truncated = conditioned
+        truncated = self.log_truncated_to_statement(model=model).distribution
         if truncated is None:
             return None
+        return self.log_truncated_to_domains(model=truncated).distribution
 
-        return self.apply_krrood_variable_truncation(model=truncated)
+    def log_truncated_to_statement(
+        self,
+        *,
+        model: ProbabilisticModel,
+        ignored_values: Collection[krrood.random_events.variable.Variable] = (),
+    ) -> LogTruncation[ProbabilisticModel]:
+        """
+        Condition the model on the literal values the match states and truncate it to
+        the match's conditions.
+
+        :param model: The model to condition and truncate.
+        :param ignored_values: The variables whose literal value is ignored.
+        :return: The resulting model, with the log-density of the literal values and the
+            conditions together; the objects a variable of the match ranges over are
+            left out.
+        """
+        conditioned = model.log_conditional(
+            point={
+                variable: value
+                for variable, value in self.conditioning_assignments_from_literal_values.items()
+                if variable not in ignored_values
+            }
+        )
+        if conditioned.distribution is None:
+            return LogTruncation.impossible()
+        event = self.truncation_assignments_from_where_conditions
+        if event is None:
+            return LogTruncation(
+                distribution=conditioned.distribution,
+                log_probability=conditioned.log_likelihood,
+            )
+        return conditioned.log_truncated(
+            event=event.fill_missing_variables_pure(
+                variables=conditioned.distribution.variables
+            )
+        )
 
     @property
     def truncation_assignments_from_krrood_variables(self) -> list[Event]:
@@ -369,39 +450,95 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         return [domain.event for domain in self._domains_of_variables]
 
-    def apply_krrood_variable_truncation(
+    def log_truncated_to_domains(
         self, *, model: ProbabilisticModel
-    ) -> ProbabilisticModel | None:
+    ) -> LogTruncation[ProbabilisticModel]:
         """
-        Truncate ``model`` on this match's symbolic-variable-assignment constraints
-        (e.g. ``z=variable(int, domain=[1, 2, 3])``), if any.
+        Truncate the model to the domains of the variables of the match (e.g.
+        ``z=variable(int, domain=[1, 2, 3])``), if any.
 
         :param model: The model to truncate.
-        :return:``model`` unchanged if there are no such constraints, the truncated
-            model otherwise, or ``None`` if truncating leaves no solution.
+        :return: The truncated model, ``None`` if truncating leaves no solution, with
+            the log of the summed likelihoods of every combination of values, one of
+            each domain.
         """
         domains = [
             domain
             for domain in self._domains_of_variables
             if domain.restricts(modelled_variables=model.variables)
         ]
-        if not domains:
-            return model
         densities = self._feature_densities(model=model, domains=domains)
-        events = [
-            domain.truncation_event(densities=densities.get(domain))
+        events_of_domains = [
+            domain.truncation_events(densities=densities.get(domain))
             for domain in domains
         ]
-        if any(event is None for event in events):
-            return None
-        truncated = model
-        for event in self._merged_truncation_events(events=events):
-            truncated = truncated.truncated(
-                event=event, singleton_allowed=True
-            ).distribution
-            if truncated is None:
-                return None
-        return truncated
+        if not all(events_of_domains):
+            return LogTruncation.impossible()
+        truncation = LogTruncation(distribution=model, log_probability=0.0)
+        for events in self._merged_truncation_events(
+            events_of_domains=events_of_domains
+        ):
+            truncation_to_events = self._log_truncated_to_counted_events(
+                model=truncation.distribution, events=events
+            )
+            if truncation_to_events.distribution is None:
+                return truncation_to_events
+            truncation = LogTruncation(
+                distribution=truncation_to_events.distribution,
+                log_probability=truncation.log_probability
+                + truncation_to_events.log_probability,
+            )
+        return truncation
+
+    @staticmethod
+    def _log_truncated_to_counted_events(
+        *, model: ProbabilisticModel, events: list[CountedEvent]
+    ) -> LogTruncation[ProbabilisticModel]:
+        """
+        :param model: The model to truncate.
+        :param events: Events that are disjoint over the variables of the model.
+        :return: The model truncated to the union of the events, each weighted by its
+            count, with the log of their summed weighted likelihoods.
+        """
+        truncations = []
+        for counted_event in events:
+            truncation = model.log_truncated(
+                event=counted_event.event, singleton_allowed=True
+            )
+            truncations.append(
+                LogTruncation(
+                    distribution=truncation.distribution,
+                    log_probability=truncation.log_probability
+                    + math.log(counted_event.count),
+                )
+            )
+        return LogTruncation.mixture(truncations=truncations)
+
+    @property
+    def domains_of_objects(self) -> list[DomainObjectPoints]:
+        """
+        The domains of the variables of the pattern that range over objects.
+        """
+        return [
+            domain
+            for domain in self._domains_of_variables
+            if isinstance(domain, DomainObjectPoints)
+        ]
+
+    def modelled_choices(
+        self, *, modelled_variables: Collection[krrood.random_events.variable.Variable]
+    ) -> ModelledChoices:
+        """
+        :param modelled_variables: The variables of a model.
+        :return: The choices among the values the variables of the pattern range over.
+        """
+        choices = (
+            domain.modelled_choice(modelled_variables=modelled_variables)
+            for domain in self._domains_of_variables
+        )
+        return ModelledChoices.from_choices(
+            choices=[choice for choice in choices if choice is not None]
+        )
 
     @staticmethod
     def _feature_densities(
@@ -428,26 +565,38 @@ class UnderspecifiedParameters(ModelQueryParameters):
             )
         }
 
-    def _merged_truncation_events(self, *, events: list[Event]) -> list[Event]:
+    def _merged_truncation_events(
+        self, *, events_of_domains: list[list[CountedEvent]]
+    ) -> list[list[CountedEvent]]:
         """
-        :param events: Events to truncate a model by, each over some of the variables.
-        :return: Events over every variable that truncate a model as all of them do:
-            the events of one point merged into one, every other event alone, so their
-            points are never multiplied.
+        :param events_of_domains: The events every domain truncates a model to, over
+            some of the variables.
+        :return: Events that truncate a model as all of them do: the domains of one
+            point merged into one, every other domain alone, so their points are never
+            multiplied.
         """
-        events_of_one_point = [event for event in events if len(event.simple_sets) == 1]
-        events_of_more_points = [
-            event for event in events if len(event.simple_sets) != 1
-        ]
+        single_points = []
+        domains_of_more_points = []
+        for events in events_of_domains:
+            if len(events) == 1 and len(events[0].event.simple_sets) == 1:
+                single_points.append(events[0])
+            else:
+                domains_of_more_points.append(events)
         merged_point = (
-            [self._merged_point(events=events_of_one_point)]
-            if events_of_one_point
+            [
+                [
+                    CountedEvent(
+                        event=self._merged_point(
+                            events=[point.event for point in single_points]
+                        ),
+                        count=math.prod(point.count for point in single_points),
+                    )
+                ]
+            ]
+            if single_points
             else []
         )
-        return [
-            self._event_over_every_variable(event=event)
-            for event in [*merged_point, *events_of_more_points]
-        ]
+        return [*merged_point, *domains_of_more_points]
 
     @staticmethod
     def _merged_point(*, events: list[Event]) -> Event:
@@ -455,25 +604,11 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :param events: Events of one point each.
         :return: The event of the one point every one of them holds.
         """
-        assignments = {}
-        for event in events:
-            [point] = event.simple_sets
-            for variable_, value in point.items():
-                assignments[variable_] = (
-                    value.intersection_with(other=assignments[variable_])
-                    if variable_ in assignments
-                    else value
-                )
-        return SimpleEvent.from_data(assignments).as_composite_set()
-
-    def _event_over_every_variable(self, *, event: Event) -> Event:
-        """
-        :param event: An event over some of the variables.
-        :return: A copy of it over every variable, leaving the others unconstrained.
-        """
-        complete_event = copy.deepcopy(event)
-        complete_event.fill_missing_variables(variables=self.variables.values())
-        return complete_event
+        return SimpleEvent.from_constraints(
+            constraints=itertools.chain.from_iterable(
+                event.simple_sets[0].items() for event in events
+            )
+        ).as_composite_set()
 
     def _extract_variables_from_attribute_match(
         self, *, attribute_match: AttributeMatch
@@ -522,16 +657,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :param attribute_match: The attribute match with a ``Cause`` assigned value.
         :return: A dictionary of extracted variables.
         """
-        name, type_ = self._resolve_search_variable_name_and_type(
-            attribute_match=attribute_match
-        )
-
-        if not is_variable_type(type_):
-            raise InvalidEllipsis(type_=type_)
-
-        cause_variable = variable_from_name_and_type(name=name, type_=type_)
+        cause_variable = self._create_search_variable(attribute_match=attribute_match)
         self.search_cause_variables.append(cause_variable)
-        return {name: cause_variable}
+        return {cause_variable.name: cause_variable}
 
     def _handle_confounder_attribute_match(
         self, *, attribute_match: AttributeMatch
@@ -548,6 +676,20 @@ class UnderspecifiedParameters(ModelQueryParameters):
             value.
         :return: A dictionary of extracted variables.
         """
+        confounder_variable = self._create_search_variable(
+            attribute_match=attribute_match
+        )
+        self.search_confounder_variables.append(confounder_variable)
+        return {confounder_variable.name: confounder_variable}
+
+    def _create_search_variable(
+        self, *, attribute_match: AttributeMatch
+    ) -> krrood.random_events.variable.Variable:
+        """
+        :param attribute_match: An attribute match marked as a cause or a confounder.
+        :return: The variable to search over.
+        :raises InvalidEllipsis: If no variable ranges over values of its type.
+        """
         name, type_ = self._resolve_search_variable_name_and_type(
             attribute_match=attribute_match
         )
@@ -555,9 +697,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         if not is_variable_type(type_):
             raise InvalidEllipsis(type_=type_)
 
-        confounder_variable = variable_from_name_and_type(name=name, type_=type_)
-        self.search_confounder_variables.append(confounder_variable)
-        return {name: confounder_variable}
+        return variable_from_name_and_type(name=name, type_=type_)
 
     def _resolve_search_variable_name_and_type(
         self, *, attribute_match: AttributeMatch
@@ -800,31 +940,23 @@ class UnderspecifiedParameters(ModelQueryParameters):
 
         :param attribute_match: The attribute match.
         :param domain_objects: The objects in the variable's domain.
-        :return: A dictionary of extracted variables.
+        :return: A dictionary of extracted variables, one for every attribute the KRROOD
+            variable is assigned to.
         """
-        name = attribute_match.name_from_variable_access_path
-        type_ = RandomVariableGeneration.type_without_union(
-            type_=attribute_match.assigned_variable._type_
-        )
-        random_events_variable = variable_from_name_and_type(name=name, type_=type_)
-        result = {random_events_variable.name: random_events_variable}
-
-        if isinstance(type_, EnumType):
-            simple_events = [
-                SimpleEvent.from_data(
-                    {random_events_variable: Set.from_iterable(iterable=domain_objects)}
-                )
-            ]
-        else:
-            simple_events = [
-                SimpleEvent.from_data(
-                    {random_events_variable: singleton(domain_object)}
-                )
-                for domain_object in domain_objects
-            ]
+        random_events_variables = [
+            variable_from_name_and_type(
+                name=match.name_from_variable_access_path,
+                type_=RandomVariableGeneration.type_without_union(
+                    type_=match.assigned_variable._type_
+                ),
+            )
+            for match in self._matches_assigned_like(attribute_match=attribute_match)
+        ]
         self._domains_of_variables.append(
-            ValueDomain(values=Event.from_simple_sets(*simple_events))
+            ValueDomain(variables=random_events_variables, values=domain_objects)
         )
+        result = {variable_.name: variable_ for variable_ in random_events_variables}
+        self._variables_of_assigned_expressions[attribute_match.assigned_value] = result
         return result
 
     def _feature_values_of(
@@ -836,13 +968,13 @@ class UnderspecifiedParameters(ModelQueryParameters):
             that ranges over the same objects.
         """
         key = tuple(id(domain_object) for domain_object in domain_objects)
-        if key not in self._feature_values_of_objects:
-            self._feature_values_of_objects[key] = (
+        if key not in self.feature_values_of_objects:
+            self.feature_values_of_objects[key] = (
                 FeatureValuesOfObjects.from_domain_objects(
                     domain_objects=domain_objects
                 )
             )
-        return self._feature_values_of_objects[key]
+        return self.feature_values_of_objects[key]
 
     def _extract_variables_from_non_primitive_krrood_variable(
         self, *, attribute_match: AttributeMatch, domain_objects: list[Any]
@@ -852,11 +984,17 @@ class UnderspecifiedParameters(ModelQueryParameters):
 
         :param attribute_match: The attribute match.
         :param domain_objects: The objects in the variable's domain.
-        :return: A dictionary of extracted variables.
+        :return: A dictionary of extracted variables, those of every attribute the
+            KRROOD variable is assigned to.
         """
         domain = DomainObjectPoints.from_feature_values(
             feature_values=self._feature_values_of(domain_objects=domain_objects),
-            access_path=attribute_match.name_from_variable_access_path,
+            access_paths=[
+                match.name_from_variable_access_path
+                for match in self._matches_assigned_like(
+                    attribute_match=attribute_match
+                )
+            ],
         )
         for feature in domain.domain_object_features(
             assigned_variable=attribute_match.assigned_variable,
@@ -922,11 +1060,15 @@ class UnderspecifiedParameters(ModelQueryParameters):
         """
         variables = list(variables)
         columns = self._sample_columns_of(variables=variables)
+        preference = RandomPreference()
         sample_bindings: list[SampleBinding] = [
             *columns,
-            *self._domain_object_choices_of(variables=variables, columns=columns),
+            *self._domain_object_choices_of(
+                variables=variables, columns=columns, preference=preference
+            ),
         ]
         for sample in samples:
+            preference.resample()
             yield {
                 binding.assigned_variable._id_: binding.value_in(sample=sample)
                 for binding in sample_bindings
@@ -937,11 +1079,13 @@ class UnderspecifiedParameters(ModelQueryParameters):
         *,
         variables: list[krrood.random_events.variable.Variable],
         columns: list[SampleColumn],
+        preference: RandomPreference,
     ) -> list[DomainObjectChoice]:
         """
         :param variables: The variables of a model, in the order of the columns of its
             samples.
         :param columns: The columns of the samples that bind variables of the pattern.
+        :param preference: What chooses among objects no feature tells apart.
         :return: How the samples bind every pattern variable ranging over objects that
             no column binds, by the features of the objects the samples hold.
         """
@@ -957,7 +1101,9 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 feature.assigned_variable._id_, {}
             )[index] = feature
         return [
-            DomainObjectChoice.from_features(features_by_column=features_by_column)
+            DomainObjectChoice.from_features(
+                features_by_column=features_by_column, preference=preference
+            )
             for features_by_column in features_by_column_of_variables.values()
         ]
 
@@ -1080,16 +1226,20 @@ class UnderspecifiedParameters(ModelQueryParameters):
             )
         raise ModelVariableNotBound(variable=variable_)
 
-    @staticmethod
-    def _is_assigned_a_domain_variable(*, attribute_match: AttributeMatch) -> bool:
+    def _is_assigned_a_domain_variable(
+        self, *, attribute_match: AttributeMatch
+    ) -> bool:
         """
         :param attribute_match: An attribute match of the statement.
-        :return: Whether the attribute is assigned a variable ranging over a domain of
-            objects, whose values a model samples as keys of that domain.
+        :return: Whether the attribute is assigned a variable or a pattern ranging over a
+            domain of objects, whose values a model samples as keys of that domain.
         """
-        return isinstance(
-            attribute_match.assigned_value, SymbolicExpression
-        ) and not isinstance(attribute_match.assigned_value, Literal)
+        assigned_value = attribute_match.assigned_value
+        if isinstance(assigned_value, Match):
+            return self.field_generation.chooses_instance(pattern=assigned_value)
+        return isinstance(assigned_value, SymbolicExpression) and not isinstance(
+            assigned_value, Literal
+        )
 
     def _values_by_sample_value(
         self,

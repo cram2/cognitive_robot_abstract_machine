@@ -1,6 +1,8 @@
-from __future__ import annotations
+"""
+Assembling the phrases of an inference rule, *"if ..., then ..."*.
+"""
 
-import uuid
+from __future__ import annotations
 
 
 from krrood.entity_query_language.core.base_expressions import SymbolicExpression
@@ -187,34 +189,8 @@ class InferenceAssembler(Assembler[Entity, RuleStructure]):
             number=self._number(antecedent=antecedent)
         ).build_phrase(
             type_name=antecedent.type_name,
-            referent_id=self._antecedent_referent_id(antecedent=antecedent),
+            referent_id=antecedent.referent_id,
         )
-
-    @staticmethod
-    def _antecedent_referent_id(
-        *,
-        antecedent: AntecedentInformation,
-    ) -> uuid.UUID | None:
-        """
-        :return: The antecedent's canonical referent id — the selected variable for an entity
-            root, else the root's own id (matching the variable the THEN-clause chains reference).
-
-        The shared referent lets the THEN clause refer back to the antecedent (*"the
-        FixedConnection"*):
-
-        >>> from krrood.entity_query_language.factories import inference
-        >>> connection = variable(FixedConnection, [])
-        >>> drawer = inference(Drawer)(container=connection.parent, handle=connection.child)
-        >>> verbalize_expression(entity(drawer).where(
-        ...     connection.parent == variable(Container, []))).count("FixedConnection")
-        3
-        """
-        root = antecedent.root
-        if isinstance(root, Entity):
-            root.build()
-            selected_variable = root.selected_variable
-            return selected_variable._id_ if selected_variable is not None else None
-        return root._id_
 
     # %% THEN clause
 

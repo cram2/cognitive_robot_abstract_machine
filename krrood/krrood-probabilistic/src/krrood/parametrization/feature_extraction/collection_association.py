@@ -240,6 +240,16 @@ class CollectionAssociation(Association):
             container_name=self.qualified_field_name, key=index
         )
 
+    def part_name(self, *, index: int) -> str:
+        """
+        :param index: The index of a part of the relation.
+        :return: The name of the part, which begins the name of every variable of it: its
+            :meth:`position_name`, or that of the relation if it holds one part.
+        """
+        if self.holds_one_part:
+            return self.qualified_field_name
+        return self.position_name(index=index)
+
     def maximum_number_of_parts(self, *, instances: Sequence[Any]) -> int:
         """
         :param instances: Objects of the owner class.
@@ -392,15 +402,45 @@ class CollectionAssociation(Association):
         """
         return [type(part) for part in self.parts_in(instance=instance)]
 
+    @staticmethod
+    def concrete_part_class(*, part: Any) -> type:
+        """
+        :param part: A part, a pattern of one, or a variable ranging over parts.
+        :return: The class of the part.
+        """
+        return part._type_ if isinstance(part, (Match, Variable)) else type(part)
+
+    def value_stated_in(self, *, query: Match) -> Any:
+        """
+        :param query: A query of the owner class whose unstated fields are generated.
+        :return: What the query states for the relation, or the value the relation keeps
+            if the query does not state it; ``...`` if its factory does not take it.
+        """
+        field_name = self.wrapped_field.name
+        if field_name in query._kwargs_:
+            return query._kwargs_[field_name]
+        if field_name not in query._factory_parameters_:
+            return ...
+        return query._factory_parameters_[field_name].unset_value
+
+    def is_left_open_in(self, *, query: Match) -> bool:
+        """
+        :param query: A query of the owner class, as :meth:`value_stated_in` takes it.
+        :return: Whether the query allows other parts than those it states.
+        """
+        return any(part is ... for part in self.stated_parts_in(query=query))
+
     def stated_parts_in(self, *, query: Match) -> Any:
         """
-        :param query: A query of the owner class that states the relation.
+        :param query: A query of the owner class that states the relation or leaves it at
+            its default.
         :return: What the query states for the relation: its collection of parts, or,
-            for a relation of one part, a list of that part; none if it states ``None``.
+            for a relation of one part, a list of that part; none if it states ``None``,
+            and ``[...]`` if it states ``...``.
         """
-        stated = query._kwargs_[self.wrapped_field.name]
-        if not self.holds_one_part:
-            return stated
+        stated = self.value_stated_in(query=query)
+        if stated is not ... and not self.holds_one_part:
+            return stated or []
         return [] if stated is None else [stated]
 
     def part_classes_stated_in(self, *, query: Match) -> list[type]:
@@ -409,7 +449,7 @@ class CollectionAssociation(Association):
         :return: The class of every part the query states for the relation, in order.
         """
         return [
-            part._type_ if isinstance(part, (Match, Variable)) else type(part)
+            self.concrete_part_class(part=part)
             for part in self.stated_parts_in(query=query)
         ]
 

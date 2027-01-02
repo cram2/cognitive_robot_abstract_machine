@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing_extensions import Any
 
+import numpy as np
 import pytest
 
 from krrood.parametrization.exceptions import (
@@ -21,7 +22,16 @@ from krrood.entity_query_language.factories import (
 from krrood.entity_query_language.core.variable import Variable as KRROODVariable
 from krrood.entity_query_language.query.match import Match
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
-from krrood.random_events.interval import singleton, reals
+from krrood.parametrization.pattern_variable_domains import ValueDomain
+from krrood.probabilistic_models.distributions.uniform import UniformDistribution
+from krrood.probabilistic_models.probabilistic_circuit.rx.probabilistic_circuit import (
+    ProbabilisticCircuit,
+    ProductUnit,
+    leaf,
+)
+from krrood.random_events.interval import closed, singleton, reals
+from krrood.random_events.set import Set
+from krrood.random_events.variable import Symbolic
 
 from ..dataset.example_classes import (
     KRROODOrientation,
@@ -283,6 +293,44 @@ def test_model_sample_from_bindings_derives_the_features_of_a_bound_domain_objec
             variables=model.variables, samples=samples
         )
     ) == [bindings]
+
+
+# %% one variable assigned to several attributes
+
+
+def test_a_value_chosen_for_two_attributes_has_the_density_of_both():
+    value = variable(float, domain=[1.0, 2.0, 3.0])
+    query = a(KRROODPosition)(x=value, y=value, z=0.0)
+    parameters = UnderspecifiedParameters(statement=query)
+    [x, y] = [parameters.variables[f"KRROODPosition.{name}"] for name in ("x", "y")]
+    circuit = ProbabilisticCircuit()
+    product = ProductUnit(probabilistic_circuit=circuit)
+    for variable_, bounds in ((x, (0.5, 2.5)), (y, (1.5, 3.5))):
+        product.add_subcircuit(
+            subcircuit=leaf(
+                UniformDistribution(
+                    variable=variable_, interval=closed(*bounds).simple_sets[0]
+                ),
+                circuit,
+            )
+        )
+    truncation = parameters.log_truncated_to_domains(model=circuit)
+    assert truncation.log_probability == pytest.approx(np.log(0.25))
+    assert (
+        truncation.distribution.sample(number_of_samples=5).tolist() == [[2.0, 2.0]] * 5
+    )
+
+
+def test_an_enumeration_member_chosen_for_two_attributes_is_the_same_in_both():
+    first, second = [
+        Symbolic(name=name, domain=Set.from_iterable(iterable=TestEnum))
+        for name in ("first", "second")
+    ]
+    members = [TestEnum.OPTION_A, TestEnum.OPTION_C]
+    event = ValueDomain(variables=[first, second], values=members).event
+    assert [(point[first], point[second]) for point in event.simple_sets] == [
+        (first.make_value(value=member),) * 2 for member in members
+    ]
 
 
 # %% bindings outside the domain of a model variable

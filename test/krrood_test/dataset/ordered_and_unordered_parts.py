@@ -6,7 +6,7 @@ carries meaning: the courses of a menu are a list, the garnishes of a plate a se
 from __future__ import annotations
 
 from abc import ABC
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -107,6 +107,20 @@ class Flower(Garnish):
     """
 
 
+@dataclass(kw_only=True, eq=False)
+class Seed(Garnish):
+    """
+    A roasted seed.
+    """
+
+
+@dataclass(kw_only=True, eq=False)
+class Peel(Garnish):
+    """
+    A strip of the peel of a fruit.
+    """
+
+
 @dataclass(kw_only=True)
 class Plate:
     """
@@ -144,6 +158,40 @@ class Restaurant:
     """
 
 
+@dataclass(kw_only=True, eq=False)
+class Tray:
+    """
+    A tray that holds the courses of one guest.
+    """
+
+    weight: float
+    """
+    The weight of the tray.
+    """
+
+    courses: list[Dish]
+    """
+    The courses, in the order they are eaten.
+    """
+
+
+@dataclass(kw_only=True)
+class TrayRack:
+    """
+    A rack that holds trays in no order.
+    """
+
+    height: float
+    """
+    The height of the rack.
+    """
+
+    trays: set[Tray]
+    """
+    The trays.
+    """
+
+
 # %% the two services of a banquet, each with its courses in order
 
 
@@ -166,6 +214,151 @@ class Banquet:
     dinner_courses: list[Dish]
     """
     The courses at dinner, in the order they are served.
+    """
+
+
+# %% relations of immutable collections, and one of an optional part
+
+
+@dataclass(kw_only=True)
+class PrintedMenu:
+    """
+    A menu whose courses cannot be changed any more.
+    """
+
+    price: float
+    """
+    The price of the menu, in euros.
+    """
+
+    courses: tuple[Dish, ...]
+    """
+    The courses, in the order they are served.
+    """
+
+
+@dataclass(kw_only=True)
+class SealedPlate:
+    """
+    A plate whose garnishes cannot be changed any more.
+    """
+
+    diameter: float
+    """
+    The diameter of the plate, in centimetres.
+    """
+
+    garnishes: frozenset[Garnish]
+    """
+    The garnishes on the plate.
+    """
+
+
+@dataclass(kw_only=True)
+class PrintedMenuCard:
+    """
+    A menu card whose menus cannot be changed any more.
+    """
+
+    weight: float
+    """
+    The weight of the card, in grams.
+    """
+
+    menus: tuple[Menu, ...]
+    """
+    The menus on the card, in order.
+    """
+
+
+@dataclass(kw_only=True)
+class Reception:
+    """
+    A reception that serves snacks and may serve a menu.
+    """
+
+    guests: float
+    """
+    The number of guests.
+    """
+
+    snacks: list[Dish]
+    """
+    The snacks, in the order they are served.
+    """
+
+    menu: Menu | None
+    """
+    The menu served after the snacks, if any.
+    """
+
+
+@dataclass(kw_only=True)
+class WalkInReception:
+    """
+    A reception that serves snacks, and a menu only if one was ordered.
+    """
+
+    guests: float
+    """
+    The number of guests.
+    """
+
+    snacks: list[Dish]
+    """
+    The snacks, in the order they are served.
+    """
+
+    menu: Menu | None = None
+    """
+    The menu ordered, if any.
+    """
+
+
+# %% fields a relational circuit does not model as relations
+
+
+@dataclass(kw_only=True)
+class TaggedMenu:
+    """
+    A menu with tags and extras, which its writer may leave out.
+    """
+
+    price: float
+    """
+    The price of the menu, in euros.
+    """
+
+    courses: list[Dish]
+    """
+    The courses, in the order they are served.
+    """
+
+    tags: list[str] = field(default_factory=list)
+    """
+    The words the menu is found by.
+    """
+
+    extras: list[Dish] = field(default_factory=list)
+    """
+    The dishes served besides the courses.
+    """
+
+
+@dataclass(kw_only=True)
+class DishOfTheDay:
+    """
+    An offer of one dish of any kind.
+    """
+
+    price: float
+    """
+    The price of the dish, in euros.
+    """
+
+    dish: Dish
+    """
+    The dish offered.
     """
 
 
@@ -209,6 +402,26 @@ class Kitchen:
                 generator=generator,
             )
             for index in range(count)
+        ]
+
+    def menus_of_starters(
+        self, *, largest_number_of_starters: int, seed: int
+    ) -> list[Menu]:
+        """
+        :param largest_number_of_starters: The most starters a menu serves.
+        :param seed: The seed of the random draws.
+        :return: Three menus of every number of starters up to the largest, each
+            followed by a main course and no dessert.
+        """
+        generator = np.random.default_rng(seed)
+        return [
+            self.menu(
+                number_of_starters=number_of_starters,
+                serves_dessert=False,
+                generator=generator,
+            )
+            for number_of_starters in range(largest_number_of_starters + 1)
+            for _ in range(3)
         ]
 
     def menu(
@@ -275,6 +488,37 @@ class Kitchen:
                 )
             )
         return plates
+
+    def plates_of_four_kinds(
+        self, *, largest_number_of_a_kind: int, count: int, seed: int
+    ) -> list[Plate]:
+        """
+        :param largest_number_of_a_kind: The most garnishes of one kind on a plate.
+        :param count: The number of plates.
+        :param seed: The seed of the random draws.
+        :return: Plates of herbs, flowers, seeds and peels, the first plate with the
+            largest number of every kind.
+        """
+        generator = np.random.default_rng(seed)
+        numbers_of_kinds = generator.integers(
+            0, largest_number_of_a_kind + 1, size=(count, 4)
+        )
+        numbers_of_kinds[0] = largest_number_of_a_kind
+        return [
+            Plate(
+                diameter=float(generator.uniform(20.0, 30.0)),
+                garnishes={
+                    *(Herb(weight=float(generator.random())) for _ in range(herbs)),
+                    *(
+                        Flower(weight=float(generator.random()), petal_count=5.0)
+                        for _ in range(flowers)
+                    ),
+                    *(Seed(weight=float(generator.random())) for _ in range(seeds)),
+                    *(Peel(weight=float(generator.random())) for _ in range(peels)),
+                },
+            )
+            for herbs, flowers, seeds, peels in numbers_of_kinds
+        ]
 
     def restaurants(self, *, count: int, seed: int) -> list[Restaurant]:
         """

@@ -20,6 +20,7 @@ import pandas as pd
 from typing_extensions import Any, Callable, Hashable, Sequence
 
 from krrood.class_diagrams.utils import common_base_class
+from krrood.class_diagrams.values_by_field import ValuesByField
 from krrood.ormatic.data_access_objects.schema import (
     DataAccessObjectSchema,
     get_dao_schema,
@@ -33,14 +34,15 @@ from krrood.parametrization.feature_extraction.collection_association import (
     CollectionAssociation,
     EmptyPosition,
 )
+from krrood.ormatic.data_access_objects.helper import get_alternative_mapping
 from krrood.patterns.field_metadata import JSONMetadata
+from krrood.entity_query_language.core.mapped_variable import Index
 from krrood.entity_query_language.query.match import Match
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
 from krrood.probabilistic_models.learning.learning_method import LearningMethod
 from krrood.probabilistic_models.learning.structure.jpt.variables import (
     infer_variables_from_dataframe,
 )
-from krrood.probabilistic_models.probabilistic_model import PartialPointType
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
     GroundableCircuit,
 )
@@ -65,6 +67,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_
 from krrood.probabilistic_models.probabilistic_circuit.relational.template import (
     RelationalDistributionTemplate,
 )
+from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.variable import Symbolic, Variable
 
 
@@ -126,7 +129,7 @@ class RelationalTrainingTables:
     One row per training instance: its attributes and aggregation statistics.
     """
 
-    part_tables: dict[str, PartTrainingTable]
+    part_tables: ValuesByField[PartTrainingTable]
     """
     The table of each exchangeable part.
     """
@@ -225,6 +228,53 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
             part_classes=part_classes, position_variables=self.position_variables
         )
 
+    def sequence_event(
+        self, *, classes_at_positions: Sequence[Sequence[type]]
+    ) -> Event:
+        """
+        :param classes_at_positions: The classes admitted at every position up to the
+            last part, in order.
+        :return: The event that the relation holds as many parts, of these classes, and
+            every later position is empty.
+        """
+        return SimpleEvent.from_data(
+            {
+                position: position.make_value(
+                    value=(
+                        classes_at_positions[index]
+                        if index < len(classes_at_positions)
+                        else [EmptyPosition.PAST_THE_LAST_PART]
+                    )
+                )
+                for index, position in enumerate(self.position_variables)
+            }
+        ).as_composite_set()
+
+    def position_value_indices(self, *, part_classes: Sequence[type]) -> list[int]:
+        """
+        The numbers that stand for the classes of the parts in a row of an array of
+        samples, which holds a symbolic value as its index in the variable's domain.
+
+        :param part_classes: The classes of the parts, as :meth:`position_values` takes
+            them.
+        :return: The index of the value of each of the :attr:`position_variables`, such
+            as ``[2, 1, 0]`` for the parts ``[WindUp, Throw]`` and the domain
+            ``(EmptyPosition.PAST_THE_LAST_PART, Throw, WindUp)``.
+        """
+        return [
+            variable.domain.element_indices[value]
+            for variable, value in self.position_values(
+                part_classes=part_classes
+            ).items()
+        ]
+
+    def event_union(self, *, events: Sequence[Event]) -> Event:
+        """
+        :param events: Events over the positions of the relation.
+        :return: Their union, which holds nowhere if there are none.
+        """
+        return Event.union(events=events, variables=self.position_variables)
+
     @property
     def template_distribution(self) -> RelationalProbabilisticCircuit:
         """
@@ -302,10 +352,17 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
         ).query_shape(query=part)
 
     def grounded_templates_of_parts(
-        self, *, parts: list[Match], ground: Callable[[Match], CircuitType]
+        self,
+        *,
+        parts: list[Match | Any],
+        ground: Callable[[Match], CircuitType],
+        collection_name: str | None = None,
     ) -> list[GroundedPartTemplate[CircuitType]]:
         """
         :param parts: The query parts, one per child object of the relation.
+        :param collection_name: The name of the collection of the parts in the query,
+            which names every part that is not a pattern by its position; without it,
+            such a part is named by its index alone.
         :param ground: Grounds the template of the class of one query part for it.
         :return: The grounded template of every part. Parts whose queries have the same
             shape share one grounding.
@@ -313,7 +370,11 @@ class CollectionDistributionTemplate(RelationalDistributionTemplate):
         groundings: dict[Hashable, tuple[CircuitType, str]] = {}
         result = []
         for index, part in enumerate(parts):
-            prefix = self._prefix_for_part(part=part, index=index)
+            prefix = (
+                self._prefix_for_part(part=part, index=index)
+                if isinstance(part, Match) or collection_name is None
+                else Index._name_of_element_(container_name=collection_name, key=index)
+            )
             shape = self.query_shape_of_part(part=part)
             if shape not in groundings:
                 groundings[shape] = (ground(part), prefix)
@@ -372,7 +433,7 @@ class RelationalProbabilisticCircuit:
     exchangeable templates have the same type.
     """
 
-    collection_distribution_templates: dict[str, CollectionDistributionTemplate] = (
+    collection_distribution_templates: ValuesByField[CollectionDistributionTemplate] = (
         field(default_factory=dict)
     )
     """
@@ -413,7 +474,7 @@ class RelationalProbabilisticCircuit:
     """
     Feature extractor built from the training instances.
 
-    ..note::
+    .. note::
         Only needed while fitting; grounding derives its aggregation statistics from the
         queried domain object instead, so this stays ``None`` on a deserialized circuit.
     """
@@ -440,6 +501,26 @@ class RelationalProbabilisticCircuit:
             template.relation
             for template in self.collection_distribution_templates.values()
         ]
+
+    def models_relation(self, *, owner_class: type | None, relation_name: str) -> bool:
+        """
+        :param owner_class: A class, or the alternative mapping it is stored through.
+        :param relation_name: The name of a field of the class.
+        :return: Whether this circuit or a nested template models the structure of the
+            field, which it does only if a training instance held a part in it.
+        """
+        if relation_name in self.collection_distribution_templates and owner_class in (
+            self.class_,
+            get_alternative_mapping(self.class_),
+        ):
+            return True
+        return any(
+            part_template.models_relation(
+                owner_class=owner_class, relation_name=relation_name
+            )
+            for template in self.collection_distribution_templates.values()
+            for part_template in template.part_class_templates
+        )
 
     @staticmethod
     def _build_class_dataframe(

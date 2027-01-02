@@ -30,7 +30,7 @@ from krrood.entity_query_language.factories import (
 from krrood.entity_query_language.core.variable import Literal
 from krrood.entity_query_language.operators.core_logical_operators import Implies
 from krrood.entity_query_language.predicate import HasType
-from krrood.entity_query_language.query.implied_domain import ImpliedDomain
+from krrood.entity_query_language.query.implied_domain import ImpliedFieldDomain
 from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.source_emission import (
     ConditionEmissionContext,
@@ -270,7 +270,7 @@ def test_the_where_conditions_of_any_query_imply_the_domain(tools, steps):
         implies(HasType(variable=step, types_=DrillStep), in_(step.tool, tools))
     )
     query.build()
-    [domain] = ImpliedDomain.from_conditions(
+    [domain] = ImpliedFieldDomain.from_conditions(
         conditions=query._where_expression_.conjuncts
     )
     assert domain.checked_variable._id_ == step._id_

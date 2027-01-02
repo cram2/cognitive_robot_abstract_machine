@@ -5,7 +5,8 @@ How the samples of a probabilistic model bind the variables of a pattern.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from functools import cached_property
 
 import numpy as np
@@ -38,17 +39,54 @@ class SampleBinding(ABC):
 
 
 @dataclass(kw_only=True)
+class RandomPreference:
+    """
+    A random order of preference among objects, which prefers each of them equally often
+    and keeps preferring the same one until it is drawn anew.
+    """
+
+    _ranks: dict[int, float] = field(init=False, default_factory=dict)
+    """
+    The rank of every object compared so far, keyed by its hash; the lowest is
+    preferred.
+    """
+
+    def resample(self) -> None:
+        """
+        Forget the order, so that the next objects are ordered independently of it.
+        """
+        self._ranks.clear()
+
+    def preferred_object(self, *, objects: Sequence[Any]) -> Any:
+        """
+        :param objects: Objects, at least one.
+        :return: The one of them that is preferred.
+        """
+        if len(objects) == 1:
+            return objects[0]
+        for object_ in objects:
+            if hash(object_) not in self._ranks:
+                self._ranks[hash(object_)] = np.random.random()
+        return min(objects, key=lambda object_: self._ranks[hash(object_)])
+
+
+@dataclass(kw_only=True)
 class DomainObjectChoice(SampleBinding):
     """
     How the samples of a probabilistic model that has no variable for the choice among
-    the objects a pattern variable ranges over bind it: to the first object whose
-    features the sample holds, so every reference to objects no feature tells apart
-    chooses the same one.
+    the objects a pattern variable ranges over bind it: to the preferred one of the
+    objects whose features the sample holds.
     """
 
     domain_objects: list[Any]
     """
     The objects the variable ranges over.
+    """
+
+    preference: RandomPreference
+    """
+    What chooses among objects no feature tells apart; variables that share it choose
+    the same one of the same objects.
     """
 
     features_by_column: dict[int, DomainObjectFeature]
@@ -59,11 +97,15 @@ class DomainObjectChoice(SampleBinding):
 
     @classmethod
     def from_features(
-        cls, *, features_by_column: dict[int, DomainObjectFeature]
+        cls,
+        *,
+        features_by_column: dict[int, DomainObjectFeature],
+        preference: RandomPreference,
     ) -> Self:
         """
         :param features_by_column: Features of the objects one pattern variable ranges
             over, keyed by the index of the column of the samples that holds them.
+        :param preference: What chooses among objects no feature tells apart.
         :return: How the samples bind that variable.
         """
         [feature, *_] = features_by_column.values()
@@ -71,6 +113,7 @@ class DomainObjectChoice(SampleBinding):
             assigned_variable=feature.assigned_variable,
             domain_objects=feature.domain_objects,
             features_by_column=features_by_column,
+            preference=preference,
         )
 
     def value_in(self, *, sample: np.ndarray) -> Any:
@@ -79,7 +122,9 @@ class DomainObjectChoice(SampleBinding):
             raise NoDomainObjectHasSampledFeatures(
                 assigned_variable=self.assigned_variable
             )
-        return self.domain_objects[int(matching[0])]
+        return self.preference.preferred_object(
+            objects=[self.domain_objects[index] for index in matching]
+        )
 
     def object_matches(self, *, sample: np.ndarray) -> np.ndarray:
         """

@@ -464,13 +464,20 @@ class DiscreteDistribution(UnivariateDistribution):
             if x in event:
                 new_probabilities[x] = p_x
 
-        # if the event is impossible, return None and 0
-        probability = sum(new_probabilities.values())
+        return self._log_truncated_to(probabilities=new_probabilities)
+
+    def _log_truncated_to(self, *, probabilities: MissingDict) -> LogTruncation[Self]:
+        """
+        :param probabilities: The probabilities of the values that remain possible.
+        :return: The distribution over those values and the log-probability of them, or
+            an impossible truncation if they have none.
+        """
+        probability = sum(probabilities.values())
 
         if probability == 0:
             return LogTruncation.impossible()
 
-        result = self.__class__(variable=self.variable, probabilities=new_probabilities)
+        result = self.__class__(variable=self.variable, probabilities=probabilities)
         result.normalize()
         return LogTruncation(distribution=result, log_probability=np.log(probability))
 
@@ -573,14 +580,7 @@ class SymbolicDistribution(DiscreteDistribution):
             if self.probabilities[key] > 0:
                 new_probabilities[key] = self.probabilities[key]
 
-        probability = sum(new_probabilities.values())
-
-        if probability == 0:
-            return LogTruncation.impossible()
-
-        result = self.__class__(variable=self.variable, probabilities=new_probabilities)
-        result.normalize()
-        return LogTruncation(distribution=result, log_probability=np.log(probability))
+        return self._log_truncated_to(probabilities=new_probabilities)
 
     def log_likelihood_of_value(self, *, value: Any) -> float:
         """

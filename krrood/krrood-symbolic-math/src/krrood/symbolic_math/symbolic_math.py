@@ -166,6 +166,19 @@ class _Layout(ABC):
     @abstractmethod
     def compile(self, *, casadi_parameters: list[ca.SX]) -> None: ...
 
+    def _create_casadi_function(self, *, casadi_parameters: list[ca.SX]) -> None:
+        """
+        Create the function that evaluates the expression, and its buffer.
+
+        :param casadi_parameters: The parameters of the function.
+        """
+        self.compiled._compiled_casadi_function = ca.Function(
+            "f", casadi_parameters, [self.compiled.expression.casadi_sx]
+        )
+        self.compiled._function_buffer, self.compiled._function_evaluator = (
+            self.compiled._compiled_casadi_function.buffer()
+        )
+
     @abstractmethod
     def setup_output(self) -> None: ...
 
@@ -180,12 +193,7 @@ class _DenseLayout(_Layout):
         self.compiled.expression.casadi_sx = ca.densify(
             self.compiled.expression.casadi_sx
         )
-        self.compiled._compiled_casadi_function = ca.Function(
-            "f", casadi_parameters, [self.compiled.expression.casadi_sx]
-        )
-        self.compiled._function_buffer, self.compiled._function_evaluator = (
-            self.compiled._compiled_casadi_function.buffer()
-        )
+        self._create_casadi_function(casadi_parameters=casadi_parameters)
 
     def setup_output(self) -> None:
         expr = self.compiled.expression
@@ -207,12 +215,7 @@ class _SparseLayout(_Layout):
         self.compiled.expression.casadi_sx = ca.sparsify(
             self.compiled.expression.casadi_sx
         )
-        self.compiled._compiled_casadi_function = ca.Function(
-            "f", casadi_parameters, [self.compiled.expression.casadi_sx]
-        )
-        self.compiled._function_buffer, self.compiled._function_evaluator = (
-            self.compiled._compiled_casadi_function.buffer()
-        )
+        self._create_casadi_function(casadi_parameters=casadi_parameters)
         self.csc_indices, self.csc_indptr = (
             self.compiled.expression.casadi_sx.sparsity().get_ccs()
         )
@@ -1714,10 +1717,11 @@ class Matrix(SerializableSymbolicMathType):
         )
 
     def __radd__(self, other: ScalarData | Vector | Matrix) -> Self:
-        other_sx = self._broadcast_like_self(other=other)
-        return Matrix.from_casadi_sx(
-            casadi_sx=ca.SX.binary(ca.OP_ADD, self.casadi_sx, other_sx)
-        )
+        """
+        :param other: The left operand.
+        :return: The sum, which does not depend on the order of the operands.
+        """
+        return self + other
 
     def __sub__(self, other: ScalarData | Vector | Matrix) -> Self:
         other_sx = self._broadcast_like_self(other=other)
@@ -1726,9 +1730,13 @@ class Matrix(SerializableSymbolicMathType):
         )
 
     def __rsub__(self, other: ScalarData | Vector | Matrix) -> Self:
+        """
+        :param other: The left operand, which this matrix is subtracted from.
+        :return: The elementwise difference ``other - self``.
+        """
         other_sx = self._broadcast_like_self(other=other)
         return Matrix.from_casadi_sx(
-            casadi_sx=ca.SX.binary(ca.OP_SUB, self.casadi_sx, other_sx)
+            casadi_sx=ca.SX.binary(ca.OP_SUB, other_sx, self.casadi_sx)
         )
 
     def __mul__(self, other: ScalarData | Vector | Matrix) -> Self:
@@ -1738,10 +1746,11 @@ class Matrix(SerializableSymbolicMathType):
         )
 
     def __rmul__(self, other: ScalarData | Vector | Matrix) -> Self:
-        other_sx = self._broadcast_like_self(other=other)
-        return Matrix.from_casadi_sx(
-            casadi_sx=ca.SX.binary(ca.OP_MUL, self.casadi_sx, other_sx)
-        )
+        """
+        :param other: The left operand.
+        :return: The elementwise product, which does not depend on the order of the operands.
+        """
+        return self * other
 
     def __truediv__(self, other: ScalarData | Vector | Matrix) -> Self:
         other_sx = self._broadcast_like_self(other=other)
