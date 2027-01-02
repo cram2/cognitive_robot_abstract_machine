@@ -1221,16 +1221,20 @@ class UnderspecifiedParameters(ModelQueryParameters):
             )
         raise ModelVariableNotBound(variable=variable_)
 
-    @staticmethod
-    def _is_assigned_a_domain_variable(*, attribute_match: AttributeMatch) -> bool:
+    def _is_assigned_a_domain_variable(
+        self, *, attribute_match: AttributeMatch
+    ) -> bool:
         """
         :param attribute_match: An attribute match of the statement.
-        :return: Whether the attribute is assigned a variable ranging over a domain of
-            objects, whose values a model samples as keys of that domain.
+        :return: Whether the attribute is assigned a variable or a pattern ranging over a
+            domain of objects, whose values a model samples as keys of that domain.
         """
-        return isinstance(
-            attribute_match.assigned_value, SymbolicExpression
-        ) and not isinstance(attribute_match.assigned_value, Literal)
+        assigned_value = attribute_match.assigned_value
+        if isinstance(assigned_value, Match):
+            return self.field_generation.chooses_instance(pattern=assigned_value)
+        return isinstance(assigned_value, SymbolicExpression) and not isinstance(
+            assigned_value, Literal
+        )
 
     def _values_by_sample_value(
         self,
