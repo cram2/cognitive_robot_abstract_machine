@@ -15,6 +15,7 @@ import weakref
 from abc import ABC, abstractmethod
 from copy import deepcopy
 from dataclasses import dataclass, field, fields, Field, replace
+from datetime import datetime, timezone
 from enum import StrEnum, auto
 from functools import cached_property
 from pathlib import Path
@@ -34,6 +35,7 @@ from krrood.bounds import Bounds, BoundsInterface
 from krrood.patterns.classproperty import classproperty
 from krrood.random_events.interval import SimpleInterval, Bound, closed
 from krrood.random_events.product_algebra import SimpleEvent
+from krrood.singleton import SingletonMeta
 from semantic_digital_twin.datastructures.variables import SpatialVariables
 from krrood_image.color import Color
 from semantic_digital_twin.mixin import HasSimulatorProperties
@@ -571,14 +573,15 @@ class MeshGeometryKey:
     The mesh's file on this machine.
     """
 
-    modification_time: int
+    modification_timestamp: datetime
     """
-    When the file was last written, in nanoseconds.
+    When the file was last written, in UTC.
     """
 
     file_T_mesh: bytes
     """
-    The numbers of :attr:`Mesh.file_T_mesh`.
+    The numbers of :attr:`Mesh.file_T_mesh`, because two transforms of equal numbers
+    are not equal themselves. It is only compared, never serialized.
     """
 
 
@@ -609,9 +612,10 @@ class SerializedMeshGeometry:
 
 
 @dataclass(eq=False, kw_only=True)
-class SerializedMeshGeometries:
+class SerializedMeshGeometries(metaclass=SingletonMeta):
     """
-    The serialized geometries of mesh files, each kept only while a mesh uses it.
+    The serialized geometries of the mesh files this process serialized, each kept only
+    while a mesh uses it.
     """
 
     geometries: weakref.WeakValueDictionary[MeshGeometryKey, SerializedMeshGeometry] = (
@@ -633,7 +637,9 @@ class SerializedMeshGeometries:
         file = mesh.local_file
         key = MeshGeometryKey(
             file=file,
-            modification_time=file.stat().st_mtime_ns,
+            modification_timestamp=datetime.fromtimestamp(
+                file.stat().st_mtime, tz=timezone.utc
+            ),
             file_T_mesh=mesh.file_T_mesh.to_np().tobytes(),
         )
         geometry = self.geometries.get(key)
@@ -658,13 +664,6 @@ class Mesh(Shape):
     decoded_texture_images: ClassVar[DecodedTextureImages] = DecodedTextureImages()
     """
     The texture images every mesh loaded in this process shares.
-    """
-
-    serialized_geometries: ClassVar[SerializedMeshGeometries] = (
-        SerializedMeshGeometries()
-    )
-    """
-    The serialized geometries every mesh in this process shares.
     """
 
     _serialized_geometry: SerializedMeshGeometry | None = field(
@@ -791,7 +790,7 @@ class Mesh(Shape):
                 "package_uri": package_uri,
                 "file_T_mesh": to_json(self.file_T_mesh, **kwargs),
             }
-        self._serialized_geometry = self.serialized_geometries.geometry_in_use(
+        self._serialized_geometry = SerializedMeshGeometries().geometry_in_use(
             mesh=self
         )
         return {

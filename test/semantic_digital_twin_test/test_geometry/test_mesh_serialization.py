@@ -13,7 +13,11 @@ import pytest
 import trimesh
 
 from krrood.adapters.json_serializer import to_json
-from semantic_digital_twin.world_description.geometry import Mesh, Scale
+from semantic_digital_twin.world_description.geometry import (
+    Mesh,
+    Scale,
+    SerializedMeshGeometries,
+)
 
 # %% a mesh file, and the times it is read
 
@@ -65,9 +69,9 @@ def test_a_rewritten_file_is_read_again(mesh: Mesh):
     A mesh is serialized with the geometry its file holds now.
     """
     json_before = to_json(mesh)
-    modification_time = os.stat(mesh.filename).st_mtime_ns
+    modification_time = os.stat(mesh.filename).st_mtime
     trimesh.creation.box(extents=(2.0, 2.0, 2.0)).export(mesh.filename)
-    os.utime(mesh.filename, ns=(modification_time + 1, modification_time + 1))
+    os.utime(mesh.filename, (modification_time + 0.001, modification_time + 0.001))
 
     json_after = to_json(mesh)
 
@@ -92,7 +96,7 @@ def test_the_geometry_is_dropped_with_the_last_mesh_using_it(mesh: Mesh):
     """
     A geometry outlives the mesh it was read for only while a copy of it exists.
     """
-    geometries = Mesh.serialized_geometries.geometries
+    geometries = SerializedMeshGeometries().geometries
     count_before = len(geometries)
     first, second = Mesh(filename=mesh.filename), Mesh(filename=mesh.filename)
     to_json(first)
