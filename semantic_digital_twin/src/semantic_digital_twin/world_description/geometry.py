@@ -378,7 +378,9 @@ class Shape(ABC, SubclassJSONSerializer, HasSimulatorProperties):
         """
 
     @property
-    def mesh_source(self) -> tuple[Any, ...]:
+    def mesh_source(
+        self,
+    ) -> tuple[float | tuple[float, float, float, float] | trimesh.Trimesh, ...]:
         """
         What :attr:`mesh` is made from. While it stays equal, so does the mesh.
         """
@@ -1241,7 +1243,7 @@ class Sphere(Shape):
         return mesh
 
     @property
-    def mesh_source(self) -> tuple[Any, ...]:
+    def mesh_source(self) -> tuple[float, tuple[float, float, float, float]]:
         """
         Overrides :attr:`Shape.mesh_source`: :attr:`mesh` is a new object on every
         access, so its dimensions and colour are compared instead.
@@ -1298,7 +1300,7 @@ class Cylinder(Shape):
         return mesh
 
     @property
-    def mesh_source(self) -> tuple[Any, ...]:
+    def mesh_source(self) -> tuple[float, float, tuple[float, float, float, float]]:
         """
         Overrides :attr:`Shape.mesh_source`: :attr:`mesh` is a new object on every
         access, so its dimensions and colour are compared instead.
@@ -1353,7 +1355,9 @@ class Box(Shape):
         return mesh
 
     @property
-    def mesh_source(self) -> tuple[Any, ...]:
+    def mesh_source(
+        self,
+    ) -> tuple[float, float, float, tuple[float, float, float, float]]:
         """
         Overrides :attr:`Shape.mesh_source`: :attr:`mesh` is a new object on every
         access, so its dimensions and colour are compared instead.
