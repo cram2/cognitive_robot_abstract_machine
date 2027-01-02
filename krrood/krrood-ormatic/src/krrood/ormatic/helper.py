@@ -17,7 +17,7 @@ from krrood.ormatic.data_access_objects.dao import (
     DataAccessObject,
     PartDataAccessObject,
 )
-from krrood.ormatic.utils import classes_of_module
+from krrood.class_diagrams.utils import classes_of_module
 
 # %% what an interface holds
 

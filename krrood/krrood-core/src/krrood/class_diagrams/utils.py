@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def classes_of_module(module) -> list[type]:
+def classes_of_module(module: types.ModuleType) -> list[type]:
     """
     Get all classes of a given module.
 
@@ -54,7 +54,7 @@ def classes_of_module(module) -> list[type]:
     :return: All classes of the given module.
     """
     result = []
-    for name, obj in inspect.getmembers(sys.modules[module.__name__]):
+    for name, obj in inspect.getmembers(module):
         if inspect.isclass(obj) and obj.__module__ == module.__name__:
             result.append(obj)
     return result

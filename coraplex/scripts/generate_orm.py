@@ -5,7 +5,7 @@ import coraplex.locations.costmaps
 import giskardpy.orm.ormatic_interface
 
 from krrood.ormatic.ormatic import ORMatic
-from krrood.ormatic.utils import classes_of_module
+from krrood.class_diagrams.utils import classes_of_module
 
 # ----------------------------------------------------------------------------------------------------------------------
 # This script generates the ORM classes for the coraplex package
