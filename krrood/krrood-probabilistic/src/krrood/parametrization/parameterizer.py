@@ -118,6 +118,12 @@ class UnderspecifiedParameters(ModelQueryParameters):
     What generates the fields the statement does not state.
     """
 
+    validate_samples_with_query: bool = False
+    """
+    Whether the instances drawn are checked against the statement, so that where
+    conditions no random event represents are left out instead of refused.
+    """
+
     _condition_translator: AttributeConditionTranslator | None = field(init=False)
     """
     The translator that extracts a random event from the where conditions.
@@ -228,9 +234,13 @@ class UnderspecifiedParameters(ModelQueryParameters):
         self.statement._get_expression_().build()
         conditions = self.statement._where_conditions_beyond_stated_values_
         self._condition_translator = AttributeConditionTranslator(
-            conditions_root=and_(*conditions)
+            conditions_root=and_(*conditions) if conditions else None
         )
-        if conditions:
+        if self.validate_samples_with_query:
+            self._condition_translator = (
+                self._condition_translator.without_inexpressible_conditions()
+            )
+        if self._condition_translator.conditions_root is not None:
             self.truncation_assignments_from_where_conditions = (
                 self._condition_translator.translate()
             )
@@ -1080,16 +1090,20 @@ class UnderspecifiedParameters(ModelQueryParameters):
             )
         raise ModelVariableNotBound(variable=variable_)
 
-    @staticmethod
-    def _is_assigned_a_domain_variable(*, attribute_match: AttributeMatch) -> bool:
+    def _is_assigned_a_domain_variable(
+        self, *, attribute_match: AttributeMatch
+    ) -> bool:
         """
         :param attribute_match: An attribute match of the statement.
-        :return: Whether the attribute is assigned a variable ranging over a domain of
-            objects, whose values a model samples as keys of that domain.
+        :return: Whether the attribute is assigned a variable or a pattern ranging over a
+            domain of objects, whose values a model samples as keys of that domain.
         """
-        return isinstance(
-            attribute_match.assigned_value, SymbolicExpression
-        ) and not isinstance(attribute_match.assigned_value, Literal)
+        assigned_value = attribute_match.assigned_value
+        if isinstance(assigned_value, Match):
+            return self.field_generation.chooses_instance(pattern=assigned_value)
+        return isinstance(assigned_value, SymbolicExpression) and not isinstance(
+            assigned_value, Literal
+        )
 
     def _values_by_sample_value(
         self,

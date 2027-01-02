@@ -5,7 +5,10 @@ The backend that answers entity queries from a tractable probabilistic model.
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable
 from dataclasses import dataclass, field
+
+import numpy as np
 from typing_extensions import Iterable, Iterator, TypeVar
 
 import krrood.random_events.variable
@@ -37,6 +40,9 @@ from krrood.entity_query_language.exceptions import (
     NoCauseVariablesForRanking,
     NoCausesEffectConditionForCause,
     NoSolutionFound,
+)
+from krrood.entity_query_language.query.constructed_instances import (
+    ConstructedInstances,
 )
 from krrood.entity_query_language.query.match import Match
 from krrood.entity_query_language.query.query import Entity
@@ -82,8 +88,9 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
     """
     A backend that samples instances from a tractable probabilistic model.
 
-    A sample contradicting the match where the model does not cover it, such as in a
-    property, is rejected, so fewer than :attr:`number_of_samples` may be generated.
+    Every sample is a proposal: one the match would not select is rejected and drawn
+    anew. Fewer instances than asked for are generated only if
+    :attr:`maximum_number_of_proposals` is reached.
     """
 
     model_registry: ModelRegistry = field(default_factory=FullyFactorizedRegistry)
@@ -97,6 +104,11 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
     The number of samples to generate.
 
     This is only used if the query does not specify a limit.
+    """
+
+    maximum_number_of_proposals: int = 1_000
+    """
+    The most samples drawn to replace rejected ones, for one query.
     """
 
     causal_structures: dict[type, LearnedCausalStructure] = field(
@@ -186,35 +198,99 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         ]
 
     def _evaluate(self, *, expression: Match[T]) -> Iterable[T]:
-        # Reject instances contradicting a value the model does not cover.
-        instances = (
-            expression._construct_instance_from_bindings_(bindings=row.bindings)
-            for row in self.sample_bindings(expression=expression)
+        yield from self._resample_rejected_instances(
+            propose_instances=lambda number_of_proposals: self.sample_instances(
+                expression=expression, number_of_instances=number_of_proposals
+            ),
+            number_of_instances=self.number_of_results(expression=expression),
         )
-        yield from expression._select_satisfying_(
-            instances=instances
-        )._evaluate_natively_()
+
+    def number_of_results(self, *, expression: Match) -> int:
+        """
+        :param expression: A match.
+        :return: How many results to draw for it: its limit, or
+            :attr:`number_of_samples` without one.
+        """
+        return expression._limit_ or self.number_of_samples
+
+    def _resample_rejected_instances(
+        self,
+        *,
+        propose_instances: Callable[[int], Iterable[T]],
+        number_of_instances: int,
+    ) -> Iterable[T]:
+        """
+        :param propose_instances: Gives the satisfying ones among as many independently
+            proposed instances as it is called with.
+        :param number_of_instances: How many instances to draw.
+        :return: The instances, fewer only once :attr:`maximum_number_of_proposals`
+            were proposed anew.
+        """
+        missing = number_of_instances
+        for instance in propose_instances(number_of_instances):
+            missing -= 1
+            yield instance
+        remaining_proposals = self.maximum_number_of_proposals
+        batch_size = number_of_instances
+        while missing > 0 and remaining_proposals > 0:
+            batch_size = min(2 * batch_size, remaining_proposals)
+            remaining_proposals -= batch_size
+            accepted = list(propose_instances(batch_size))
+            chosen = np.random.permutation(len(accepted))[:missing]
+            missing -= len(chosen)
+            yield from (accepted[index] for index in sorted(chosen))
+
+    def sample_instances(
+        self, *, expression: Match[T], number_of_instances: int
+    ) -> Iterable[T]:
+        """
+        :param expression: The match whose instances to draw.
+        :param number_of_instances: How many instances to propose.
+        :return: The instances drawn from the model the match resolves to, without those
+            that the match would not select.
+        """
+        yield from ConstructedInstances(pattern=expression).satisfying_instances(
+            rows=(
+                row.bindings
+                for row in self.sample_bindings(
+                    expression=expression,
+                    number_of_rows=number_of_instances,
+                    validate_samples_with_query=True,
+                )
+            )
+        )
 
     def sample_bindings(
-        self, *, expression: Match[T]
+        self,
+        *,
+        expression: Match[T],
+        number_of_rows: int | None = None,
+        validate_samples_with_query: bool = False,
     ) -> Iterator[ProbabilisticOperationResult]:
         """
         Sample values for the variables of a match's pattern from the model the match
         resolves to.
 
         :param expression: The match whose pattern variables to sample.
+        :param number_of_rows: How many rows to sample; ``None`` for the limit of the
+            match, or :attr:`number_of_samples` without one.
+        :param validate_samples_with_query: Whether the instances constructed from the
+            samples are checked against the match, so that conditions the model cannot
+            express are left out instead of refused.
         :return: The bindings of the pattern variables, one row per sample, each with
             its log-likelihood under the model, most likely first.
         :raises NoSolutionFound: If the match's conditions leave the model no solution.
         """
         parameters = UnderspecifiedParameters(
-            statement=expression, field_generation=self
+            statement=expression,
+            field_generation=self,
+            validate_samples_with_query=validate_samples_with_query,
         )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression
         )
-        number_of_samples = (
-            expression._get_expression_()._limit_ or self.number_of_samples
+        number_of_samples = number_of_rows or self.number_of_results(
+            expression=expression
         )
 
         samples = model.sample(number_of_samples=number_of_samples)
