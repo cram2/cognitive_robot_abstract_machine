@@ -142,7 +142,7 @@ class EvidencePage(QWidget):
         Remove every row of evidence.
         """
         for constraint_widget in self.evidence_widgets:
-            constraint_widget.parentWidget().deleteLater()
+            constraint_widget.deleteLater()
         self.evidence_widgets.clear()
 
     def update_variable_options(self) -> None:

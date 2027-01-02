@@ -236,7 +236,7 @@ class ModeWidget(EvidencePage):
             self.current_mode_index += 1
             self.update_mode_display()
 
-    def refresh(self):
+    def refresh(self) -> None:
         """
         Called when a new model is loaded.
         """

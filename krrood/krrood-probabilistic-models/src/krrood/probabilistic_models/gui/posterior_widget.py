@@ -229,7 +229,7 @@ class PosteriorWidget(EvidencePage):
             self.current_var_index += 1
             self.update_plot()
 
-    def refresh(self):
+    def refresh(self) -> None:
         """
         Called when a new model is loaded.
         """
