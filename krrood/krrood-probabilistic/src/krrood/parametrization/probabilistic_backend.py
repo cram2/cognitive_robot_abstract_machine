@@ -70,7 +70,7 @@ from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 from krrood.parametrization.pattern_variable_domains import FeatureValuesOfObjects
 from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
-    DrawnStructure,
+    SampledStructure,
     StructureGrounding,
 )
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
@@ -158,10 +158,10 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         if isinstance(expression, (Match, OR)) and isinstance(
             self.model_registry, StructureRegistry
         ):
-            yield from self._evaluate_drawn_structures(
+            yield from self._evaluate_sampled_structures(
                 expression=expression,
                 grounding=self.model_registry.structure_grounding(
-                    field_generation=self, are_instances_checked=True
+                    field_generation=self, validate_samples_with_query=True
                 ),
             )
             return
@@ -210,7 +210,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         limit = expression._limit_ if isinstance(expression, Match) else None
         return limit or self.number_of_samples
 
-    def _evaluate_drawn_structures(
+    def _evaluate_sampled_structures(
         self, *, expression: Match[T] | OR, grounding: StructureGrounding
     ) -> Iterable[T]:
         """
@@ -223,30 +223,30 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         :return: The instances.
         """
         self.state_fields_to_generate(expression=expression)
-        structures = grounding.structures_to_draw(query=expression)
+        structures = grounding.structures_to_sample(query=expression)
 
         def propose_instances(number_of_proposals: int) -> Iterable[T]:
             """
             :param number_of_proposals: How many instances to propose.
             :return: The satisfying ones among them, their structures drawn anew.
             """
-            drawn_structures = (
-                [DrawnStructure(query=expression, number_of_draws=number_of_proposals)]
+            sampled_structures = (
+                [SampledStructure(query=expression, number_of_samples=number_of_proposals)]
                 if structures is None
                 else structures.sample_structures(number_of_samples=number_of_proposals)
             )
-            for structure in drawn_structures:
-                yield from self._draw_instances_of_structure(
+            for structure in sampled_structures:
+                yield from self._sample_instances_of_structure(
                     structure=structure,
                     grounding=grounding,
                 )
 
-        yield from self._redraw_rejected_instances(
+        yield from self._resample_rejected_instances(
             propose_instances=propose_instances,
             number_of_instances=self.number_of_results(expression=expression),
         )
 
-    def _redraw_rejected_instances(
+    def _resample_rejected_instances(
         self,
         *,
         propose_instances: Callable[[int], Iterable[T]],
@@ -273,10 +273,10 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             missing -= len(chosen)
             yield from (accepted[index] for index in sorted(chosen))
 
-    def _draw_instances_of_structure(
+    def _sample_instances_of_structure(
         self,
         *,
-        structure: DrawnStructure,
+        structure: SampledStructure,
         grounding: StructureGrounding,
     ) -> Iterable[T]:
         """
@@ -286,12 +286,12 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             structures of the parts that leave relations of their own open; those that
             drew the same ones come from one model.
         """
-        for statement in grounding.draw_statements(
-            query=structure.query, number_of_draws=structure.number_of_draws
+        for statement in grounding.sample_statements(
+            query=structure.query, number_of_samples=structure.number_of_samples
         ):
-            yield from self.draw_instances(
+            yield from self.sample_instances(
                 expression=statement.query,
-                number_of_instances=statement.number_of_draws,
+                number_of_instances=statement.number_of_samples,
                 parameter_condition=structure.parameter_condition,
                 feature_values_of_objects=grounding.feature_values_of_objects,
             )
@@ -349,14 +349,14 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         ]
 
     def _evaluate(self, *, expression: Match[T]) -> Iterable[T]:
-        yield from self._redraw_rejected_instances(
-            propose_instances=lambda number_of_proposals: self.draw_instances(
+        yield from self._resample_rejected_instances(
+            propose_instances=lambda number_of_proposals: self.sample_instances(
                 expression=expression, number_of_instances=number_of_proposals
             ),
             number_of_instances=self.number_of_results(expression=expression),
         )
 
-    def draw_instances(
+    def sample_instances(
         self,
         *,
         expression: Match[T],
@@ -385,7 +385,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
                     number_of_rows=number_of_instances,
                     parameter_condition=parameter_condition,
                     feature_values_of_objects=feature_values_of_objects,
-                    are_instances_checked=True,
+                    validate_samples_with_query=True,
                 )
             )
         )
@@ -399,7 +399,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         feature_values_of_objects: (
             dict[tuple[int, ...], FeatureValuesOfObjects] | None
         ) = None,
-        are_instances_checked: bool = False,
+        validate_samples_with_query: bool = False,
     ) -> Iterator[ProbabilisticOperationResult]:
         """
         Sample values for the variables of a match's pattern from the model the match
@@ -412,7 +412,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             state itself, which the samples satisfy too.
         :param feature_values_of_objects: The features of candidate objects computed for
             earlier samples of the same unchanged world; ``None`` for none.
-        :param are_instances_checked: Whether the instances constructed from the samples
+        :param validate_samples_with_query: Whether the instances constructed from the samples
             are checked against the match, so that conditions the model cannot express
             are left out instead of refused.
         :return: The bindings of the pattern variables, one row per sample, each with
@@ -426,7 +426,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             feature_values_of_objects=(
                 {} if feature_values_of_objects is None else feature_values_of_objects
             ),
-            are_instances_checked=are_instances_checked,
+            validate_samples_with_query=validate_samples_with_query,
         )
         model = self._resolve_model_to_sample(
             parameters=parameters, expression=expression

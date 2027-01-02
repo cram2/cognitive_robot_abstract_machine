@@ -89,7 +89,7 @@ from krrood.entity_query_language.query.match_expression import (
     AbstractMatchExpression,
 )
 from krrood.entity_query_language.query.stated_values import (
-    PositionedCollectionPattern,
+    EnumeratedSetPattern,
     StatedValue,
 )
 from krrood.class_diagrams.collection_kind import CollectionKind
@@ -220,7 +220,7 @@ class Match(
     the patterns this copy states.
     """
 
-    _positioned_collections_: dict[str, type] = field(
+    _enumerated_set_types_: dict[str, type] = field(
         default_factory=dict, init=False, repr=False
     )
     """
@@ -312,14 +312,14 @@ class Match(
         *,
         replaced_values: dict[str, Any],
         satisfied_conditions: Iterable[ConditionType] = (),
-        positioned_collections: Mapping[str, type] | None = None,
+        enumerated_set_types: Mapping[str, type] | None = None,
     ) -> Match[T]:
         """
         :param replaced_values: Values that replace those the pattern states, keyed by
             the field name.
         :param satisfied_conditions: Conjuncts of the conditions of this match that the
             copy does without, since its pattern satisfies them.
-        :param positioned_collections: The :attr:`_positioned_collections_` among the
+        :param enumerated_set_types: The :attr:`_enumerated_set_types_` among the
             replaced values; none if not given.
         :return: An unresolved match of the same class, pattern and treatment of
             unstated fields, with the replaced values and the domains the conditions of
@@ -350,13 +350,13 @@ class Match(
         copy._unstated_field_treatment_ = self._unstated_field_treatment_
         copy._generated_field_names_ = set(self._generated_field_names_)
         copy._fields_asked_for_ = set(self._fields_asked_for_)
-        copy._positioned_collections_ = {
+        copy._enumerated_set_types_ = {
             **{
                 name: collection_type
-                for name, collection_type in self._positioned_collections_.items()
+                for name, collection_type in self._enumerated_set_types_.items()
                 if name not in replaced_values
             },
-            **(positioned_collections or {}),
+            **(enumerated_set_types or {}),
         }
         copy._where_conditions_ = conditions
         copy._state_pattern_(kwargs={**copied_values, **replaced_values})
@@ -656,10 +656,10 @@ class Match(
         :return: What the pattern states for the field.
         """
         value = self._kwargs_[field_name]
-        if field_name in self._positioned_collections_:
-            return PositionedCollectionPattern(
+        if field_name in self._enumerated_set_types_:
+            return EnumeratedSetPattern(
                 elements=value,
-                collection_type=self._positioned_collections_[field_name],
+                collection_type=self._enumerated_set_types_[field_name],
             )
         return StatedValue.from_value(value=value)
 

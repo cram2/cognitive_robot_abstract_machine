@@ -27,7 +27,7 @@ from krrood.parametrization.exceptions import JointQueryAcrossClassesNotSupporte
 from krrood.parametrization.model_query_parameters import ConditionParameters
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.random_events_translator import (
-    WhereExpressionToRandomEventTranslator,
+    AttributeConditionTranslator,
 )
 
 if TYPE_CHECKING:
@@ -116,7 +116,7 @@ class Probability(ProbabilisticQuery):
             none.
         :raises EvidenceHasZeroProbability: If no row satisfies the evidence.
         """
-        referenced_attributes = WhereExpressionToRandomEventTranslator(
+        referenced_attributes = AttributeConditionTranslator(
             conditions_root=self.condition_and_evidence
         ).variables.keys()
         roots = {attribute._chain_root_ for attribute in referenced_attributes}

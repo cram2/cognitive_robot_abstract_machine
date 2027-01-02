@@ -398,7 +398,7 @@ class ProbabilisticModel(Interface):
         """
         :return: A simple event that contains every possible value.
         """
-        return SimpleEvent.universal(variables=self.variables)
+        return SimpleEvent.universal_event(variables=self.variables)
 
     def apply_translation(self, *, translation: dict[Variable, float]) -> None:
         """

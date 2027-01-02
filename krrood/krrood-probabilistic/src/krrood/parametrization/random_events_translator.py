@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 
 
 @dataclass(kw_only=True)
-class WhereExpressionToRandomEventTranslator:
+class AttributeConditionTranslator:
     """
     Class that translates a query into a random event.
 
@@ -297,7 +297,7 @@ class WhereExpressionToRandomEventTranslator:
         :return: The simple event that leaves every one of the :attr:`event_variables`
             on its full domain.
         """
-        return SimpleEvent.universal(variables=self.event_variables)
+        return SimpleEvent.universal_event(variables=self.event_variables)
 
     def unconstrained_event(self) -> Event:
         """

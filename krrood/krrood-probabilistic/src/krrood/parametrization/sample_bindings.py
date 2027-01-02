@@ -51,7 +51,7 @@ class RandomPreference:
     preferred.
     """
 
-    def draw_anew(self) -> None:
+    def resample(self) -> None:
         """
         Forget the order, so that the next objects are ordered independently of it.
         """

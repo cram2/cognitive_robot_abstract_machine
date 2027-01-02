@@ -22,7 +22,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_pro
     RelationalProbabilisticCircuit,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
-    StructureDistribution,
+    CircuitStructureDistribution,
     StructureGrounding,
 )
 
@@ -81,7 +81,7 @@ def part_classes(structure: Match, *, relation_name: str) -> list[type]:
     return [part._type_ for part in structure._kwargs_[relation_name]]
 
 
-def queries(structures: StructureDistribution) -> list[Match]:
+def queries(structures: CircuitStructureDistribution) -> list[Match]:
     """
     :return: The query of every structure of the distribution, most probable first.
     """
@@ -89,7 +89,7 @@ def queries(structures: StructureDistribution) -> list[Match]:
 
 
 def probabilities(
-    structures: StructureDistribution, *, relation_name: str
+    structures: CircuitStructureDistribution, *, relation_name: str
 ) -> dict[tuple[type, ...], float]:
     """
     :return: The probability of every structure of the distribution, keyed by the
@@ -105,7 +105,7 @@ def probabilities(
 
 def expected_probabilities(
     circuit: RelationalProbabilisticCircuit,
-    structures: StructureDistribution,
+    structures: CircuitStructureDistribution,
     *,
     relation_name: str,
 ) -> dict[tuple[type, ...], float]:

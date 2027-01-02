@@ -54,7 +54,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure
     OpenStructureLimits,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
-    StructureDistribution,
+    CircuitStructureDistribution,
     StructureGrounding,
 )
 from krrood.random_events.product_algebra import Event, SimpleEvent
@@ -175,7 +175,7 @@ def part_classes(structure: Match, *, relation_name: str) -> list[type]:
 
 
 def probabilities_of_courses(
-    structures: StructureDistribution,
+    structures: CircuitStructureDistribution,
 ) -> dict[tuple[type, ...], float]:
     """
     :return: The probability of every structure of the distribution, keyed by the
@@ -658,7 +658,7 @@ def test_the_circuit_conditions_the_structures_on_a_part(menu_circuit):
         .as_composite_set()
         .fill_missing_variables_pure(variables=structures.circuit.variables)
     )
-    conditioned = StructureDistribution(
+    conditioned = CircuitStructureDistribution(
         circuit=structures.circuit.log_truncated(event=starter_first).distribution,
         alternatives=structures.alternatives,
     )
@@ -674,7 +674,7 @@ def test_structures_are_drawn_by_their_probabilities(menu_circuit):
     np.random.seed(0)
     drawn = {
         len(part_classes(structure.query, relation_name="courses")): (
-            structure.number_of_draws
+            structure.number_of_samples
         )
         for structure in structures.sample_structures(number_of_samples=2000)
     }
@@ -1167,7 +1167,7 @@ def test_statements_that_drew_the_same_structure_are_drawn_together(
     query = a(Restaurant)(menus=[a(Menu)(), a(Menu)()])
     grounding = restaurant_registry.structure_grounding()
     grounding.leaves_structure_open(query=query)
-    statements = grounding.draw_statements(query=query, number_of_draws=100)
+    statements = grounding.sample_statements(query=query, number_of_samples=100)
     structures = [
         tuple(
             tuple(course._type_ for course in menu._kwargs_["courses"])
@@ -1176,16 +1176,16 @@ def test_statements_that_drew_the_same_structure_are_drawn_together(
         for statement in statements
     ]
     assert len(set(structures)) == len(structures)
-    assert sum(statement.number_of_draws for statement in statements) == 100
+    assert sum(statement.number_of_samples for statement in statements) == 100
 
 
 def test_a_statement_without_open_parts_is_drawn_unchanged(restaurant_registry):
     query = a(Restaurant)(menus=[a(Menu)(courses=[a(MainCourse)()])])
     grounding = restaurant_registry.structure_grounding()
     grounding.leaves_structure_open(query=query)
-    [statement] = grounding.draw_statements(query=query, number_of_draws=5)
+    [statement] = grounding.sample_statements(query=query, number_of_samples=5)
     assert statement.query is query
-    assert statement.number_of_draws == 5
+    assert statement.number_of_samples == 5
 
 
 # %% stated patterns shared by the structures they are part of

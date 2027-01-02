@@ -495,5 +495,5 @@ A query that allows only structures of probability zero raises `NoPossibleStruct
 - {py:data}`~krrood.random_events.variable.compatible_types`
 - {py:class}`~krrood.parametrization.model_registries.RelationalCircuitRegistry`
 - {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution.StructureGrounding`
-- {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution.StructureDistribution`
+- {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution.CircuitStructureDistribution`
 - {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits.OpenStructureLimits`

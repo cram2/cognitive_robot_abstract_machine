@@ -52,12 +52,12 @@ from krrood.parametrization.feature_extraction.collection_association import (
 from krrood.utils import get_class_and_attribute_name
 from krrood.probabilistic_models.probabilistic_circuit.relational.choice_weights import (
     ChoiceWeights,
-    WeighedChoices,
+    WeightedChoices,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     AlternativeIsNotAPatternError,
     CausalQueryLeavesStructureOpenError,
-    ConditionOnUnmodeledParameterError,
+    ConditionOnUnmodelledParameterError,
     NoPossibleStructureError,
     SameStructureTwiceError,
     StructureOfNoAlternativeError,
@@ -110,20 +110,20 @@ class StatedStructure:
 
 
 @dataclass(kw_only=True)
-class DrawnStructure(StatedStructure):
+class SampledStructure(StatedStructure):
     """
-    A structure drawn from a :class:`StructureDistribution`, with how often it was
+    A structure drawn from a :class:`CircuitStructureDistribution`, with how often it was
     drawn.
     """
 
-    number_of_draws: int
+    number_of_samples: int
     """
     How often the structure was drawn.
     """
 
 
 @dataclass(kw_only=True)
-class WeighedStructure(StatedStructure):
+class WeightedStructure(StatedStructure):
     """
     A structure a query allows, with the log of its probability.
     """
@@ -145,15 +145,15 @@ class WeighedStructure(StatedStructure):
     The position of the alternative of the query the structure is one of.
     """
 
-    def drawn(self, *, number_of_draws: int) -> DrawnStructure:
+    def drawn(self, *, number_of_samples: int) -> SampledStructure:
         """
-        :param number_of_draws: How often the structure was drawn.
+        :param number_of_samples: How often the structure was drawn.
         :return: The drawn structure.
         """
-        return DrawnStructure(
+        return SampledStructure(
             query=self.query,
             parameter_condition=self.parameter_condition,
-            number_of_draws=number_of_draws,
+            number_of_samples=number_of_samples,
         )
 
 
@@ -164,7 +164,7 @@ class StructureCandidate:
     parts that the query constrains.
     """
 
-    structure: WeighedStructure
+    structure: WeightedStructure
     """
     The structure, weighed by the probability it is chosen as a candidate by.
     """
@@ -250,7 +250,7 @@ class StatedParts(ABC):
         """
 
     @property
-    def positioned_collection_type(self) -> type | None:
+    def enumerated_set_type(self) -> type | None:
         """
         The type of the collection the relation holds if it has no order, so that
         :meth:`structure_parts` gives its parts an order of their own; ``None`` for a
@@ -296,10 +296,10 @@ class StatedParts(ABC):
             self.template.relation.part_classes
         ):
             return self.template.event_union(events=[])
-        return self.event_of_fitted_classes(limits=limits)
+        return self.structure_event_of_fitted_classes(limits=limits)
 
     @abstractmethod
-    def event_of_fitted_classes(self, *, limits: OpenStructureLimits) -> Event:
+    def structure_event_of_fitted_classes(self, *, limits: OpenStructureLimits) -> Event:
         """
         :param limits: How many parts a relation left open may have.
         :return: The :meth:`event` of stated parts that are all of classes the relation
@@ -331,7 +331,7 @@ class StatedParts(ABC):
             return part
         return part._pattern_copy_(replaced_values={})
 
-    def drawn_part(self, *, part_class: type) -> Any:
+    def generated_part(self, *, part_class: type) -> Any:
         """
         :param part_class: The class of a part no query states.
         :return: The value of the part :attr:`field_generation` gives for the pattern of
@@ -396,14 +396,14 @@ class StatedSequence(StatedParts):
             if tail is not None:
                 return [
                     *(
-                        self.drawn_part(part_class=part_class)
+                        self.generated_part(part_class=part_class)
                         for part_class in part_classes[:number_drawn]
                     ),
                     *tail,
                 ]
         return None
 
-    def event_of_fitted_classes(self, *, limits: OpenStructureLimits) -> Event:
+    def structure_event_of_fitted_classes(self, *, limits: OpenStructureLimits) -> Event:
         """
         A stated part fixes the class at its position, counted from the start before the
         first ``...`` and from the end after the last one.
@@ -472,10 +472,10 @@ class StatedCollection(StatedParts):
             return None
         return [
             *stated,
-            *(self.drawn_part(part_class=part_class) for part_class in remaining),
+            *(self.generated_part(part_class=part_class) for part_class in remaining),
         ]
 
-    def event_of_fitted_classes(self, *, limits: OpenStructureLimits) -> Event:
+    def structure_event_of_fitted_classes(self, *, limits: OpenStructureLimits) -> Event:
         """
         The parts of an unordered relation take its positions in the order of its part
         classes, so every number of parts of every class is one sequence; those the
@@ -554,7 +554,7 @@ class StructureAlternative:
             a condition on a position past the last one holds only for an empty part.
         """
         if self.condition.conditions_root is None:
-            return SimpleEvent.universal(variables=variables).as_composite_set()
+            return SimpleEvent.universal_event(variables=variables).as_composite_set()
         kept = [
             self.simple_set_on_circuit(simple_set=simple_set, variables=variables)
             for simple_set in self.condition.event.simple_sets
@@ -645,7 +645,7 @@ class StructureAlternative:
             variable not in variables for variable in self.condition.parameter_positions
         )
 
-    def structure(self, *, values: Mapping[Variable, Any]) -> WeighedStructure | None:
+    def structure(self, *, values: Mapping[Variable, Any]) -> WeightedStructure | None:
         """
         :param values: The class at every position of every relation, keyed by its
             variable.
@@ -673,14 +673,14 @@ class StructureAlternative:
                     for name, stated in self.stated_parts.items()
                 },
                 satisfied_conditions=self.query._conditions_beyond_implied_domains_,
-                positioned_collections={
-                    name: stated.positioned_collection_type
+                enumerated_set_types={
+                    name: stated.enumerated_set_type
                     for name, stated in self.stated_parts.items()
-                    if stated.positioned_collection_type is not None
+                    if stated.enumerated_set_type is not None
                 },
             )
         )
-        return WeighedStructure(
+        return WeightedStructure(
             query=query,
             part_classes=part_classes,
             parameter_condition=self.condition.parameter_condition(
@@ -693,13 +693,13 @@ class StructureAlternative:
 
 
 @dataclass(kw_only=True)
-class DrawableStructures(ABC):
+class StructureDistribution(ABC):
     """
     The structures a query allows, to be drawn by their probabilities.
     """
 
     @abstractmethod
-    def sample_structures(self, *, number_of_samples: int) -> list[DrawnStructure]:
+    def sample_structures(self, *, number_of_samples: int) -> list[SampledStructure]:
         """
         :param number_of_samples: How many structures to draw.
         :return: Every structure drawn at least once, with how often.
@@ -708,7 +708,7 @@ class DrawableStructures(ABC):
     @abstractmethod
     def most_probable_structures(
         self, *, limits: OpenStructureLimits | None = None
-    ) -> list[WeighedStructure]:
+    ) -> list[WeightedStructure]:
         """
         :param limits: How many of the structures to give; all of them if ``None``.
         :return: The possible structures, most probable first, each weighed by the log
@@ -725,7 +725,7 @@ class DrawableStructures(ABC):
 
 
 @dataclass(kw_only=True)
-class StructureDistribution(DrawableStructures):
+class CircuitStructureDistribution(StructureDistribution):
     """
     The distribution over the structures a query allows, as a circuit over the class of
     the part at every position of every relation, with the alternatives of the query
@@ -754,7 +754,7 @@ class StructureDistribution(DrawableStructures):
 
     def structure_of_sample(
         self, *, sample: Sequence[float], log_weight: float = 0.0
-    ) -> WeighedStructure:
+    ) -> WeightedStructure:
         """
         :param sample: A sample of :attr:`circuit`.
         :param log_weight: The log of the probability of its structure.
@@ -778,19 +778,19 @@ class StructureDistribution(DrawableStructures):
             }
         )
 
-    def sample_structures(self, *, number_of_samples: int) -> list[DrawnStructure]:
+    def sample_structures(self, *, number_of_samples: int) -> list[SampledStructure]:
         drawn = Counter(
             tuple(sample.tolist())
             for sample in self.circuit.sample(amount=number_of_samples)
         )
         return [
             self.structure_of_sample(sample=sample).drawn(
-                number_of_draws=number_of_draws
+                number_of_samples=number_of_samples
             )
-            for sample, number_of_draws in drawn.items()
+            for sample, number_of_samples in drawn.items()
         ]
 
-    def structures_by_probability(self) -> Iterator[WeighedStructure]:
+    def structures_by_probability(self) -> Iterator[WeightedStructure]:
         """
         :return: The possible structures, most probable first, each weighed by the log
             of its probability and built only when it is reached.
@@ -823,7 +823,7 @@ class StructureDistribution(DrawableStructures):
 
     def most_probable_structures(
         self, *, limits: OpenStructureLimits | None = None
-    ) -> list[WeighedStructure]:
+    ) -> list[WeightedStructure]:
         if limits is None:
             return list(self.structures_by_probability())
         progress = StructureSelectionProgress(limits=limits)
@@ -839,38 +839,38 @@ class StructureDistribution(DrawableStructures):
 
 
 @dataclass(kw_only=True)
-class EnumeratedStructures(DrawableStructures):
+class EnumeratedStructureDistribution(StructureDistribution):
     """
     Structures weighed one by one, among them structures that differ only in those of
     their parts.
     """
 
-    structures: list[WeighedStructure]
+    structures: list[WeightedStructure]
     """
     The structures, each weighed by the log of its probability.
     """
 
-    def sample_structures(self, *, number_of_samples: int) -> list[DrawnStructure]:
-        numbers_of_draws = np.random.multinomial(
+    def sample_structures(self, *, number_of_samples: int) -> list[SampledStructure]:
+        numbers_of_samples = np.random.multinomial(
             number_of_samples,
             np.exp([structure.log_weight for structure in self.structures]),
         )
         return [
-            structure.drawn(number_of_draws=int(number_of_draws))
-            for structure, number_of_draws in zip(self.structures, numbers_of_draws)
-            if number_of_draws
+            structure.drawn(number_of_samples=int(number_of_samples))
+            for structure, number_of_samples in zip(self.structures, numbers_of_samples)
+            if number_of_samples
         ]
 
     def most_probable_structures(
         self, *, limits: OpenStructureLimits | None = None
-    ) -> list[WeighedStructure]:
+    ) -> list[WeightedStructure]:
         structures = sorted(
             self.structures, key=lambda structure: structure.log_weight, reverse=True
         )
         if limits is None:
             return structures
         return structures[
-            : limits.most_probable_kept(
+            : limits.number_of_structures_to_keep(
                 probabilities=np.exp([structure.log_weight for structure in structures])
             )
         ]
@@ -1209,7 +1209,7 @@ class StructureGrounding:
     What draws the fields and relations a query does not state.
     """
 
-    are_instances_checked: bool = False
+    validate_samples_with_query: bool = False
     """
     Whether the instances drawn are checked against the query, so that what a condition
     says beyond the model of a structure is left out instead of refused.
@@ -1238,7 +1238,7 @@ class StructureGrounding:
     The grounding of the parts of every relation and class met so far.
     """
 
-    _structures_of_open_patterns: dict[Hashable, DrawableStructures] = field(
+    _structures_of_open_patterns: dict[Hashable, StructureDistribution] = field(
         init=False, repr=False, default_factory=dict
     )
     """
@@ -1294,7 +1294,7 @@ class StructureGrounding:
                 open_structure_limits=self.open_structure_limits,
                 parameter_models=self.parameter_models,
                 field_generation=self.field_generation,
-                are_instances_checked=self.are_instances_checked,
+                validate_samples_with_query=self.validate_samples_with_query,
                 feature_values_of_objects=self.feature_values_of_objects,
             )
         return self._groundings_of_parts[key]
@@ -1384,7 +1384,7 @@ class StructureGrounding:
 
     # %% drawing structures
 
-    def structures_to_draw(self, *, query: Match | OR) -> DrawableStructures | None:
+    def structures_to_sample(self, *, query: Match | OR) -> StructureDistribution | None:
         """
         :param query: A query, or alternatives of them.
         :return: The structures the query allows; ``None`` if it states its one
@@ -1407,7 +1407,7 @@ class StructureGrounding:
             return self.ground(query=query)
         return None
 
-    def draw_structures_of_parts(self, *, query: Match) -> Match:
+    def sample_structures_of_parts(self, *, query: Match) -> Match:
         """
         :param query: A query of the class of the circuit that states every part of
             its relations.
@@ -1416,29 +1416,29 @@ class StructureGrounding:
         """
         replaced_parts = {}
         for part in self.patterns_of_parts(query=query):
-            drawn = part.grounding.pattern_with_drawn_structure(pattern=part.pattern)
+            drawn = part.grounding.pattern_with_sampled_structure(pattern=part.pattern)
             if drawn is not part.pattern:
                 replaced_parts[part.relation_name, part.index] = drawn
         return self.replace_parts(query=query, replaced_parts=replaced_parts)
 
-    def draw_statements(
-        self, *, query: Match, number_of_draws: int
-    ) -> list[DrawnStructure]:
+    def sample_statements(
+        self, *, query: Match, number_of_samples: int
+    ) -> list[SampledStructure]:
         """
-        :param query: A query as :meth:`draw_structures_of_parts` takes it.
-        :param number_of_draws: How many times to draw the structures of its parts.
+        :param query: A query as :meth:`sample_structures_of_parts` takes it.
+        :param number_of_samples: How many times to draw the structures of its parts.
         :return: Every different combination of structures drawn, with how often.
         """
         drawn = {}
-        for _ in range(number_of_draws):
-            statement = self.draw_structures_of_parts(query=query)
+        for _ in range(number_of_samples):
+            statement = self.sample_structures_of_parts(query=query)
             if statement is query:
-                return [DrawnStructure(query=query, number_of_draws=number_of_draws)]
+                return [SampledStructure(query=query, number_of_samples=number_of_samples)]
             combination = drawn.setdefault(
                 self.stated_structure(query=statement),
-                DrawnStructure(query=statement, number_of_draws=0),
+                SampledStructure(query=statement, number_of_samples=0),
             )
-            combination.number_of_draws += 1
+            combination.number_of_samples += 1
         return list(drawn.values())
 
     def stated_structure(self, *, query: Match) -> Hashable:
@@ -1465,10 +1465,10 @@ class StructureGrounding:
             for index, part in enumerate(template.relation.stated_parts_in(query=query))
         )
 
-    def pattern_with_drawn_structure(self, *, pattern: Match) -> Match:
+    def pattern_with_sampled_structure(self, *, pattern: Match) -> Match:
         """
         :param pattern: A pattern of the class of the circuit that stands for a part.
-        :return: The pattern, given the structures :meth:`draw_structures_of_parts`
+        :return: The pattern, given the structures :meth:`sample_structures_of_parts`
             draws, unresolved where its own relations were open; the
             :meth:`RandomVariableGeneration.value_of_generated_part` of a pattern that
             states nothing.
@@ -1482,9 +1482,9 @@ class StructureGrounding:
                 number_of_samples=1
             )
             pattern = drawn.query._pattern_copy_(replaced_values={})
-        return self.draw_structures_of_parts(query=pattern)
+        return self.sample_structures_of_parts(query=pattern)
 
-    def structures_of_pattern(self, *, pattern: Match) -> DrawableStructures:
+    def structures_of_pattern(self, *, pattern: Match) -> StructureDistribution:
         """
         :param pattern: A pattern of the class of the circuit.
         :return: The structures it allows, grounded once for every pattern that
@@ -1525,12 +1525,12 @@ class StructureGrounding:
             )
         return query._pattern_copy_(
             replaced_values=replaced_values,
-            positioned_collections=query._positioned_collections_,
+            enumerated_set_types=query._enumerated_set_types_,
         )
 
     # %% weighing structures
 
-    def ground(self, *, query: Match | OR) -> DrawableStructures:
+    def ground(self, *, query: Match | OR) -> StructureDistribution:
         """
         :param query: A query of the class of the circuit, or alternatives of them.
         :return: The distribution over the structures the query allows, the impossible
@@ -1540,8 +1540,8 @@ class StructureGrounding:
         :raises StructureParameterModelsMissingError: If a condition constrains a
             parameter the class circuit does not model and there are no
             :attr:`parameter_models`.
-        :raises ConditionOnUnmodeledParameterError: If these do not model it either,
-            unless :attr:`are_instances_checked`.
+        :raises ConditionOnUnmodelledParameterError: If these do not model it either,
+            unless :attr:`validate_samples_with_query`.
         :raises CausalQueryLeavesStructureOpenError: If the query asks for a cause.
         """
         self.field_generation.state_fields_to_generate(expression=query)
@@ -1573,12 +1573,12 @@ class StructureGrounding:
         )
         if not constrains_parts and not is_weighed_by_parts:
             return distribution
-        structures = self.weighed_by_likelihood(
+        structures = self.weighted_by_likelihood(
             selection=self.select_candidates(distribution=distribution)
         )
         if not structures:
             raise NoPossibleStructureError(query=query)
-        return EnumeratedStructures(structures=structures)
+        return EnumeratedStructureDistribution(structures=structures)
 
     def structure_alternative(self, *, alternative: Match) -> StructureAlternative:
         """
@@ -1605,14 +1605,14 @@ class StructureGrounding:
             },
             condition=(
                 condition.without_inexpressible_conditions()
-                if self.are_instances_checked
+                if self.validate_samples_with_query
                 else condition
             ),
         )
 
     def distribution_given_owner(
         self, *, alternatives: list[StructureAlternative]
-    ) -> StructureDistribution | None:
+    ) -> CircuitStructureDistribution | None:
         """
         :param alternatives: The alternatives of a query.
         :return: The distribution over their structures given the values they state for
@@ -1673,7 +1673,7 @@ class StructureGrounding:
         circuit = LogTruncation.mixture(truncations=truncations).distribution
         if circuit is None:
             return None
-        return StructureDistribution(circuit=circuit, alternatives=alternatives)
+        return CircuitStructureDistribution(circuit=circuit, alternatives=alternatives)
 
     def values_of_owner(self, *, alternative: StructureAlternative) -> PartialPointType:
         """
@@ -1711,7 +1711,7 @@ class StructureGrounding:
         )
 
     def initial_candidates(
-        self, *, structures: list[WeighedStructure]
+        self, *, structures: list[WeightedStructure]
     ) -> list[StructureCandidate]:
         """
         :param structures: Structures of the relations of the circuit.
@@ -1747,7 +1747,7 @@ class StructureGrounding:
     def structure_candidates(
         self,
         *,
-        distribution: StructureDistribution,
+        distribution: CircuitStructureDistribution,
         constrained_names: Collection[str] = (),
     ) -> list[StructureCandidate]:
         """
@@ -1772,7 +1772,7 @@ class StructureGrounding:
         )
 
     def select_candidates(
-        self, *, distribution: StructureDistribution
+        self, *, distribution: CircuitStructureDistribution
     ) -> CandidateSelection:
         """
         :param distribution: The distribution over structures of the circuit.
@@ -1827,7 +1827,7 @@ class StructureGrounding:
                 return []
             return [
                 StructureCandidate(
-                    structure=WeighedStructure(
+                    structure=WeightedStructure(
                         query=pattern._pattern_copy_(
                             replaced_values={},
                             satisfied_conditions=pattern._conditions_beyond_implied_domains_,
@@ -2052,7 +2052,7 @@ class StructureGrounding:
         :return: The structure with its parameters, a part that nothing constrains given
             a drawn structure, which the likelihood does not depend on.
         """
-        statement = self.draw_structures_of_parts(query=candidate.structure.query)
+        statement = self.sample_structures_of_parts(query=candidate.structure.query)
         parameters = UnderspecifiedParameters(
             statement=statement,
             field_generation=self.field_generation,
@@ -2129,9 +2129,9 @@ class StructureGrounding:
 
     # %% likelihoods
 
-    def weighed_by_likelihood(
+    def weighted_by_likelihood(
         self, *, selection: CandidateSelection
-    ) -> list[WeighedStructure]:
+    ) -> list[WeightedStructure]:
         """
         :param selection: Structures of the relations of the circuit.
         :return: Those that can have the values, satisfy the conditions of their queries
@@ -2154,7 +2154,7 @@ class StructureGrounding:
         }
         shared_values = set.intersection(*values_of_alternatives.values())
         possible: list[StructureLikelihood] = []
-        weighed_choices: list[WeighedChoices] = []
+        weighted_choices: list[WeightedChoices] = []
         for index, likelihoods in likelihoods_of_alternatives.items():
             log_weight = logsumexp([item.log_weight for item in likelihoods])
             if log_weight == -np.inf:
@@ -2174,22 +2174,22 @@ class StructureGrounding:
                 if item.log_weight == -np.inf:
                     continue
                 possible.append(item)
-                weighed_choices.append(
-                    WeighedChoices(
+                weighted_choices.append(
+                    WeightedChoices(
                         choices=item.parameterized_candidate.choices,
                         log_prior=item.log_weight - log_weight + comparable_log_weight,
                         log_likelihood=item.log_likelihood_of_domains,
                     )
                 )
-        weighed_choices.extend(
-            WeighedChoices(
+        weighted_choices.extend(
+            WeightedChoices(
                 choices=candidate.choices,
                 log_prior=candidate.candidate.log_prior,
                 log_likelihood=-np.inf,
             )
             for candidate in selection.impossible
         )
-        log_weights = ChoiceWeights(structures=weighed_choices).log_weights
+        log_weights = ChoiceWeights(structures=weighted_choices).log_weights
         if np.all(log_weights == -np.inf):
             return []
         return [
@@ -2204,20 +2204,20 @@ class StructureGrounding:
         """
         :param candidate: A structure of the relations of the circuit.
         :return: The likelihood of what its query states.
-        :raises ConditionOnUnmodeledParameterError: If a condition constrains a
+        :raises ConditionOnUnmodelledParameterError: If a condition constrains a
             parameter the model of the structure lacks, unless
-            :attr:`are_instances_checked`.
+            :attr:`validate_samples_with_query`.
         """
         structure = candidate.candidate.structure
         condition = structure.parameter_condition
         model = self.parameter_models.parameter_model(
             relational_circuit=self.relational_circuit, parameters=candidate.parameters
         )
-        unmodeled = self.constrained_variables(condition=condition).difference(
+        unmodelled = self.constrained_variables(condition=condition).difference(
             model.variables
         )
-        if unmodeled and self.are_instances_checked:
-            modeled = set(condition.variables).intersection(model.variables)
+        if unmodelled and self.validate_samples_with_query:
+            modelled = set(condition.variables).intersection(model.variables)
             return self.structure_likelihood(
                 candidate=self.parameterized(
                     candidate=dataclasses.replace(
@@ -2225,18 +2225,18 @@ class StructureGrounding:
                         structure=dataclasses.replace(
                             structure,
                             parameter_condition=(
-                                condition.marginal(variables=modeled)
-                                if modeled
+                                condition.marginal(variables=modelled)
+                                if modelled
                                 else None
                             ),
                         ),
                     )
                 )
             )
-        if unmodeled:
-            raise ConditionOnUnmodeledParameterError(
+        if unmodelled:
+            raise ConditionOnUnmodelledParameterError(
                 query=structure.query,
-                parameter_names=sorted(variable.name for variable in unmodeled),
+                parameter_names=sorted(variable.name for variable in unmodelled),
             )
         return StructureLikelihood(parameterized_candidate=candidate, model=model)
 

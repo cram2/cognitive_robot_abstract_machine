@@ -132,11 +132,11 @@ def probabilities_of_plans(
     """
     grounding = registry.structure_grounding(
         field_generation=ProbabilisticBackend(model_registry=registry),
-        are_instances_checked=True,
+        validate_samples_with_query=True,
     )
     return {
         tuple(structure.part_classes["steps"]): float(np.exp(structure.log_weight))
-        for structure in grounding.structures_to_draw(
+        for structure in grounding.structures_to_sample(
             query=plan
         ).most_probable_structures()
     }

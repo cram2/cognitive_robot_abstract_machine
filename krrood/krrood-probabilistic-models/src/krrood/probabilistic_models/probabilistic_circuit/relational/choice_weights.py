@@ -17,7 +17,7 @@ from krrood.parametrization.pattern_variable_domains import ModelledChoices
 
 
 @dataclass(kw_only=True)
-class WeighedChoices:
+class WeightedChoices:
     """
     What a structure chooses, with how probable the structure and its options are.
     """
@@ -49,7 +49,7 @@ class ChoiceWeights:
     having something to choose from never favours them over the rest.
     """
 
-    structures: Sequence[WeighedChoices]
+    structures: Sequence[WeightedChoices]
     """
     The structures.
     """

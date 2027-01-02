@@ -74,7 +74,7 @@ class OpenStructureLimits:
             : self.maximum_number_of_structures
         ]
 
-    def most_probable_kept(self, *, probabilities: npt.NDArray[np.float64]) -> int:
+    def number_of_structures_to_keep(self, *, probabilities: npt.NDArray[np.float64]) -> int:
         """
         :param probabilities: The probabilities of the allowed structures, most probable
             first, summing to one.

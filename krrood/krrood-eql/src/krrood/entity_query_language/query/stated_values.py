@@ -351,7 +351,7 @@ class SequencePattern(ElementwisePattern):
 
 
 @dataclass(kw_only=True)
-class PositionedCollectionPattern(SequencePattern):
+class EnumeratedSetPattern(SequencePattern):
     """
     The elements a pattern states for a collection without order, such as a set, each at
     a position of its own, for a backend that draws them by position.

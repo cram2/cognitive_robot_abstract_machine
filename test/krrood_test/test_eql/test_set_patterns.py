@@ -146,7 +146,7 @@ def test_a_set_pattern_is_said_as_distinct_elements_of_the_collection():
 def test_positioned_elements_of_a_set_resolve_by_position():
     red = a(Light)(colour=LightColour.RED)
     rack = a(LightRack)(lights={red})._pattern_copy_(
-        replaced_values={"lights": [red]}, positioned_collections={"lights": set}
+        replaced_values={"lights": [red]}, enumerated_set_types={"lights": set}
     )
     rack.resolve()
     assert [child.index_access for child in rack._children_] == [0]
@@ -155,12 +155,12 @@ def test_positioned_elements_of_a_set_resolve_by_position():
 def test_a_copy_keeps_which_fields_state_positioned_elements():
     positioned = a(LightRack)(lights={a(Light)})._pattern_copy_(
         replaced_values={"lights": [a(Light)]},
-        positioned_collections={"lights": frozenset},
+        enumerated_set_types={"lights": frozenset},
     )
     copy = positioned._pattern_copy_(replaced_values={})
-    assert copy._positioned_collections_ == {"lights": frozenset}
+    assert copy._enumerated_set_types_ == {"lights": frozenset}
     replaced = positioned._pattern_copy_(replaced_values={"lights": {a(Light)}})
-    assert replaced._positioned_collections_ == {}
+    assert replaced._enumerated_set_types_ == {}
 
 
 @pytest.mark.parametrize("collection_type", [set, frozenset])
@@ -170,7 +170,7 @@ def test_positioned_elements_are_built_into_the_collection_of_their_field(
     light = Light(colour=LightColour.RED)
     rack = a(LightRack)()._pattern_copy_(
         replaced_values={"lights": [light]},
-        positioned_collections={"lights": collection_type},
+        enumerated_set_types={"lights": collection_type},
     )
     built = rack._construct_instance_from_bindings_(bindings={})
     assert built.lights == {light}

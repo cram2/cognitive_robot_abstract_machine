@@ -533,7 +533,7 @@ def test_a_universal_event_leaves_every_variable_on_its_domain():
         Continuous(name="x"),
         Symbolic(name="colour", domain=Set.from_iterable(iterable=["red", "blue"])),
     ]
-    event = SimpleEvent.universal(variables=variables)
+    event = SimpleEvent.universal_event(variables=variables)
     assert dict(event) == {variable: variable.domain for variable in variables}
 
 

@@ -103,7 +103,7 @@ class SimpleEvent(AbstractSimpleSet, VariableMap):
         return instance
 
     @classmethod
-    def universal(cls, *, variables: Iterable[Variable]) -> Self:
+    def universal_event(cls, *, variables: Iterable[Variable]) -> Self:
         """
         :param variables: The variables of the event.
         :return: The event that leaves every variable on its full domain.
@@ -495,7 +495,7 @@ class Event(AbstractCompositeSet):
             there are none.
         """
         impossible = (
-            SimpleEvent.universal(variables=variables).as_composite_set().complement()
+            SimpleEvent.universal_event(variables=variables).as_composite_set().complement()
         )
         return functools.reduce(operator.or_, events, impossible)
 

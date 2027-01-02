@@ -27,7 +27,7 @@ from krrood.entity_query_language.operators.comparator import Comparator
 from krrood.entity_query_language.operators.core_logical_operators import AND, OR, Not
 from krrood.entity_query_language.query.recognized_conditions import TypeCheck
 from krrood.parametrization.random_events_translator import (
-    WhereExpressionToRandomEventTranslator,
+    AttributeConditionTranslator,
 )
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import SetElement
@@ -125,7 +125,7 @@ class ConditionOutcomes:
 
 
 @dataclass(kw_only=True)
-class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
+class StructureConditionTranslator(AttributeConditionTranslator):
     """
     Translates conditions on the classes of the parts at the positions of the relations,
     such as ``type_(throw.steps[-1]) == WindUp``, and on parameters.
@@ -146,7 +146,7 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
 
     def translates(self, *, expression: SymbolicExpression) -> bool:
         """
-        Unlike :meth:`WhereExpressionToRandomEventTranslator.translates`, also
+        Unlike :meth:`AttributeConditionTranslator.translates`, also
         translates the conditions on the class of a part at a position.
         """
         return (
@@ -184,7 +184,7 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
         self, *, condition: SymbolicExpression
     ) -> SymbolicExpression:
         """
-        Unlike :meth:`WhereExpressionToRandomEventTranslator.constrained_subject`, a
+        Unlike :meth:`AttributeConditionTranslator.constrained_subject`, a
         :class:`~krrood.entity_query_language.predicate.HasType` is its own subject.
         """
         if self.is_part_class_membership(expression=condition):
@@ -194,7 +194,7 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
     @cached_property
     def variables(self) -> dict[SymbolicExpression, Variable]:
         """
-        Unlike :attr:`WhereExpressionToRandomEventTranslator.variables`, leaves out the
+        Unlike :attr:`AttributeConditionTranslator.variables`, leaves out the
         class of a part counted from the end, which no single variable stands for.
         """
         return {
@@ -226,14 +226,14 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
     @property
     def event_variables(self) -> list[Variable]:
         """
-        Unlike :attr:`WhereExpressionToRandomEventTranslator.event_variables`, also has
+        Unlike :attr:`AttributeConditionTranslator.event_variables`, also has
         every position of a relation that a condition counts from the end.
         """
         return list(dict.fromkeys([*self.variables.values(), *self.positions]))
 
     def subject_variable(self, *, subject: SymbolicExpression) -> Variable:
         """
-        Unlike :meth:`WhereExpressionToRandomEventTranslator.subject_variable`, gives
+        Unlike :meth:`AttributeConditionTranslator.subject_variable`, gives
         the class of a part the variable of its position, as
         :meth:`CollectionAssociation.position_variables` gives it.
         """
@@ -381,7 +381,7 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
 
     def _translate_expression(self, *, expression: SymbolicExpression) -> Event:
         """
-        Unlike :meth:`WhereExpressionToRandomEventTranslator._translate_expression`,
+        Unlike :meth:`AttributeConditionTranslator._translate_expression`,
         also translates conditions on the class of a part at a position, and gives a
         condition on a missing part the outcome a query gives it.
         """
@@ -499,14 +499,14 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
                 position=position,
                 admitted_classes=self.declaring_part_classes(subject=subject),
             )
-        return self.classes_at_position(
+        return self.classes_at_position_event(
             variable=self.position_variable(position=position),
             admitted_classes=self.templates[
                 position.relation_name
             ].relation.part_classes,
         )
 
-    def classes_at_position(
+    def classes_at_position_event(
         self, *, variable: Variable, admitted_classes: Sequence[type]
     ) -> Event:
         """
@@ -529,7 +529,7 @@ class StructureConditionTranslator(WhereExpressionToRandomEventTranslator):
             every number of parts of the relation.
         """
         if not position.is_counted_from_the_end:
-            return self.classes_at_position(
+            return self.classes_at_position_event(
                 variable=self.position_variable(position=position),
                 admitted_classes=admitted_classes,
             )

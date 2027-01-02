@@ -520,7 +520,7 @@ class StructureParameterModelsMissingError(ProbabilisticModelException):
 
 
 @dataclass(kw_only=True)
-class ConditionOnUnmodeledParameterError(ProbabilisticModelException):
+class ConditionOnUnmodelledParameterError(ProbabilisticModelException):
     """
     Raised when a query that leaves its structure open has a condition on parameters no
     model covers, such as a field a class computes, which the instances drawn could
@@ -577,7 +577,7 @@ class CausalQueryLeavesStructureOpenError(ProbabilisticModelException):
 @dataclass(kw_only=True)
 class StructureOfNoAlternativeError(ProbabilisticModelException):
     """
-    Raised when a structure of a :class:`StructureDistribution` is one of none of the
+    Raised when a structure of a :class:`CircuitStructureDistribution` is one of none of the
     alternatives of its query.
     """
 

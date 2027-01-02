@@ -66,7 +66,7 @@ from krrood.parametrization.pattern_variable_domains import (
     ValueDomain,
 )
 from krrood.parametrization.random_events_translator import (
-    WhereExpressionToRandomEventTranslator,
+    AttributeConditionTranslator,
 )
 from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 from krrood.parametrization.sample_bindings import (
@@ -126,13 +126,13 @@ class UnderspecifiedParameters(ModelQueryParameters):
     model is truncated on together with the where conditions.
     """
 
-    are_instances_checked: bool = False
+    validate_samples_with_query: bool = False
     """
     Whether the instances drawn are checked against the statement, so that where
     conditions no random event represents are left out instead of refused.
     """
 
-    _random_event_compiler: WhereExpressionToRandomEventTranslator | None = field(
+    _random_event_compiler: AttributeConditionTranslator | None = field(
         init=False
     )
     """
@@ -244,10 +244,10 @@ class UnderspecifiedParameters(ModelQueryParameters):
         self.field_generation.state_fields_to_generate(expression=self.statement)
         self.statement._get_expression_().build()
         conditions = self.statement._where_conditions_beyond_stated_values_
-        self._random_event_compiler = WhereExpressionToRandomEventTranslator(
+        self._random_event_compiler = AttributeConditionTranslator(
             conditions_root=and_(*conditions) if conditions else None
         )
-        if self.are_instances_checked:
+        if self.validate_samples_with_query:
             self._random_event_compiler = (
                 self._random_event_compiler.without_inexpressible_conditions()
             )
@@ -1033,7 +1033,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
             ),
         ]
         for sample in samples:
-            preference.draw_anew()
+            preference.resample()
             yield {
                 binding.assigned_variable._id_: binding.value_in(sample=sample)
                 for binding in sample_bindings
