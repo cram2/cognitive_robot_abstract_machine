@@ -263,17 +263,17 @@ class QueryWidget(QWidget):
 
         return Event.from_simple_sets(simple_event)
 
-    def refresh(self):
+    def refresh(self) -> None:
         """
         Called when a new model is loaded.
         """
         # Clear all rows and re-initialize
-        for w in self.query_widgets:
-            w.parentWidget().deleteLater()
+        for query_widget in self.query_widgets:
+            query_widget.deleteLater()
         self.query_widgets.clear()
 
-        for w in self.evidence_widgets:
-            w.parentWidget().deleteLater()
+        for evidence_widget in self.evidence_widgets:
+            evidence_widget.deleteLater()
         self.evidence_widgets.clear()
 
         # The UI layout needs to be re-populated or we can just re-init the whole thing.

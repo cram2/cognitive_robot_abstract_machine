@@ -361,7 +361,7 @@ class PosteriorWidget(QWidget):
             self.current_var_index += 1
             self.update_plot()
 
-    def refresh(self):
+    def refresh(self) -> None:
         """
         Called when a new model is loaded.
         """
@@ -374,9 +374,8 @@ class PosteriorWidget(QWidget):
             self.query_vars_list.addItem(var.name)
 
         # Clear evidence rows
-        for w in self.evidence_widgets:
-            # The widget is inside a row_widget which is inside evidence_layout
-            w.parentWidget().deleteLater()
+        for evidence_widget in self.evidence_widgets:
+            evidence_widget.deleteLater()
         self.evidence_widgets.clear()
         self.add_evidence_row()
 

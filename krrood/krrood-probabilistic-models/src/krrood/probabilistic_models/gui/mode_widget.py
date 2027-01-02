@@ -351,14 +351,13 @@ class ModeWidget(QWidget):
             self.current_mode_index += 1
             self.update_mode_display()
 
-    def refresh(self):
+    def refresh(self) -> None:
         """
         Called when a new model is loaded.
         """
         # Clear evidence rows
-        for w in self.evidence_widgets:
-            # The parent widget of VariableConstraintWidget is the row_widget
-            w.parentWidget().deleteLater()
+        for evidence_widget in self.evidence_widgets:
+            evidence_widget.deleteLater()
         self.evidence_widgets.clear()
 
         # Clear results
