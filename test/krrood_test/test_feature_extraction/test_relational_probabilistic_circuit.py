@@ -38,7 +38,7 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions imp
     UnknownExchangeablePartsError,
 )
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
-from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_grounding import (
     ExchangeablePartGrounder,
     GroundingMode,
     InstanceMixture,

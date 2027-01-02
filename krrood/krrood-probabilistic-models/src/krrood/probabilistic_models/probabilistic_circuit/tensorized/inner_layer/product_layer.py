@@ -13,6 +13,9 @@ from sortedcontainers import SortedSet
 from typing_extensions import Self
 
 from krrood.probabilistic_models.probabilistic_model import PartialPointType
+from krrood.probabilistic_models.probabilistic_circuit.disjoint_simple_events import (
+    DisjointSimpleEvents,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.matrix_shape import (
     MatrixShape2D,
 )
@@ -45,6 +48,9 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.ed
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.inner_layer_edge import (
     InnerLayerEdges,
 )
+from krrood.probabilistic_models.probabilistic_circuit.tensorized.inner_layer.sum_layer import (
+    SumLayer,
+)
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.moment_query import (
     MomentQuery,
 )
@@ -54,8 +60,10 @@ from krrood.probabilistic_models.probabilistic_circuit.tensorized.query_cache im
     memoized,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.structural_query import (
+    LayerTruncatedToEvents,
     LayerWithLogProbabilities,
     LogProbabilitiesOfLayers,
+    NodeCopies,
     StructuralQuery,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.utils import (
@@ -613,45 +621,126 @@ class ProductLayer(InnerLayer):
     def log_truncated_of_simple_events(
         self,
         *,
-        events: list[SimpleEvent],
+        events: DisjointSimpleEvents,
         query: StructuralQuery,
         cache: QueryCache | None = None,
-    ) -> LayerWithLogProbabilities:
-        number_of_events = len(events)
-        edges = self.inner_layer_edges
-        blocks = np.repeat(np.arange(number_of_events), len(edges))
-
+    ) -> LayerTruncatedToEvents:
         child_results = [
             child_layer.log_truncated_of_simple_events(
                 events=events, query=query, cache=cache
             )
             for child_layer in self.child_layers
         ]
+        copies = self.node_copies(events=events, query=query, cache=cache)
+        edges = self.inner_layer_edges
+        is_tied = (
+            edges.values_of_child_nodes(
+                child_values=[
+                    child_result.copies.split_nodes for child_result in child_results
+                ]
+            ).astype(bool)
+            & ~copies.split_nodes[edges.nodes]
+        )
+        if not is_tied.any():
+            result = self.products_of_copies(
+                edges=edges, copies=copies, child_results=child_results, query=query
+            )
+            return LayerTruncatedToEvents(
+                layer=result.layer,
+                log_probabilities=result.log_probabilities,
+                copies=copies,
+            )
 
-        # every edge is repeated once per event, pointing into that event's block of the
-        # child layer
-        node_counts = np.array(
-            [child_layer.number_of_nodes for child_layer in self.child_layers]
+        tying_nodes, tied_nodes = np.unique(edges.nodes[is_tied], return_inverse=True)
+        tied_edges = edges.filter_by_mask(mask=is_tied)
+        tied_edges.nodes = tied_nodes
+        mixtures = query.log_probabilities.record(
+            result=SumLayer.mixture_of_copies(
+                copies=self.products_of_copies(
+                    edges=tied_edges,
+                    copies=NodeCopies(
+                        split_nodes=np.ones(len(tying_nodes), dtype=bool),
+                        number_of_events=len(events),
+                        node_groups=np.zeros(len(tying_nodes), dtype=np.int64),
+                    ),
+                    child_results=child_results,
+                    query=query,
+                ),
+                number_of_copies=len(events),
+            )
         )
-        repeated_edges = InnerLayerEdges(
-            nodes=np.tile(edges.nodes, number_of_events)
-            + blocks * self.number_of_nodes,
-            child_layer_indices=np.tile(edges.child_layer_indices, number_of_events),
-            child_nodes=np.tile(edges.child_nodes, number_of_events)
-            + blocks
-            * np.tile(node_counts[edges.child_layer_indices], number_of_events),
+        if is_tied.all() and len(tying_nodes) == self.number_of_nodes:
+            return LayerTruncatedToEvents(
+                layer=mixtures.layer,
+                log_probabilities=mixtures.log_probabilities,
+                copies=copies,
+            )
+        result = self.products_of_copies(
+            edges=InnerLayerEdges.concatenate(
+                parts=[
+                    edges.filter_by_mask(mask=~is_tied),
+                    InnerLayerEdges(
+                        nodes=tying_nodes,
+                        child_layer_indices=np.full(
+                            len(tying_nodes), len(child_results)
+                        ),
+                        child_nodes=np.arange(len(tying_nodes)),
+                    ),
+                ]
+            ),
+            copies=copies,
+            child_results=[
+                *child_results,
+                LayerTruncatedToEvents(
+                    layer=mixtures.layer,
+                    log_probabilities=mixtures.log_probabilities,
+                    copies=NodeCopies(
+                        split_nodes=np.zeros(len(tying_nodes), dtype=bool),
+                        number_of_events=len(events),
+                        node_groups=np.zeros(len(tying_nodes), dtype=np.int64),
+                    ),
+                ),
+            ],
+            query=query,
         )
-        result = self.from_edges(
+        return LayerTruncatedToEvents(
+            layer=result.layer,
+            log_probabilities=result.log_probabilities,
+            copies=copies,
+        )
+
+    def products_of_copies(
+        self,
+        *,
+        edges: InnerLayerEdges,
+        copies: NodeCopies,
+        child_results: list[LayerTruncatedToEvents],
+        query: StructuralQuery,
+    ) -> LayerWithLogProbabilities:
+        """
+        :param edges: The edges of product nodes into the layers that were truncated.
+        :param copies: The copies of these product nodes.
+        :param child_results: The truncated child layers.
+        :param query: The query to record the result in.
+        :return: The layer that multiplies, for every copy, the copies of its factors
+            that hold for the same event, and the log-probabilities of its nodes.
+        """
+        repeated = edges.connect_node_copies(
+            copies=copies,
+            copies_of_child_layers=[
+                child_result.copies for child_result in child_results
+            ],
+        )
+        layer = self.from_edges(
             child_layers=[child_result.layer for child_result in child_results],
-            edges=repeated_edges,
-            number_of_nodes=number_of_events * self.number_of_nodes,
+            edges=repeated.edges,
+            number_of_nodes=copies.number_of_copies,
             edge_matrix_type=type(self.edges),
         )
-
         return query.log_probabilities.record(
             result=LayerWithLogProbabilities(
-                layer=result,
-                log_probabilities=result.sum_of_factor_log_probabilities(
+                layer=layer,
+                log_probabilities=layer.sum_of_factor_log_probabilities(
                     child_results=child_results
                 ),
             )

@@ -26,7 +26,7 @@ from experiments.causal_reasoning.mutagenesis.dataset import (
     is_mutagenesis_dataset_reachable,
     synthetic_mutagenesis_molecules,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.exchangeable_grounding import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.relational_grounding import (
     ExchangeablePartGrounder,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (

@@ -123,6 +123,18 @@ class UnivariateDistribution(ProbabilisticModel, DataclassDeepcopyMixin):
             self.variable
         ]
 
+    @abstractmethod
+    def log_conditional_of_composite_set(
+        self, *, event: AbstractCompositeSet, singleton_allowed: bool = False
+    ) -> LogTruncation[UnivariateDistribution]:
+        """
+        :param event: The values of the variable to keep.
+        :param singleton_allowed: Whether a single value is conditioned on, for a
+            distribution that gives single values no probability.
+        :return: The distribution restricted to the values and renormalized, and the
+            log-probability of the values; impossible where they have none.
+        """
+
     @property
     def abbreviated_symbol(self) -> str:
         return "P"
@@ -162,15 +174,21 @@ class ContinuousDistribution(UnivariateDistribution):
     ) -> LogTruncation[ContinuousDistribution]:
         if event.is_empty():
             return LogTruncation.impossible()
+        return self.log_conditional_of_composite_set(
+            event=self.composite_set_from_event(event=event),
+            singleton_allowed=singleton_allowed,
+        )
 
-        interval = self.composite_set_from_event(event=event)
-
-        if len(interval.simple_sets) == 1:
-            return self.log_conditional_from_simple_interval(
-                interval=interval.simple_sets[0], singleton_allowed=singleton_allowed
-            )
-        else:
+    def log_conditional_of_composite_set(
+        self, *, event: Interval, singleton_allowed: bool = False
+    ) -> LogTruncation[ContinuousDistribution]:
+        if event.is_empty():
+            return LogTruncation.impossible()
+        if len(event.simple_sets) > 1:
             raise UndefinedOperationError(model=self)
+        return self.log_conditional_from_simple_interval(
+            interval=event.simple_sets[0], singleton_allowed=singleton_allowed
+        )
 
     def log_conditional(
         self, *, point: dict[Variable, Any]
@@ -422,10 +440,8 @@ class DiscreteDistribution(UnivariateDistribution):
         return self.log_conditional_of_composite_set(event=condition)
 
     def log_conditional(self, *, point: dict[Variable, Any]) -> LogConditioning[Self]:
-        truncation = self.log_truncated(
-            event=SimpleEvent.from_data(
-                {self.variable: point[self.variable]}
-            ).as_composite_set()
+        truncation = self.log_conditional_of_composite_set(
+            event=self.variable.make_value(value=point[self.variable])
         )
         return LogConditioning(
             distribution=truncation.distribution,
@@ -433,13 +449,8 @@ class DiscreteDistribution(UnivariateDistribution):
         )
 
     def log_conditional_of_composite_set(
-        self, *, event: AbstractCompositeSet
+        self, *, event: AbstractCompositeSet, singleton_allowed: bool = False
     ) -> LogTruncation[Self]:
-        """
-        :param event: The values to keep.
-        :return: The distribution restricted to the values of the event and renormalized, and
-            the log-probability of the event; impossible where the event has none.
-        """
         # calculate new probabilities
         new_probabilities = MissingDict(float)
         for x, p_x in self.probabilities.items():
@@ -532,7 +543,7 @@ class SymbolicDistribution(DiscreteDistribution):
         return UnivariateLogMode(assignment=mode, log_likelihood=np.log(max_likelihood))
 
     def log_conditional_of_composite_set(
-        self, *, event: AbstractCompositeSet
+        self, *, event: AbstractCompositeSet, singleton_allowed: bool = False
     ) -> LogTruncation[Self]:
         """
         Like :meth:`DiscreteDistribution.log_conditional_of_composite_set`, reading the
@@ -593,20 +604,15 @@ class IntegerDistribution(ContinuousDistribution, DiscreteDistribution):
 
     variable: Integer = field(kw_only=True)
 
-    def log_truncated(
-        self, *, event: Event, singleton_allowed: bool = False
+    def log_conditional_of_composite_set(
+        self, *, event: AbstractCompositeSet, singleton_allowed: bool = False
     ) -> LogTruncation[DiscreteDistribution]:
         """
-        See :meth:`ContinuousDistribution.log_truncated`.
-
-        The result keeps a probability per integer, as
-        :meth:`DiscreteDistribution.log_truncated` does.
-
-        :param event: The event to truncate to.
-        :param singleton_allowed: Whether a single value in the event is conditioned on.
-        :return: The truncated distribution and the log-probability of the event.
+        Unlike :meth:`ContinuousDistribution.log_conditional_of_composite_set`, keeps a
+        probability per integer, as
+        :meth:`DiscreteDistribution.log_conditional_of_composite_set` does.
         """
-        return DiscreteDistribution.log_truncated(
+        return DiscreteDistribution.log_conditional_of_composite_set(
             self, event=event, singleton_allowed=singleton_allowed
         )
 

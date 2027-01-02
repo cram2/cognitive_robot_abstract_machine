@@ -150,7 +150,7 @@ class InstanceMixture:
         assignments: list[PartialPointType] = []
         for node_assignments in node_local_assignments:
             for assignment in node_assignments.assignments:
-                key = cls.key_of(assignment=assignment, latents=latents)
+                key = cls.assignment_key(assignment=assignment, latents=latents)
                 if key not in index_of_key:
                     index_of_key[key] = len(assignments)
                     assignments.append(assignment)
@@ -161,12 +161,14 @@ class InstanceMixture:
             ):
                 log_weights[
                     node,
-                    index_of_key[cls.key_of(assignment=assignment, latents=latents)],
+                    index_of_key[
+                        cls.assignment_key(assignment=assignment, latents=latents)
+                    ],
                 ] = log_weight
         return cls(assignments=assignments, log_weights=log_weights)
 
     @staticmethod
-    def key_of(
+    def assignment_key(
         *, assignment: PartialPointType, latents: SortedSet[Variable]
     ) -> tuple[Any, ...]:
         """
@@ -282,7 +284,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
         :param mixture: The sampled assignments with their weights at every mounting
             node.
         """
-        instances = self.instances(statistics=self.statistics_of(mixture=mixture))
+        instances = self.instances(statistics=self.instance_statistics(mixture=mixture))
         instances.point_masses = {
             variable: [assignment[variable] for assignment in mixture.assignments]
             for variable in self.undetermined_latents
@@ -300,7 +302,7 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
 
         :param mixture: The branches with their weights at every mounting node.
         """
-        instances = self.instances(statistics=self.statistics_of(mixture=mixture))
+        instances = self.instances(statistics=self.instance_statistics(mixture=mixture))
         instances.components = mixture.branches
         self.circuit.multiply_nodes_by_mixtures(
             nodes=self.product_nodes_to_extend,
@@ -308,7 +310,9 @@ class ExchangeablePartGrounder(Generic[NodeType], SubClassSafeGeneric):
             log_weights=mixture.log_weights,
         )
 
-    def statistics_of(self, *, mixture: InstanceMixture) -> list[PartialPointType]:
+    def instance_statistics(
+        self, *, mixture: InstanceMixture
+    ) -> list[PartialPointType]:
         """
         :param mixture: The assignments of the undetermined statistics.
         :return: The values of every aggregation statistic, one assignment per instance.
