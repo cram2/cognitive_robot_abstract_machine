@@ -211,7 +211,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
         :return: How many results to draw for it: its limit, or
             :attr:`number_of_samples` without one.
         """
-        return expression._get_expression_()._limit_ or self.number_of_samples
+        return expression._limit_ or self.number_of_samples
 
     def _resample_rejected_instances(
         self,
