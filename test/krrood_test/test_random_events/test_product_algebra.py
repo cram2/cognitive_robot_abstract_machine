@@ -594,7 +594,7 @@ def test_an_event_finds_its_variable_by_name():
 
 def test_an_event_has_no_variable_of_an_unknown_name():
     x, y = Continuous(name="x"), Continuous(name="y")
-    event = SimpleEvent.universal_event(variables=[x, y])
+    event = SimpleEvent.from_data({x: closed(0, 1), y: closed(0, 1)})
     for of_event in (event, event.as_composite_set()):
         with pytest.raises(UnknownVariableNameError) as raised:
             of_event.get_variable(key="z")
