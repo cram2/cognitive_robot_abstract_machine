@@ -163,7 +163,7 @@ def test_a_box_is_as_probable_as_the_fraction_of_samples_in_it(two_clusters):
         {x: closed(-2.0, 2.0), y: closed(-2.0, 2.0)}
     ).as_composite_set()
 
-    samples = circuit.sample(amount=20_000)
+    samples = circuit.sample(number_of_samples=20_000)
     inside = np.all((samples >= -2.0) & (samples <= 2.0), axis=1).mean()
 
     assert circuit.probability(event=event) == pytest.approx(inside, abs=0.02)

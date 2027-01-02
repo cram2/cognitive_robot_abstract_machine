@@ -93,6 +93,7 @@ from krrood.entity_query_language.query.stated_values import (
     StatedValue,
 )
 from krrood.class_diagrams.collection_kind import CollectionKind
+from krrood.class_diagrams.values_by_field import ValuesByField
 from krrood.class_diagrams.utils import get_type_hints_of_object
 from krrood.class_diagrams.factory_parameter import (
     FactoryParameter,
@@ -220,7 +221,7 @@ class Match(
     the patterns this copy states.
     """
 
-    _enumerated_set_types_: dict[str, type] = field(
+    _enumerated_set_types_: ValuesByField[type] = field(
         default_factory=dict, init=False, repr=False
     )
     """

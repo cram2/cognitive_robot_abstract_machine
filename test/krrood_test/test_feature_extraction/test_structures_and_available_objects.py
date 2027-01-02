@@ -28,7 +28,7 @@ from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.parametrization.sampled_variable import SampledVariable
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
-from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.open_structure_limits import (
     OpenStructureLimits,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (

@@ -37,7 +37,7 @@ from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.probabilistic_backend import ProbabilisticBackend
 from krrood.probabilistic_models.learning.learning_method import LayeredLearning
 from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabilityTree
-from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.exceptions import (
     AlternativeIsNotAPatternError,
     CausalQueryLeavesStructureOpenError,
     NoPossibleStructureError,
@@ -50,11 +50,13 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.open_structure_limits import (
     OpenStructureLimits,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.distributions import (
     CircuitStructureDistribution,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.grounding import (
     StructureGrounding,
 )
 from krrood.random_events.product_algebra import Event, SimpleEvent

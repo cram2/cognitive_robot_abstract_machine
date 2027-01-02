@@ -1397,7 +1397,7 @@ def test_log_likelihood_of_a_learned_circuit(
     """
     The layered circuit of a joint probability tree has the likelihood of the tree.
     """
-    samples = joint_probability_tree.sample(amount=500)
+    samples = joint_probability_tree.sample(number_of_samples=500)
     np.testing.assert_allclose(
         layered_joint_probability_tree.log_likelihood(events=samples),
         joint_probability_tree.log_likelihood(events=samples),
@@ -1428,7 +1428,7 @@ def test_samples_of_a_learned_circuit_lie_in_its_support(
     """
     Every sample of the layered circuit of a joint probability tree lies in its support.
     """
-    samples = layered_joint_probability_tree.sample(amount=2000)
+    samples = layered_joint_probability_tree.sample(number_of_samples=2000)
     assert not np.any(np.isnan(samples))
     assert np.all(
         layered_joint_probability_tree.log_likelihood(events=samples) > -np.inf
@@ -1459,7 +1459,7 @@ def test_truncation_of_a_learned_circuit(
     truncation = layered_joint_probability_tree.truncated(event=event.__deepcopy__())
     assert truncation.probability == pytest.approx(rx_truncation.probability)
     truncation.distribution.validate()
-    samples = truncation.distribution.sample(amount=300)
+    samples = truncation.distribution.sample(number_of_samples=300)
     np.testing.assert_allclose(
         truncation.distribution.log_likelihood(events=samples),
         rx_truncation.distribution.log_likelihood(events=samples),
@@ -1476,7 +1476,7 @@ def test_round_trip_of_a_learned_circuit_through_rustworkx(
     back = LayeredCircuitToRustworkxCircuitConverter.convert(
         data=layered_joint_probability_tree
     )
-    samples = joint_probability_tree.sample(amount=300)
+    samples = joint_probability_tree.sample(number_of_samples=300)
     np.testing.assert_allclose(
         back.log_likelihood(events=samples),
         joint_probability_tree.log_likelihood(events=samples),
@@ -1491,7 +1491,7 @@ def test_json_round_trip_of_a_learned_circuit(
     likelihood.
     """
     restored = from_json(to_json(layered_joint_probability_tree))
-    samples = joint_probability_tree.sample(amount=300)
+    samples = joint_probability_tree.sample(number_of_samples=300)
     np.testing.assert_allclose(
         restored.log_likelihood(events=samples),
         layered_joint_probability_tree.log_likelihood(events=samples),

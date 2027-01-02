@@ -350,7 +350,7 @@ Let's look at an example from the Gaussian distribution.
 
 ```{code-cell} ipython3
 distribution = GaussianDistribution(variable=Continuous(name="x"), location=0, scale=1)
-samples = distribution.sample(amount=2)
+samples = distribution.sample(number_of_samples=2)
 print(samples)
 ```
 
@@ -424,7 +424,7 @@ prod.add_subcircuit(subcircuit=p_x2)
 fig = go.Figure(model.plot(), model.plotly_layout())
 fig.show()
 
-samples = model.sample(amount=10000)
+samples = model.sample(number_of_samples=10000)
 ```
 We can now calculate the probability that $x_1 \in (0.5, 1.)
 \land x_2 \in (0.75, 1.) $ not only by using integration but also by a monte carlo estimate.

@@ -8,7 +8,7 @@ import copy
 from dataclasses import dataclass
 
 import numpy as np
-from krrood.random_events.variable import Variable
+from krrood.random_events.variable import HasVariables, Variable
 from sortedcontainers import SortedSet
 
 from krrood.probabilistic_models.distributions.helper import make_dirac
@@ -64,7 +64,7 @@ class ProductFactor:
 
 
 @dataclass(kw_only=True)
-class LayeredProducts:
+class LayeredProducts(HasVariables):
     """
     Products of copies as one product layer, with node ``i`` the ``i``-th product.
 

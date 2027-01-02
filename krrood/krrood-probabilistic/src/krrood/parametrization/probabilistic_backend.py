@@ -69,8 +69,10 @@ from krrood.parametrization.model_query_parameters import SelectedAttributesPara
 from krrood.parametrization.parameterizer import UnderspecifiedParameters
 from krrood.parametrization.random_variable_generation import RandomVariableGeneration
 from krrood.parametrization.pattern_variable_domains import FeatureValuesOfObjects
-from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.stated_structures import (
     SampledStructure,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.grounding import (
     StructureGrounding,
 )
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
@@ -231,7 +233,11 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             :return: The satisfying ones among them, their structures drawn anew.
             """
             sampled_structures = (
-                [SampledStructure(query=expression, number_of_samples=number_of_proposals)]
+                [
+                    SampledStructure(
+                        query=expression, number_of_samples=number_of_proposals
+                    )
+                ]
                 if structures is None
                 else structures.sample_structures(number_of_samples=number_of_proposals)
             )
@@ -435,7 +441,7 @@ class ProbabilisticBackend(GenerativeBackend, RandomVariableGeneration):
             expression=expression
         )
 
-        samples = model.sample(amount=number_of_samples)
+        samples = model.sample(number_of_samples=number_of_samples)
         log_likelihoods = model.log_likelihood(events=samples)
         most_likely_first = log_likelihoods.argsort()[::-1]
         for bindings, log_likelihood in zip(

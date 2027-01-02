@@ -8,12 +8,13 @@ from __future__ import annotations
 import dataclasses
 import functools
 import operator
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
 
 from typing_extensions import TYPE_CHECKING
 
+from krrood.class_diagrams.values_by_field import ValuesByField
 from krrood.entity_query_language.class_diagram_lookup import get_field_type_endpoint
 from krrood.entity_query_language.core.base_expressions import SymbolicExpression
 from krrood.entity_query_language.core.mapped_variable import (
@@ -27,7 +28,11 @@ from krrood.entity_query_language.operators.comparator import Comparator
 from krrood.entity_query_language.operators.core_logical_operators import AND, OR, Not
 from krrood.entity_query_language.query.recognized_conditions import TypeCheck
 from krrood.parametrization.random_events_translator import (
-    AttributeConditionTranslator,
+    ConditionTranslator,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.part_positions import (
+    PartClasses,
+    PartPosition,
 )
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import SetElement
@@ -38,69 +43,6 @@ if TYPE_CHECKING:
         CollectionDistributionTemplate,
         RelationalProbabilisticCircuit,
     )
-
-# %% positions of parts
-
-
-@dataclass(kw_only=True)
-class PartPosition:
-    """
-    A position in a relation, counted from 0 at its start, or from -1 at its end.
-    """
-
-    relation_name: str
-    """
-    The name of the relation.
-    """
-
-    index: int
-    """
-    The index of the position, negative for one counted from the end.
-    """
-
-    @property
-    def is_counted_from_the_end(self) -> bool:
-        """
-        Whether the index counts from the end of the relation.
-        """
-        return self.index < 0
-
-    @property
-    def minimum_number_of_parts(self) -> int:
-        """
-        The fewest parts the relation holds when it has a part at the position.
-        """
-        return -self.index if self.is_counted_from_the_end else self.index + 1
-
-    def index_from_the_start(self, *, number_of_parts: int) -> int | None:
-        """
-        :param number_of_parts: How many parts the relation holds.
-        :return: The index of the position counted from the start; ``None`` if the
-            relation has no part there.
-        """
-        if number_of_parts < self.minimum_number_of_parts:
-            return None
-        return (
-            number_of_parts + self.index if self.is_counted_from_the_end else self.index
-        )
-
-    def is_past_the_last_part(
-        self, *, part_classes: Mapping[str, Sequence[type]]
-    ) -> bool:
-        """
-        :param part_classes: The classes of the parts of some relations, in order, keyed
-            by the name of the relation.
-        :return: Whether the relation of the position is among them and has no part at
-            the position.
-        """
-        return (
-            self.relation_name in part_classes
-            and self.index_from_the_start(
-                number_of_parts=len(part_classes[self.relation_name])
-            )
-            is None
-        )
-
 
 # %% translating the conditions of a structure
 
@@ -125,13 +67,12 @@ class ConditionOutcomes:
 
 
 @dataclass(kw_only=True)
-class StructureConditionTranslator(AttributeConditionTranslator):
+class StructureConditionTranslator(ConditionTranslator):
     """
-    Translates conditions on the classes of the parts at the positions of the relations,
-    such as ``type_(throw.steps[-1]) == WindUp``, and on parameters.
+    Translates conditions on parameters and on the classes of the parts at the positions
+    of the relations, such as ``type_(throw.steps[-1]) == WindUp``.
 
-    A negative index counts from the end; a condition on a part a relation lacks does
-    not hold, negated or not.
+    A condition on a part a relation lacks does not hold, negated or not.
     """
 
     owner_class: type
@@ -139,20 +80,16 @@ class StructureConditionTranslator(AttributeConditionTranslator):
     The class whose relations the conditions constrain.
     """
 
-    templates: dict[str, CollectionDistributionTemplate]
+    templates: ValuesByField[CollectionDistributionTemplate]
     """
     The fitted template of every relation of :attr:`owner_class`, keyed by its name.
     """
 
     def translates(self, *, expression: SymbolicExpression) -> bool:
-        """
-        Unlike :meth:`AttributeConditionTranslator.translates`, also
-        translates the conditions on the class of a part at a position.
-        """
         return (
             self.is_part_class_comparison(expression=expression)
             or self.is_part_class_membership(expression=expression)
-            or super().translates(expression=expression)
+            or self.is_attribute_comparison(expression=expression)
         )
 
     def is_part_class_comparison(self, *, expression: SymbolicExpression) -> bool:
@@ -180,21 +117,10 @@ class StructureConditionTranslator(AttributeConditionTranslator):
             and self.class_position(subject=expression) is not None
         )
 
-    def constrained_subject(
-        self, *, condition: SymbolicExpression
-    ) -> SymbolicExpression:
-        """
-        Unlike :meth:`AttributeConditionTranslator.constrained_subject`, a
-        :class:`~krrood.entity_query_language.predicate.HasType` is its own subject.
-        """
-        if self.is_part_class_membership(expression=condition):
-            return condition
-        return super().constrained_subject(condition=condition)
-
     @cached_property
     def variables(self) -> dict[SymbolicExpression, Variable]:
         """
-        Unlike :attr:`AttributeConditionTranslator.variables`, leaves out the
+        Unlike :attr:`ConditionTranslator.variables`, leaves out the
         class of a part counted from the end, which no single variable stands for.
         """
         return {
@@ -226,16 +152,16 @@ class StructureConditionTranslator(AttributeConditionTranslator):
     @property
     def event_variables(self) -> list[Variable]:
         """
-        Unlike :attr:`AttributeConditionTranslator.event_variables`, also has
+        Unlike :attr:`ConditionTranslator.event_variables`, also has
         every position of a relation that a condition counts from the end.
         """
         return list(dict.fromkeys([*self.variables.values(), *self.positions]))
 
     def subject_variable(self, *, subject: SymbolicExpression) -> Variable:
         """
-        Unlike :meth:`AttributeConditionTranslator.subject_variable`, gives
+        Unlike :meth:`ConditionTranslator.subject_variable`, gives
         the class of a part the variable of its position, as
-        :meth:`CollectionAssociation.position_variables` gives it.
+        :meth:`~krrood.parametrization.feature_extraction.collection_association.CollectionAssociation.position_variables` gives it.
         """
         position = self.class_position(subject=subject)
         if position is None:
@@ -380,11 +306,6 @@ class StructureConditionTranslator(AttributeConditionTranslator):
         return None
 
     def _translate_expression(self, *, expression: SymbolicExpression) -> Event:
-        """
-        Unlike :meth:`AttributeConditionTranslator._translate_expression`,
-        also translates conditions on the class of a part at a position, and gives a
-        condition on a missing part the outcome a query gives it.
-        """
         return self.outcomes(expression=expression).holds
 
     def outcomes(self, *, expression: SymbolicExpression) -> ConditionOutcomes:
@@ -397,18 +318,21 @@ class StructureConditionTranslator(AttributeConditionTranslator):
             return ConditionOutcomes(holds=negated.fails, fails=negated.holds)
         if isinstance(expression, (AND, OR)):
             return self.outcomes_of_operands(expression=expression)
-        if self.is_part_class_membership(
-            expression=expression
-        ) or self.is_part_class_comparison(expression=expression):
-            return self.outcomes_of_class_condition(expression=expression)
-        holds = super()._translate_expression(expression=expression)
+        if self.is_part_class_membership(expression=expression):
+            return self.outcomes_of_class_condition(
+                expression=expression, subject=expression
+            )
+        if self.is_part_class_comparison(expression=expression):
+            return self.outcomes_of_class_condition(
+                expression=expression, subject=expression.left
+            )
+        holds = self._translate_condition(expression=expression)
         fails = self.complement(event=holds)
         if not self.translates(expression=expression):
             return ConditionOutcomes(holds=holds, fails=fails)
-        subject = self.constrained_subject(condition=expression)
-        if self.owning_part_position(subject=subject) is None:
+        if self.owning_part_position(subject=expression.left) is None:
             return ConditionOutcomes(holds=holds, fails=fails)
-        has_parameter = self.parameter_presence(subject=subject)
+        has_parameter = self.parameter_presence(subject=expression.left)
         return ConditionOutcomes(
             holds=holds & has_parameter, fails=fails & has_parameter
         )
@@ -429,24 +353,16 @@ class StructureConditionTranslator(AttributeConditionTranslator):
             holds=left.holds | right.holds, fails=left.fails & right.fails
         )
 
-    def complement(self, *, event: Event) -> Event:
-        """
-        :param event: An event over the variables of the conditions.
-        :return: Where the event does not hold.
-        """
-        return self.unconstrained_event() if event.is_empty() else event.complement()
-
     def outcomes_of_class_condition(
-        self, *, expression: SymbolicExpression
+        self, *, expression: SymbolicExpression, subject: SymbolicExpression
     ) -> ConditionOutcomes:
         """
         :param expression: A condition on the class of a part at a position.
+        :param subject: The subject of the condition.
         :return: The structures whose part is of a class that satisfies it, and those
             whose part is of any other class.
         """
-        position = self.class_position(
-            subject=self.constrained_subject(condition=expression)
-        )
+        position = self.class_position(subject=subject)
         part_classes = self.templates[position.relation_name].relation.part_classes
         admitted_classes = self.admitted_classes(
             expression=expression, part_classes=part_classes
@@ -640,16 +556,15 @@ class StructureConditionTranslator(AttributeConditionTranslator):
         }
 
     @cached_property
-    def event(self) -> Event:
+    def translated_event(self) -> Event:
         """
         The event that holds exactly where the conditions hold.
         """
         return self.translate()
 
-    def admits(self, *, part_classes: Mapping[str, Sequence[type]]) -> bool:
+    def admits(self, *, part_classes: PartClasses) -> bool:
         """
-        :param part_classes: The classes of the parts of some relations, in order, keyed
-            by the name of the relation.
+        :param part_classes: The classes of the parts of some relations.
         :return: Whether a structure whose parts of these relations are of these classes
             can satisfy the conditions for some value of its parameters.
         """
@@ -657,16 +572,15 @@ class StructureConditionTranslator(AttributeConditionTranslator):
             return True
         return any(
             self.simple_set_admits(simple_set=simple_set, part_classes=part_classes)
-            for simple_set in self.event.simple_sets
+            for simple_set in self.translated_event.simple_sets
         )
 
     def simple_set_admits(
-        self, *, simple_set: SimpleEvent, part_classes: Mapping[str, Sequence[type]]
+        self, *, simple_set: SimpleEvent, part_classes: PartClasses
     ) -> bool:
         """
-        :param simple_set: A simple set of :attr:`event`.
-        :param part_classes: The classes of the parts of some relations, in order, keyed
-            by the name of the relation.
+        :param simple_set: A simple set of :attr:`translated_event`.
+        :param part_classes: The classes of the parts of some relations.
         :return: Whether the simple set holds the classes at the positions of these
             relations and constrains no parameter of a part they lack.
         """
@@ -682,18 +596,13 @@ class StructureConditionTranslator(AttributeConditionTranslator):
             for variable in simple_set.variables
             if variable in self.parameter_positions
             and self.parameter_positions[variable] is not None
-            and self.parameter_positions[variable].is_past_the_last_part(
-                part_classes=part_classes
-            )
+            and part_classes.lacks_part(position=self.parameter_positions[variable])
         )
 
-    def parameter_condition(
-        self, *, part_classes: Mapping[str, Sequence[type]]
-    ) -> Event | None:
+    def parameter_condition(self, *, part_classes: PartClasses) -> Event | None:
         """
         :param part_classes: The classes of the parts of every relation of a structure
-            the conditions :meth:`admit <admits>`, in order, keyed by the name of the
-            relation.
+            the conditions :meth:`admit <admits>`.
         :return: The event over the parameters of the structure that holds exactly
             where the conditions hold for it; ``None`` if it holds everywhere.
 
@@ -703,8 +612,7 @@ class StructureConditionTranslator(AttributeConditionTranslator):
         parameters = [
             variable
             for variable, position in self.parameter_positions.items()
-            if position is None
-            or not position.is_past_the_last_part(part_classes=part_classes)
+            if position is None or not part_classes.lacks_part(position=position)
         ]
         if not parameters:
             return None
@@ -716,7 +624,7 @@ class StructureConditionTranslator(AttributeConditionTranslator):
                     parameters=parameters,
                     part_classes=part_classes,
                 )
-                for simple_set in self.event.simple_sets
+                for simple_set in self.translated_event.simple_sets
                 if self.simple_set_admits(
                     simple_set=simple_set, part_classes=part_classes
                 )
@@ -731,13 +639,13 @@ class StructureConditionTranslator(AttributeConditionTranslator):
         *,
         simple_set: SimpleEvent,
         parameters: Sequence[Variable],
-        part_classes: Mapping[str, Sequence[type]],
+        part_classes: PartClasses,
     ) -> Event:
         """
-        :param simple_set: A simple set of :attr:`event`.
+        :param simple_set: A simple set of :attr:`translated_event`.
         :param parameters: The parameter variables of the parts a structure has.
         :param part_classes: The classes of the parts of every relation of the
-            structure, in order, keyed by the name of the relation.
+            structure.
         :return: The event over the parameters where the simple set holds, one counted
             from either end satisfying the constraints of both.
         """
@@ -754,13 +662,12 @@ class StructureConditionTranslator(AttributeConditionTranslator):
         ).as_composite_set()
 
     def parameter_counted_from_the_start(
-        self, *, variable: Variable, part_classes: Mapping[str, Sequence[type]]
+        self, *, variable: Variable, part_classes: PartClasses
     ) -> Variable:
         """
         :param variable: A parameter variable of the conditions, of a part the
             structure has, if of a part at all.
-        :param part_classes: The classes of the parts of every relation of a structure,
-            in order, keyed by the name of the relation.
+        :param part_classes: The classes of the parts of every relation of a structure.
         :return: The variable, named for the position of its part counted from the
             start in that structure.
         """
@@ -777,12 +684,11 @@ class StructureConditionTranslator(AttributeConditionTranslator):
         return dataclasses.replace(variable, name=name)
 
     def part_class_value(
-        self, *, variable: Variable, part_classes: Mapping[str, Sequence[type]]
+        self, *, variable: Variable, part_classes: PartClasses
     ) -> SetElement:
         """
         :param variable: The variable of a position of a relation in ``part_classes``.
-        :param part_classes: The classes of the parts of some relations, in order, keyed
-            by the name of the relation.
+        :param part_classes: The classes of the parts of some relations.
         :return: The value of the variable: the class of the part at its position.
         """
         position = self.positions[variable]

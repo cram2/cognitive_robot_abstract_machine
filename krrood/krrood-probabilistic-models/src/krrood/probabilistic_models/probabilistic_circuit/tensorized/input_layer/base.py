@@ -476,25 +476,27 @@ class UnivariateInputLayer(HasParameterArrays, LeafLayer, ABC):
         for node in np.unique(nodes):
             of_node = nodes == node
             result[of_node] = self.sample_of_node(
-                node=int(node), amount=int(of_node.sum()), variables=variables
+                node=int(node),
+                number_of_samples=int(of_node.sum()),
+                variables=variables,
             )
         return result
 
     def sample_of_node(
-        self, *, node: int, amount: int, variables: SortedSet
+        self, *, node: int, number_of_samples: int, variables: SortedSet
     ) -> SampleColumn:
         """
         Draw samples from a single node of this layer.
 
         :param node: The index of the node.
-        :param amount: The number of samples.
+        :param number_of_samples: The number of samples.
         :param variables: The variables of the circuit.
-        :return: The samples with shape (amount,).
+        :return: The samples with shape (number_of_samples,).
         """
         distribution = self.node_distribution(
             index=node, variable=variables[int(self.node_variables[node])]
         )
-        return distribution.sample(amount=amount)[:, 0]
+        return distribution.sample(number_of_samples=number_of_samples)[:, 0]
 
     # %% structural
 

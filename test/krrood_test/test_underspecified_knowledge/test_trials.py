@@ -34,7 +34,7 @@ from krrood.parametrization.trials.exceptions import (
     OutcomeDidNotVaryInPilot,
 )
 from krrood.parametrization.trials.parameter_spaces import (
-    DrawnParameters,
+    SampledParameters,
     GivenParameters,
 )
 from krrood.parametrization.trials.records import InformedField
@@ -66,8 +66,8 @@ def drawn() -> list[ThrowParameters]:
     Throws drawn uniformly from the throws a person can make.
     """
     np.random.seed(0)
-    return ThrowSpace().drawn_parameters(
-        number_of_draws=30, model_registry=UniformPriorRegistry()
+    return ThrowSpace().sample_parameters(
+        number_of_samples=30, model_registry=UniformPriorRegistry()
     )
 
 
@@ -109,8 +109,8 @@ def test_draws_the_space_does_not_accept_are_left_out():
     A space that accepts only fast throws returns only fast throws.
     """
     np.random.seed(1)
-    drawn = FastThrowSpace().drawn_parameters(
-        number_of_draws=30, model_registry=UniformPriorRegistry()
+    drawn = FastThrowSpace().sample_parameters(
+        number_of_samples=30, model_registry=UniformPriorRegistry()
     )
     assert 0 < len(drawn) < 30
     assert all(parameters.speed >= 3.0 for parameters in drawn)
@@ -232,25 +232,27 @@ def test_trials_start_from_a_state_the_recipe_kept(database_url):
     recipe = CourtRecipe(database_url=database_url, placement_spread=0.0)
     [court_id] = recipe.reach_and_store(attempts=1, worker_pool=WorkerPool())
     setup = ThrowingSetup(database_url=database_url, starting_state_id=court_id)
-    source = uniformly_drawn_throws(number_of_draws=3)
+    source = uniformly_drawn_throws(number_of_samples=3)
 
     TrialCampaign(setup=setup, parameter_source=source).run()
 
-    assert len(setup.create_store().stored_trials()) == source.number_of_draws
+    assert len(setup.create_store().stored_trials()) == source.number_of_samples
 
 
 # %% many trials at once
 
 
-def uniformly_drawn_throws(*, number_of_draws: int) -> DrawnParameters[ThrowParameters]:
+def uniformly_drawn_throws(
+    *, number_of_samples: int
+) -> SampledParameters[ThrowParameters]:
     """
-    :param number_of_draws: How many throws to draw.
+    :param number_of_samples: How many throws to draw.
     :return: Throws drawn uniformly from the throws a person can make.
     """
-    return DrawnParameters(
+    return SampledParameters(
         parameter_space=ThrowSpace(),
         model_registry=UniformPriorRegistry(),
-        number_of_draws=number_of_draws,
+        number_of_samples=number_of_samples,
     )
 
 
@@ -259,12 +261,12 @@ def test_a_single_worker_keeps_every_trial_it_tries(database_url, court_id):
     A campaign of one worker keeps a trial of every parameters its source gives.
     """
     setup = ThrowingSetup(database_url=database_url, starting_state_id=court_id)
-    source = uniformly_drawn_throws(number_of_draws=5)
+    source = uniformly_drawn_throws(number_of_samples=5)
     campaign = TrialCampaign(setup=setup, parameter_source=source)
 
     kept = campaign.run()
 
-    assert kept == source.number_of_draws
+    assert kept == source.number_of_samples
     assert [throw.parameters for throw in setup.create_store().stored_trials()] == (
         source.parameters_to_try()
     )
@@ -276,7 +278,7 @@ def test_several_workers_keep_every_trial_of_their_share(database_url, court_id)
     trying a share of the drawn parameters of its own.
     """
     setup = ThrowingSetup(database_url=database_url, starting_state_id=court_id)
-    source = uniformly_drawn_throws(number_of_draws=8)
+    source = uniformly_drawn_throws(number_of_samples=8)
     campaign = TrialCampaign(
         setup=setup,
         parameter_source=source,
@@ -286,7 +288,7 @@ def test_several_workers_keep_every_trial_of_their_share(database_url, court_id)
     kept = campaign.run()
     angles = [throw.parameters.angle for throw in setup.create_store().stored_trials()]
 
-    assert kept == source.number_of_draws
+    assert kept == source.number_of_samples
     assert sorted(angles) == sorted(
         parameters.angle for parameters in source.parameters_to_try()
     )
@@ -301,7 +303,7 @@ def test_workers_that_need_more_memory_than_is_free_are_refused(
     """
     campaign = TrialCampaign(
         setup=ThrowingSetup(database_url=database_url),
-        parameter_source=uniformly_drawn_throws(number_of_draws=2),
+        parameter_source=uniformly_drawn_throws(number_of_samples=2),
         worker_pool=WorkerPool(number_of_workers=2, memory_per_worker=10**18),
     )
     with pytest.raises(NotEnoughMemoryForWorkers):
@@ -326,7 +328,7 @@ def test_a_campaign_whose_pilot_trials_all_fail_stops_after_them(
     )
     campaign = TrialCampaign(
         setup=setup,
-        parameter_source=uniformly_drawn_throws(number_of_draws=20),
+        parameter_source=uniformly_drawn_throws(number_of_samples=20),
         pilot_trials=5,
         worker_pool=WorkerPool(number_of_workers=2),
     )
@@ -343,13 +345,13 @@ def test_a_campaign_whose_pilot_trials_vary_tries_every_trial(database_url, cour
     throw.
     """
     setup = ThrowingSetup(database_url=database_url, starting_state_id=court_id)
-    source = uniformly_drawn_throws(number_of_draws=30)
+    source = uniformly_drawn_throws(number_of_samples=30)
     campaign = TrialCampaign(setup=setup, parameter_source=source, pilot_trials=20)
 
     kept = campaign.run()
 
-    assert kept == source.number_of_draws
-    assert len(setup.create_store().stored_trials()) == source.number_of_draws
+    assert kept == source.number_of_samples
+    assert len(setup.create_store().stored_trials()) == source.number_of_samples
 
 
 # %% repeating trials
@@ -484,8 +486,8 @@ def many_drawn() -> list[ThrowParameters]:
     Enough throws drawn uniformly to tell effects apart from chance.
     """
     np.random.seed(6)
-    return ThrowSpace().drawn_parameters(
-        number_of_draws=400, model_registry=UniformPriorRegistry()
+    return ThrowSpace().sample_parameters(
+        number_of_samples=400, model_registry=UniformPriorRegistry()
     )
 
 
@@ -649,8 +651,8 @@ def test_the_next_campaign_drawn_near_the_successes_succeeds_more_often(
     performer = SteepThrowsLand()
     next_throws = [
         performer.perform(parameters=parameters)
-        for parameters in ThrowSpace().drawn_parameters(
-            number_of_draws=len(drawn), model_registry=registry
+        for parameters in ThrowSpace().sample_parameters(
+            number_of_samples=len(drawn), model_registry=registry
         )
     ]
 

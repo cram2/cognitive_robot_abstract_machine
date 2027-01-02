@@ -470,7 +470,7 @@ for the parts of a drawn structure.
 
 ### Reading the probabilities of structures
 
-{py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution.StructureGrounding`
+{py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structures.grounding.StructureGrounding`
 gives the distribution over the structures a query allows, without drawing instances:
 
 ```python
@@ -494,6 +494,6 @@ A query that allows only structures of probability zero raises `NoPossibleStruct
 - {py:class}`~krrood.parametrization.model_registries.DictRegistry`
 - {py:data}`~krrood.random_events.variable.compatible_types`
 - {py:class}`~krrood.parametrization.model_registries.RelationalCircuitRegistry`
-- {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution.StructureGrounding`
-- {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution.CircuitStructureDistribution`
-- {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits.OpenStructureLimits`
+- {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structures.grounding.StructureGrounding`
+- {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structures.distributions.CircuitStructureDistribution`
+- {py:class}`~krrood.probabilistic_models.probabilistic_circuit.relational.structures.open_structure_limits.OpenStructureLimits`

@@ -524,7 +524,7 @@ class MultivariateGaussianDistribution(ProbabilisticModel, DataclassDeepcopyMixi
 
     # %% sampling
 
-    def sample(self, *, amount: int) -> npt.NDArray:
-        return self.scipy_distribution.rvs(size=amount).reshape(
-            amount, len(self.variables)
+    def sample(self, *, number_of_samples: int) -> npt.NDArray:
+        return self.scipy_distribution.rvs(size=number_of_samples).reshape(
+            number_of_samples, len(self.variables)
         )

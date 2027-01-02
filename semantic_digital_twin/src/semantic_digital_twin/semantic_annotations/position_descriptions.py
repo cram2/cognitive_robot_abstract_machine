@@ -175,4 +175,4 @@ class SemanticPositionDescription:
         """
         simple_event = self._apply_zoom(simple_event=event.bounding_box())
         event_circuit = uniform_measure_of_simple_event(simple_event)
-        return event_circuit.sample(amount=1)[0]
+        return event_circuit.sample(number_of_samples=1)[0]

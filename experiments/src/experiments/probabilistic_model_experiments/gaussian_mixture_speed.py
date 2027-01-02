@@ -255,7 +255,7 @@ class GaussianMixtureBenchmark:
             shape (2, #variables).
         """
         return np.quantile(
-            self.rustworkx_circuit.sample(amount=2000), [0.01, 0.99], axis=0
+            self.rustworkx_circuit.sample(number_of_samples=2000), [0.01, 0.99], axis=0
         )
 
     def window_of(
@@ -295,7 +295,7 @@ class GaussianMixtureBenchmark:
             (GaussianMixtureQuery.LOG_LIKELIHOOD, 1000),
             (GaussianMixtureQuery.LOG_LIKELIHOOD_OF_MANY, 10000),
         ):
-            samples = rustworkx_circuit.sample(amount=amount)
+            samples = rustworkx_circuit.sample(number_of_samples=amount)
             rustworkx_call = TimedCall.measure(
                 function=lambda: rustworkx_circuit.log_likelihood(events=samples)
             )
@@ -317,10 +317,10 @@ class GaussianMixtureBenchmark:
             self.result_of(
                 query=GaussianMixtureQuery.SAMPLE,
                 rustworkx_call=TimedCall.measure(
-                    function=lambda: rustworkx_circuit.sample(amount=1000)
+                    function=lambda: rustworkx_circuit.sample(number_of_samples=1000)
                 ),
                 layered_call=TimedCall.measure(
-                    function=lambda: layered.sample(amount=1000)
+                    function=lambda: layered.sample(number_of_samples=1000)
                 ),
             )
         )
@@ -412,7 +412,7 @@ class GaussianMixtureBenchmark:
             )
         )
 
-        samples = rustworkx_truncated.sample(amount=1000)
+        samples = rustworkx_truncated.sample(number_of_samples=1000)
         rustworkx_call = TimedCall.measure(
             function=lambda: rustworkx_truncated.log_likelihood(events=samples)
         )
@@ -436,10 +436,12 @@ class GaussianMixtureBenchmark:
             self.result_of(
                 query=GaussianMixtureQuery.SAMPLE_AFTER_TRUNCATION,
                 rustworkx_call=TimedCall.measure(
-                    function=lambda: rustworkx_truncated.sample(amount=1000), repeats=1
+                    function=lambda: rustworkx_truncated.sample(number_of_samples=1000),
+                    repeats=1,
                 ),
                 layered_call=TimedCall.measure(
-                    function=lambda: layered_truncated.sample(amount=1000), repeats=1
+                    function=lambda: layered_truncated.sample(number_of_samples=1000),
+                    repeats=1,
                 ),
             )
         )
@@ -453,7 +455,7 @@ class GaussianMixtureBenchmark:
         :return: One result per query.
         """
         rustworkx_circuit, layered = self.rustworkx_circuit, self.layered
-        sample = rustworkx_circuit.sample(amount=1)[0]
+        sample = rustworkx_circuit.sample(number_of_samples=1)[0]
         results = []
         for query, number_of_conditioned in (
             (GaussianMixtureQuery.CONDITIONING_ON_ONE_VARIABLE, 1),

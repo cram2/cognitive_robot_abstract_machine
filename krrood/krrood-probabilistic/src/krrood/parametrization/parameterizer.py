@@ -132,9 +132,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
     conditions no random event represents are left out instead of refused.
     """
 
-    _random_event_compiler: AttributeConditionTranslator | None = field(
-        init=False
-    )
+    _condition_translator: AttributeConditionTranslator | None = field(init=False)
     """
     The translator that extracts a random event from the where conditions.
 
@@ -244,16 +242,16 @@ class UnderspecifiedParameters(ModelQueryParameters):
         self.field_generation.state_fields_to_generate(expression=self.statement)
         self.statement._get_expression_().build()
         conditions = self.statement._where_conditions_beyond_stated_values_
-        self._random_event_compiler = AttributeConditionTranslator(
+        self._condition_translator = AttributeConditionTranslator(
             conditions_root=and_(*conditions) if conditions else None
         )
         if self.validate_samples_with_query:
-            self._random_event_compiler = (
-                self._random_event_compiler.without_inexpressible_conditions()
+            self._condition_translator = (
+                self._condition_translator.without_inexpressible_conditions()
             )
-        if self._random_event_compiler.conditions_root is not None:
+        if self._condition_translator.conditions_root is not None:
             self.truncation_assignments_from_where_conditions = (
-                self._random_event_compiler.translate()
+                self._condition_translator.translate()
             )
         if self.parameter_condition is not None:
             self.restrict_truncation(condition=self.parameter_condition)
@@ -308,7 +306,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :class:`~krrood.entity_query_language.operators.causal.CausesEffect` nodes and
         reading the variable(s) their wrapped comparator(s) compare.
         """
-        root = self._random_event_compiler.conditions_root
+        root = self._condition_translator.conditions_root
         if root is None:
             return
         for expression in itertools.chain([root], root._descendants_):
@@ -316,7 +314,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
                 continue
             for comparator in flatten_operands(expression._child_, AND):
                 self.effect_variables_from_causes_effect.append(
-                    self._random_event_compiler.variables[comparator.left]
+                    self._condition_translator.variables[comparator.left]
                 )
 
     @cached_property
@@ -325,7 +323,7 @@ class UnderspecifiedParameters(ModelQueryParameters):
         :return: A dictionary that maps variable names to random events variables that appear in
         the `where` or `Match` statement.
         """
-        result = {v.name: v for v in self._random_event_compiler.variables.values()}
+        result = {v.name: v for v in self._condition_translator.variables.values()}
 
         for attribute_match in [
             *self.statement._matches_with_variables_,

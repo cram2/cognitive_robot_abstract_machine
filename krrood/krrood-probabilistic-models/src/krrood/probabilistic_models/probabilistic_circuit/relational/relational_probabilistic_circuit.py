@@ -20,6 +20,7 @@ import pandas as pd
 from typing_extensions import Any, Callable, Hashable, Sequence
 
 from krrood.class_diagrams.utils import common_base_class
+from krrood.class_diagrams.values_by_field import ValuesByField
 from krrood.ormatic.data_access_objects.schema import (
     DataAccessObjectSchema,
     get_dao_schema,
@@ -128,7 +129,7 @@ class RelationalTrainingTables:
     One row per training instance: its attributes and aggregation statistics.
     """
 
-    part_tables: dict[str, PartTrainingTable]
+    part_tables: ValuesByField[PartTrainingTable]
     """
     The table of each exchangeable part.
     """
@@ -432,7 +433,7 @@ class RelationalProbabilisticCircuit:
     exchangeable templates have the same type.
     """
 
-    collection_distribution_templates: dict[str, CollectionDistributionTemplate] = (
+    collection_distribution_templates: ValuesByField[CollectionDistributionTemplate] = (
         field(default_factory=dict)
     )
     """

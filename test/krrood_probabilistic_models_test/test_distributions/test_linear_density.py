@@ -91,7 +91,7 @@ def test_moments(rising, x):
 
 def test_samples_follow_the_cumulative_distribution_function(rising):
     np.random.seed(0)
-    samples = rising.sample(amount=20000)
+    samples = rising.sample(number_of_samples=20000)
     assert np.all((samples >= 0) & (samples <= 2))
     assert np.mean(samples <= 1.0) == pytest.approx(0.25, abs=0.01)
 

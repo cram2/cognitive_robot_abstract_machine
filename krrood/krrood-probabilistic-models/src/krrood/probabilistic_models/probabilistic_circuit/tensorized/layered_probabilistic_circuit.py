@@ -487,9 +487,9 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         modes, values = host.root.log_mode_of_nodes(variables=self.variables)
         return LogMode(event=modes[0], log_likelihood=float(values[0]))
 
-    def sample(self, *, amount: int) -> SampleArray:
+    def sample(self, *, number_of_samples: int) -> SampleArray:
         """
-        :param amount: The number of samples.
+        :param number_of_samples: The number of samples.
         :return: The samples, an array of the backend, device and floating point type of
             the parameters.
         """
@@ -498,9 +498,9 @@ class LayeredProbabilisticCircuit(GroundableCircuit[LayerNode], DataclassDeepcop
         assignment = ForwardSampleAssignment.from_layers(layers=order)
 
         # the root is responsible for every row of the output array
-        assignment.assign(layer=host.root, node=0, rows=np.arange(amount))
+        assignment.assign(layer=host.root, node=0, rows=np.arange(number_of_samples))
 
-        samples = np.full((amount, len(self.variables)), np.nan)
+        samples = np.full((number_of_samples, len(self.variables)), np.nan)
         for layer in order:
             layer.sample_forward(
                 assignment=assignment, samples=samples, variables=self.variables

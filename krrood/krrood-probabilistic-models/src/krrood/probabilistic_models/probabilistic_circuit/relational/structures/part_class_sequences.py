@@ -15,10 +15,12 @@ from krrood.random_events.product_algebra import Event, SimpleEvent
 from krrood.random_events.set import SetElement
 
 if TYPE_CHECKING:
+    from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
+        GroundableCircuit,
+    )
     from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
         CollectionDistributionTemplate,
     )
-    from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 
 # %% structures of one relation
 
@@ -39,9 +41,7 @@ class PartClassSequences:
     The classes of the parts of every structure.
     """
 
-    def without_impossible_sequences(
-        self, *, class_circuit: ProbabilisticModel
-    ) -> Self:
+    def without_impossible_sequences(self, *, class_circuit: GroundableCircuit) -> Self:
         """
         :param class_circuit: The circuit of the owner class.
         :return: The structures the circuit gives a probability.
@@ -71,7 +71,7 @@ class PartClassSequences:
         )
 
     @property
-    def event(self) -> Event:
+    def sequences_event(self) -> Event:
         """
         The event over the positions of the relation that it has one of the structures.
         """

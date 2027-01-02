@@ -77,8 +77,10 @@ class GaussianDistribution(ContinuousDistribution):
             log_likelihood=self.log_likelihood(events=np.array([[self.location]]))[0],
         )
 
-    def sample(self, *, amount: int) -> npt.NDArray:
-        return norm.rvs(loc=self.location, scale=self.scale, size=(amount, 1))
+    def sample(self, *, number_of_samples: int) -> npt.NDArray:
+        return norm.rvs(
+            loc=self.location, scale=self.scale, size=(number_of_samples, 1)
+        )
 
     def probability_point(self, *, value: float) -> float:
         """
@@ -257,12 +259,12 @@ class TruncatedGaussianDistribution(
             )[0],
         )
 
-    def sample(self, *, amount: int) -> npt.NDArray:
+    def sample(self, *, number_of_samples: int) -> npt.NDArray:
         """
-        :param amount: The number of samples.
+        :param number_of_samples: The number of samples.
         :return: Samples within the truncation interval, one per row.
         """
-        return self.truncated_normal.rvs(size=(amount, 1))
+        return self.truncated_normal.rvs(size=(number_of_samples, 1))
 
     def moment(self, *, order: OrderType, center: CenterType) -> MomentType:
         """

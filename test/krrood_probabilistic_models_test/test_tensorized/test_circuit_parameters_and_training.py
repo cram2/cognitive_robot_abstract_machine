@@ -234,7 +234,7 @@ def test_training_a_jax_circuit_raises_the_log_likelihood_of_its_data(
     """
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(namespace=np).sample(amount=500)
+    data = case.circuit(namespace=np).sample(number_of_samples=500)
     start = case.circuit(namespace=np)
     moved = parameters_shifted(start, GaussianLayer, 1.5)
     with jax.enable_x64(True):
@@ -270,7 +270,7 @@ def test_training_a_torch_circuit_raises_the_log_likelihood_of_its_data(
 
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(namespace=np).sample(amount=500)
+    data = case.circuit(namespace=np).sample(number_of_samples=500)
     start = case.circuit(namespace=np)
     namespace = array_namespace(torch.zeros(0))
     circuit = start.copy_with_parameters(
@@ -340,7 +340,7 @@ def test_training_with_weight_decay_keeps_zero_probability_weights(
     """
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(namespace=np).sample(amount=200)
+    data = case.circuit(namespace=np).sample(number_of_samples=200)
     start = case.circuit(namespace=np)
     parameters = [
         np.where(np.arange(len(parameter)) == 0, -np.inf, parameter)

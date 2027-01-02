@@ -44,7 +44,7 @@ def main() -> None:
         x=Continuous(name="x"), y=Continuous(name="y")
     ).circuit(namespace=np, edge_matrix_type=BlockEdgeMatrix)
     circuit = host.to_namespace(namespace=jnp)
-    data = jnp.asarray(host.sample(amount=450))
+    data = jnp.asarray(host.sample(number_of_samples=450))
     training = JaxExpectationMaximization(
         layer=circuit.root, batches_per_update=1, step_size=0.5
     ).start_training(

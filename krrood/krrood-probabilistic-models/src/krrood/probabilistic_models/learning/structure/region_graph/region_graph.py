@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import rustworkx as rx
 from krrood.random_events.interval import SimpleInterval
-from krrood.random_events.variable import Continuous, Symbolic, Variable
+from krrood.random_events.variable import Continuous, HasVariables, Symbolic, Variable
 from sortedcontainers import SortedSet
 from typing_extensions import Iterable, Self
 
@@ -66,7 +66,7 @@ class RegionGraphNode(ABC):
 
 
 @dataclass(eq=False, kw_only=True)
-class VariableRegion(RegionGraphNode):
+class VariableRegion(RegionGraphNode, HasVariables):
     """
     A region in a region graph: a set of variables that the circuit models with the
     units of the region.

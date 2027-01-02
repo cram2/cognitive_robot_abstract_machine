@@ -33,7 +33,7 @@ from krrood.probabilistic_models.learning.structure.jpt.jpt import JointProbabil
 from krrood.probabilistic_models.probabilistic_circuit.relational.part_learning_methods import (
     PartLearningMethods,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.grounding import (
     StructureGrounding,
 )
 

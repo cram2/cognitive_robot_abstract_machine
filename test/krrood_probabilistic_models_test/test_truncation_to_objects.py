@@ -386,7 +386,7 @@ def test_variables_an_event_leaves_out_are_unconstrained(
         for truncating_event in (event, complete_event)
     ]
     assert partial.log_probability == pytest.approx(complete.log_probability)
-    points = complete.distribution.sample(amount=20)
+    points = complete.distribution.sample(number_of_samples=20)
     np.testing.assert_allclose(
         partial.distribution.log_likelihood(events=points),
         complete.distribution.log_likelihood(events=points),
@@ -408,13 +408,13 @@ def test_an_event_over_no_variable_of_the_circuit_is_certain(convert_circuit):
 def test_a_conditioned_copy_is_the_conditioned_circuit(convert_circuit):
     references = features_of_references(number_of_references=2)
     circuit = convert_circuit(circuit_of_separate_references(references=references))
-    points = circuit.sample(amount=5)
+    points = circuit.sample(number_of_samples=5)
     likelihoods = circuit.log_likelihood(events=points)
     point = {references[0][0]: 0.5}
     copy_of_circuit = circuit.conditioned_on_point(point=point)
     np.testing.assert_allclose(circuit.log_likelihood(events=points), likelihoods)
     circuit.condition_on_point_in_place(point=point)
-    points = circuit.sample(amount=5)
+    points = circuit.sample(number_of_samples=5)
     np.testing.assert_allclose(
         copy_of_circuit.log_likelihood(events=points),
         circuit.log_likelihood(events=points),

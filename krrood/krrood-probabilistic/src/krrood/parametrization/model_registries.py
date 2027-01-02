@@ -35,11 +35,13 @@ from krrood.probabilistic_models.probabilistic_circuit.relational.relational_pro
 from krrood.probabilistic_models.probabilistic_circuit.groundable_circuit import (
     GroundableCircuit,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.open_structure_limits import (
     OpenStructureLimits,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.grounding import (
     StructureGrounding,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.likelihoods import (
     StructureParameterModels,
 )
 from krrood.probabilistic_models.probabilistic_circuit.probabilistic_circuit_representation import (

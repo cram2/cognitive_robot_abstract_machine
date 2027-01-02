@@ -218,7 +218,7 @@ class ProbabilisticModelPlotWidget(QWidget):
         chart.setTitle(f"Distribution of {variable.name}")
 
         # Sample and prepare points
-        samples = model.sample(amount=number_of_samples)[:, 0]
+        samples = model.sample(number_of_samples=number_of_samples)[:, 0]
 
         # Supporting interval
         supporting_interval: Interval = model.support.simple_sets[0][variable]

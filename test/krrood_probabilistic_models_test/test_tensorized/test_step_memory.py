@@ -114,7 +114,7 @@ def test_a_compiled_jax_step_needs_memory_for_every_row(mixture_of_products_case
     """
     case = mixture_of_products_case
     np.random.seed(0)
-    data = case.circuit(namespace=np).sample(amount=500)
+    data = case.circuit(namespace=np).sample(number_of_samples=500)
     with jax.enable_x64(True):
         circuit = case.circuit(namespace=np).to_namespace(namespace=jnp)
         step_memory = JaxGradientDescent(
@@ -226,7 +226,7 @@ def torch_trainer(mixture_of_products_case, request):
         layer=circuit.root, loss=AverageNegativeLogLikelihood()
     )
     return trainer, namespace.asarray(
-        case.circuit(namespace=np).sample(amount=20000), device=device
+        case.circuit(namespace=np).sample(number_of_samples=20000), device=device
     )
 
 

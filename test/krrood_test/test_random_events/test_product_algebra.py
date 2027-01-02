@@ -581,6 +581,15 @@ def test_a_union_of_no_events_holds_nowhere():
     assert Event.union(events=[], variables=[x]).is_empty()
 
 
+# %% the variables of an event
+
+
+def test_an_event_finds_its_variable_by_name():
+    x, y = Continuous(name="x"), Continuous(name="y")
+    event = SimpleEvent.universal_event(variables=[x, y]).as_composite_set()
+    assert event.get_variable_by_name(name="y") == y
+
+
 # %% hashes of equal events
 
 

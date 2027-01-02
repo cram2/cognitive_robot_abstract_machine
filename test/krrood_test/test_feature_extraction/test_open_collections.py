@@ -11,18 +11,22 @@ import pytest
 
 from krrood.entity_query_language.factories import a
 from krrood.entity_query_language.query.match import Match
-from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.exceptions import (
     NoPossibleStructureError,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.exceptions import (
     OpenRelationNotGroundableError,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.open_structure_limits import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.open_structure_limits import (
     OpenStructureLimits,
 )
 from krrood.probabilistic_models.probabilistic_circuit.relational.relational_probabilistic_circuit import (
     RelationalProbabilisticCircuit,
 )
-from krrood.probabilistic_models.probabilistic_circuit.relational.structure_distribution import (
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.distributions import (
     CircuitStructureDistribution,
+)
+from krrood.probabilistic_models.probabilistic_circuit.relational.structures.grounding import (
     StructureGrounding,
 )
 
