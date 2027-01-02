@@ -140,9 +140,12 @@ class PoseToSemDTConverter(Ros2ToSemDTConverter[geometry_msgs.Pose, Pose3Dimensi
     """
 
     @classmethod
-    def convert(cls, *, data: geometry_msgs.Pose, world: World) -> Pose3Dimensional:
+    def convert(
+        cls, *, data: geometry_msgs.Pose, world: World | None = None
+    ) -> Pose3Dimensional:
         """
         Like :meth:`Ros2ToSemDTConverter.convert`; the pose has no reference frame.
+        The world is optional because the pose names no frame to look up.
         """
         result = Pose3Dimensional.from_xyz_quaternion(
             pos_x=data.position.x,
