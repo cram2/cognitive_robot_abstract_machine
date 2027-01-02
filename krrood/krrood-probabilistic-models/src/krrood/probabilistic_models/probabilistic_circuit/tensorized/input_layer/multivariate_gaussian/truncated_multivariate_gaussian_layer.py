@@ -9,10 +9,10 @@ import copy
 import dataclasses
 
 import numpy as np
-from krrood.random_events.product_algebra import Event, SimpleEvent
+from krrood.random_events.product_algebra import SimpleEvent
 from scipy.stats import multivariate_normal, truncnorm
 from sortedcontainers import SortedSet
-from typing_extensions import Any, Self
+from typing_extensions import Self
 
 from krrood.probabilistic_models.distributions.truncated_multivariate_gaussian import (
     MomentIntegration,
@@ -289,18 +289,6 @@ class TruncatedMultivariateGaussianLayer(AbstractMultivariateGaussianLayer):
             np.zeros(self.number_of_nodes),
         )
         return untruncated / np.exp(self.log_normalizing_constant)
-
-    @memoized
-    def log_mode_of_nodes(
-        self, *, variables: SortedSet, cache: QueryCache | None = None
-    ) -> tuple[list[Event], NodeValues]:
-        modes = [
-            distribution.log_mode()
-            for distribution in self.node_distributions(variables=variables)
-        ]
-        return [mode.event for mode in modes], np.array(
-            [mode.log_likelihood for mode in modes], dtype=float
-        )
 
     @memoized
     def moment_of_nodes(

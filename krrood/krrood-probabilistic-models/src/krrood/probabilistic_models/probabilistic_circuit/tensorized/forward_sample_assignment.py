@@ -11,6 +11,7 @@ import numpy as np
 from typing_extensions import TYPE_CHECKING, Iterable, Self
 
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    NodeIndices,
     SampleRows,
 )
 
@@ -49,6 +50,23 @@ class SampleRowsOfNode:
         :return: All rows the node has to fill.
         """
         return np.concatenate(self.chunks)
+
+
+@dataclass(kw_only=True)
+class AssignedRows:
+    """
+    The rows of the sample array that the nodes of one layer have to fill.
+    """
+
+    rows: SampleRows
+    """
+    The rows.
+    """
+
+    nodes: NodeIndices
+    """
+    The node that fills each of the :attr:`rows`.
+    """
 
 
 @dataclass(kw_only=True)
@@ -95,3 +113,19 @@ class ForwardSampleAssignment:
         :return: The rows assigned to every node of that layer so far.
         """
         return self.rows_by_layer[id(layer)]
+
+    def collect_assigned_rows(self, *, layer: Layer) -> AssignedRows | None:
+        """
+        :param layer: The layer to read the assignment of.
+        :return: Every row assigned to a node of that layer so far, ordered by the node,
+            or ``None`` if there is none.
+        """
+        rows, nodes = [], []
+        for node, rows_of_node in enumerate(self.rows_of(layer=layer)):
+            if rows_of_node.is_empty:
+                continue
+            rows.append(rows_of_node.rows)
+            nodes.append(np.full(len(rows_of_node.rows), node))
+        if not rows:
+            return None
+        return AssignedRows(rows=np.concatenate(rows), nodes=np.concatenate(nodes))

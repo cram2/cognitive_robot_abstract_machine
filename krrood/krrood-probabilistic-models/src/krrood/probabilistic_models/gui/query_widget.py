@@ -19,7 +19,6 @@ from PySide6.QtCore import Qt
 from .controller import ModelController
 from .variable_constraint_widget import VariableConstraintWidget
 from PySide6.QtGui import QIcon
-from krrood.random_events.product_algebra import SimpleEvent, Event
 
 
 @dataclass(kw_only=True)
@@ -224,8 +223,12 @@ class QueryWidget(QWidget):
             self.result_label.setText("No model loaded")
             return
 
-        query_event = self.build_event(widgets_list=self.query_widgets)
-        evidence_event = self.build_event(widgets_list=self.evidence_widgets)
+        query_event = VariableConstraintWidget.event_of_constraints(
+            widgets=self.query_widgets
+        )
+        evidence_event = VariableConstraintWidget.event_of_constraints(
+            widgets=self.evidence_widgets
+        )
 
         if not query_event.simple_sets:
             self.result_label.setText("P(Q | E) = ...")
@@ -235,33 +238,6 @@ class QueryWidget(QWidget):
             query=query_event, evidence=evidence_event
         )
         self.result_label.setText(f"P(Q | E) = {prob:.5f}")
-
-    def build_event(self, *, widgets_list: list[VariableConstraintWidget]) -> Event:
-        """
-        :param widgets_list: The constraints.
-        :return: The event of the constraints, uniting those on one variable. It is empty
-            without constraints.
-        """
-        simple_event = SimpleEvent.from_data()
-        for widget in widgets_list:
-            constraint = widget.get_constraint()
-            if constraint:
-                var, val = constraint
-                # SimpleEvent in random_events can only have one constraint per variable.
-                # If multiple rows have same variable, they should probably be intersected.
-                # For now, following Dash's simple approach:
-                # (actually Dash might handle multiple rows as intersection or union depending on logic)
-                # In components.py div_to_event intersections were used.
-                if var in simple_event:
-                    # Treat multiple constraints on the same variable as a union
-                    simple_event[var] = simple_event[var].union_with(other=val)
-                else:
-                    simple_event[var] = val
-
-        if not simple_event:
-            return Event()
-
-        return Event.from_simple_sets(simple_event)
 
     def refresh(self):
         """

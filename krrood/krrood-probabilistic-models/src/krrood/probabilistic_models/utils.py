@@ -118,16 +118,13 @@ def timeit(func):
 
 
 def timeit_print(func):
+    """
+    Decorator to print the time a function takes to execute, see :func:`timeit`.
+    """
 
     @wraps(func)
     def timeit_print_wrapper(*args, **kwargs):
-        self = args[0]
-        start_time = time.perf_counter_ns()
-        result = func(*args, **kwargs)
-        end_time = time.perf_counter_ns()
-
-        total_time = end_time - start_time
-        total_time = datetime.timedelta(microseconds=total_time / 1000)
+        result, total_time = timeit(func)(*args, **kwargs)
         print(f"{func.__qualname__} took : {total_time}")
         return result
 

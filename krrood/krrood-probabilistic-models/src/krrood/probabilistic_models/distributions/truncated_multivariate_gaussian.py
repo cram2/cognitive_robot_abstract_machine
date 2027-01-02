@@ -8,6 +8,7 @@ import copy
 import dataclasses
 import functools
 import math
+from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
@@ -104,6 +105,23 @@ class MomentIntegration:
 # %% a Gaussian that has been confined to a box
 
 
+@dataclass(kw_only=True)
+class BoxBounds:
+    """
+    The bounds of a box in every one of its dimensions.
+    """
+
+    lower: npt.NDArray
+    """
+    The lower bound in every dimension.
+    """
+
+    upper: npt.NDArray
+    """
+    The upper bound in every dimension.
+    """
+
+
 @dataclasses.dataclass(kw_only=True)
 class TruncatedMultivariateGaussianDistribution(
     ProbabilisticModel, DataclassDeepcopyMixin
@@ -168,6 +186,17 @@ class TruncatedMultivariateGaussianDistribution(
         """
         return self.box[variable].simple_sets[0]
 
+    def box_bounds(self, *, variables: Iterable[Variable]) -> BoxBounds:
+        """
+        :param variables: Some of the variables.
+        :return: The bounds the box leaves them, in the order given.
+        """
+        intervals = [self.interval_of(variable=variable) for variable in variables]
+        return BoxBounds(
+            lower=np.array([interval.lower for interval in intervals]),
+            upper=np.array([interval.upper for interval in intervals]),
+        )
+
     def box_contains(self, *, point: npt.NDArray) -> bool:
         """
         :param point: A point, laid out by the variables.
@@ -204,9 +233,8 @@ class TruncatedMultivariateGaussianDistribution(
         :param event: One point.
         :return: How probable it is that every variable is at most its value there.
         """
-        intervals = [self.interval_of(variable=variable) for variable in self.variables]
-        lower = np.array([interval.lower for interval in intervals])
-        upper = np.array([interval.upper for interval in intervals])
+        box = self.box_bounds(variables=self.variables)
+        lower, upper = box.lower, box.upper
         if np.any(event < lower):
             return 0.0
         probability = self.untruncated.scipy_distribution.cdf(
@@ -451,11 +479,8 @@ class TruncatedMultivariateGaussianDistribution(
         others = [other for other in range(len(self.variables)) if other != index]
         if not others:
             return np.ones(len(values))
-        intervals = [
-            self.interval_of(variable=self.variables[other]) for other in others
-        ]
-        lower = np.array([interval.lower for interval in intervals])
-        upper = np.array([interval.upper for interval in intervals])
+        box = self.box_bounds(variables=[self.variables[other] for other in others])
+        lower, upper = box.lower, box.upper
 
         covariance = self.untruncated.covariance.matrix
         gain = covariance[others, index] / covariance[index, index]
@@ -493,9 +518,8 @@ class TruncatedMultivariateGaussianDistribution(
         :param number_of_samples: How many samples to draw.
         :return: That many samples, all of them inside the box.
         """
-        intervals = [self.interval_of(variable=variable) for variable in self.variables]
-        lower = np.array([interval.lower for interval in intervals])
-        upper = np.array([interval.upper for interval in intervals])
+        box = self.box_bounds(variables=self.variables)
+        lower, upper = box.lower, box.upper
         mean = self.untruncated.mean
         precision = self.untruncated.precision
         conditional_deviation = 1 / np.sqrt(np.diag(precision))

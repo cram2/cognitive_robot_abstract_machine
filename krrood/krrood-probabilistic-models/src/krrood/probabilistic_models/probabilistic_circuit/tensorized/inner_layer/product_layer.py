@@ -12,7 +12,6 @@ from krrood.random_events.product_algebra import Event, SimpleEvent
 from sortedcontainers import SortedSet
 from typing_extensions import Self
 
-from krrood.probabilistic_models.probabilistic_model import PartialPointType
 from krrood.probabilistic_models.probabilistic_circuit.disjoint_simple_events import (
     DisjointSimpleEvents,
 )
@@ -226,16 +225,6 @@ class ProductLayer(InnerLayer):
         self.edges = attached.edges
         self.reset_variables()
         self.__dict__.pop(InnerLayer.inner_layer_edges.attrname, None)
-
-    @property
-    def variables(self) -> VariableIndices:
-        if self._variables_cache is None:
-            self._variables_cache = np.unique(
-                np.concatenate(
-                    [child_layer.variables for child_layer in self.child_layers]
-                )
-            )
-        return self._variables_cache
 
     @property
     def number_of_own_parameters(self) -> int:
@@ -602,22 +591,6 @@ class ProductLayer(InnerLayer):
         )
 
     @memoized
-    def log_truncated_of_simple_event(
-        self,
-        *,
-        event: SimpleEvent,
-        query: StructuralQuery,
-        cache: QueryCache | None = None,
-    ) -> LayerWithLogProbabilities:
-        child_results = [
-            child_layer.log_truncated_of_simple_event(
-                event=event, query=query, cache=cache
-            )
-            for child_layer in self.child_layers
-        ]
-        return self._structural_pass(child_results=child_results, query=query)
-
-    @memoized
     def log_truncated_of_simple_events(
         self,
         *,
@@ -745,20 +718,6 @@ class ProductLayer(InnerLayer):
                 ),
             )
         )
-
-    @memoized
-    def log_conditional_of_point(
-        self,
-        *,
-        point: PartialPointType,
-        query: StructuralQuery,
-        cache: QueryCache | None = None,
-    ) -> LayerWithLogProbabilities:
-        child_results = [
-            child_layer.log_conditional_of_point(point=point, query=query, cache=cache)
-            for child_layer in self.child_layers
-        ]
-        return self._structural_pass(child_results=child_results, query=query)
 
     def required_child_nodes(
         self, *, alive: NodeMask, log_probabilities: LogProbabilitiesOfLayers
