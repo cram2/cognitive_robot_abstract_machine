@@ -13,7 +13,7 @@ from krrood.random_events.interval import Bound, Interval
 from krrood.random_events.product_algebra import SimpleEvent
 from krrood.random_events.variable import Variable
 from sortedcontainers import SortedSet
-from typing_extensions import Any, Self
+from typing_extensions import Self
 
 from krrood.probabilistic_models.distributions.distributions import (
     DiracDeltaDistribution,

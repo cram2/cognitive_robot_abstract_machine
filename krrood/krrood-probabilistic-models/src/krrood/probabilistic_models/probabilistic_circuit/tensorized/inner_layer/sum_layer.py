@@ -3,7 +3,6 @@ The layer of sum units of a layered probabilistic circuit.
 """
 
 from __future__ import annotations
-
 import dataclasses
 from dataclasses import dataclass
 
@@ -11,7 +10,7 @@ import numpy as np
 import numpy.typing as npt
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from sortedcontainers import SortedSet
-from typing_extensions import TYPE_CHECKING, Iterable, Self
+from typing_extensions import Iterable, Self
 
 from krrood.probabilistic_models.exceptions import ShapeMismatchError
 from krrood.probabilistic_models.probabilistic_model import PartialPointType

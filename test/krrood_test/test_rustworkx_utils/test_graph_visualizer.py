@@ -1,4 +1,7 @@
 import os
+
+import pytest
+from krrood.rustworkx_utils.graph_visualizer import GraphVisualizer
 from krrood.rustworkx_utils.rxnode import RWXNode
 from krrood.rustworkx_utils.utils import ColorLegend
 import rustworkx as rx

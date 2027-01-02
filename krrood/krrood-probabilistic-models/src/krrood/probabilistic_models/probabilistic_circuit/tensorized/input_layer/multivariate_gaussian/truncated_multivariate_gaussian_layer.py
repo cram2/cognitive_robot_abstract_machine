@@ -12,7 +12,7 @@ import numpy as np
 from krrood.random_events.product_algebra import Event, SimpleEvent
 from scipy.stats import multivariate_normal, truncnorm
 from sortedcontainers import SortedSet
-from typing_extensions import Any, Self
+from typing_extensions import Self
 
 from krrood.probabilistic_models.distributions.truncated_multivariate_gaussian import (
     MomentIntegration,

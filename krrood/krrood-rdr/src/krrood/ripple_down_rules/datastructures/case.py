@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 from collections import UserDict
@@ -8,7 +9,7 @@ from enum import Enum
 from pandas import DataFrame
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase as SQLTable, registry
-from typing_extensions import Any, Set, Hashable, Union, TYPE_CHECKING
+from typing_extensions import Any, Callable, Set, Hashable, Union, TYPE_CHECKING
 
 from krrood.ripple_down_rules.utils import (
     make_set,

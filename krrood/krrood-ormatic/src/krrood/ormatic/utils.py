@@ -6,6 +6,7 @@ dropping databases, and reading column types.
 from __future__ import annotations
 
 import inspect
+
 import json
 import types
 from contextlib import suppress

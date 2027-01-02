@@ -8,7 +8,7 @@ import copy
 import itertools
 import math
 from dataclasses import dataclass, field
-from typing_extensions import Any, Generic, Union
+from typing_extensions import Any, Generic, Iterable, Union
 
 from anytree import NodeMixin, PreOrderIter, findall
 from krrood.random_events.interval import closed

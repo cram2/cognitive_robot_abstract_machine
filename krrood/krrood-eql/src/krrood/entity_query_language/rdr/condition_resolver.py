@@ -22,7 +22,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from typing_extensions import TYPE_CHECKING, Any
+from typing_extensions import TYPE_CHECKING, Any, Iterable
 
 from krrood.entity_query_language.rdr.backward_inference import (
     ConclusionSufficientConditionSets,

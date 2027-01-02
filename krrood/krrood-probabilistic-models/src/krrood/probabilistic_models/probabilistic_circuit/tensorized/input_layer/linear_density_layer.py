@@ -16,6 +16,7 @@ from typing_extensions import Self
 
 from krrood.probabilistic_models.distributions.linear_density import (
     LinearDensityDistribution,
+    LineOnInterval,
 )
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
     BackendArray,

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 import plotly.graph_objects as go
+from krrood.patterns.interface import Interface
 from krrood.random_events.interval import SimpleInterval, singleton
 from krrood.random_events.product_algebra import VariableMap
 from typing_extensions import TYPE_CHECKING, Any, Self

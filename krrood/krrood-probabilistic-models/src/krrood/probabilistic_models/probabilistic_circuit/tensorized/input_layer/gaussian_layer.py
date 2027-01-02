@@ -327,7 +327,6 @@ class GaussianLayer(HasLocationAndScale, ContinuousLayerWithDensity):
         log_probabilities = np.where(
             alive, np.log(np.where(alive, probability, 1.0)), -np.inf
         )
-
         if self.type_of_layer_truncated_to_interval(interval=interval) is GaussianLayer:
             return LayerWithLogProbabilities(
                 layer=copy.deepcopy(self), log_probabilities=log_probabilities

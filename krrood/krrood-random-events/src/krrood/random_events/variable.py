@@ -25,6 +25,7 @@ from krrood.patterns.specificity_ranking import concrete_subclasses
 
 
 from krrood.random_events import random_events_lib as rl
+from krrood.random_events.exceptions import UnknownVariableNameError
 from krrood.random_events.interval import (
     reals,
     Interval,

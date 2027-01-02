@@ -16,7 +16,7 @@ from krrood.random_events.set import Set
 from krrood.random_events.sigma_algebra import AbstractCompositeSet
 from krrood.random_events.variable import Variable
 from sortedcontainers import SortedSet
-from typing_extensions import TYPE_CHECKING, Any, Self
+from typing_extensions import Any, Self
 
 from krrood.probabilistic_models.distributions.distributions import (
     DiscreteDistribution,

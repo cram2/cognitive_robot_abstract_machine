@@ -18,7 +18,10 @@ from sortedcontainers import SortedSet
 from typing_extensions import Any, Iterator, Self
 
 from krrood.probabilistic_models.exceptions import ShapeMismatchError
-from krrood.probabilistic_models.probabilistic_model import PartialPointType
+from krrood.probabilistic_models.probabilistic_model import (
+    PartialPointType,
+    ProbabilisticModel,
+)
 from krrood.probabilistic_models.probabilistic_circuit.disjoint_simple_events import (
     DisjointSimpleEvents,
 )

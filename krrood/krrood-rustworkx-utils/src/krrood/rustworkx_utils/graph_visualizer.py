@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import sys
 from collections import OrderedDict, defaultdict
+from dataclasses import dataclass
 from textwrap import fill
 
 import numpy as np

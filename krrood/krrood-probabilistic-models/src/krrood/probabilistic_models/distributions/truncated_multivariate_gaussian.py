@@ -8,6 +8,7 @@ import copy
 import dataclasses
 import functools
 import math
+from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt

@@ -13,6 +13,7 @@ from sortedcontainers import SortedSet
 from typing_extensions import Self
 
 from krrood.probabilistic_models.probabilistic_model import PartialPointType
+
 from krrood.probabilistic_models.probabilistic_circuit.disjoint_simple_events import (
     DisjointSimpleEvents,
 )

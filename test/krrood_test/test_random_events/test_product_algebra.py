@@ -5,7 +5,6 @@ Tests of :mod:`krrood.random_events.product_algebra`.
 from __future__ import annotations
 
 import unittest
-
 from sortedcontainers import SortedSet
 
 from krrood.adapters.json_serializer import to_json, from_json

@@ -6,6 +6,7 @@ constrained support.
 from __future__ import annotations
 
 import copy
+
 import dataclasses
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -13,7 +14,7 @@ from dataclasses import dataclass
 import numpy as np
 from krrood.random_events.interval import Bound, Interval, SimpleInterval
 from krrood.random_events.variable import Variable
-from typing_extensions import Any, Self
+from typing_extensions import Self
 
 from krrood.probabilistic_models.exceptions import ShapeMismatchError
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
@@ -325,7 +326,6 @@ class ContinuousLayerWithConstrainedSupport(ContinuousLayerWithDensity, ABC):
         log_probabilities = np.where(
             alive, np.log(np.where(alive, probability, 1.0)), -np.inf
         )
-
         return LayerWithLogProbabilities(
             layer=self.replace_supports(
                 interval=interval_of_nodes, bounds=bounds_of_nodes

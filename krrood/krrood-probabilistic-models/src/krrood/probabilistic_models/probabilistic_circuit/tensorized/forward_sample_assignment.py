@@ -11,6 +11,7 @@ import numpy as np
 from typing_extensions import TYPE_CHECKING, Iterable, Self
 
 from krrood.probabilistic_models.probabilistic_circuit.tensorized.array_types import (
+    NodeIndices,
     SampleRows,
 )
 
