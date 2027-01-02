@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import sys
 from collections import OrderedDict, defaultdict
+from dataclasses import dataclass
 from textwrap import fill
 
 import numpy as np
@@ -14,7 +15,60 @@ from typing_extensions import TYPE_CHECKING, Any
 from krrood.rustworkx_utils.utils import ColorLegend
 
 if TYPE_CHECKING:
+    from matplotlib.path import Path
+
     from krrood.rustworkx_utils.rxnode import RWXNode
+
+
+@dataclass(kw_only=True)
+class CroppedSegment:
+    """
+    The straight line between two nodes, from border to border.
+    """
+
+    start: np.ndarray
+    """
+    Where the line leaves the first node.
+    """
+
+    end: np.ndarray
+    """
+    Where the line reaches the second node.
+    """
+
+    direction: np.ndarray
+    """
+    The direction from the center of the first node to that of the second, of length 1.
+    """
+
+    @property
+    def length(self) -> float:
+        """
+        The distance between both ends.
+        """
+        return float(np.hypot(*(self.end - self.start)))
+
+
+@dataclass(kw_only=True)
+class EdgeCongestion:
+    """
+    How crowded the straight line between two nodes is.
+    """
+
+    crossed_obstacles: int
+    """
+    The number of obstacles whose center is close to the line.
+    """
+
+    nearest_obstacle: tuple[float, float] | None
+    """
+    The center of the obstacle nearest to the middle of the line, ``None`` without any.
+    """
+
+    distance_to_nearest: float
+    """
+    The distance of that center from the middle of the line.
+    """
 
 
 class GraphVisualizer:
@@ -199,6 +253,15 @@ class GraphVisualizer:
         ordered_nodes: list[RWXNode] = []
         coords: list[tuple[float, float]] = []
 
+        def layer_height(layer_index: int) -> float:
+            """
+            :param layer_index: The index of a layer, counted from the top.
+            :return: The vertical position of the nodes of the layer.
+            """
+            if depth == 1:
+                return margin_y + usable_h
+            return margin_y + (1.0 - layer_index / float(depth - 1)) * usable_h
+
         if layout == "tidy":
             primary_children: dict[int, list[int]] = defaultdict(list)
             sub_id_set = self.ctx["sub_id_set"]
@@ -238,8 +301,7 @@ class GraphVisualizer:
             for l, layer_nodes in enumerate(layers):
                 if not layer_nodes:
                     continue
-                y_raw = 1.0 if depth == 1 else 1.0 - (l / float(max(depth - 1, 1)))
-                y = margin_y + y_raw * usable_h
+                y = layer_height(l)
                 layer_nodes_sorted = sorted(
                     layer_nodes, key=lambda nid: (x_norm.get(nid, 0.0), nid)
                 )
@@ -250,8 +312,7 @@ class GraphVisualizer:
         else:
             for l, layer_nodes in enumerate(layers):
                 k = max(1, len(layer_nodes))
-                y_raw = 1.0 if depth == 1 else 1.0 - (l / float(max(depth - 1, 1)))
-                y = margin_y + y_raw * usable_h
+                y = layer_height(l)
                 for i, nid in enumerate(layer_nodes):
                     x_rel = (i + 1) / float(k + 1)
                     x = margin_x + x_rel * usable_w
@@ -307,16 +368,6 @@ class GraphVisualizer:
         avg_label_len = float(np.mean(label_lengths)) if label_lengths else 0.0
         label_factor_w = 1.0 + min(2.0, avg_label_len / 30.0)
 
-        def _dist_pt_seg_l(px, py, ax_, ay_, bx_, by_):
-            vx, vy = bx_ - ax_, by_ - ay_
-            wx, wy = px - ax_, py - ay_
-            vv = vx * vx + vy * vy
-            if vv <= 1e-12:
-                return float(np.hypot(wx, wy))
-            t = max(0.0, min(1.0, (wx * vx + wy * vy) / vv))
-            cx, cy = ax_ + t * vx, ay_ + t * vy
-            return float(np.hypot(px - cx, py - cy))
-
         near_hits = 0
         thr = 0.06
         for u_idx, v_idx in edges:
@@ -328,7 +379,12 @@ class GraphVisualizer:
                 if k == u_idx or k == v_idx:
                     continue
                 if (xmin <= xn <= xmax) and (ymin <= yn <= ymax):
-                    if _dist_pt_seg_l(xn, yn, ax_, ay_, bx_, by_) < thr:
+                    if (
+                        self._dist_pt_seg(
+                            px=xn, py=yn, ax_=ax_, ay_=ay_, bx_=bx_, by_=by_
+                        )
+                        < thr
+                    ):
                         near_hits += 1
         cong_factor = (
             1.0 + min(1.5, near_hits / float(max(1, len(ordered_nodes)))) * 0.35
@@ -344,15 +400,23 @@ class GraphVisualizer:
         )
         self.ctx["figsize"] = (base_w * w_scale, base_h * h_scale)
 
+    def _apply_axis_limits(self, *, ax):
+        """
+        Show the extent of the graph.
+
+        :param ax: The axes the graph is drawn on.
+        """
+        xlim = self.ctx.get("xlim", (0.0, self.ctx["x_extent"]))
+        ylim = self.ctx.get("ylim", (0.0, self.ctx["y_extent"]))
+        ax.set_xlim(xlim)
+        ax.set_ylim(ylim)
+
     def _setup_figure(self):
         from matplotlib import pyplot as plt
 
         figsize = self.ctx.get("figsize", self.params["figsize"])
         fig, ax = plt.subplots(figsize=figsize)
-        xlim = self.ctx.get("xlim", (0.0, self.ctx["x_extent"]))
-        ylim = self.ctx.get("ylim", (0.0, self.ctx["y_extent"]))
-        ax.set_xlim(xlim)
-        ax.set_ylim(ylim)
+        self._apply_axis_limits(ax=ax)
         return fig, ax
 
     def _wrap_labels_and_sizes(self):
@@ -566,7 +630,7 @@ class GraphVisualizer:
         vv = vx * vx + vy * vy
         if vv <= 1e-12:
             return float(np.hypot(wx, wy))
-        t = max(0.0, min(1.0, (wx * vx + wy * wy) / vv))
+        t = max(0.0, min(1.0, (wx * vx + wy * vy) / vv))
         cx, cy = ax_ + t * vx, ay_ + t * vy
         return float(np.hypot(px - cx, py - cy))
 
@@ -636,17 +700,130 @@ class GraphVisualizer:
                     code1 = outcode(x1, y1, xmin, xmax, ymin, ymax)
         return False
 
-    def _draw_edges(self, *, ax):
+    def _cropped_segment(self, *, u: int, v: int) -> CroppedSegment | None:
+        """
+        :param u: The position of the node the edge starts at.
+        :param v: The position of the node the edge ends at.
+        :return: The straight line between the borders of the nodes, or ``None`` if the
+            nodes or their borders are at the same place.
+        """
+        norm_pos = self.ctx["norm_pos"]
+        radii = np.array([self.ctx["radii_data_x"], self.ctx["radii_data_y"]])
+        between = np.asarray(norm_pos[v], dtype=float) - norm_pos[u]
+        distance = float(np.hypot(*between))
+        if distance < 1e-9:
+            return None
+        direction = between / distance
+        start = norm_pos[u] + direction * 1.15 * float(
+            np.hypot(*(radii[:, u] * direction))
+        )
+        end = norm_pos[v] - direction * 1.15 * float(
+            np.hypot(*(radii[:, v] * direction))
+        )
+        segment = CroppedSegment(start=start, end=end, direction=direction)
+        return None if segment.length < 1e-9 else segment
+
+    def _edge_congestion(self, *, u: int, v: int) -> EdgeCongestion:
+        """
+        :param u: The position of the node the edge starts at.
+        :param v: The position of the node the edge ends at.
+        :return: How crowded the straight line between the nodes is.
+        """
+        x0, y0 = self.ctx["norm_pos"][u]
+        x1, y1 = self.ctx["norm_pos"][v]
+        near_count = 0
+        nearest = None
+        min_d = 1e9
+        for xmin, xmax, ymin, ymax in self.ctx["obstacles_rects"]:
+            cx = 0.5 * (xmin + xmax)
+            cy = 0.5 * (ymin + ymax)
+            d = float(np.hypot(cx - 0.5 * (x0 + x1), cy - 0.5 * (y0 + y1)))
+            if d < min_d:
+                min_d = d
+                nearest = (cx, cy)
+            if (min(x0, x1) <= cx <= max(x0, x1)) and (
+                min(y0, y1) <= cy <= max(y0, y1)
+            ):
+                if (
+                    self._dist_pt_seg(px=cx, py=cy, ax_=x0, ay_=y0, bx_=x1, by_=y1)
+                    < 0.06
+                ):
+                    near_count += 1
+        return EdgeCongestion(
+            crossed_obstacles=near_count,
+            nearest_obstacle=nearest,
+            distance_to_nearest=min_d,
+        )
+
+    def _curved_path(
+        self, *, segment: CroppedSegment, congestion: EdgeCongestion, bends_left: bool
+    ) -> Path:
+        """
+        :param segment: The straight line the curve replaces.
+        :param congestion: How crowded the line is; the curve bends further the more it
+            is, and away from the nearest obstacle.
+        :param bends_left: The side the curve bends to if no obstacle is on it.
+        :return: The curve between the ends of the line.
+        """
+        from matplotlib.path import Path
+
+        offset = 0.12 * segment.length
+        if congestion.crossed_obstacles:
+            offset *= min(1.0 + 0.22 * congestion.crossed_obstacles, 2.5)
+        if congestion.distance_to_nearest < 0.08:
+            offset *= 1.0 + min(
+                1.2, (0.08 - congestion.distance_to_nearest) / 0.08 * 1.2
+            )
+        offset *= float(self.params["curve_scale"])
+        perpendicular = np.array([-segment.direction[1], segment.direction[0]])
+        if not bends_left:
+            perpendicular = -perpendicular
+        if congestion.nearest_obstacle is not None:
+            left = np.array([-segment.direction[1], segment.direction[0]])
+            if float(np.dot(left, congestion.nearest_obstacle - segment.start)) > 0:
+                perpendicular = -perpendicular
+        third = (segment.end - segment.start) / 3.0
+        bend = perpendicular * offset
+        return Path(
+            [
+                tuple(segment.start),
+                tuple(segment.start + third + bend),
+                tuple(segment.start + 2.0 * third + bend),
+                tuple(segment.end),
+            ],
+            [Path.MOVETO, Path.CURVE4, Path.CURVE4, Path.CURVE4],
+        )
+
+    @staticmethod
+    def _draw_arrow(*, ax, path: Path, color: str) -> None:
+        """
+        :param ax: The axes to draw on.
+        :param path: The line of the arrow.
+        :param color: The color of the arrow.
+        """
         from matplotlib.patches import FancyArrowPatch
+
+        ax.add_patch(
+            FancyArrowPatch(
+                path=path,
+                arrowstyle="-|>",
+                mutation_scale=16,
+                linewidth=4.0,
+                color=color,
+                alpha=0.5,
+                zorder=4,
+                clip_on=False,
+            )
+        )
+
+    def _draw_edges(self, *, ax):
         from matplotlib.path import Path
 
         edge_style = self.params["edge_style"]
-        curve_scale = float(self.params["curve_scale"])
         edges = self.ctx["edges"]
         norm_pos = self.ctx["norm_pos"]
         radii_data_x = self.ctx["radii_data_x"]
         radii_data_y = self.ctx["radii_data_y"]
-        obstacles_rects = self.ctx["obstacles_rects"]
         prev_ortho_segments = self.ctx["prev_ortho_segments"]
         x_extent = self.ctx["x_extent"]
         y_extent = self.ctx["y_extent"]
@@ -669,95 +846,26 @@ class GraphVisualizer:
                 if getattr(target_node, "faded", False)
                 else default_arrow_color
             )
-            # congestion probe (for arc/spline)
-            near_count = 0
-            nearest = None
-            min_d = 1e9
-            for xmin, xmax, ymin, ymax in obstacles_rects:
-                cx = 0.5 * (xmin + xmax)
-                cy = 0.5 * (ymin + ymax)
-                d = float(np.hypot(cx - 0.5 * (x0 + x1), cy - 0.5 * (y0 + y1)))
-                if d < min_d:
-                    min_d = d
-                    nearest = (cx, cy)
-                if (min(x0, x1) <= cx <= max(x0, x1)) and (
-                    min(y0, y1) <= cy <= max(y0, y1)
-                ):
-                    if (
-                        self._dist_pt_seg(px=cx, py=cy, ax_=x0, ay_=y0, bx_=x1, by_=y1)
-                        < 0.06
-                    ):
-                        near_count += 1
+            congestion = self._edge_congestion(u=u, v=v)
 
             if edge_style == "straight":
                 # Adaptively render long straight edges as splines, and crop endpoints to node borders.
-                dvec = np.array([x1 - x0, y1 - y0], dtype=float)
-                dist = float(np.hypot(dvec[0], dvec[1]))
-                if dist < 1e-9:
-                    continue
-                uvec = dvec / dist
-                pvec = np.array([-uvec[1], uvec[0]])
-                # Crop endpoints to just outside node borders along the edge direction
-                sA = 1.15 * float(
-                    np.hypot(radii_data_x[u] * uvec[0], radii_data_y[u] * uvec[1])
-                )
-                sB = 1.15 * float(
-                    np.hypot(radii_data_x[v] * uvec[0], radii_data_y[v] * uvec[1])
-                )
-                start = np.array([x0, y0]) + uvec * sA
-                end = np.array([x1, y1]) - uvec * sB
-                d2 = end - start
-                L = float(np.hypot(d2[0], d2[1]))
-                if L < 1e-9:
+                segment = self._cropped_segment(u=u, v=v)
+                if segment is None:
                     continue
                 # Threshold for switching to spline (in normalized axis units)
                 long_thr = 0.18  # about 18% of axis span
-                if L > long_thr:
-                    # Use spline with gentle lateral offset
-                    offset = 0.12 * L
-                    if near_count:
-                        offset *= min(1.0 + 0.22 * near_count, 2.5)
-                    if min_d < 0.08:
-                        offset *= 1.0 + min(1.2, (0.08 - min_d) / 0.08 * 1.2)
-                    offset *= curve_scale
-                    sign = 1.0 if (idx % 2 == 0) else -1.0
-                    if nearest is not None:
-                        vec_to_near = np.array(nearest) - start
-                        if float(np.dot(pvec, vec_to_near)) > 0:
-                            sign = -sign
-                    c1 = start + d2 * (1.0 / 3.0) + pvec * (offset * sign)
-                    c2 = start + d2 * (2.0 / 3.0) + pvec * (offset * sign)
-                    path = Path(
-                        [tuple(start), tuple(c1), tuple(c2), tuple(end)],
-                        [Path.MOVETO, Path.CURVE4, Path.CURVE4, Path.CURVE4],
+                if segment.length > long_thr:
+                    path = self._curved_path(
+                        segment=segment, congestion=congestion, bends_left=idx % 2 == 0
                     )
-                    arrow = FancyArrowPatch(
-                        path=path,
-                        arrowstyle="-|>",
-                        mutation_scale=16,
-                        linewidth=4.0,
-                        color=edge_color,
-                        alpha=0.5,
-                        zorder=4,
-                        clip_on=False,
-                    )
-                    ax.add_patch(arrow)
+                    self._draw_arrow(ax=ax, path=path, color=edge_color)
                 else:
                     # Short straight segment: draw straight with cropped endpoints
-                    verts = [tuple(start), tuple(end)]
+                    verts = [tuple(segment.start), tuple(segment.end)]
                     codes = [Path.MOVETO, Path.LINETO]
                     path = Path(verts, codes)
-                    arrow = FancyArrowPatch(
-                        path=path,
-                        arrowstyle="-|>",
-                        mutation_scale=16,
-                        linewidth=4.0,
-                        color=edge_color,
-                        alpha=0.5,
-                        zorder=4,
-                        clip_on=False,
-                    )
-                    ax.add_patch(arrow)
+                    self._draw_arrow(ax=ax, path=path, color=edge_color)
                 continue
 
             if edge_style == "orthogonal":
@@ -888,55 +996,15 @@ class GraphVisualizer:
                     or should_min_len
                 ):
                     # Fallback to spline for problematic or long orthogonal path
-                    dvec = np.array([x1 - x0, y1 - y0], dtype=float)
-                    dist = float(np.hypot(dvec[0], dvec[1]))
-                    if dist >= 1e-9:
-                        uvec = dvec / dist
-                        pvec = np.array([-uvec[1], uvec[0]])
-                        sA = 1.15 * float(
-                            np.hypot(
-                                radii_data_x[u] * uvec[0], radii_data_y[u] * uvec[1]
-                            )
+                    segment = self._cropped_segment(u=u, v=v)
+                    if segment is not None:
+                        path = self._curved_path(
+                            segment=segment,
+                            congestion=congestion,
+                            bends_left=idx % 2 == 0,
                         )
-                        sB = 1.15 * float(
-                            np.hypot(
-                                radii_data_x[v] * uvec[0], radii_data_y[v] * uvec[1]
-                            )
-                        )
-                        start = np.array([x0, y0]) + uvec * sA
-                        end = np.array([x1, y1]) - uvec * sB
-                        d2 = end - start
-                        L = float(np.hypot(d2[0], d2[1]))
-                        if L >= 1e-9:
-                            offset = 0.12 * L
-                            if near_count:
-                                offset *= min(1.0 + 0.22 * near_count, 2.5)
-                            if min_d < 0.08:
-                                offset *= 1.0 + min(1.2, (0.08 - min_d) / 0.08 * 1.2)
-                            offset *= curve_scale
-                            sign = 1.0 if (idx % 2 == 0) else -1.0
-                            if nearest is not None:
-                                vec_to_near = np.array(nearest) - start
-                                if float(np.dot(pvec, vec_to_near)) > 0:
-                                    sign = -sign
-                            c1 = start + d2 * (1.0 / 3.0) + pvec * (offset * sign)
-                            c2 = start + d2 * (2.0 / 3.0) + pvec * (offset * sign)
-                            path = Path(
-                                [tuple(start), tuple(c1), tuple(c2), tuple(end)],
-                                [Path.MOVETO, Path.CURVE4, Path.CURVE4, Path.CURVE4],
-                            )
-                            arrow = FancyArrowPatch(
-                                path=path,
-                                arrowstyle="-|>",
-                                mutation_scale=16,
-                                linewidth=4.0,
-                                color=edge_color,
-                                alpha=0.5,
-                                zorder=4,
-                                clip_on=False,
-                            )
-                            ax.add_patch(arrow)
-                            continue
+                        self._draw_arrow(ax=ax, path=path, color=edge_color)
+                        continue
                 # Crop endpoints of the orthogonal path so it meets node borders
                 pts = list(best)
                 # Pre-cropping deduplication to ensure non-zero first/last segments
@@ -1018,66 +1086,17 @@ class GraphVisualizer:
                     ori = "v" if abs(a[0] - b[0]) < 1e-12 else "h"
                     prev_ortho_segments.append((ori, a[0], a[1], b[0], b[1], u, v))
                 path = Path(verts, codes)
-                arrow = FancyArrowPatch(
-                    path=path,
-                    arrowstyle="-|>",
-                    mutation_scale=16,
-                    linewidth=4.0,
-                    color=edge_color,
-                    alpha=0.5,
-                    zorder=4,
-                    clip_on=False,
-                )
-                ax.add_patch(arrow)
+                self._draw_arrow(ax=ax, path=path, color=edge_color)
                 continue
 
             # arc or spline routing
-            dvec = np.array([x1 - x0, y1 - y0], dtype=float)
-            dist = float(np.hypot(dvec[0], dvec[1]))
-            if dist < 1e-9:
+            segment = self._cropped_segment(u=u, v=v)
+            if segment is None:
                 continue
-            uvec = dvec / dist
-            pvec = np.array([-uvec[1], uvec[0]])
-            sA = 1.15 * float(
-                np.hypot(radii_data_x[u] * uvec[0], radii_data_y[u] * uvec[1])
+            path = self._curved_path(
+                segment=segment, congestion=congestion, bends_left=idx % 2 == 0
             )
-            sB = 1.15 * float(
-                np.hypot(radii_data_x[v] * uvec[0], radii_data_y[v] * uvec[1])
-            )
-            start = np.array([x0, y0]) + uvec * sA
-            end = np.array([x1, y1]) - uvec * sB
-            d2 = end - start
-            L = float(np.hypot(d2[0], d2[1]))
-            if L < 1e-9:
-                continue
-            offset = 0.12 * L
-            if near_count:
-                offset *= min(1.0 + 0.22 * near_count, 2.5)
-            if min_d < 0.08:
-                offset *= 1.0 + min(1.2, (0.08 - min_d) / 0.08 * 1.2)
-            offset *= curve_scale
-            sign = 1.0 if (idx % 2 == 0) else -1.0
-            if nearest is not None:
-                vec_to_near = np.array(nearest) - start
-                if float(np.dot(pvec, vec_to_near)) > 0:
-                    sign = -sign
-            c1 = start + d2 * (1.0 / 3.0) + pvec * (offset * sign)
-            c2 = start + d2 * (2.0 / 3.0) + pvec * (offset * sign)
-            path = Path(
-                [tuple(start), tuple(c1), tuple(c2), tuple(end)],
-                [Path.MOVETO, Path.CURVE4, Path.CURVE4, Path.CURVE4],
-            )
-            arrow = FancyArrowPatch(
-                path=path,
-                arrowstyle="-|>",
-                mutation_scale=16,
-                linewidth=4.0,
-                color=edge_color,
-                alpha=0.5,
-                zorder=4,
-                clip_on=False,
-            )
-            ax.add_patch(arrow)
+            self._draw_arrow(ax=ax, path=path, color=edge_color)
 
     def _draw_nodes_and_labels(self, *, ax):
         ordered_nodes = self.ctx["ordered_nodes"]
@@ -1219,10 +1238,7 @@ class GraphVisualizer:
         # Keep title if desired
         ax.set_title(self.params["title"], fontsize=14, pad=20)
         ax.set_aspect("auto", adjustable="box")
-        xlim = self.ctx.get("xlim", (0.0, self.ctx["x_extent"]))
-        ylim = self.ctx.get("ylim", (0.0, self.ctx["y_extent"]))
-        ax.set_xlim(xlim)
-        ax.set_ylim(ylim)
+        self._apply_axis_limits(ax=ax)
         # Remove tick marks and labels
         ax.set_xticks([])
         ax.set_yticks([])
