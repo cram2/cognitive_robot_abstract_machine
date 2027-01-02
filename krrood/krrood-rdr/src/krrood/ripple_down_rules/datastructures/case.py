@@ -1,3 +1,7 @@
+"""
+The cases that ripple down rules classify, and the values of their attributes.
+"""
+
 from __future__ import annotations
 
 from collections import UserDict

@@ -124,6 +124,9 @@ def timeit_print(func):
 
     @wraps(func)
     def timeit_print_wrapper(*args, **kwargs):
+        """
+        Call the function and print its name and the time it took.
+        """
         result, total_time = timeit(func)(*args, **kwargs)
         print(f"{func.__qualname__} took : {total_time}")
         return result

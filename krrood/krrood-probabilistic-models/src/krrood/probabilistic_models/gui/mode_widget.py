@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt
 
-from .evidence_page import EvidencePage
+from krrood.probabilistic_models.gui.evidence_page import EvidencePage
 from .variable_constraint_widget import VariableConstraintWidget
 from PySide6.QtGui import QIcon
 from krrood.random_events.product_algebra import SimpleEvent

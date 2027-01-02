@@ -19,7 +19,7 @@ from .plotting import ProbabilisticModelPlotWidget
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon
 
-from .evidence_page import EvidencePage
+from krrood.probabilistic_models.gui.evidence_page import EvidencePage
 from krrood.probabilistic_models.probabilistic_model import ProbabilisticModel
 
 

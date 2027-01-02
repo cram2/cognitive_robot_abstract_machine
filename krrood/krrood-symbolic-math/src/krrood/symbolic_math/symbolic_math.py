@@ -1717,6 +1717,10 @@ class Matrix(SerializableSymbolicMathType):
         )
 
     def __radd__(self, other: ScalarData | Vector | Matrix) -> Self:
+        """
+        :param other: The left operand.
+        :return: The sum, which does not depend on the order of the operands.
+        """
         return self + other
 
     def __sub__(self, other: ScalarData | Vector | Matrix) -> Self:
@@ -1738,6 +1742,10 @@ class Matrix(SerializableSymbolicMathType):
         )
 
     def __rmul__(self, other: ScalarData | Vector | Matrix) -> Self:
+        """
+        :param other: The left operand.
+        :return: The elementwise product, which does not depend on the order of the operands.
+        """
         return self * other
 
     def __truediv__(self, other: ScalarData | Vector | Matrix) -> Self:

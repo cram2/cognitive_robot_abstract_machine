@@ -1,3 +1,7 @@
+"""
+Rendering a fragment tree as text, either as one paragraph or as an indented hierarchy.
+"""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -84,6 +88,10 @@ class FragmentRenderer(ABC):
         """
 
         def _prose_of_block(block: BlockFragment) -> str:
+            """
+            :param block: A block of the tree.
+            :return: The header and the items of the block as one line.
+            """
             rendered = [self._render_prose(fragment=item) for item in block.items]
             if block.conjunction is not None and len(rendered) > 1:
                 conjunction = self._render_prose(fragment=block.conjunction)

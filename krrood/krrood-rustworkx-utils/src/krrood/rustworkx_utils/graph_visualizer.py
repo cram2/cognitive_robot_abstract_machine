@@ -15,6 +15,8 @@ from typing_extensions import TYPE_CHECKING, Any
 from krrood.rustworkx_utils.utils import ColorLegend
 
 if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
     from matplotlib.path import Path
 
     from krrood.rustworkx_utils.rxnode import RWXNode
@@ -236,7 +238,10 @@ class GraphVisualizer:
                 )
         self.ctx["layers"] = layers
 
-    def _assign_coordinates(self):
+    def _assign_coordinates(self) -> None:
+        """
+        Place every node, a layer per row, within the unit square.
+        """
         layout = self.params["layout"]
         layer = self.ctx["layer"]
         layers = self.ctx["layers"]
@@ -354,7 +359,11 @@ class GraphVisualizer:
         ]
         self.ctx.update(dict(id_map=id_map, edges=edges))
 
-    def _auto_figsize(self):
+    def _auto_figsize(self) -> None:
+        """
+        Choose a figure size that grows with the labels, the layers and the nodes close
+        to edges, unless one is configured.
+        """
         figsize = self.params["figsize"]
         if figsize is not None:
             self.ctx["figsize"] = figsize
@@ -378,14 +387,15 @@ class GraphVisualizer:
             for k, (xn, yn) in enumerate(norm_pos):
                 if k == u_idx or k == v_idx:
                     continue
-                if (xmin <= xn <= xmax) and (ymin <= yn <= ymax):
-                    if (
-                        self._dist_pt_seg(
-                            px=xn, py=yn, ax_=ax_, ay_=ay_, bx_=bx_, by_=by_
-                        )
-                        < thr
-                    ):
-                        near_hits += 1
+                if (
+                    (xmin <= xn <= xmax)
+                    and (ymin <= yn <= ymax)
+                    and self._dist_pt_seg(
+                        px=xn, py=yn, ax_=ax_, ay_=ay_, bx_=bx_, by_=by_
+                    )
+                    < thr
+                ):
+                    near_hits += 1
         cong_factor = (
             1.0 + min(1.5, near_hits / float(max(1, len(ordered_nodes)))) * 0.35
         )
@@ -400,7 +410,7 @@ class GraphVisualizer:
         )
         self.ctx["figsize"] = (base_w * w_scale, base_h * h_scale)
 
-    def _apply_axis_limits(self, *, ax):
+    def _apply_axis_limits(self, *, ax: Axes) -> None:
         """
         Show the extent of the graph.
 
@@ -411,7 +421,10 @@ class GraphVisualizer:
         ax.set_xlim(xlim)
         ax.set_ylim(ylim)
 
-    def _setup_figure(self):
+    def _setup_figure(self) -> tuple[Figure, Axes]:
+        """
+        :return: A new figure and its axes, which show the extent of the graph.
+        """
         from matplotlib import pyplot as plt
 
         figsize = self.ctx.get("figsize", self.params["figsize"])
@@ -624,7 +637,18 @@ class GraphVisualizer:
             ax.add_patch(box)
 
     @staticmethod
-    def _dist_pt_seg(*, px, py, ax_, ay_, bx_, by_):
+    def _dist_pt_seg(
+        *, px: float, py: float, ax_: float, ay_: float, bx_: float, by_: float
+    ) -> float:
+        """
+        :param px: The horizontal position of a point.
+        :param py: The vertical position of the point.
+        :param ax_: The horizontal position of the start of a segment.
+        :param ay_: The vertical position of the start of the segment.
+        :param bx_: The horizontal position of the end of the segment.
+        :param by_: The vertical position of the end of the segment.
+        :return: The distance of the point from the nearest point of the segment.
+        """
         vx, vy = bx_ - ax_, by_ - ay_
         wx, wy = px - ax_, py - ay_
         vv = vx * vx + vy * vy
@@ -714,11 +738,11 @@ class GraphVisualizer:
         if distance < 1e-9:
             return None
         direction = between / distance
-        start = norm_pos[u] + direction * 1.15 * float(
-            np.hypot(*(radii[:, u] * direction))
+        start = norm_pos[u] + direction * (
+            1.15 * float(np.hypot(*(radii[:, u] * direction)))
         )
-        end = norm_pos[v] - direction * 1.15 * float(
-            np.hypot(*(radii[:, v] * direction))
+        end = norm_pos[v] - direction * (
+            1.15 * float(np.hypot(*(radii[:, v] * direction)))
         )
         segment = CroppedSegment(start=start, end=end, direction=direction)
         return None if segment.length < 1e-9 else segment
@@ -741,14 +765,13 @@ class GraphVisualizer:
             if d < min_d:
                 min_d = d
                 nearest = (cx, cy)
-            if (min(x0, x1) <= cx <= max(x0, x1)) and (
-                min(y0, y1) <= cy <= max(y0, y1)
+            if (
+                (min(x0, x1) <= cx <= max(x0, x1))
+                and (min(y0, y1) <= cy <= max(y0, y1))
+                and self._dist_pt_seg(px=cx, py=cy, ax_=x0, ay_=y0, bx_=x1, by_=y1)
+                < 0.06
             ):
-                if (
-                    self._dist_pt_seg(px=cx, py=cy, ax_=x0, ay_=y0, bx_=x1, by_=y1)
-                    < 0.06
-                ):
-                    near_count += 1
+                near_count += 1
         return EdgeCongestion(
             crossed_obstacles=near_count,
             nearest_obstacle=nearest,
@@ -795,7 +818,7 @@ class GraphVisualizer:
         )
 
     @staticmethod
-    def _draw_arrow(*, ax, path: Path, color: str) -> None:
+    def _draw_arrow(*, ax: Axes, path: Path, color: str) -> None:
         """
         :param ax: The axes to draw on.
         :param path: The line of the arrow.
@@ -816,7 +839,35 @@ class GraphVisualizer:
             )
         )
 
-    def _draw_edges(self, *, ax):
+    def _number_of_overlaps(self, *, points: list[tuple[float, float]]) -> int:
+        """
+        :param points: The corners of an orthogonal path.
+        :return: How often a segment of the path starts on a parallel segment of an edge
+            drawn before.
+        """
+        overlaps = 0
+        for start, end in zip(points, points[1:]):
+            is_vertical = abs(start[0] - end[0]) < 1e-12
+            orientation = "v" if is_vertical else "h"
+            across, along = (0, 1) if is_vertical else (1, 0)
+            for previous, x0, y0, x1, y1, _, _ in self.ctx["prev_ortho_segments"]:
+                first, last = (x0, y0), (x1, y1)
+                low, high = sorted((first[along], last[along]))
+                if (
+                    previous == orientation
+                    and low <= start[along] <= high
+                    and abs(first[across] - start[across]) < 1e-9
+                ):
+                    overlaps += 1
+        return overlaps
+
+    def _draw_edges(self, *, ax: Axes) -> None:
+        """
+        Draw an arrow for every edge in the configured style, as a curve where a
+        straight or orthogonal one would be long or overlap others.
+
+        :param ax: The axes to draw on.
+        """
         from matplotlib.path import Path
 
         edge_style = self.params["edge_style"]
@@ -917,52 +968,10 @@ class GraphVisualizer:
                     if pts is not None:
                         candidates.append(pts)
 
-                def count_crosses(points: list[tuple[float, float]]):
-                    crosses = 0
-                    for i in range(len(points) - 1):
-                        a0, a1 = points[i], points[i + 1]
-                        ax0, ay0 = a0
-                        ax1, ay1 = a1
-                        if abs(ax0 - ax1) < 1e-12:  # vertical
-                            xv = ax0
-                            for (
-                                ori,
-                                x0s,
-                                y0s,
-                                x1s,
-                                y1s,
-                                u_prev,
-                                v_prev,
-                            ) in prev_ortho_segments:
-                                if (
-                                    ori == "v"
-                                    and min(y0s, y1s) <= ay0 <= max(y0s, y1s)
-                                    and abs(x0s - xv) < 1e-9
-                                ):
-                                    crosses += 1
-                        else:  # horizontal
-                            yh = ay0
-                            for (
-                                ori,
-                                x0s,
-                                y0s,
-                                x1s,
-                                y1s,
-                                u_prev,
-                                v_prev,
-                            ) in prev_ortho_segments:
-                                if (
-                                    ori == "h"
-                                    and min(x0s, x1s) <= ax0 <= max(x0s, x1s)
-                                    and abs(y0s - yh) < 1e-9
-                                ):
-                                    crosses += 1
-                    return crosses
-
                 best = None
                 best_score = None
                 for pts in candidates:
-                    score = (count_crosses(pts), len(pts))
+                    score = (self._number_of_overlaps(points=pts), len(pts))
                     if best_score is None or score < best_score:
                         best_score, best = score, pts
                 if best is None:
@@ -979,7 +988,7 @@ class GraphVisualizer:
 
                 straight_len = float(np.hypot(x1 - x0, y1 - y0)) + 1e-9
                 path_len = total_len(best)
-                crosses = count_crosses(best)
+                crosses = self._number_of_overlaps(points=best)
                 length_ratio = path_len / straight_len
                 # Thresholds for fallback
                 ratio_thr = float(
@@ -1227,7 +1236,13 @@ class GraphVisualizer:
         )
         legend.get_title().set_color("black")
 
-    def _style_and_save(self, *, fig, ax):
+    def _style_and_save(self, *, fig: Figure, ax: Axes) -> None:
+        """
+        Style the figure without ticks and borders and save it to the configured file.
+
+        :param fig: The figure to save.
+        :param ax: The axes of the figure.
+        """
         from matplotlib import pyplot as plt
 
         # White backgrounds

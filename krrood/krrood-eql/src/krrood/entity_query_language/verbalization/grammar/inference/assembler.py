@@ -1,3 +1,7 @@
+"""
+Assembling the phrases of an inference rule, *"if ..., then ..."*.
+"""
+
 from __future__ import annotations
 
 
